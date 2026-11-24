@@ -16,7 +16,7 @@ BUILD := build
 CC ?= cc
 SANITIZE := -fsanitize=address,undefined -fno-sanitize-recover=undefined
 # The firmware's sources are in folders under src/, each on the include path, as in its CMakeLists.txt.
-SRC_DIRS := $(SRC) $(addprefix $(SRC)/,bt bt_only cloud mflt ota policy)
+SRC_DIRS := $(SRC) $(addprefix $(SRC)/,bt bt_only cloud mflt ota pi policy)
 CFLAGS := -std=c11 -O1 -g $(SANITIZE) $(addprefix -I,$(SRC_DIRS)) -Istubs -I$(CJSON_DIR)
 WARNINGS := -Wall -Wextra -Werror
 
@@ -42,7 +42,8 @@ test: $(BUILD)/host_tests $(BUILD)/console_tests $(BUILD)/console_output_tests $
 		$(BUILD)/bt_passkey_policy_tests $(BUILD)/bt_passkey_tests \
 		$(BUILD)/bt_only_tests $(BUILD)/bt_only_ota_tests $(BUILD)/console_bt_only_tests \
 		$(BUILD)/bt_only_leds_tests $(BUILD)/sessions_tests $(BUILD)/bt_offline_tests $(BUILD)/golden_record_tests \
-		$(BUILD)/pi_rx_tests
+		$(BUILD)/pi_rx_tests \
+		$(BUILD)/pi_delta_tests $(BUILD)/pi_delta_harness
 	./$(BUILD)/host_tests
 	./$(BUILD)/console_tests
 	./$(BUILD)/console_output_tests
@@ -83,6 +84,7 @@ test: $(BUILD)/host_tests $(BUILD)/console_tests $(BUILD)/console_output_tests $
 	./$(BUILD)/bt_only_leds_tests
 	./$(BUILD)/sessions_tests
 	./$(BUILD)/pi_rx_tests
+	./$(BUILD)/pi_delta_tests
 
 $(BUILD)/cJSON.o: $(CJSON_DIR)/cJSON.c
 	@mkdir -p $(BUILD)
@@ -104,6 +106,35 @@ $(BUILD)/sessions_tests: test_sessions.c $(SRC)/cloud/sessions.c $(SRC)/cloud/se
 $(BUILD)/pi_rx_tests: test_pi_rx.c $(SRC)/pi/pi_rx.c $(SRC)/pi/pi_rx.h $(SRC)/pi/pi_frame.c $(SRC)/pi/pi_frame.h
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARNINGS) -I$(SRC)/pi -o $@ test_pi_rx.c $(SRC)/pi/pi_rx.c $(SRC)/pi/pi_frame.c
+
+# From 1.20.0, Raspberry Pi delta updates (src/pi/, docs/pi-delta-update.md): the manifest and the card's
+# formats, the update against a card in memory that loses power at every write in turn, is pulled out or
+# fails, and a server that drops the connection or sends wrong bytes; every request of the Pi's link, the
+# malformed ones too; and the "pi_delta" job document, with CONFIG_APP_PI_DELTA as a Pi build has it.
+PI_DELTA_SOURCES := $(SRC)/pi/pi_frame.c $(SRC)/pi/pi_sha256.c $(SRC)/pi/pi_delta_fmt.c $(SRC)/pi/pi_card.c \
+	$(SRC)/pi/pi_delta.c $(SRC)/pi/pi_dlink.c $(SRC)/pi/pi_http.c
+PI_DELTA_HEADERS := $(wildcard $(SRC)/pi/*.h) pi_delta_fakes.h
+$(BUILD)/pi_delta_tests: test_pi_delta.c pi_delta_fakes.c $(PI_DELTA_SOURCES) $(PI_DELTA_HEADERS) \
+		$(SRC)/ota/ota_job.c $(SRC)/ota/ota_job.h $(SRC)/ota/version.c $(BUILD)/cJSON.o
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARNINGS) -DCONFIG_APP_PI_DELTA=1 -o $@ test_pi_delta.c pi_delta_fakes.c \
+		$(PI_DELTA_SOURCES) $(SRC)/ota/ota_job.c $(SRC)/ota/version.c $(BUILD)/cJSON.o -lm
+
+# The same code as a program for firmware/tests/hil/test_pi_delta.py: it runs an update from a package that
+# tools/pi_image.py built and signed (checked with MCUboot's own ECDSA, tinycrypt, against the key it is
+# given), onto a card image in a file, and then answers the Pi's frames on stdin and stdout, which
+# tools/pi_delta_sim.py sends as the Pi would.
+TINYCRYPT := $(ZEPHYR_BASE)/../bootloader/mcuboot/ext/tinycrypt/lib
+TINYCRYPT_SOURCES := $(TINYCRYPT)/source/ecc.c $(TINYCRYPT)/source/ecc_dsa.c $(TINYCRYPT)/source/sha256.c \
+	$(TINYCRYPT)/source/utils.c
+TINYCRYPT_OBJECTS := $(patsubst $(TINYCRYPT)/source/%.c,$(BUILD)/tinycrypt/%.o,$(TINYCRYPT_SOURCES))
+$(BUILD)/tinycrypt/%.o: $(TINYCRYPT)/source/%.c
+	@mkdir -p $(BUILD)/tinycrypt
+	$(CC) $(CFLAGS) -I$(TINYCRYPT)/include -c -o $@ $<
+$(BUILD)/pi_delta_harness: pi_delta_harness.c pi_delta_fakes.c $(PI_DELTA_SOURCES) $(PI_DELTA_HEADERS) $(TINYCRYPT_OBJECTS)
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARNINGS) -I$(TINYCRYPT)/include -o $@ pi_delta_harness.c pi_delta_fakes.c \
+		$(PI_DELTA_SOURCES) $(TINYCRYPT_OBJECTS)
 
 $(BUILD)/host_tests: test_main.c $(SRC)/ota/ota_job.c $(SRC)/ota/ota_outcome.c $(SRC)/ota/version.c $(BUILD)/cJSON.o
 	$(CC) $(CFLAGS) $(WARNINGS) -o $@ $^ -lm
