@@ -36,6 +36,17 @@ enum pi_frame_type {
 	PI_FRAME_DATA = 0x01,
 	/* Pi to board: nothing, only to read the board's status. */
 	PI_FRAME_POLL = 0x02,
+	/*
+	 * Pi to board: the requests of a Raspberry Pi delta update, 0x10 to 0x13 (pi_dlink.h), taken
+	 * only in a build with CONFIG_APP_PI_DELTA; any other build counts them as of a type it does
+	 * not take. Their answers are 0x90 to 0x93, and 0xff for a refusal.
+	 *
+	 * The seq field for these: a request's seq is the Pi's own count of its requests, and the
+	 * board's answer carries that request's seq, with the session and ack of its STATUS. The
+	 * board's STATUS itself always has seq 0.
+	 */
+	PI_FRAME_DELTA_FIRST = 0x10,
+	PI_FRAME_DELTA_LAST = 0x13,
 	/* Board to Pi: what it has accepted. */
 	PI_FRAME_STATUS = 0x81,
 };
