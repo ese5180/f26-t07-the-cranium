@@ -244,6 +244,31 @@ free in `main`'s firmware. The Pi image updates (`docs/pi-ota.md` on `feature/pi
 separate link that stays clear of this one: SPIM2 on the analog header pins A0 to A4 with READY from the Pi on D2,
 and none of this link's pins, SPI instance, files or Pi GPIOs (8 to 11, 25). The two can be built together.
 
+### In the build for a board wired to a Pi (from firmware 1.20.0)
+
+The build for a board wired to a Raspberry Pi (`scripts/firmware/build.sh --pi`, which has no Bluetooth) does more
+on this link, from firmware 1.20.0. Everything above stays as it is in that build too; this section adds to it.
+
+**The link is shared.** The Pi's update requests travel in the same frames, on the same pins, and each gets its
+answer in the next transfer, as a DATA frame gets STATUS. Everything else still gets STATUS.
+
+| Types from the Pi | What | The board's answers |
+| --- | --- | --- |
+| `0x10` to `0x13` | Raspberry Pi delta updates ([`pi-delta-update.md`](pi-delta-update.md)) | `0x90` to `0x93`, or `0xff` |
+
+An answer carries the session and ack of the board's STATUS, and the seq of the request it answers. A build
+without these updates counts their types as unknown.
+
+In this build the link's work runs on a queue of its own (2 KB of stack) instead of the system work queue, since
+an answer can wait for the SD card.
+
+**It replaces #196's separate link.** The Pi image updates of PR #196 had a link of their own, with the board as
+SPI controller. That cannot run on the Pi, as Linux on a Pi cannot be an SPI target, and `docs/pi-tryboot.md` (on
+`feature/tryboot`, "What the nRF side needs", item 5) asks for the responder to be on this link's pins instead:
+this build does that. What stays of #196 is its SD card, which holds the updates: SPIM2 on the analog header pins
+A0 to A3, with the card-detect switch on D3 (`firmware/app/boards/pi_delta.overlay`). It keeps clear of this
+link's SPIS3 (D10 to D13) and READY (D9).
+
 ## Tested
 
 The link is tested on the hardware with the bench, step 6 above; it has no tests in CI.
