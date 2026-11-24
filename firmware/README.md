@@ -989,8 +989,7 @@ of their own: the caller gives the buffer (`SESSION_JSON_MAX`, 448 bytes), and t
 each message. A text is made printable ASCII, with a quote and a backslash escaped, and cut to 48 characters; a
 message the cloud would refuse (a bad id, a time before 2024, an end before the start, a track outside its session, a
 length outside 1 to 14400 s) is not sent at all. The board has no clock of its own, so the times are Unix seconds that
-come with the data. **The Raspberry Pi link is not in this firmware yet**: it will call `session_send_session()` and
-`session_send_now()` with what Mixxx reports.
+come with the data. What Mixxx plays comes in as plays (below), which need no clock on the board.
 
 Until it is, `SESSION_TEST|<UTC time>` (in the Test bench section of `HELP`) sends a made-up session so the path can be
 tried over the air: `SESSION_TEST|2026-11-10T02:00:00Z` with the current UTC time sends three messages (the session with a
@@ -1009,7 +1008,7 @@ The console's rule `BoardSessionRule` is also in that release, and drops a messa
 
 `tests/host/test_sessions.c` checks the dates (leap days, the earliest time, every bad form), the JSON of each message
 against the cloud's contract, each refusal, the escaping, and with canary bytes on both sides that no buffer of any
-size is written past. `tests/host/test_console.c` checks `SESSION_TEST` (not connected, a bad time, the three messages)
+size is written past; from 1.20.1 also the play (below), from its own buffer and in place. `tests/host/test_console.c` checks `SESSION_TEST` (not connected, a bad time, the three messages)
 and `tests/host/test_cloud.c` the topic. On an nRF7002 DK, `SESSION_TEST` sent its three messages and the cloud kept the session, its tracks and now playing; RAM free in `STATS` was unchanged.
 
 ## Location by Wi-Fi
@@ -1152,6 +1151,38 @@ From 1.20.2 the same build also carries the Pi's own A/B updates with tryboot: a
 update file onto the card, checks it, and offers it to the Pi, which reads it over this link (`0x20` to `0x23`,
 counted under `pi delta` too) and says how the update went. Not yet tried on hardware:
 [`docs/pi-os-update.md`](../docs/pi-os-update.md).
+
+### Plays
+
+In the build for a board wired to a Pi (`CONFIG_APP_PI_PLAYS`, which `pi_delta.conf` turns on; off in the default
+build), each `np` also goes to the cloud as a **play**, on `cranium/<thing name>/session` at QoS 0, for the console's
+Plays card and the customer site's Mixes:
+
+```json
+{"v":1,"type":"play","ageS":3,"np":{"t":"np","ti":"Strobe","ar":"deadmau5","ge":"House","bpm10":1280,"dur":600}}
+```
+
+The `np` goes as the Pi sent it, inside the play: the board checks only that it starts as an `np` and ends with a
+brace, and the cloud checks every field (`cloud/api/src/lib/sessions.mjs`, and the contract in
+[`docs/customer-data.md`](../docs/customer-data.md)), so a field the Pi adds later, such as the key, needs no new
+firmware. The board has no clock: `ageS` is how long ago the `np` came in, and the cloud dates the play from when AWS
+IoT took it, less that. The time each track played is worked out in the cloud, from one play to the next.
+
+The link keeps the last `np` for the play whole, up to 255 bytes, in a buffer of its own (`PI_LINK_PLAY_NP_MAX`; a
+longer one is printed but not sent), beside the first 128 bytes it keeps for `STATUS|pi` as without plays, and marks
+it waiting. `pi_link_plays_on_tick()`, on the main loop once a second, sends it while the cloud is connected and at
+most one every `CONFIG_APP_PI_PLAYS_INTERVAL_SECONDS` (5): of several in that time the newest goes, and the others
+count as skipped. While the board is offline the last one waits, with its age. The message is built in one buffer on
+the main loop's stack (305 bytes); what stays in RAM is the play's `np` and the counts, about 270 bytes.
+`STATUS|pi` counts them:
+
+```
+pi plays       12 sent, 1 skipped, 0 failed
+```
+
+The Pi's sender keeps up to 500 messages while the board does not answer and sends them in order once it does: after
+such a gap most of the `np` among them are skipped, and the few that go are dated when they reached the board, since an
+`np` has no time of its own. Not yet tried on hardware.
 
 ## Firmware update over Bluetooth
 

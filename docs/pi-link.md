@@ -271,6 +271,16 @@ this build does that. What stays of #196 is its SD card, which holds the updates
 A0 to A3, with the card-detect switch on D3 (`firmware/app/boards/pi_delta.overlay`). It keeps clear of this
 link's SPIS3 (D10 to D13) and READY (D9).
 
+**Plays.** In this build each `np` also goes to the cloud as a play, at most one every 5 seconds, for the
+console's Plays card and the customer site's Mixes ([`firmware/README.md`](../firmware/README.md), "Plays"). In
+the default build the `[PI]` lines stay on the serial console only, as above. In this build `STATUS|pi` has two
+more lines after `pi bad frames`:
+
+```
+pi delta       3 answered, 0 refused
+pi plays       1 sent, 0 skipped, 0 failed
+```
+
 ## Tested
 
 The link is tested on the hardware with the bench, step 6 above; it has no tests in CI.
