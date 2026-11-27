@@ -255,9 +255,11 @@ answer in the next transfer, as a DATA frame gets STATUS. Everything else still 
 | Types from the Pi | What | The board's answers |
 | --- | --- | --- |
 | `0x10` to `0x13` | Raspberry Pi delta updates ([`pi-delta-update.md`](pi-delta-update.md)) | `0x90` to `0x93`, or `0xff` |
+| `0x20` to `0x23` | Raspberry Pi OS updates with A/B slots and tryboot ([`pi-os-update.md`](pi-os-update.md)) | `0xa0` to `0xa3`, or `0xff` |
 
 An answer carries the session and ack of the board's STATUS, and the seq of the request it answers. A build
-without these updates counts their types as unknown.
+without these updates counts their types as unknown. `cranium-link --status` takes only STATUS, so right after a request
+whose answer nobody took it finds none; the next one does.
 
 In this build the link's work runs on a queue of its own (2 KB of stack) instead of the system work queue, since
 an answer can wait for the SD card.
