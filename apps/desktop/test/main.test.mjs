@@ -31,7 +31,7 @@ test("the bundle's pages are answered through resolveRequest, and a page never w
 });
 
 test('an update keeps the files of the bundle on screen (#331)', () => {
-  assert.match(main, /store\.update\(config\.consoleUrl, \{ keeping: launched \}\)/);
+  assert.match(main, /store\.update\(config\.consoleUrl, \{ keeping: \(\) => launched \}\)/);
   assert.doesNotMatch(main, /store\.update\(config\.consoleUrl\)/);
 });
 

@@ -169,6 +169,62 @@ test('the bundle on screen keeps its files through two updates in one run (#331)
   assert.notEqual(await store.read(reloaded, 'admin/index.html'), null);
 });
 
+test('an update() that joins one under way still keeps the bundle it was given (#331)', async (t) => {
+  const root = await folder(t);
+  const bundles = { A: bundleOf('A'), B: bundleOf('B'), C: bundleOf('C') };
+  let serving = bundles.A;
+  let hold = null;
+  const fetch = async (url) => {
+    if (hold && url.includes('/app/files/')) await hold;
+    return consoleServing(serving).fetch(url);
+  };
+  const store = createBundleStore({ root, builtIn: null, fetch });
+  await store.update(CONSOLE);
+  const a = await store.launch(); // A
+  serving = bundles.B;
+  await store.update(CONSOLE, { keeping: a }); // current B, previous A
+  const b = await store.launch(); // the window shows B
+  // C is being fetched, for the window showing B ...
+  serving = bundles.C;
+  let release;
+  hold = new Promise((resolve) => (release = resolve));
+  const first = store.update(CONSOLE, { keeping: b });
+  // ... when Reload falls back to A (launch() passes over a current bundle that is bad), and the next look
+  // for pages asks to keep A: it joins the update under way.
+  const second = store.update(CONSOLE, { keeping: a });
+  assert.equal(first, second, 'one update at a time');
+  release();
+  await Promise.all([first, second]);
+  // After C: current C, previous B, so only keeping holds A, which the window shows.
+  assert.notEqual(await store.read(b, 'admin/index.html'), null, "the first caller's bundle (B) is kept");
+  assert.notEqual(await store.read(a, 'admin/index.html'), null, "the second caller's bundle (A), on screen, is kept");
+});
+
+test('keeping read when the files are deleted: a Reload during the update is the bundle kept (#331)', async (t) => {
+  const root = await folder(t);
+  let serving = bundleOf('A');
+  let hold = null;
+  const fetch = async (url) => {
+    if (hold && url.includes('/app/files/')) await hold;
+    return consoleServing(serving).fetch(url);
+  };
+  const store = createBundleStore({ root, builtIn: null, fetch });
+  await store.update(CONSOLE);
+  let launched = await store.launch(); // A
+  serving = bundleOf('B');
+  await store.update(CONSOLE, { keeping: () => launched }); // current B, previous A
+  const a = launched;
+  launched = await store.launch(); // B on screen
+  serving = bundleOf('C');
+  let release;
+  hold = new Promise((resolve) => (release = resolve));
+  const running = store.update(CONSOLE, { keeping: () => launched });
+  launched = a; // a Reload while C is fetched shows A (as when B is marked bad); read at the call, B would be kept
+  release();
+  await running;
+  assert.notEqual(await store.read(a, 'admin/index.html'), null, 'the bundle on screen when the files went is kept');
+});
+
 test('built-in pages of a newer console win over an older download; a newer, equal or unversioned one still wins', async (t) => {
   const root = await folder(t);
   const builtIn = join(root, 'built-in');

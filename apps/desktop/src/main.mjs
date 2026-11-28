@@ -271,8 +271,9 @@ async function start() {
 
   async function lookForPages() {
     lastPagesCheck = Date.now();
-    // The window keeps loading pages of the bundle it launched with until Reload: its files stay.
-    const result = await store.update(config.consoleUrl, { keeping: launched });
+    // The window keeps loading pages of the bundle it launched with until Reload: its files stay. Read when
+    // the files are deleted, so a Reload while the update runs is the one kept.
+    const result = await store.update(config.consoleUrl, { keeping: () => launched });
     if (result.status === 'new') send('app.bundleReady', { id: result.id, console: result.console });
     return result;
   }
