@@ -21,6 +21,7 @@ import { createMapAws } from './aws-map.mjs';
 import { createMemfaultReader } from './aws-memfault-api.mjs';
 import { createMemfaultStatus } from './aws-memfault.mjs';
 import { createProvisionAws } from './aws-provision.mjs';
+import { createSimulatedAws } from './aws-sim.mjs';
 import { createTeamStore } from './aws-team.mjs';
 import { createWifiDefaultsReader } from './aws-wifi-defaults.mjs';
 import { createAws } from './aws.mjs';
@@ -44,6 +45,8 @@ export const handler = createApp({
     ...createMemfaultReader(process.env),
     // Provisioning through the console: things, certificates from a board's request, the device policy.
     ...createProvisionAws(process.env),
+    // Simulated boards (docs/board-simulator.md): their things listed by attribute, and deleted.
+    ...createSimulatedAws(process.env),
     // Board setup's Wi-Fi defaults: the one secret of them, read by this function alone.
     ...createWifiDefaultsReader(process.env),
     // The Database page: DescribeTable, Query and Scan of the three tables, read only (aws-db.mjs).

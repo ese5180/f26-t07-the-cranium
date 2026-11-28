@@ -1066,7 +1066,8 @@ const pages = {
       if (!simulateScript) {
         simulateScript = await pageScript(() => import('./simulate.js'));
         simulateSession =
-          simulateScript?.createSimSession({ loadEngine: simulateScript.loadEngine, onChange: draw }) ?? null;
+          simulateScript?.createSimSession({ loadEngine: simulateScript.loadEngine, onChange: draw, api }) ?? null;
+        simulateSession?.loadConsoleBoards();
       }
       if (due(state.firmware, full)) await load(state.firmware, api.firmware);
       draw();

@@ -13,7 +13,8 @@ import { DEFAULT_TOKEN_DAYS, MAX_TOKEN_DAYS, MAX_TOKEN_NAME, MIN_TOKEN_DAYS, TOK
 
 // "major.minor.revision+build", the build number always present.
 const VERSION = /^(0|[1-9]\d{0,2})\.(0|[1-9]\d{0,2})\.(0|[1-9]\d{0,4})\+(0|[1-9]\d{0,9})$/;
-const THING = /^cranium-[0-9a-f]{16}$/;
+// A board's thing: its SoC's 16 hex digits, or a simulated board's 8 (lib/simulated.mjs, docs/board-simulator.md).
+const THING = /^cranium-(?:[0-9a-f]{16}|sim-[0-9a-f]{8})$/;
 const JOB_ID = /^cranium-(\d{1,3})-(\d{1,3})-(\d{1,5})-b(\d{1,10})-(\d{8}T\d{6}Z)-[0-9a-f]{4}$/;
 const FILENAME = /^[A-Za-z0-9._-]{1,64}$/;
 const SHA256 = /^[0-9a-f]{64}$/;
@@ -78,7 +79,10 @@ export function requireVersion(value) {
 
 export function requireThing(value) {
   if (!isThing(value)) {
-    throw badRequest('invalid_thing', 'A board name is "cranium-" followed by 16 lowercase hex digits.');
+    throw badRequest(
+      'invalid_thing',
+      'A board name is "cranium-" followed by 16 lowercase hex digits, or "cranium-sim-" and 8.'
+    );
   }
   return value;
 }
@@ -140,7 +144,10 @@ export function requireThings(value) {
   const seen = new Set();
   for (const thing of value) {
     if (!isThing(thing)) {
-      throw badRequest('invalid_things', 'A board name is "cranium-" followed by 16 lowercase hex digits.');
+      throw badRequest(
+        'invalid_things',
+        'A board name is "cranium-" followed by 16 lowercase hex digits, or "cranium-sim-" and 8.'
+      );
     }
     if (seen.has(thing)) {
       throw badRequest('invalid_things', `${thing} is listed twice.`);

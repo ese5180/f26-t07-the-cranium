@@ -44,7 +44,8 @@ export function createIssueHandlers({ aws, now, log }, { devices }) {
     const days = requireDays(field(query, 'days'));
     const nowMs = now();
     const fromMs = nowMs - days * DAY_MS;
-    const things = await devices.groupThings();
+    // Without the simulated boards (lib/simulated.mjs): the fleet's issues.
+    const things = await devices.fleetThings();
     const range = eventRange(fromMs, nowMs + 60_000);
     const [current, parts] = await Promise.all([
       devices.loadDevices(things),

@@ -16,7 +16,8 @@
 // put into a request path or a link.
 
 const VERSION = /^(0|[1-9]\d{0,2})\.(0|[1-9]\d{0,2})\.(0|[1-9]\d{0,4})\+(0|[1-9]\d{0,9})$/;
-const THING = /^cranium-[0-9a-f]{16}$/;
+// A board's thing, or a simulated board's (docs/board-simulator.md), as cloud/api/src/lib/validate.mjs has it.
+const THING = /^cranium-(?:[0-9a-f]{16}|sim-[0-9a-f]{8})$/;
 // device_id_valid() in firmware/app/src/device.c: 1 to 32 letters and digits.
 const BOARD_NAME = /^[A-Za-z0-9]{1,32}$/;
 const DEPLOYMENT = /^cranium-(\d{1,3})-(\d{1,3})-(\d{1,5})-b(\d{1,10})-\d{8}T\d{6}Z-[0-9a-f]{4}$/;
@@ -912,6 +913,8 @@ function readDevice(raw) {
     name: isBoardName(item.name) ? item.name : null,
     // The name a release manager gave it in the console (cloud/api/src/lib/names.mjs). It leads where it is set.
     label: isBoardLabel(item.label) ? item.label : null,
+    // A simulated board (docs/board-simulator.md): only said when it is one.
+    ...(item.simulated === true ? { simulated: true } : {}),
     online: item.online === true,
     lastSeen: instant(item.lastSeen),
     fw,
@@ -1541,6 +1544,25 @@ export function compatibilityWords(release) {
 export function boardTypeLabel(type) {
   if (type === null || type === undefined || type === '') return '';
   return BOARD_LABELS[type] ?? `${type} (unknown type)`;
+}
+
+/** A simulated board as the API makes it: its thing, type, end of life, and where it connects. */
+function readSimulatedBoard(body) {
+  const item = record(body);
+  return {
+    thing: isThing(item.thing) ? item.thing : null,
+    board: text(item.board, 16),
+    expiresAt: instant(item.expiresAt),
+    endpoint: text(item.endpoint, 128),
+    downloadPrefix: text(item.downloadPrefix, 160),
+  };
+}
+
+function readSimulatedBoards(body) {
+  return list(record(body).boards)
+    .map(record)
+    .filter((item) => isThing(item.thing))
+    .map((item) => ({ thing: item.thing, expiresAt: instant(item.expiresAt), mine: item.mine === true }));
 }
 
 function readFirmware(body) {
@@ -3578,6 +3600,11 @@ export function createApi({
       return { version: text(reply.version, 32), sha256: text(reply.sha256, 64), status: text(reply.status, 16) };
     },
     tokens: async () => readTokens(await get('/api/tokens')),
+    // Simulated boards (docs/board-simulator.md, cloud/api/src/handlers/sim.mjs): the page's own and everyone's.
+    simulatedBoards: async () => readSimulatedBoards(await get('/api/sim/boards')),
+    makeSimulatedBoard: async () => readSimulatedBoard(await request('POST', '/api/sim/boards', {}, { once: true })),
+    deleteSimulatedBoard: async (thing) =>
+      record(await post(`/api/sim/boards/${checked(isThing, thing)}/delete`, {})).deleted === true,
     createToken: async ({ name, days }) => readNewToken(await post('/api/tokens', { name, days })),
     async revokeToken(id) {
       return readToken(record(await post(`/api/tokens/${checked(isTokenId, id)}/revoke`, {})).token);
@@ -5188,6 +5215,21 @@ const AUDIT_ACTIONS = {
     triedAlone: 'tried to register a board',
     icon: 'chip',
   },
+  // A simulated board, made or deleted on the Simulate page (docs/board-simulator.md).
+  'sim.create': {
+    done: 'made',
+    doneAlone: 'made a simulated board',
+    tried: 'tried to make',
+    triedAlone: 'tried to make a simulated board',
+    icon: 'chip',
+  },
+  'sim.delete': {
+    done: 'deleted',
+    doneAlone: 'deleted a simulated board',
+    tried: 'tried to delete',
+    triedAlone: 'tried to delete a simulated board',
+    icon: 'chip',
+  },
   // Board setup's Wi-Fi defaults, handed to a release manager: whether any, never which.
   'setup.wifi_defaults': {
     done: 'read the Wi-Fi defaults',
@@ -5495,6 +5537,10 @@ export const REFUSAL_WORDS = {
   already_registered: 'That board has a certificate already',
   board_mismatch: 'That board is registered as another type',
   certificate_mismatch: 'AWS IoT issued a certificate for another key',
+  // Simulated boards (cloud/api/src/handlers/sim.mjs).
+  too_many_simulated: 'That person already had as many simulated boards as one may have',
+  simulated_exists: 'A simulated board of that name was there already',
+  unknown_simulated: 'There was no simulated board of that name',
   // Board setup's Wi-Fi defaults (cloud/api/src/handlers/setup.mjs).
   wifi_defaults_unavailable: 'The console could not read its Wi-Fi defaults just then',
   wifi_defaults_invalid: 'The stored Wi-Fi defaults break the firmware’s rules',
