@@ -2107,6 +2107,83 @@ Resources:
           FIRMWARE_DOWNLOAD_PREFIX: !Sub 'https://${FirmwareBucket}.s3.${AWS::Region}.amazonaws.com/firmware/'
           # Board setup's Wi-Fi defaults (aws-wifi-defaults.mjs): the secret's ARN, never its value.
           WIFI_DEFAULTS_SECRET_ARN: !Ref WifiDefaults
+          # Simulated boards on AWS IoT (docs/board-simulator.md, phase 3.2): the role the API assumes
+          # for a simulated board's 15-minute credentials, with a session policy for that one thing.
+          SIM_BOARD_ROLE_ARN: !GetAtt SimBoardRole.Arn
+
+  # ---------------------------------------------------------------------------------
+  # A simulated board on AWS IoT (docs/board-simulator.md, "Phase 3"): the Simulate page's board talks
+  # MQTT over a WebSocket signed with short-lived credentials, which the API gets by assuming this role
+  # with a session policy for one cranium-sim-* thing (POST /api/sim/boards/{thing}/credentials, for
+  # 15 minutes). A session policy can only narrow what the role allows, and the role allows only what
+  # the device policy gives a board, on cranium-sim-* things and their topics: connect as one, publish
+  # its shadow, job and own topics, take its jobs and commands. No certificate is made for one, and the
+  # project's boards are not reachable with it. Only the API's role can assume it.
+  SimBoardRole:
+    Type: AWS::IAM::Role
+    Properties:
+      Description: 'Cranium console - a simulated board on AWS IoT, assumed by the API with a session policy'
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS: !GetAtt ApiRole.Arn
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: simulated-board
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: ConnectAsASimulatedBoard
+                Effect: Allow
+                Action: iot:Connect
+                Resource: !Sub 'arn:${AWS::Partition}:iot:${AWS::Region}:${AWS::AccountId}:client/cranium-sim-*'
+              - Sid: PublishAsASimulatedBoard
+                Effect: Allow
+                Action: iot:Publish
+                Resource:
+                  - !Sub 'arn:${AWS::Partition}:iot:${AWS::Region}:${AWS::AccountId}:topic/$aws/things/cranium-sim-*/shadow/update'
+                  - !Sub 'arn:${AWS::Partition}:iot:${AWS::Region}:${AWS::AccountId}:topic/$aws/things/cranium-sim-*/jobs/$next/get'
+                  - !Sub 'arn:${AWS::Partition}:iot:${AWS::Region}:${AWS::AccountId}:topic/$aws/things/cranium-sim-*/jobs/*/update'
+                  - !Sub 'arn:${AWS::Partition}:iot:${AWS::Region}:${AWS::AccountId}:topic/cranium/cranium-sim-*/events'
+                  - !Sub 'arn:${AWS::Partition}:iot:${AWS::Region}:${AWS::AccountId}:topic/cranium/cranium-sim-*/location'
+                  - !Sub 'arn:${AWS::Partition}:iot:${AWS::Region}:${AWS::AccountId}:topic/cranium/cranium-sim-*/memfault'
+                  - !Sub 'arn:${AWS::Partition}:iot:${AWS::Region}:${AWS::AccountId}:topic/cranium/cranium-sim-*/session'
+              - Sid: SubscribeAsASimulatedBoard
+                Effect: Allow
+                Action: iot:Subscribe
+                Resource:
+                  - !Sub 'arn:${AWS::Partition}:iot:${AWS::Region}:${AWS::AccountId}:topicfilter/$aws/things/cranium-sim-*/jobs/notify-next'
+                  - !Sub 'arn:${AWS::Partition}:iot:${AWS::Region}:${AWS::AccountId}:topicfilter/$aws/things/cranium-sim-*/jobs/$next/get/*'
+                  - !Sub 'arn:${AWS::Partition}:iot:${AWS::Region}:${AWS::AccountId}:topicfilter/$aws/things/cranium-sim-*/jobs/*/update/*'
+                  - !Sub 'arn:${AWS::Partition}:iot:${AWS::Region}:${AWS::AccountId}:topicfilter/cranium/cranium-sim-*/commands'
+              - Sid: ReceiveAsASimulatedBoard
+                Effect: Allow
+                Action: iot:Receive
+                Resource:
+                  - !Sub 'arn:${AWS::Partition}:iot:${AWS::Region}:${AWS::AccountId}:topic/$aws/things/cranium-sim-*/jobs/notify-next'
+                  - !Sub 'arn:${AWS::Partition}:iot:${AWS::Region}:${AWS::AccountId}:topic/$aws/things/cranium-sim-*/jobs/$next/get/*'
+                  - !Sub 'arn:${AWS::Partition}:iot:${AWS::Region}:${AWS::AccountId}:topic/$aws/things/cranium-sim-*/jobs/*/update/*'
+                  - !Sub 'arn:${AWS::Partition}:iot:${AWS::Region}:${AWS::AccountId}:topic/cranium/cranium-sim-*/commands'
+
+  # The API's permission to assume it, a policy of its own on the API's role: in ApiRole itself it would
+  # name SimBoardRole, which names ApiRole, and CloudFormation cannot make two resources that wait for
+  # each other.
+  ApiAssumesSimBoardRole:
+    Type: AWS::IAM::Policy
+    Properties:
+      PolicyName: assume-simulated-board
+      Roles:
+        - !Ref ApiRole
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: AssumeSimBoardRole
+            Effect: Allow
+            Action: sts:AssumeRole
+            Resource: !GetAtt SimBoardRole.Arn
 
   # ---------------------------------------------------------------------------------
   # The customer API (cloud/api/src/customer/app.mjs): what a customer reads about their own
