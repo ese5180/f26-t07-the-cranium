@@ -91,19 +91,22 @@ it: replay its commits onto a new branch from `main` and open a new pull request
 1. Change the code, and bump the version in its file. Firmware: `scripts/firmware/build.sh` takes the next unused one by itself.
 2. Add the entry at the top of its changelog. The first paragraph is what people see, at most 440 characters.
 3. Commit both with the change, in a pull request to `main`. Merging does not deploy: the console goes live at the next
-   prod deploy, when `prod` moves to that commit ([`docs/release-flow.md`](release-flow.md)). The tag then goes on the
-   deployed `prod` commit: `git tag -a console-v2.1.1 -m "<the first paragraph>"`, then `git push origin console-v2.1.1`.
-   Tags are only ever added, never moved or deleted. Where Actions is on, the tag push is also the deploy.
+   prod deploy, when `prod` moves to that commit ([`docs/release-flow.md`](release-flow.md)). Only the owner starts a prod
+   deploy, after approving its deploy package. The tag then goes on the deployed `prod` commit, with the package's summary
+   as its message: `git tag -a console-v2.1.1 -m "<the deploy package's summary>"`, then `git push origin console-v2.1.1`.
+   Tags are only ever added, never moved or deleted, and a tag deploys nothing.
 4. For a GitHub Release, `scripts/release/notes.sh <from> <to> <area>` writes the notes from the commits between two tags.
 
 Every version listed in a changelog with a commit should have its tag; most of the apps' 0.8.9 to 0.8.22 and the desktop
 app's 0.1.1 to 0.1.15 have none, and nor has the Mac app. The firmware's 1.14.1 to 1.15.0, 1.18.0, 1.19.2 and 1.19.3 are tagged.
 
-**Console tags are deploy tags.** A `console-v<version>` tag goes on the `prod` commit that was deployed
-([`release-flow.md`](release-flow.md)). Where the Deploy console workflow is on (it is off now), pushing one starts it,
-and it deploys that commit if it is on `prod` and `main` ([`docs/ci.md`](ci.md#deploying-the-console-from-github-actions)). The console's tags are `console-v2.4.3` and before,
+**Console tags mark deploys.** A `console-v<version>` tag goes on the `prod` commit that was deployed, with the deploy
+package's summary as its message ([`release-flow.md`](release-flow.md)); it deploys nothing. The Deploy console workflow,
+off now, would still start on one as it stands, which is why it has to lose that start before it is turned on again
+([`docs/ci.md`](ci.md#deploying-the-console-from-github-actions)). The console's tags are `console-v2.4.3` and before,
 `console-v2.11.0`, and `console-v2.12.0` onward made by Actions (2.13.1 has none). The versions in between, 2.4.4 to
-2.10.x, have no tag and get none afterwards: pushing one would redeploy that old version over the current console.
+2.10.x, have no tag and get none afterwards: with the workflow's tag start back, pushing one would redeploy that old version
+over the current console.
 Their commits are in the changelog.
 
 A few early firmware numbers (1.0.1, 1.0.2, 1.1.6, 1.7.3,

@@ -997,9 +997,10 @@ python3 tools/provision_device.py               # once per board
 
 Only a commit on `prod` (and `main`) is deployed, by the steps in [docs/release-flow.md](release-flow.md#a-prod-deploy):
 `cloud/deploy.sh` above, run from a checkout of `prod`, refuses any other commit, so a merge to `main` deploys nothing.
-It is the way while GitHub Actions is off, and the way to give it parameters or `--replace-signing-key`. The Deploy
-console workflow, if it is turned on again, needs no AWS sign-in and runs on a `console-v*` tag of a `prod` commit;
-anyone with write access can start it, with no approval step ([docs/ci.md](ci.md#deploying-the-console-from-github-actions)).
+It is the way while GitHub Actions is off, and the way to give it parameters or `--replace-signing-key`. A prod deploy
+happens only when the owner starts it, after approving its deploy package ([docs/release-flow.md](release-flow.md)). The
+Deploy console workflow, which needs no AWS sign-in, stays off until it follows that rule
+([docs/ci.md](ci.md#deploying-the-console-from-github-actions)).
 
 A session can end sooner than that: one on 2026-11-01 ended after about 2 hours and 20 minutes. A long
 bench run that needs AWS stops when it does.
