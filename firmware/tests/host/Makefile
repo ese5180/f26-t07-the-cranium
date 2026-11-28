@@ -136,7 +136,7 @@ $(BUILD)/cloud_events_tests: test_cloud_events.c $(SRC)/cloud/cloud_events.c $(S
 		$(SRC)/cloud/cloud.h $(SRC)/net.h $(SRC)/boot_diary.h stubs/zephyr/kernel.h $(BUILD)/cJSON.o
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARNINGS) -DCONFIG_APP_LOG_LEVEL=0 -DCONFIG_APP_CLOUD_EVENTS=1 -DCONFIG_APP_BOOT_DIARY=1 \
-		-o $@ test_cloud_events.c $(BUILD)/cJSON.o -lm
+		-DCONFIG_APP_OWN_HEARTBEAT=1 -o $@ test_cloud_events.c $(BUILD)/cJSON.o -lm
 
 # The console's commands (src/cloud/command.c), included by its test, against fakes of the main loop's queue,
 # the LEDs, the reports and the location: reading a message strictly, hostile ones above all, and what

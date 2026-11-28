@@ -360,15 +360,23 @@ and the line into the board's hourly metrics (`cloud/api/src/lib/crash.mjs`, `li
 
 | Build | Application flash free | Application RAM free |
 | --- | ---: | ---: |
-| Neither (as 1.19.3) | 38,178 | 932 |
-| Crash record only | 37,306: the record costs 872 bytes | 932: its 56 bytes are outside the application's RAM, and its JSON uses the diary's buffer |
-| Both, the 1.22.0 default | 36,986: the heartbeat line costs 320 bytes more | 932: its values and line (about 300 bytes) are on the system work queue's stack, of 4 KiB |
+| Neither option (as 1.19.3) | 38,178 | 932 |
+| Crash record only | 37,322: the record costs 856 bytes | 932: its 56 bytes are outside the application's RAM, and its JSON uses the diary's buffer |
+| Both, the 1.22.0 default | 36,986: the heartbeat line costs 336 bytes more, its board-log source included | 932: its values and line (about 300 bytes) are on the system work queue's stack, of 4 KiB |
+
+Measured with both options off (38,162 then, as the `metrics` source of the board log was still built in: 16 bytes)
+and with the crash record alone (37,306, the same), before that source moved under the heartbeat's option.
 
 Both together cost 1,192 bytes of flash and no RAM. The application's flash floor in `tools/memory_budgets.json` is
 37,888, so the default build is 902 bytes under it, and so is the firmware job of local CI. The floor is not changed
-here: that is the owner's call. The ways out: lower the floor to 36,864 (two 512-byte steps, 122 bytes to spare); or
-turn the heartbeat line off by default (`CONFIG_APP_OWN_HEARTBEAT`), which still leaves the crash record 582 bytes under
-the floor; or find the bytes elsewhere in the image. The RAM floor, 900, holds in every case.
+here: that is the owner's call. The ways out:
+
+- Lower the floor to 36,864 (two 512-byte steps), which leaves 122 bytes to spare with both.
+- Turn the heartbeat line off by default (`CONFIG_APP_OWN_HEARTBEAT`): 336 bytes back, but the crash record alone,
+  37,322 free, is still 566 bytes under the floor and also under one step down (37,376), so it needs the same floor.
+- Find the bytes elsewhere in the image.
+
+The RAM floor, 900, holds in every case.
 
 **Not yet**: the function names (the release's symbols in our cloud, stage 4), the stacks of a whole coredump (stage
 6, in Memfault's region once Memfault is disconnected), and a log ring buffer with a crash. **On a board** (not run
