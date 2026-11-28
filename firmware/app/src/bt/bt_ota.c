@@ -830,8 +830,7 @@ static void say_what_happened(void)
 
 #if defined(CONFIG_APP_BT_STATIC_PASSKEY)
 	if (what & SAY_OWN_KEY) {
-		console_event("BT", "pairing with the board's own passkey, which the console has: it is "
-				    "never shown here");
+		console_event("BT", "pairing with the board's own passkey: it is never shown here");
 	}
 #endif
 
