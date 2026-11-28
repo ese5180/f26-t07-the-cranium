@@ -1,14 +1,14 @@
 /*
  * Our own record of a crash, from 1.22.0 (docs/memfault.md, "Our own crash record and heartbeat"):
- * stage 3 of our own Memfault (docs/own-observability.md). Memfault's coredump stays as it is; this
- * is the part of it that the console's own Issues need, in a format of this firmware's, so that it
- * does not depend on the SDK's.
+ * stage 3 of our own diagnostics (docs/own-observability.md), in a format of this firmware's and with
+ * no Memfault code in it or under it.
  *
- * On a fault, src/mflt/mflt.c fills one of these in the 56 bytes of RAM that outlive the reset
- * (CRASH_RECORD in the board's overlay, after Memfault's coredump). After the restart the diary's
- * report sends it to the shadow as "crash", on every connection: the cloud makes one event of a
- * crash it has not seen, by its boot number. Nothing here reads a register or any memory; the caller
- * hands it what it read, so all of it runs on the build machine too (tests/host/test_crash_record.c).
+ * On a fault, src/own/own_crash.c, from Zephyr's fatal error hook (k_sys_fatal_error_handler()), fills
+ * one of these in the 56 bytes of RAM that outlive the reset (CRASH_RECORD in the board's overlay) and
+ * restarts the board. After the restart the diary's report sends it to the shadow as "crash", on every
+ * connection: the cloud makes one event of a crash it has not seen, by its boot number. Nothing here
+ * reads a register or any memory; the caller hands it what it read, so all of it runs on the build
+ * machine too (tests/host/test_crash_record.c).
  */
 
 #ifndef CRASH_RECORD_H_
@@ -99,6 +99,32 @@ struct crash_input {
 /* CFSR bits that say MMFAR and BFAR hold the address of the fault. */
 #define CRASH_CFSR_MMARVALID (1u << 7)
 #define CRASH_CFSR_BFARVALID (1u << 15)
+
+/* The usage fault of a stack that ran into its limit register (UFSR STKOF). */
+#define CRASH_CFSR_STKOF (1u << 20)
+
+/*
+ * Zephyr's reasons for a fatal error (K_ERR_* in <zephyr/fatal_types.h>), the ones that say more than the
+ * exception does: own_crash.c checks that they are Zephyr's numbers.
+ */
+#define CRASH_ZEPHYR_STACK_CHK_FAIL 2
+#define CRASH_ZEPHYR_KERNEL_OOPS    3
+#define CRASH_ZEPHYR_KERNEL_PANIC   4
+
+/* The exceptions, by their number in IPSR while the fault is handled. */
+#define CRASH_VECTOR_NMI        2
+#define CRASH_VECTOR_HARDFAULT  3
+#define CRASH_VECTOR_MEMMANAGE  4
+#define CRASH_VECTOR_BUSFAULT   5
+#define CRASH_VECTOR_USAGEFAULT 6
+
+/*
+ * Why it crashed, from what the fatal error hook has: Zephyr's reason, the exception being handled
+ * (IPSR), CFSR, and whether a failed __ASSERT() asked for it (own_crash.c's assert_post_action()). A
+ * stack overflow and an assert first, then k_panic() and k_oops(), then the exception.
+ */
+enum crash_reason crash_reason_of(unsigned int zephyr_reason, uint32_t vector, uint32_t cfsr,
+				  bool asserted);
 
 /*
  * Whether the halfwords before a return address (crash_input.code_before()) end in a call: a BL, or

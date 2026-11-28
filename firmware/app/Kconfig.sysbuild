@@ -45,4 +45,14 @@ config APP_BT_OTA
 	  network core has to run the Bluetooth controller, so sysbuild.conf selects that too, and
 	  it has to be flashed over the debug port.
 
+# The Memfault SDK in the application, from 1.22.0 only when asked for (docs/memfault.md):
+# scripts/firmware/build.sh --memfault gives -DSB_CONFIG_APP_MEMFAULT=y.
+config APP_MEMFAULT
+	bool "Memfault in the application, for the course's Memfault demonstration"
+	help
+	  Adds memfault.conf and memfault.overlay to the application: the Memfault SDK, its coredump
+	  and reboot reason in RAM of their own, and its chunks over AWS IoT (src/mflt/mflt.c), as from
+	  1.14.0 to 1.21.x. Off, the default, the application has our own crash record and hourly
+	  heartbeat line instead (src/own/own.h), with no Memfault code.
+
 source "share/sysbuild/Kconfig"

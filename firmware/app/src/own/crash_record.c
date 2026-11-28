@@ -30,6 +30,34 @@ bool crash_is_call(uint32_t before)
 	return (second & 0xff87u) == 0x4780u;
 }
 
+enum crash_reason crash_reason_of(unsigned int zephyr_reason, uint32_t vector, uint32_t cfsr,
+				  bool asserted)
+{
+	if (zephyr_reason == CRASH_ZEPHYR_STACK_CHK_FAIL || (cfsr & CRASH_CFSR_STKOF)) {
+		return CRASH_STACK_OVERFLOW;
+	}
+	if (asserted) {
+		return CRASH_ASSERT;
+	}
+	if (zephyr_reason == CRASH_ZEPHYR_KERNEL_PANIC || zephyr_reason == CRASH_ZEPHYR_KERNEL_OOPS) {
+		return CRASH_PANIC;
+	}
+	switch (vector) {
+	case CRASH_VECTOR_NMI:
+		return CRASH_NMI;
+	case CRASH_VECTOR_HARDFAULT:
+		return CRASH_HARDFAULT;
+	case CRASH_VECTOR_MEMMANAGE:
+		return CRASH_MEMMANAGE;
+	case CRASH_VECTOR_BUSFAULT:
+		return CRASH_BUSFAULT;
+	case CRASH_VECTOR_USAGEFAULT:
+		return CRASH_USAGEFAULT;
+	default:
+		return CRASH_UNKNOWN;
+	}
+}
+
 static bool is_return_address(const struct crash_input *input, uint32_t word)
 {
 	uint32_t address = word & ~1u;

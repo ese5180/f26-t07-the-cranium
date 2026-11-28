@@ -129,38 +129,26 @@
 };
 
 /*
- * From 1.14.0 the application has 396 KiB of it, and the next 4 KiB hold what Memfault keeps
- * across a reset (docs/memfault.md): the reason of the reboot and the coredump of a crash. They
- * are their own memory regions, so every image from 1.14.0 has them at these same addresses, and a
- * coredump or a reason outlives a revert to another such image. Nothing initialises them: the
- * linker gives them NOLOAD sections, and the SDK checks what it finds there for its own magic.
- * From 1.22.0 the next 56 bytes hold our own record of a crash (src/mflt/crash_record.h), and the
- * last 8 stay unused. MCUboot, and the application before 1.14.0, set up a C library heap that runs
- * to the end of the 400 KiB, and that writes its end marker into those last 8 bytes at every boot;
- * the heap's allocations start at its other end. MCUboot's own RAM ends below 0x20006000. The
- * record carries a magic number and a check, so what an older image left there is never taken for
- * one. This is RAM only: the flash layout, which firmware/app/flash_layout.py checks, is
- * unchanged, so this goes over the air.
+ * The application has the first 400 KiB of it but the last 64 bytes. From 1.22.0 those hold our own
+ * record of a crash (src/own/crash_record.h): 56 bytes in their own memory region, at the same address
+ * in every image from 1.22.0, so that it outlives the restart and a revert to another such image.
+ * Nothing initialises it: the linker gives it a NOLOAD section, and the record carries a magic
+ * number and a check, so what an older image left there is never taken for one. The last 8 bytes
+ * stay unused: MCUboot, and the application before 1.14.0, set up a C library heap that runs to the
+ * end of the 400 KiB and writes its end marker there at every boot; the heap's allocations start
+ * at its other end. MCUboot's own RAM ends below 0x20006000.
+ *
+ * From 1.14.0 to 1.21.x the application had 396 KiB, and the next 4 KiB held what Memfault keeps
+ * across a reset, its reboot reason and its coredump. A build with Memfault still has them at those
+ * addresses (firmware/app/memfault.overlay, docs/memfault.md); the default build gives them back to
+ * the application. This is RAM only: the flash layout, which firmware/app/flash_layout.py checks, is
+ * unchanged, so either goes over the air.
  */
 &sram0_ns_app {
-	reg = <0x0 0x63000>;
+	reg = <0x0 0x63fc0>;
 };
 
 &sram0_ns {
-	/* 0x2006f000 */
-	sram0_ns_mflt_reboot: sram@63000 {
-		compatible = "zephyr,memory-region", "mmio-sram";
-		reg = <0x63000 0x40>;
-		zephyr,memory-region = "MFLT_REBOOT";
-	};
-
-	/* 0x2006f040 to 0x2006ffc0 */
-	sram0_ns_mflt_coredump: sram@63040 {
-		compatible = "zephyr,memory-region", "mmio-sram";
-		reg = <0x63040 0xf80>;
-		zephyr,memory-region = "MFLT_COREDUMP";
-	};
-
 	/* 0x2006ffc0 to 0x2006fff8, from 1.22.0 */
 	sram0_ns_crash_record: sram@63fc0 {
 		compatible = "zephyr,memory-region", "mmio-sram";

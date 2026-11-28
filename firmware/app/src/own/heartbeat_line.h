@@ -1,13 +1,13 @@
 /*
  * Our own hourly heartbeat, from 1.22.0 (docs/memfault.md, "Our own crash record and heartbeat"):
- * stage 3 of our own Memfault (docs/own-observability.md). When the Memfault SDK takes its hourly
- * heartbeat, src/mflt/mflt.c reads the same metrics and sends them to the board log as one line with
- * the tag "metrics", which the cloud keeps as a time series of the board's:
+ * stage 3 of our own diagnostics (docs/own-observability.md). src/own/own_heartbeat.c counts what this
+ * firmware does, with no Memfault code, and once an hour sends it to the board log as one line with the
+ * tag "metrics", which the cloud keeps as a time series of the board's:
  *
- *   1 3600000,3598012,3600000,0,0,120,0,-58,1234,1024,5012,1,0,0,0,0,0
+ *   1 3600000,3598012,3600000,0,0,120,0,-58,,1024,5012,1,0,0,0,0,
  *
  * The format number, a space, then the values in the order of enum heartbeat_metric, comma-separated,
- * each empty when the SDK has none this hour (a counter that never moved, a reading that failed). A
+ * each empty when there is none this hour (a reading that failed, or one this build does not take). A
  * new metric goes at the end, and a new format number only when one changes its meaning or is
  * taken out, so the cloud reads every format it has ever seen. Digits, commas and a minus: nothing
  * a person typed and nothing secret, so the line is sent as it is.
@@ -38,9 +38,9 @@ enum heartbeat_metric {
 	HB_SYNC_FAILED,
 	/* The Wi-Fi signal, dBm, at the last reading. */
 	HB_WIFI_RSSI,
-	/* CPU in use, hundredths of a percent. */
+	/* CPU in use, hundredths of a percent: none from 1.22.0, which keeps no run-time statistics. */
 	HB_CPU_PCT_X100,
-	/* The least free stack of the timer thread, bytes. */
+	/* The least free stack of the system work queue's thread, bytes. */
 	HB_TIMER_STACK_FREE,
 	/* Supply voltage, mV, and whether USB powers the board. */
 	HB_SUPPLY_MV,
@@ -49,6 +49,7 @@ enum heartbeat_metric {
 	HB_OTA_FAILURES,
 	HB_OTA_REFUSALS,
 	HB_STUCK_RESTARTS,
+	/* Memfault chunks sent again: only in a build with Memfault, so none from our own heartbeat. */
 	HB_CHUNK_RETRIES,
 	HB_METRICS,
 };

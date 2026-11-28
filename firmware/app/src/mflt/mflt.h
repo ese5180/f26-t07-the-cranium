@@ -1,16 +1,18 @@
 /*
  * Memfault, from 1.14.0 (docs/memfault.md): the device ID, the chunks over AWS IoT
- * (src/mflt/mflt_link.h), this firmware's metrics and trace events, and why it restarts itself.
+ * (src/mflt/mflt_link.h), this firmware's metrics and trace events, and why it restarts itself. From
+ * 1.22.0 only in a build with Memfault (CONFIG_APP_MEMFAULT, firmware/app/memfault.conf).
  *
- * Without CONFIG_APP_MEMFAULT every function here does nothing, so the rest of the firmware calls
- * them as they are. Unless it says otherwise, a function is for the main loop only.
+ * The default build has our own instead (src/own/own.h): there, with CONFIG_APP_OWN_HEARTBEAT, the calls
+ * that count what this firmware does go to src/own/own_heartbeat.c, for our own hourly heartbeat line.
+ * Every other function here, and all of them in a build with neither, does nothing, so the rest of the
+ * firmware calls them as they are. Unless it says otherwise, a function is for the main loop only.
  */
 
 #ifndef MFLT_H_
 #define MFLT_H_
 
 #include <stdbool.h>
-#include <stddef.h>
 #include <stdint.h>
 
 /* Why this firmware is about to restart the board itself. */
@@ -57,14 +59,6 @@ void mflt_heartbeat_now(void);
 /* The cloud's answer for chunk seq, from the MQTT library's thread (command.c). */
 void mflt_on_answer(uint16_t seq);
 
-#if defined(CONFIG_APP_OWN_CRASH_RECORD)
-/*
- * From 1.22.0: our own record of the last crash as {"crash":{...}} (src/mflt/crash_record.h), for the
- * diary's report. Returns its length, 0 when there is none, or -1 if buf is too short.
- */
-int mflt_crash_json(char *buf, size_t len);
-#endif
-
 /* Right before the board restarts itself, from any thread. */
 void mflt_reboot_mark(enum mflt_reboot why);
 
@@ -84,8 +78,9 @@ void mflt_note_update_started(void);
  */
 void mflt_note_update_end(enum mflt_update_end end, const char *reason, const char *detail);
 
-#else
+#else /* !CONFIG_APP_MEMFAULT */
 
+/* Memfault's own: its device ID, its chunks and its reboot reasons. */
 static inline void mflt_init(void)
 {
 }
@@ -97,6 +92,37 @@ static inline void mflt_on_cloud_up(void)
 static inline void mflt_on_cloud_down(void)
 {
 }
+
+static inline void mflt_drain_now(void)
+{
+}
+
+static inline void mflt_on_answer(uint16_t seq)
+{
+	(void)seq;
+}
+
+static inline void mflt_reboot_mark(enum mflt_reboot why)
+{
+	(void)why;
+}
+
+#if defined(CONFIG_APP_OWN_HEARTBEAT)
+
+/* From 1.22.0 our own hourly heartbeat counts these: src/own/own_heartbeat.c. */
+void mflt_on_net_up(void);
+void mflt_on_net_down(void);
+void mflt_on_tick(void);
+/* Send our own heartbeat line now, of the time since the last: the memfault command. */
+void mflt_heartbeat_now(void);
+/* From the MQTT library's thread (cloud.c). */
+void mflt_note_cloud_connected(void);
+void mflt_note_cloud_lost(void);
+void mflt_note_report(bool sent);
+void mflt_note_update_started(void);
+void mflt_note_update_end(enum mflt_update_end end, const char *reason, const char *detail);
+
+#else
 
 static inline void mflt_on_net_up(void)
 {
@@ -110,22 +136,8 @@ static inline void mflt_on_tick(void)
 {
 }
 
-static inline void mflt_drain_now(void)
-{
-}
-
 static inline void mflt_heartbeat_now(void)
 {
-}
-
-static inline void mflt_on_answer(uint16_t seq)
-{
-	(void)seq;
-}
-
-static inline void mflt_reboot_mark(enum mflt_reboot why)
-{
-	(void)why;
 }
 
 static inline void mflt_note_cloud_connected(void)
@@ -152,6 +164,8 @@ static inline void mflt_note_update_end(enum mflt_update_end end, const char *re
 	(void)reason;
 	(void)detail;
 }
+
+#endif /* CONFIG_APP_OWN_HEARTBEAT */
 
 #endif /* CONFIG_APP_MEMFAULT */
 
