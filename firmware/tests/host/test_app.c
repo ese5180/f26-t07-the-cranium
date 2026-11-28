@@ -63,6 +63,12 @@ static struct {
 	bool has_settings;
 	enum ota_state ota;
 	bool cloud_up;
+	/* A jobs message waits (cloud_job_message_get()), and how many reached the update manager. */
+	bool job_waiting;
+	int job_messages;
+	/* The Bluetooth relay, in the CONFIG_APP_BLE_RELAY build of these tests. */
+	bool relay_channel;
+	bool relayed;
 	int factory_resets;
 	int reboots;
 	int panics;
@@ -654,16 +660,41 @@ int cloud_jobs_request_next(void)
 bool cloud_job_message_get(enum cloud_job_message *kind, enum ota_job_result *result,
 			   const struct ota_job **job)
 {
-	ARG_UNUSED(kind);
-	ARG_UNUSED(result);
-	ARG_UNUSED(job);
-	return false;
+	static const struct ota_job none;
+
+	*kind = CLOUD_JOB_NOTIFY_NEXT;
+	*result = OTA_JOB_NONE;
+	*job = &none;
+	return board.job_waiting;
 }
 
 bool cloud_job_message_done(void)
 {
+	board.job_waiting = false;
 	return false;
 }
+
+#if defined(CONFIG_APP_BLE_RELAY)
+int ble_relay_init(void)
+{
+	return 0;
+}
+
+bool ble_relay_on_tick(void)
+{
+	return false;
+}
+
+bool ble_relay_is_ready(void)
+{
+	return board.relay_channel;
+}
+
+bool cloud_is_relayed(void)
+{
+	return board.relayed;
+}
+#endif
 
 int ota_init(void)
 {
@@ -680,6 +711,7 @@ void ota_on_job_message(enum cloud_job_message kind, enum ota_job_result result,
 	ARG_UNUSED(kind);
 	ARG_UNUSED(result);
 	ARG_UNUSED(job);
+	board.job_messages++;
 }
 
 void ota_on_job_ack(char kind, uint16_t sequence, bool accepted, bool permanent)
@@ -1161,6 +1193,45 @@ static void test_the_board_joins_at_boot_whenever_a_network_is_stored(void)
 	run_loop();
 	CHECK(board.connect_requests == 2);
 }
+
+#if defined(CONFIG_APP_BLE_RELAY)
+/*
+ * No firmware comes over the Bluetooth relay (docs/ble-relay.md): an offer that arrives over it waits, queued in
+ * AWS IoT, until the board is on Wi-Fi. An update already under way takes its messages whichever way they come.
+ */
+static void test_a_job_offer_waits_while_the_cloud_is_relayed(void)
+{
+	const struct app_event message = { .type = APP_EVENT_JOB_MESSAGE };
+
+	boot(DEVICE_BOOT_OPERATING, false, true, true);
+	board.cloud_up = true;
+	board.relayed = true;
+	board.job_waiting = true;
+	handle(&message);
+	CHECK(board.job_messages == 0);
+	CHECK(!board.job_waiting);
+
+	board.relayed = false;
+	board.job_waiting = true;
+	handle(&message);
+	CHECK(board.job_messages == 1);
+
+	board.relayed = true;
+	board.ota = OTA_REFRESHING;
+	board.job_waiting = true;
+	handle(&message);
+	CHECK(board.job_messages == 2);
+}
+
+/* A relay channel is somewhere to connect to when Wi-Fi is down, as Wi-Fi is. */
+static void test_a_relay_channel_is_an_uplink(void)
+{
+	boot(DEVICE_BOOT_OPERATING, false, true, true);
+	CHECK(!uplink_is_up());
+	board.relay_channel = true;
+	CHECK(uplink_is_up());
+}
+#endif
 
 static void test_button_2(void)
 {
@@ -3444,6 +3515,10 @@ int main(void)
 	test_factory_mode_stays_off_the_network();
 	test_the_board_joins_at_boot_whenever_a_network_is_stored();
 	test_button_2();
+#if defined(CONFIG_APP_BLE_RELAY)
+	test_a_job_offer_waits_while_the_cloud_is_relayed();
+	test_a_relay_channel_is_an_uplink();
+#endif
 #if defined(CONFIG_APP_BT_OTA)
 	test_a_button_goes_to_bluetooth_first();
 #if defined(CONFIG_APP_BT_STATIC_PASSKEY)

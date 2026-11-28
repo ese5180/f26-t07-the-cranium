@@ -22,6 +22,7 @@
 #include "app_events.h"
 #include "ble_relay_policy.h"
 #include "ble_relay_proto.h"
+#include "ble_relay_uuid.h"
 #include "bt_ota.h"
 #include "cloud.h"
 #include "console.h"
@@ -55,9 +56,10 @@ BUILD_ASSERT(RX_SIZE >= RX_MPS, "the ring must hold one segment at least");
 #define RX_MTU  (BLE_RELAY_HEADER_LEN + BLE_RELAY_PAYLOAD_MAX)
 /* The largest SDU the board sends, its frame header included: one ACL buffer's worth. */
 #define TX_SDU  247
-#define TX_DATA (TX_SDU - BLE_RELAY_HEADER_LEN)
-BUILD_ASSERT(BLE_RELAY_HEADER_LEN + 2 + BLE_RELAY_HOST_MAX <= TX_SDU, "OPEN must fit one SDU");
-BUILD_ASSERT(BLE_RELAY_HEADER_LEN + 4 + BLE_RELAY_NAME_MAX <= TX_SDU, "HELLO must fit one SDU");
+/* A phone whose channel takes less than the longest OPEN cannot relay: it is let go when the channel opens. */
+#define TX_MTU_MIN (BLE_RELAY_HEADER_LEN + 2 + BLE_RELAY_HOST_MAX)
+BUILD_ASSERT(TX_MTU_MIN <= TX_SDU, "OPEN must fit one SDU");
+BUILD_ASSERT(BLE_RELAY_HEADER_LEN + 4 + BLE_RELAY_NAME_MAX <= TX_MTU_MIN, "HELLO must fit one SDU");
 
 /* 192.0.2.1 (TEST-NET-1, RFC 5737): routed nowhere, so nothing but the relay socket takes it. */
 static const uint8_t relay_address[4] = { 192, 0, 2, 1 };
@@ -220,6 +222,12 @@ static void on_chan_connected(struct bt_l2cap_chan *chan)
 	uint32_t actions;
 
 	ARG_UNUSED(chan);
+
+	/* An SDU over the phone's MTU would be refused (-EMSGSIZE): one too small for OPEN cannot relay. */
+	if (relay_chan.tx.mtu < TX_MTU_MIN) {
+		(void)bt_l2cap_chan_disconnect(&relay_chan.chan);
+		return;
+	}
 
 	(void)atomic_set(&channel_open, 1);
 	key = k_spin_lock(&lock);
@@ -425,7 +433,8 @@ static ssize_t relay_recvfrom(void *obj, void *buf, size_t max_len, int flags,
 static ssize_t relay_sendto(void *obj, const void *data, size_t len, int flags,
 			    const struct net_sockaddr *dest_addr, net_socklen_t addrlen)
 {
-	size_t chunk = MIN(len, TX_DATA);
+	/* As much as one SDU takes: ours, or the phone's MTU if that is less. */
+	size_t chunk = MIN(len, MIN(TX_SDU, relay_chan.tx.mtu) - BLE_RELAY_HEADER_LEN);
 	struct net_buf *buf;
 	k_spinlock_key_t key;
 	bool nonblock;
@@ -917,6 +926,12 @@ bool ble_relay_on_tick(void)
 	channel = session.channel;
 	k_spin_unlock(&lock, key);
 	carry_out(actions, K_MSEC(100));
+	/* Credits whose PDU found no buffer: nothing else gives them again while the ring stays empty. */
+	give_credits();
+
+	if (channel && !said_channel) {
+		console_event("RELAY", "channel open: the phone takes SDUs of %u bytes", relay_chan.tx.mtu);
+	}
 
 	if (state != said_state || channel != said_channel) {
 		if (state == BLE_RELAY_ENDED) {
