@@ -43,7 +43,7 @@
  * No AWS here, and no clock: the caller passes the time and the random digits.
  */
 
-import { CRASH_FRAMES_MAX, crashText } from './crash.mjs';
+import { CRASH_FRAMES_MAX, crashText, sameCrash } from './crash.mjs';
 import { BOARD_NAME, readReported } from './shadow.mjs';
 import { isThing, parseJobId, strictVersion } from './validate.mjs';
 
@@ -111,8 +111,8 @@ const FIELDS = Object.freeze({
   // the program counter in hex, and the function it was in. Read back and grouped now; sent later.
   pc: (value) => typeof value === 'string' && FAULT_PC.test(value),
   frame: (value) => typeof value === 'string' && FAULT_FRAME.test(value),
-  // From console 2.32.0, the rest of what our own copy of a board's Memfault coredump says (lib/mflt-decode.mjs
-  // crashOf): the registers, the return addresses found on the stack and the functions they are in.
+  // From firmware 1.22.0, the rest of the board's own crash record (lib/crash.mjs): the registers, the
+  // return addresses found on the stack, and the boot that crashed.
   lr: (value) => typeof value === 'string' && FAULT_PC.test(value),
   sp: (value) => typeof value === 'string' && FAULT_PC.test(value),
   cfsr: (value) => typeof value === 'string' && FAULT_PC.test(value),
@@ -121,10 +121,7 @@ const FIELDS = Object.freeze({
     Array.isArray(value) &&
     value.length <= CRASH_FRAMES_MAX &&
     value.every((frame) => typeof frame === 'string' && FAULT_PC.test(frame)),
-  calls: (value) =>
-    Array.isArray(value) &&
-    value.length <= CRASH_FRAMES_MAX &&
-    value.every((name) => name === '' || (typeof name === 'string' && FAULT_FRAME.test(name))),
+  boot: int(0, 2 ** 32),
 });
 
 /** An own property of a plain object, or undefined. */
@@ -351,6 +348,16 @@ export function changesBetween(previousReported, currentReported) {
   }
   if (news !== null) changes.push(news);
 
+  // From firmware 1.22.0, the board's own record of its last crash (lib/crash.mjs). It comes with
+  // every connection, so it is news only when it is another crash than the one before.
+  const crash = now.crash ?? null;
+  if (crash !== null && !sameCrash(before.crash ?? null, crash)) {
+    const { boot, version, reason, pc, lr, sp, cfsr, far, frames } = crash;
+    changes.push(
+      change('restart', 'fault', crashText(crash), { boot, version, reason, pc, lr, sp, cfsr, far, frames }, 'warn')
+    );
+  }
+
   if (now.fw !== null && before.fw?.version !== now.fw.version) {
     const { version, confirmed } = now.fw;
     changes.push(
@@ -531,26 +538,6 @@ function eventItem(thing, atMs, random, { kind, what, level, text, fields }) {
     if (Object.hasOwn(FIELDS, name) && FIELDS[name](value)) item[name] = value;
   }
   return item;
-}
-
-/**
- * The event of one crash, from our own copy of a board's Memfault coredump (lib/mflt-decode.mjs crashOf,
- * lib/own-memfault.mjs): a restart, what `fault`, with its reason, registers, return addresses and functions.
- */
-export function faultItem(thing, atMs, random, crash) {
-  const fields = {
-    reason: crash.reason,
-    pc: crash.pc,
-    lr: crash.lr,
-    sp: crash.sp,
-    frames: crash.frames,
-  };
-  if (crash.version) fields.version = crash.version;
-  if (crash.cfsr) fields.cfsr = crash.cfsr;
-  if (crash.far) fields.far = crash.far;
-  if (crash.frame) fields.frame = crash.frame;
-  if (crash.calls?.some(Boolean)) fields.calls = crash.calls.map((name) => name ?? '');
-  return eventItem(thing, atMs, random, change('restart', 'fault', crashText(crash), fields, 'warn'));
 }
 
 function draw(randomHex) {

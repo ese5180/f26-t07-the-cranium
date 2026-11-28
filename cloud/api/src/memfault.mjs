@@ -8,17 +8,6 @@
  */
 
 import { createMemfaultStore } from './aws-memfault.mjs';
-import { createOwnCopyStore } from './aws-own-memfault.mjs';
 import { createForwarder } from './forwarder.mjs';
-import { createOwnCopy } from './lib/own-memfault.mjs';
 
-const log = (line) => console.log(JSON.stringify(line));
-const ownStore = createOwnCopyStore(process.env);
-
-export const handler = createForwarder({
-  store: createMemfaultStore(process.env),
-  log,
-  // Our own copy of what Memfault is given (stage 3 of our own Memfault), when the stack gives this function
-  // the events table and the firmware bucket.
-  keepCopy: ownStore === null ? null : createOwnCopy({ store: ownStore, log }),
-});
+export const handler = createForwarder({ store: createMemfaultStore(process.env) });

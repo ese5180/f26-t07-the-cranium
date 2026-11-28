@@ -1738,12 +1738,6 @@ Resources:
                 Effect: Allow
                 Action: s3:PutObject
                 Resource: !Sub '${FirmwareBucket.Arn}/firmware/*'
-              # From console 2.32.0, a release's symbols (cloud/api/src/lib/symbols.mjs), which our own copy of
-              # the boards' Memfault data reads its coredumps and heartbeats with.
-              - Sid: StoreSymbols
-                Effect: Allow
-                Action: s3:PutObject
-                Resource: !Sub '${FirmwareBucket.Arn}/symbols/*'
               # Read an image, to hand it to a release manager's phone app for an update
               # over Bluetooth. The bucket still refuses a revoked one.
               - Sid: ReadFirmware
@@ -2550,11 +2544,8 @@ Resources:
       LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-memfault'
       RetentionInDays: 90
 
-  # It may write to its log, read the project key, and answer a board on its commands topic. From console
-  # 2.32.0, for our own copy of what it forwards (cloud/api/src/lib/own-memfault.mjs): the boards' own items of
-  # the events table (pk cranium-*), to keep a message until its last chunk and put the fault events and hourly
-  # metrics it makes, and a read of the builds' symbols (symbols/*) in the firmware bucket. Nothing else: no
-  # other table, secret, prefix or topic.
+  # It may write to its log, read the project key, and answer a board on its commands topic.
+  # Nothing else: no table, no other secret, no other topic.
   MemfaultRole:
     Type: AWS::IAM::Role
     Properties:
@@ -2584,21 +2575,6 @@ Resources:
                 Effect: Allow
                 Action: iot:Publish
                 Resource: !Sub 'arn:${AWS::Partition}:iot:${AWS::Region}:${AWS::AccountId}:topic/cranium/cranium-*/commands'
-              - Sid: KeepOwnCopy
-                Effect: Allow
-                Action:
-                  - dynamodb:GetItem
-                  - dynamodb:PutItem
-                  - dynamodb:DeleteItem
-                Resource: !GetAtt EventsTable.Arn
-                Condition:
-                  ForAllValues:StringLike:
-                    dynamodb:LeadingKeys:
-                      - 'cranium-*'
-              - Sid: ReadSymbols
-                Effect: Allow
-                Action: s3:GetObject
-                Resource: !Sub '${FirmwareBucket.Arn}/symbols/*'
 
   MemfaultFn:
     Type: AWS::Lambda::Function
@@ -2620,8 +2596,6 @@ Resources:
         Variables:
           MEMFAULT_KEY_SECRET_ARN: !Ref MemfaultProjectKey
           MEMFAULT_CHUNKS_HOST: !Ref MemfaultChunksHost
-          EVENTS_TABLE: !Ref EventsTable
-          FIRMWARE_BUCKET: !Ref FirmwareBucket
 
   # A chunk is never tried again here: the board sends it again when no answer comes, and two tries
   # at once could put a board's chunks out of order.

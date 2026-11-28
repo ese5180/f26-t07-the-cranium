@@ -8,7 +8,7 @@
  *   what "stuck"                     the board restarted itself for being stuck: { reason }
  *   what "restarted" or "boot"       a reset whose cause has a bad bit (BAD_CAUSES): the
  *                                    watchdog, a brownout, a lockup, ...
- *   what "fault"                     a coredump, from our own copy of the board's Memfault data (stage 3)
+ *   what "fault"                     a fault the firmware reports with its reboot (stage 3, firmware 1.22.0)
  *
  * A restart by the reset pin, by software (an update, a command) or by a loss of power is
  * not an issue. The same restart can be reported twice, as "restarted" and then as "boot" when
@@ -139,8 +139,8 @@ export function withVersions(events, current = null) {
       if (Date.parse(event.at) - restarted.at <= BOOT_AFTER_RESTART_MS) on = restarted.version ?? on;
       restarted = null;
     } else if (event.kind === 'restart' && event.what === 'fault' && typeof event.version === 'string') {
-      // A coredump (console 2.32.0, our own copy of the board's Memfault data) names the image that crashed.
-      // It may come after an update, or from an older image the bootloader put back, so it wins.
+      // The board's own crash record (firmware 1.22.0) names the image that crashed. It may come after
+      // an update, or from an older image the bootloader put back, so it wins over what ran before.
       on = event.version;
     }
     if (isFirmware && typeof event.version === 'string') {
@@ -201,15 +201,12 @@ export function groupIssues(boards) {
         issues.set(id, { id, signature: made.signature, type: made.type, title: made.title, occurrences: [] });
       }
       const occurrence = { at: event.at, thing, version, text: event.text };
-      // A fault from our own copy of the board's Memfault coredump (console 2.32.0): its registers, return
-      // addresses and, with the build's symbols, the functions.
+      // A fault from the board's own crash record (firmware 1.22.0): its registers and return addresses.
       if (event.what === 'fault') {
         const fault = {};
-        for (const name of ['pc', 'lr', 'sp', 'cfsr', 'far', 'frame']) {
+        for (const name of ['pc', 'lr', 'sp', 'cfsr', 'far'])
           if (typeof event[name] === 'string') fault[name] = event[name];
-        }
         if (Array.isArray(event.frames)) fault.frames = [...event.frames];
-        if (Array.isArray(event.calls)) fault.calls = [...event.calls];
         if (Object.keys(fault).length > 0) occurrence.fault = fault;
       }
       issues.get(id).occurrences.push(occurrence);

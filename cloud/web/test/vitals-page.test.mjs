@@ -333,7 +333,7 @@ test("a board's page shows its tiles, its days and its versions, with links to t
   assert.equal(one(waiting, 'a.back').getAttribute('href'), '#/vitals');
 });
 
-test("a board's hourly heartbeat, from our own copy of its Memfault data: what it adds up to, and a chart of each hour", () => {
+test("a board's own hourly heartbeat (firmware 1.22.0): what it adds up to, and a chart of each hour", () => {
   const hour = (at, fields) => ({
     at,
     format: 1,
@@ -406,7 +406,7 @@ test("a board's hourly heartbeat, from our own copy of its Memfault data: what i
       )
     )
   );
-  assert.match(textOf(none), /No hourly heartbeats in these 7 days\. They come with the board's Memfault data/);
+  assert.match(textOf(none), /No hourly heartbeats in these 7 days\. A board sends them from firmware 1\.22\.0\./);
   const unread = draw(
     vitals.boardVitalsView(
       ctx(

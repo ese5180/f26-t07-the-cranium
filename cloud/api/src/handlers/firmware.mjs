@@ -44,7 +44,6 @@ import {
   releaseLayout,
 } from '../lib/boards.mjs';
 import { change } from '../lib/audit.mjs';
-import { SymbolsError, checkSymbols, symbolsKey } from '../lib/symbols.mjs';
 import { ImageError, compareVersions, formatVersion, validateImage } from '../lib/mcuboot.mjs';
 import {
   MAX_NOTES,
@@ -59,9 +58,8 @@ import {
   strictVersion,
 } from '../lib/validate.mjs';
 
-// Enough for an image that fills the slot, base64 encoded, with its notes and, from console 2.32.0, the
-// build's symbols (lib/symbols.mjs: about 125 KB for the nRF7002 DK).
-export const UPLOAD_BODY_LIMIT = 2_000_000;
+// Enough for an image that fills the slot, base64 encoded, with its notes.
+export const UPLOAD_BODY_LIMIT = 1_400_000;
 
 const HEX64 = /^[0-9a-f]{64}$/;
 const SORT_KEY = /^(\d{3})\.(\d{3})\.(\d{5})\.(\d{10})$/;
@@ -384,37 +382,8 @@ export function createFirmwareHandlers({ aws, config, now, log }, { deployments,
       // A version that cannot be registered is refused before the image is stored, so
       // that a refused upload leaves nothing behind. The transaction further down
       // still decides; two uploads at the same moment are settled there.
-      // From console 2.32.0, the build's symbols, for our own copy of what the boards send Memfault: optional,
-      // and of this very version. Kept once, at symbols/<version>.json, as the image is.
-      const rawSymbols = field(body, 'symbols');
-      let symbols = null;
-      if (rawSymbols !== undefined && rawSymbols !== null) {
-        try {
-          symbols = checkSymbols(rawSymbols, { version: info.version });
-        } catch (error) {
-          if (error instanceof SymbolsError) throw unprocessable(error.code, error.message);
-          throw error;
-        }
-      }
-      const storeSymbols = async () => {
-        if (symbols === null) return;
-        const bytes = Buffer.from(JSON.stringify(symbols));
-        await aws.putFirmwareObject({
-          key: symbolsKey(info.version),
-          body: bytes,
-          sha256Base64: createHash('sha256').update(bytes).digest('base64'),
-        });
-        entry.detail.symbols = String(symbols.functions.length);
-      };
-
       const sk = releaseKey(info.versionParts);
       const [taken, highest] = await Promise.all([aws.getRelease(sk), aws.highestReleaseKey()]);
-      // The same image again, with its symbols: the release stays as it is, and its symbols are kept. That is
-      // how a release uploaded before console 2.32.0 gets them.
-      if (taken !== null && symbols !== null && taken.sha256 === info.sha256) {
-        await storeSymbols();
-        return { status: 200, body: { release: taken, symbols: 'stored' } };
-      }
       if (taken !== null) throw versionExists(info.version);
       if (typeof highest === 'string' && !(highest < sk)) throw versionNotNewer(info.version, highest);
 
@@ -444,7 +413,6 @@ export function createFirmwareHandlers({ aws, config, now, log }, { deployments,
         status: 'active',
         revoked: null,
       };
-      await storeSymbols();
       const registered = await aws.registerRelease({ sk, release });
       if (!registered.ok) {
         if (registered.reason === 'exists') throw versionExists(info.version);

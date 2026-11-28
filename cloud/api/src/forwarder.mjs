@@ -23,10 +23,6 @@
  *      nothing. A refused key (401, 403), a busy or failing Memfault and a post that did not get
  *      through are not answered: the board tries again, and a refused key is read again first.
  *
- * From console 2.32.0 a chunk that Memfault took, or refused for good, is also handed to our own copy
- * (lib/own-memfault.mjs) before the board is answered, which reads the coredumps and heartbeats out of it for our
- * own Issues and Vitals. It reads only the bytes forwarded here, and never stops the forwarding.
- *
  * Nothing here ever logs the key, the chunk or what Memfault answered beyond its status. A failed answer
  * to the board is logged and not thrown: Lambda does not try this function again (MemfaultFnInvokeConfig),
  * and the board sends the chunk again when no answer comes.
@@ -88,9 +84,6 @@ export function verdictOf(status) {
  * @param {() => number|Date} [options.now]
  * @param {(count: number) => string} [options.randomHex]
  * @param {(line: object) => void} [options.log]
- * @param {((chunk: { thing, chunk, atMs }) => Promise<number>)|null} [options.keepCopy]   our own copy
- *        (lib/own-memfault.mjs createOwnCopy), handed each chunk that Memfault took or refused for good, before
- *        the board is answered; null when the stack gives this function no table to keep it in
  * @returns {(message: object) => Promise<{ outcome: string }>} the Lambda handler
  */
 export function createForwarder({
@@ -98,7 +91,6 @@ export function createForwarder({
   now = Date.now,
   randomHex = (count) => randomBytes(count).toString('hex'),
   log = (line) => console.log(JSON.stringify(line)),
-  keepCopy = null,
 }) {
   if (store === undefined || store === null) throw new TypeError('createForwarder needs a store');
   const clock = () => {
@@ -174,15 +166,6 @@ export function createForwarder({
     }
 
     const verdict = verdictOf(status);
-    // Our own copy of what Memfault was given (stage 3 of our own Memfault), before the answer that lets the
-    // board send its next chunk, so that a board's chunks are taken one at a time. It never stops the forwarding.
-    if (keepCopy !== null && (verdict === 'forwarded' || verdict === 'refused')) {
-      try {
-        await keepCopy({ thing, chunk, atMs: clock() });
-      } catch (error) {
-        log({ level: 'warn', event: 'own_copy_failed', thing, seq, error: describeError(error) });
-      }
-    }
     if (verdict === 'forwarded') {
       const answered = await answer(thing, seq);
       log({ event: 'chunk_forwarded', thing, seq, bytes: chunk.length, status, answered });

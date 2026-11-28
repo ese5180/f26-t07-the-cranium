@@ -254,54 +254,41 @@ test('the Crashes page has the same tabs to our own issues, and still draws as b
   assert.equal(one(tabs, 'a', 'Our issues').getAttribute('href'), '#/issues');
 });
 
-test("a fault from our own copy of a board's coredump shows the function, its registers and its callers", () => {
+test("a fault from the board's own crash record (firmware 1.22.0) shows its registers and return addresses", () => {
   assert.equal(issues.readFault(null), null);
   assert.equal(issues.readFault({ pc: 'nonsense', frames: 'x' }), null);
-  assert.deepEqual(
-    issues.readFault({
-      pc: '0x1a2b4',
-      lr: '0x1a2a1',
-      frame: 'crash_demo_on_tick',
-      frames: ['0x1b021', 'x', '0x1c011'],
-      calls: ['mflt_on_tick', 'y', ''],
-    }),
-    {
-      pc: '0x1a2b4',
-      lr: '0x1a2a1',
-      sp: null,
-      cfsr: null,
-      far: null,
-      frame: 'crash_demo_on_tick',
-      frames: ['0x1b021', '0x1c011'],
-      calls: ['mflt_on_tick', null],
-    }
-  );
+  assert.deepEqual(issues.readFault({ pc: '0x1a2b4', lr: '0x1a2a1', frames: ['0x1b001', 'x', '0x1c011'] }), {
+    pc: '0x1a2b4',
+    lr: '0x1a2a1',
+    sp: null,
+    cfsr: null,
+    far: null,
+    frames: ['0x1b001', '0x1c011'],
+  });
   const detail = issues.readOwnIssueDetail({
     issue: {
       ...ISSUE,
       type: 'fault',
-      signature: 'fault:usagefault@crash_demo_on_tick',
-      title: 'Fault: usagefault at crash_demo_on_tick',
-      perBoard: [{ thing: A, count: 1, firstSeen: ISSUE.lastSeen, lastSeen: ISSUE.lastSeen, versions: ['1.19.3+0'] }],
+      signature: 'fault:usagefault@0x1a2b4/1.22.0+0',
+      title: 'Fault: usagefault at 0x1a2b4',
+      perBoard: [{ thing: A, count: 1, firstSeen: ISSUE.lastSeen, lastSeen: ISSUE.lastSeen, versions: ['1.22.0+0'] }],
       timeline: [
         {
           at: ISSUE.lastSeen,
           thing: A,
-          version: '1.19.3+0',
-          text: 'Crashed: a usage fault (an undefined instruction) at 0x1a2b4 in crash_demo_on_tick, on 1.19.3+0',
+          version: '1.22.0+0',
+          text: 'Crashed: a usage fault (an undefined instruction) at 0x1a2b4 on 1.22.0+0, boot 12',
           fault: {
             pc: '0x1a2b4',
             lr: '0x1a2a1',
             sp: '0x2003f1c0',
             cfsr: '0x10000',
             far: '0x0',
-            frame: 'crash_demo_on_tick',
-            frames: ['0x1b021', '0x1c011'],
-            calls: ['mflt_on_tick', ''],
+            frames: ['0x1b001', '0x1c011'],
           },
         },
         // A restart without one: no line of registers.
-        { at: ISSUE.firstSeen, thing: A, version: '1.19.2+0', text: 'Last boot ended by the watchdog' },
+        { at: ISSUE.firstSeen, thing: A, version: '1.21.0+0', text: 'Last boot ended by the watchdog' },
       ],
       timelineCut: false,
     },
@@ -314,7 +301,7 @@ test("a fault from our own copy of a board's coredump shows the function, its re
   assert.equal(faults.length, 1);
   assert.equal(
     textOf(faults[0]).replace(/\s+/g, ' ').trim(),
-    'in crash_demo_on_tick pc 0x1a2b4 lr 0x1a2a1 sp 0x2003f1c0 CFSR 0x10000 called from mflt_on_tick (0x1b021), 0x1c011'
+    'pc 0x1a2b4 lr 0x1a2a1 sp 0x2003f1c0 CFSR 0x10000 called from 0x1b001, 0x1c011'
   );
   // "an undefined instruction" is the fault's own words; nothing else may be undefined.
   assert.doesNotMatch(textOf(root).replace('an undefined instruction', ''), /object Object|undefined|NaN/);
