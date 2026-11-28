@@ -107,6 +107,8 @@ final class MacShellModel: ObservableObject {
         if let config = loaded?.config {
             makePools(config)
         }
+        // The serial sheet goes on the window whose page asked (#332).
+        shared.windowOf = { [weak self] id in self?.windows.first { $0.windowID == id }?.webView?.window }
         #if DEBUG
         // A smoke run may have no window to start it (see smokeIfAsked).
         if ProcessInfo.processInfo.environment["CRANIUM_MAC_SMOKE"] != nil { Task { await start() } }

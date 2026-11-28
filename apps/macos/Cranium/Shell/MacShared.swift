@@ -1,3 +1,4 @@
+import AppKit
 import CraniumKit
 import Foundation
 
@@ -12,8 +13,16 @@ final class MacShared {
     let hub = MacRadioHub()
     private(set) lazy var radio = ShellRadio { [weak self] name, data in self?.hub.deliver(name, data) }
 
+    /// The window of a window id (MacShellModel.windowID), for the serial sheet; set by the app's first window.
+    var windowOf: (String) -> NSWindow? = { _ in nil }
+
     init() {
-        serial = MacSerial(choose: { await MacSerialPicker.choose(from: $0) })
+        var me: (() -> MacShared?) = { nil }
+        serial = MacSerial(chooseFor: { boards, owner in
+            // On the window that asked, never on whichever is in front (#332).
+            await MacSerialPicker.choose(from: boards, on: me()?.windowOf(owner))
+        })
+        me = { [weak self] in self }
     }
 
     /// app.keepAwake from a page: the Mac stays awake while any page asks.
