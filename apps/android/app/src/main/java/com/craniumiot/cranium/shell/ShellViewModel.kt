@@ -385,6 +385,8 @@ class ShellViewModel(application: Application) : AndroidViewModel(application) {
     fun wentToBackground(nowMs: Long) {
         auth.wentToBackground(nowMs)
         clipboard.background()
+        // The relay runs while the app is open (docs/ble-relay.md): in the background it lets the board's link go.
+        viewModelScope.launch { ble.relayStop() }
         emit("app.lifecycle", buildJsonObject { put("state", "background") })
     }
 
