@@ -421,7 +421,7 @@ class ShellBle(
         ready()
         stopScan()
         lateinit var link: RelayLink
-        link = RelayLink(app, scope, params.text("thing"), endpoint) { status ->
+        link = RelayLink(app, scope, params.text("thing"), params.text("name"), endpoint) { status ->
             if (relay === link) {
                 // A relay that ended by itself (a failed pairing) is gone: the next start makes a new one.
                 val ended = status.state == "stopped"

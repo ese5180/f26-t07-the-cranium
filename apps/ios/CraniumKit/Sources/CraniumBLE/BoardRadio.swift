@@ -60,8 +60,9 @@ public final class BoardRadio: NSObject, @unchecked Sendable {
     private var pruneTimer: Timer?
     /// Who is told of a board that advertises its status, while that is looked for.
     private var statusFound: ((CBPeripheral) -> Void)?
-    /// Who is told of a board that offers the Bluetooth relay (firmware 1.21.0), while that is looked for.
-    private var relayFound: ((CBPeripheral) -> Void)?
+    /// Who is told of a board that offers the Bluetooth relay (firmware 1.21.0), and the name it advertises, while
+    /// that is looked for.
+    private var relayFound: ((CBPeripheral, String) -> Void)?
 
     private struct WeakLink { weak var link: RadioLink? }
 
@@ -109,8 +110,8 @@ public final class BoardRadio: NSObject, @unchecked Sendable {
 
     // MARK: Used by RelayLink, on the main queue
 
-    /// Looks for boards that offer the relay, and hands each one to `found`.
-    func startRelayScan(_ found: @escaping (CBPeripheral) -> Void) {
+    /// Looks for boards that offer the relay, and hands each one to `found` with the name it advertises.
+    func startRelayScan(_ found: @escaping (CBPeripheral, String) -> Void) {
         relayFound = found
         rescan()
     }
@@ -125,10 +126,11 @@ public final class BoardRadio: NSObject, @unchecked Sendable {
         central.connect(peripheral, options: nil)
     }
 
-    /// The relay for the board whose thing name is `thing` (any board that offers it, for nil), to the fleet's
-    /// AWS IoT `endpoint` alone. Call `start()` on it.
-    public func relayLink(thing: String?, endpoint: String) -> RelayLink {
-        RelayLink(radio: self, thing: thing, endpoint: endpoint)
+    /// The relay for the board whose thing name is `thing` and that advertises as `bluetoothName` (`Cranium-` and
+    /// four hex digits; any board that offers it, for nil), to the fleet's AWS IoT `endpoint` alone. Call
+    /// `start()` on it.
+    public func relayLink(thing: String?, bluetoothName: String?, endpoint: String) -> RelayLink {
+        RelayLink(radio: self, thing: thing, bluetoothName: bluetoothName, endpoint: endpoint)
     }
 
     func register(_ link: RadioLink, for peripheral: CBPeripheral) {
@@ -232,7 +234,7 @@ extension BoardRadio: CBCentralManagerDelegate {
         if services.contains(Self.relayServiceUUID) {
             // Offering the relay: for RelayLink alone, never on the list of boards to update.
             peripherals[peripheral.identifier] = peripheral
-            relayFound?(peripheral)
+            relayFound?(peripheral, name)
             return
         }
         if services.contains(Self.statusServiceUUID) {

@@ -18,7 +18,8 @@
  *
  * Where the app also offers `bleRelay` (firmware 1.21.0, docs/ble-relay.md), the page has the Bluetooth relay
  * as well: this phone carries a board's own TLS connection to AWS IoT while the board has no Wi-Fi. The app
- * does it all (ble.relay.*); the page asks for the board and says how it goes.
+ * does it all (ble.relay.*); the page asks for the board, by its name in the cloud and the Bluetooth name its
+ * passkey goes by, and says how it goes.
  */
 
 import { signalQuality } from './core.js';
@@ -319,9 +320,21 @@ const RELAY_STATES = ['looking', 'connecting', 'pairing', 'ready', 'relaying', '
 /**
  * The relay for one board, as the app reports it (ble.relay.state). `wanted` is what the person typed: the
  * board's cloud name, which the app checks against what the board says before it relays anything.
+ * `wantedName` is the board's Bluetooth name (Cranium- and four hex digits, as offline mode lists it): the app
+ * connects only to the board advertising it, since the phone pairs before the board says who it is, and a
+ * passkey typed for one board would count as a wrong one on another's lock.
  */
 export function createRelayFlow({ bridge, onChange = () => {} }) {
-  const relay = { state: 'stopped', thing: null, bytesUp: 0, bytesDown: 0, error: null, problem: null, wanted: '' };
+  const relay = {
+    state: 'stopped',
+    thing: null,
+    bytesUp: 0,
+    bytesDown: 0,
+    error: null,
+    problem: null,
+    wanted: '',
+    wantedName: '',
+  };
   const count = (value, before) => (Number.isInteger(value) && value >= 0 ? value : before);
 
   bridge.on('ble.relay.state', (data) => {
@@ -339,16 +352,27 @@ export function createRelayFlow({ bridge, onChange = () => {} }) {
     setWanted(text) {
       relay.wanted = String(text ?? '');
     },
+    setWantedName(text) {
+      relay.wantedName = String(text ?? '');
+    },
     async start() {
       const thing = relay.wanted.trim().toLowerCase();
+      const tag = /^cranium-([0-9a-f]{4})$/i.exec(relay.wantedName.trim());
       if (!THING.test(thing)) {
         relay.problem = 'Type the board’s name in the cloud: cranium- and 16 letters and digits, as on its page.';
         onChange();
         return;
       }
+      if (!tag) {
+        relay.problem =
+          'Type the board’s Bluetooth name too: Cranium- and four letters and digits, as offline mode lists it.';
+        onChange();
+        return;
+      }
+      const name = `Cranium-${tag[1].toUpperCase()}`;
       relay.problem = null;
       try {
-        await bridge.call('ble.relay.start', { thing });
+        await bridge.call('ble.relay.start', { thing, name });
         relay.state = 'looking';
         relay.thing = thing;
         relay.bytesUp = 0;
@@ -432,6 +456,17 @@ function relayPanel(model) {
             spellcheck: 'false',
             value: relay.wanted,
             onInput: (event) => model.setWanted(event.target.value),
+          }),
+          h('input', {
+            type: 'text',
+            class: 'of-relay-name',
+            'aria-label': 'The board’s Bluetooth name',
+            placeholder: 'Cranium-…',
+            autocapitalize: 'off',
+            autocomplete: 'off',
+            spellcheck: 'false',
+            value: relay.wantedName,
+            onInput: (event) => model.setWantedName(event.target.value),
           }),
           button('is-primary', model.start, icon('bluetooth'), 'Relay for this board')
         )

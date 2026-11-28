@@ -195,6 +195,17 @@ private func hex(_ text: String) -> Data {
         #expect(RelayCandidates.wrongBoardSeconds == 60)
     }
 
+    /// Only the board named, by the name it advertises, before any pairing: another board's passkey box would
+    /// take the person's passkey as a wrong one on that board's lock.
+    @Test func onlyTheBoardNamedIsConnectedTo() {
+        #expect(RelayCandidates.isNamed("Cranium-1A2B", wanted: "Cranium-1A2B"))
+        #expect(!RelayCandidates.isNamed("Cranium-3C4D", wanted: "Cranium-1A2B"))
+        #expect(!RelayCandidates.isNamed("Cranium-1a2b", wanted: "Cranium-1A2B"))
+        #expect(!RelayCandidates.isNamed("Cranium-1A2B ", wanted: "Cranium-1A2B"))
+        #expect(!RelayCandidates.isNamed(nil, wanted: "Cranium-1A2B"))
+        #expect(RelayCandidates.isNamed("Cranium-3C4D", wanted: nil))
+    }
+
     @Test func aHostOutsideTheRuleIsRefused() {
         let pump = RelayPump(expectedThing: nil, endpoint: host)
         _ = pump.fromBoard(helloFrame(thing))
