@@ -256,8 +256,12 @@ The Serial console (`#/serial`) and Board setup (`#/setup`) need a board's USB s
   screens' Serial console and Board setup explanations are gone too. pages.json excludes both on `ios`.
 - **Android (from 0.8.8): both work, over USB OTG.** The app offers `usb` in its hello, and app.js makes it the
   page's `navigator.serial` (bridge.js `createBridgeSerial`), so serial.js, setup.js and recovery.js run as they
-  are. `usb.open` opens the first SEGGER J-Link on the cable through usb-serial-for-android (the console's port,
-  VCOM1, first, then VCOM0, which Board setup's seal watch asks for second), after Android's permission prompt.
+  are. `usb.open` opens a SEGGER J-Link on the cable through usb-serial-for-android (the console's port, VCOM1,
+  first, then VCOM0, which Board setup's seal watch asks for second), after Android's permission prompt (once
+  per J-Link). With more than one J-Link on the cable (two DKs on a hub; from 0.9.10, #348) every open, the log
+  port's included, asks which board in a dialog listing them by product name and serial number (Android asks
+  for each first, so the serial numbers show); Cancel is `cancelled`. While the page has a port of one J-Link
+  open another is `busy`, and a J-Link that comes off the cable closes only its own ports.
   `usb.write` takes base64 of at most 12 KiB, and the page splits larger writes. What the board sends comes as
   `usb.data` as it arrives, with no pacing. A port that fails or comes off the cable sends `usb.closed`.
   This is enough for the whole flow:
@@ -266,10 +270,12 @@ The Serial console (`#/serial`) and Board setup (`#/setup`) need a board's USB s
     on the bridge;
   - MCUboot's serial recovery, base64 lines of 128 bytes in requests of 1 KiB, and an image of about 900 KB,
     which at 115200 baud takes as long as on a computer.
-  The classic screens' USB console (one command at a time) is unchanged. An Android app before 0.8.8 has no
-  `usb`, so its pages leave both out, as on the iPhone. Tests: `ShellUsbTest` (a fake J-Link: ports,
-  permission, a 384-byte line, the bootloader's answer, a 900 KB image, unplugging) and bridge.test.mjs
-  (`createBridgeSerial` with recovery.js). None of this has run on a phone with a board yet.
+  The classic screens' USB console (one command at a time) asks which board the same way from 0.9.10, and its
+  "Try the other port" stays on the J-Link that was open. An Android app before 0.8.8 has no `usb`, so its
+  pages leave both out, as on the iPhone. Tests: `ShellUsbTest` (fake J-Links: ports, permission, a 384-byte
+  line, the bootloader's answer, a 900 KB image, unplugging, and with two J-Links the question on every open,
+  the busy board, a replug and a page left while asking), `ProbeChoiceTest` (the classic console's choice) and
+  bridge.test.mjs (`createBridgeSerial` with recovery.js). None of this has run on a phone with a board yet.
 
 ### Scan board
 
