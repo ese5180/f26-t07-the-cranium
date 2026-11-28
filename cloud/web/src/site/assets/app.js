@@ -1147,6 +1147,8 @@ const pages = {
 
 let serialScript = null;
 let setupScript = null;
+// Where the Simulate page is served with its own policy (cloud/web/src/server.mjs).
+const SIMULATE_PATH = '/simulate';
 let simulateScript = null;
 let simulateSession = null;
 let historyScript = null;
@@ -1951,6 +1953,19 @@ function showRoute() {
     currentHash = location.hash;
   }
   let route = parseRoute(location.hash);
+  // The Simulate page is a document of its own at /simulate, for its own policy (server.mjs SIMULATE_PATH),
+  // and the only page there; every other page is the console's, at /. In an app, whose bundle has no
+  // /simulate, the page stays where it is and says it runs in a browser (simulate.js).
+  if (location.pathname === SIMULATE_PATH) {
+    if (route && route.view !== 'simulate') {
+      location.assign(`/${location.hash}`);
+      return;
+    }
+    route = { view: 'simulate' };
+  } else if (route?.view === 'simulate' && !appBridge) {
+    location.assign(`${SIMULATE_PATH}#/simulate`);
+    return;
+  }
   // A page that has moved (core.js MOVED): its new address in place of the old one, in the same history entry.
   if (route?.movedFrom) {
     const from = route.movedFrom;
