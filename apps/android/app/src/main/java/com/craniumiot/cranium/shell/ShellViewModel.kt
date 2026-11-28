@@ -78,6 +78,8 @@ class ShellViewModel(application: Application) : AndroidViewModel(application) {
     val permissions = Asker<Array<String>, Boolean>()
     /** Scan board (camera.scan): the camera on screen until it reads a code (BoardScanner), its text or null. */
     val scans = Asker<Unit, String?>()
+    /** Which board (usb.open), when more than one J-Link is on the cable: the chosen one, or null (#348). */
+    val usbBoards = Asker<List<UsbBoard>, UsbBoard?>()
 
     private val _settingsOpen = MutableStateFlow(false)
     val settingsOpen: StateFlow<Boolean> = _settingsOpen.asStateFlow()
@@ -103,8 +105,8 @@ class ShellViewModel(application: Application) : AndroidViewModel(application) {
     val ble = ShellBle(app, viewModelScope, ::emit) { asked -> permissions.ask(asked) }
 
     /** A board's USB serial port for the Serial console and Board setup (usb.*). */
-    private val usbPorts: AndroidUsbPorts = AndroidUsbPorts(app) { usb.unplugged() }
-    val usb: ShellUsb = ShellUsb(viewModelScope, ::emit, usbPorts)
+    private val usbPorts: AndroidUsbPorts = AndroidUsbPorts(app) { address -> usb.unplugged(address) }
+    val usb: ShellUsb = ShellUsb(viewModelScope, ::emit, usbPorts) { boards -> usbBoards.ask(boards) }
 
     /** The app's own APK updates (update/), as in the classic app: the banner, the daily check, the notification. */
     val updater = AppUpdater(app, viewModelScope) { auth.adminTokens() }

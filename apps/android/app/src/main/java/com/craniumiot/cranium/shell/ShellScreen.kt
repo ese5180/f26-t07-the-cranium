@@ -48,7 +48,8 @@ import com.craniumiot.cranium.update.AppUpdateFrame
 /**
  * The new app on screen: the update banner of the app's own APK updates over the web view, as in the
  * classic app, and what the shell asks of the person natively: the Bluetooth permissions, the offer of
- * fingerprint unlock, a file for an upload, and the shell's settings.
+ * fingerprint unlock, a file for an upload, which board when more than one J-Link is on the USB cable, and the
+ * shell's settings.
  */
 @Composable
 fun ShellScreen(vm: ShellViewModel, onClassic: () -> Unit) {
@@ -132,8 +133,37 @@ fun ShellScreen(vm: ShellViewModel, onClassic: () -> Unit) {
     val scan by vm.scans.pending.collectAsStateWithLifecycle()
     scan?.let { pending -> key(pending.id) { BoardScanner { text -> vm.scans.answer(pending.id, text) } } }
 
+    // Which board (usb.open), on every open while more than one J-Link is on the cable (#348).
+    val usbAsk by vm.usbBoards.pending.collectAsStateWithLifecycle()
+    usbAsk?.let { pending -> UsbBoardChooser(pending.question) { board -> vm.usbBoards.answer(pending.id, board) } }
+
     val settingsOpen by vm.settingsOpen.collectAsStateWithLifecycle()
     if (settingsOpen) ShellSettings(vm, onClassic)
+}
+
+/**
+ * The question which board, as the Mac app asks it: the J-Links on the cable by product name and serial
+ * number. Choosing one opens its port and nothing else's; Cancel (or Back) opens none.
+ */
+@Composable
+private fun UsbBoardChooser(boards: List<UsbBoard>, onAnswer: (UsbBoard?) -> Unit) {
+    AlertDialog(
+        onDismissRequest = { onAnswer(null) },
+        title = { Text("Choose the board's USB port") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    "More than one J-Link is on the cable. Pick the board by its J-Link's serial number; the app opens " +
+                        "its port and talks to nothing else.",
+                    style = ConsoleType.small,
+                )
+                for (board in boards) {
+                    TextButton(onClick = { onAnswer(board) }, modifier = Modifier.fillMaxWidth()) { Text(board.title) }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onAnswer(null) }) { Text("Cancel") } },
+    )
 }
 
 /** In the classic app: the way back to the new one ("Use the new app"), or null in the new app itself. */
