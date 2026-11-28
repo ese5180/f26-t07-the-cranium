@@ -218,6 +218,22 @@ const REFERENCE = {
         required: ['thingGroupName'],
         optional: ['recursive', 'nextToken', 'maxResults'],
       },
+      // Simulated boards (src/aws-sim.mjs): found by their attribute, and deleted.
+      ListThingsCommand: {
+        required: [],
+        optional: [
+          'nextToken',
+          'maxResults',
+          'attributeName',
+          'attributeValue',
+          'thingTypeName',
+          'usePrefixAttributeValue',
+        ],
+      },
+      DeleteThingCommand: {
+        required: ['thingName'],
+        optional: ['expectedVersion'],
+      },
     },
   },
   '@aws-sdk/client-iot-data-plane': {
@@ -2467,6 +2483,8 @@ test("the Lambda entry point serves a viewer's reads through the adapter", async
     assert.equal(typeof handler, 'function');
     sdk.reset();
     sdk.reply('ListThingsInThingGroupCommand', { things: [THING] });
+    // No simulated board (src/aws-sim.mjs).
+    sdk.reply('ListThingsCommand', { things: [] });
     sdk.reply('GetThingShadowCommand', fails('ResourceNotFoundException', { status: 404 }));
     // The names given in the console (src/lib/names.mjs), the positions of the boards (src/aws-map.mjs), and the
     // activity log's two partitions: the console's and the customers'.
@@ -2519,6 +2537,8 @@ test("the Lambda entry point serves a viewer's reads through the adapter", async
     [
       'AdminGetUserCommand',
       'AdminListGroupsForUserCommand',
+      // The simulated boards beside the group's (src/aws-sim.mjs).
+      'ListThingsCommand',
       'ListThingsInThingGroupCommand',
       'GetThingShadowCommand',
       'QueryCommand',

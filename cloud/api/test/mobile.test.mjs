@@ -382,6 +382,16 @@ const ROUTES = [
   },
   // Board setup's Wi-Fi defaults: none stored in this world.
   { route: 'GET /api/setup/wifi-defaults', status: 200, phone: true },
+  // Simulated boards (handlers/sim.mjs): from the website only, never from a phone app.
+  { route: 'GET /api/sim/boards', status: 200, phone: true },
+  { route: 'POST /api/sim/boards', status: 201, phone: false, body: {} },
+  {
+    route: 'POST /api/sim/boards/{thing}/delete',
+    path: '/api/sim/boards/cranium-sim-00000000/delete',
+    status: 404,
+    phone: false,
+    body: {},
+  },
   { route: 'GET /api/alerts', status: 200, phone: true },
   { route: 'POST /api/alerts/subscribe', status: 202, phone: true, body: {} },
   // Nobody has subscribed in this world: the console's session gets as far as looking.
