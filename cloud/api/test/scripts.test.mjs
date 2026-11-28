@@ -319,6 +319,111 @@ test('deploy.sh tells the commit and which deployed files differ from it', () =>
   assert.equal(git('rev-parse', 'HEAD'), head);
 });
 
+// docs/release-flow.md: only a commit of prod that is on main as well is deployed, with cloud/ and firmware/keys/
+// as committed. Against an origin of the test's own, a bare repository on disk: nothing here reaches GitHub.
+test('deploy.sh deploys only a commit of prod that is on main, with cloud/ and firmware/keys/ as committed', () => {
+  const root = join(work, 'prod-flow');
+  const origin = join(root, 'origin.git');
+  const clone = join(root, 'clone');
+  mkdirSync(root);
+  const quiet = { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
+  const git = (dir, ...args) => {
+    const result = spawnSync(
+      'git',
+      ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@example.org', '-c', 'commit.gpgsign=false', ...args],
+      { encoding: 'utf8', env: { ...environment(), ...quiet } }
+    );
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.trim();
+  };
+  const place = (path, text = 'x\n') => {
+    const file = join(clone, path);
+    mkdirSync(join(file, '..'), { recursive: true });
+    writeFileSync(file, text);
+  };
+  const commit = (message) => {
+    git(clone, 'add', '-A');
+    git(clone, 'commit', '-q', '-m', message);
+    return git(clone, 'rev-parse', 'HEAD');
+  };
+  const at = (commitId) => git(clone, 'switch', '-q', '--detach', commitId);
+  const check = (env = {}, dir = clone) => inScript('deploy.sh', `REPO_DIR='${dir}'; check_prod`, { ...quiet, ...env });
+  const passes = (why) => {
+    const { status, out, err } = check();
+    assert.equal(status, 0, `${why}: ${err}`);
+    assert.ok(out.includes('which is on prod and main'), why);
+  };
+  const refused = (words, why) => {
+    const { status, err } = check();
+    assert.equal(status, 1, why);
+    assert.ok(err.includes(words), `${why}: ${err}`);
+  };
+
+  git(root, 'init', '-q', '--bare', '-b', 'main', origin);
+  git(root, 'clone', '-q', origin, clone);
+  place('cloud/web/src/site/index.html');
+  place('firmware/keys/fw_signing_pub.pem');
+  place('firmware/keys/golden_promote_pub.pem');
+  place('.gitignore', '/cloud/.deploy/\n');
+  const one = commit('one');
+  git(clone, 'push', '-q', 'origin', 'HEAD:main', 'HEAD:prod');
+  place('cloud/web/src/site/index.html', 'two\n');
+  const two = commit('two');
+  git(clone, 'push', '-q', 'origin', 'HEAD:main');
+
+  at(one);
+  passes("prod's tip");
+  at(two);
+  refused('is not on the prod branch', "main's tip, before prod moves to it");
+  git(clone, 'push', '-q', 'origin', `${two}:prod`);
+  passes('once prod moved to it');
+  at(one);
+  passes('an older commit of prod, to roll back');
+
+  // A branch made from prod's tip fast-forwards prod, but what it adds was never on main.
+  at(two);
+  place('cloud/web/src/site/index.html', 'stray\n');
+  const stray = commit('stray');
+  git(clone, 'push', '-q', 'origin', `${stray}:prod`);
+  refused('is on prod but not on main', 'a commit pushed to prod that main never had');
+  at(two);
+  passes('an older commit of prod that is on main');
+
+  // What would be packaged or become a stack parameter counts, new files too; ignored files and the rest do not.
+  place('cloud/web/src/site/notes.html');
+  refused('not committed', 'an untracked file in cloud/');
+  rmSync(join(clone, 'cloud/web/src/site/notes.html'));
+  place('firmware/keys/golden_promote_pub.pem', 'changed\n');
+  refused('not committed', 'an edited key in firmware/keys/');
+  git(clone, 'checkout', '--', 'firmware/keys');
+  place('cloud/.deploy/outputs.json', '{}\n');
+  place('notes.txt');
+  passes('an ignored file in cloud/, and a new file outside it');
+
+  // The owner's override.
+  at(stray);
+  const forced = check({ CRANIUM_DEPLOY_ANY_COMMIT: '1' });
+  assert.equal(forced.status, 0, forced.err);
+  assert.ok(forced.out.includes('without checking'));
+
+  // A copy with no git of its own, alone or inside another checkout, cannot be checked: it says so and goes on.
+  const copy = join(root, 'copy');
+  const inner = join(clone, 'unpacked');
+  mkdirSync(copy);
+  mkdirSync(inner);
+  for (const dir of [copy, inner]) {
+    const unpacked = check({}, dir);
+    assert.equal(unpacked.status, 0, unpacked.err);
+    assert.ok(unpacked.err.includes('warning: this copy is not a git checkout'), dir);
+    assert.ok(!unpacked.out.includes('which is on prod'), dir);
+  }
+
+  // No origin to ask.
+  at(two);
+  git(clone, 'remote', 'rename', 'origin', 'upstream');
+  refused('could not fetch prod and main', 'no origin');
+});
+
 test('deploy.sh does not take the commit from the command line', () => {
   for (const argument of ['DeployedCommit=abc', 'DeployedTree=clean']) {
     const { status, err, calls } = script('deploy.sh', argument);

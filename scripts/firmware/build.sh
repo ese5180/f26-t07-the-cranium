@@ -376,11 +376,17 @@ case "$commit" in
   *+uncommitted) notes="$notes: firmware/ had changes that are in no commit" ;;
 esac
 set +e
-# Boards get releases built from prod (docs/release-flow.md); a build from anything else still uploads, with a note.
-if git -C "$REPO_DIR" fetch -q origin prod 2>/dev/null &&
-  ! git -C "$REPO_DIR" merge-base --is-ancestor HEAD FETCH_HEAD; then
+# Boards get releases built from prod (docs/release-flow.md); a build from anything else still uploads, with a
+# note on the terminal and in the release's notes, which the Firmware page shows where Deploy is pressed. The
+# fetch asks for nothing (no password or passphrase prompt) and gives up on a slow connection; when it cannot
+# reach origin, the note is left out and the upload goes on as before.
+if GIT_TERMINAL_PROMPT=0 \
+  GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-$(git -C "$REPO_DIR" config core.sshCommand 2>/dev/null || echo ssh)} -o BatchMode=yes -o ConnectTimeout=10" \
+  git -C "$REPO_DIR" fetch -q origin +refs/heads/prod:refs/remotes/origin/prod 2>/dev/null &&
+  ! git -C "$REPO_DIR" merge-base --is-ancestor HEAD refs/remotes/origin/prod; then
   echo "Note: $(git -C "$REPO_DIR" rev-parse --short HEAD) is not on prod. Deploy this release to a board only for a test;"
   echo "      releases for the fleet are built from a checkout of prod (docs/release-flow.md)."
+  notes="$notes; not on prod, for a test on one board"
 fi
 "$REPO_DIR/scripts/firmware/upload-to-console.sh" "$file" "$notes"
 uploaded=$?
