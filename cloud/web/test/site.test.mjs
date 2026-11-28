@@ -809,7 +809,7 @@ test('no file of the site contains an e-mail address', () => {
 test('an update keeps no empty band for the download figure, and a headline is not hyphenated', () => {
   const stylesheet = readFileSync(new URL('../src/site/assets/app.css', import.meta.url), 'utf8');
   const rule = (selector) =>
-    new RegExp(`${selector.replace(/[.:()]/g, '\\$&')}[^{}]*\\{[^}]*\\}`).exec(stylesheet)?.[0] ?? '';
+    new RegExp(`${selector.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')}[^{}]*\\{[^}]*\\}`).exec(stylesheet)?.[0] ?? '';
   // No band is kept for a download figure: once the percentage is gone the words stand at the top, whatever the phase.
   assert.doesNotMatch(stylesheet, /\.execution[^{}]*\.execution-state[^{}]*\{[^}]*min-height/);
   assert.match(rule('.execution-state'), /align-items: start/);
