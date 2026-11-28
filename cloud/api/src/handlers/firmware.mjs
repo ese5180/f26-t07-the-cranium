@@ -89,6 +89,23 @@ export function objectKey(sha256) {
   return `firmware/${sha256}.bin`;
 }
 
+/*
+ * A release's board simulator (docs/board-simulator.md, phase 3.3): the WebAssembly that
+ * scripts/firmware/build.sh makes from the same firmware as the image (make -C firmware/tests/host wasm),
+ * one ES module with the WebAssembly inside. Kept beside the image, under the image's SHA-256, once.
+ */
+export const SIMULATOR_LIMIT = 1_048_576;
+// Enough for the largest simulator, base64 encoded.
+export const SIMULATOR_BODY_LIMIT = 1_450_000;
+// What every build of the simulator exports (firmware/tests/host/sim/board_sim.c).
+const SIMULATOR_EXPORTS = ['board_sim_start', 'board_sim_command', 'board_sim_quit'];
+
+/** The S3 key of a release's simulator, from the SHA-256 of its image. */
+export function simulatorKey(sha256) {
+  if (typeof sha256 !== 'string' || !HEX64.test(sha256)) throw new TypeError('Not a SHA-256 digest');
+  return `firmware/${sha256}.sim.js`;
+}
+
 /**
  * The version named in a path. A "+" in a URL is read as a space by anything that
  * decodes it the way a form is decoded; a version has no other use for a space, so
@@ -430,6 +447,73 @@ export function createFirmwareHandlers({ aws, config, now, log }, { deployments,
      * of the release changes. On record as firmware.notes, with the old note's length and the new
      * note as far as a detail holds it.
      */
+    /**
+     * POST /api/firmware/{version}/simulator, body { "data": "<base64>" }: the board simulator built
+     * from this release's firmware, which scripts/firmware/build.sh uploads after the image. An active
+     * release only, once: the same bytes again are 200, other bytes 409. Not a deployment and nothing a
+     * board ever gets: the Simulate page runs it. Release managers, with a session or an API token,
+     * on record as firmware.simulator.
+     */
+    async simulator({ params, json, entry }) {
+      const version = versionInPath(params.version);
+      entry.target = version.text;
+      const data = requireBase64(field(json(), 'data'), 'data');
+      if (data.length === 0 || data.length > SIMULATOR_LIMIT) {
+        throw badRequest('invalid_simulator', `A simulator is 1 to ${SIMULATOR_LIMIT} bytes.`);
+      }
+      let text;
+      try {
+        text = new TextDecoder('utf-8', { fatal: true }).decode(data);
+      } catch {
+        throw badRequest('invalid_simulator', 'A simulator is a JavaScript module, which is UTF-8 text.');
+      }
+      if (!SIMULATOR_EXPORTS.every((name) => text.includes(`_${name}`))) {
+        throw badRequest(
+          'invalid_simulator',
+          'That is not the board simulator: build it with make -C firmware/tests/host wasm.'
+        );
+      }
+      const release = await findRelease(version);
+      if (release === null || release.status !== 'active') {
+        throw notFound('unknown_version', `There is no active release ${version.text}.`);
+      }
+      const sha256 = createHash('sha256').update(data).digest('hex');
+      entry.detail.sha256 = sha256;
+      entry.detail.size = String(data.length);
+      const key = simulatorKey(release.sha256);
+      const stored = await aws.putFirmwareObject({
+        key,
+        body: data,
+        sha256Base64: Buffer.from(sha256, 'hex').toString('base64'),
+      });
+      const simulator = { sha256, size: data.length };
+      if (!stored.stored) {
+        const kept = await aws.getFirmwareObject(key);
+        if (kept !== null && createHash('sha256').update(kept).digest('hex') === sha256) {
+          return { body: { version: release.version, simulator } };
+        }
+        throw conflict('simulator_exists', `Release ${version.text} has a simulator already, with other bytes.`);
+      }
+      change(entry, 'simulator', null, sha256);
+      return { status: 201, body: { version: release.version, simulator } };
+    },
+
+    /**
+     * GET /api/firmware/{version}/simulator: that simulator, for the Simulate page to run the board on
+     * the firmware it now runs. 404 no_simulator for a release that has none (every release built
+     * before 2.32.0, or without emscripten): the page keeps its own.
+     */
+    async simulatorFile({ params }) {
+      const version = versionInPath(params.version);
+      const release = await findRelease(version);
+      if (release === null || release.status !== 'active') {
+        throw notFound('unknown_version', `There is no active release ${version.text}.`);
+      }
+      const data = await aws.getFirmwareObject(simulatorKey(release.sha256));
+      if (data === null) throw notFound('no_simulator', `Release ${version.text} has no simulator.`);
+      return { file: { data, name: `cranium-${version.text.replace('+', '-')}.sim.js` } };
+    },
+
     async notes({ params, json, entry }) {
       const version = versionInPath(params.version);
       entry.target = version.text;

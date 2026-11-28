@@ -142,6 +142,7 @@ test('an audit item carries who, what, when and how it ended', () => {
     'schedule.start',
     'device.seen',
     'firmware.notes',
+    'firmware.simulator',
     'firmware.golden_record',
     'golden.promote',
     'firmware.pi_upload',

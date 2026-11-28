@@ -633,7 +633,7 @@ function cloudPanel(ctx, session) {
                   'td',
                   {},
                   mono(release.version),
-                  release.revoked ? h('span', { class: 'badge is-bad' }, 'revoked') : null
+                  release.revoked ? h('span', { class: 'ui-badge badge is-bad' }, 'revoked') : null
                 ),
                 h('td', {}, release.board ? `${release.board}, layout ${release.layout}` : 'legacy'),
                 h('td', {}, `${Math.round(release.size / 1024)} KB`),
