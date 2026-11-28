@@ -1127,6 +1127,9 @@ public enum Words {
         "schedule.start": AuditAction(done: "carried out the scheduled start", doneAlone: "carried out a scheduled start",
                                       tried: "could not carry out the scheduled start", triedAlone: "could not carry out a scheduled start", icon: "send"),
         "firmware.upload": AuditAction(done: "uploaded firmware", tried: "tried to upload", triedAlone: "tried to upload a file", icon: "upload"),
+        // A release's board simulator, uploaded by scripts/firmware/build.sh (docs/board-simulator.md).
+        "firmware.simulator": AuditAction(done: "uploaded the simulator of", tried: "tried to upload the simulator of",
+                                          triedAlone: "tried to upload the simulator of a release", icon: "file"),
         "firmware.revoke": AuditAction(done: "revoked firmware", tried: "tried to revoke firmware", triedAlone: "tried to revoke a release", icon: "ban"),
         "deployment.create": AuditAction(done: "deployed", doneAlone: "started a deployment", tried: "tried to deploy",
                                          triedAlone: "tried to start a deployment", icon: "send"),
@@ -1192,6 +1195,11 @@ public enum Words {
         // A board's name given in the console, or taken away (docs/fleet.md, Board names).
         "device.rename": AuditAction(done: "renamed", doneAlone: "renamed a board", tried: "tried to rename",
                                      triedAlone: "tried to rename a board", icon: "chip"),
+        // A simulated board, made or deleted on the Simulate page (docs/board-simulator.md).
+        "sim.create": AuditAction(done: "made", doneAlone: "made a simulated board", tried: "tried to make",
+                                  triedAlone: "tried to make a simulated board", icon: "chip"),
+        "sim.delete": AuditAction(done: "deleted", doneAlone: "deleted a simulated board", tried: "tried to delete",
+                                  triedAlone: "tried to delete a simulated board", icon: "chip"),
         // A new board registered in AWS IoT through the console (docs/new-board-setup.md).
         "device.register": AuditAction(done: "registered", doneAlone: "registered a board", tried: "tried to register",
                                        triedAlone: "tried to register a board", icon: "chip"),
@@ -1328,6 +1336,13 @@ public enum Words {
         "phone_not_allowed": "The phone app’s sign-in cannot be used for that",
         "phone_sign_in_again": "A change from the phone needs a sign-in in the last 15 minutes",
         "too_many_tokens": "That person already had as many API tokens as one may have",
+        // The board simulator (docs/board-simulator.md): simulated boards, and a release's simulator.
+        "too_many_simulated": "That person already had as many simulated boards as one may have",
+        "invalid_simulator": "That was not the board simulator, built as one file of at most 1 MiB",
+        "simulator_exists": "The release already had a simulator, with other bytes",
+        "no_simulator": "The release has no simulator",
+        "simulated_exists": "A simulated board of that name was there already",
+        "unknown_simulated": "There was no simulated board of that name",
         "invalid_token_name": "The token’s name was empty, too long or not one line",
         "invalid_days": "The token’s lifetime was not a whole number of days from 1 to 90",
         "invalid_token_id": "Not a valid token ID",
