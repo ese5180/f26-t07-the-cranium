@@ -182,8 +182,8 @@ static K_SEM_DEFINE(status_sent, 0, 1);
 #define GATE_STATUS  BIT(2)
 /*
  * GATE_RELAY: a phone may connect to carry the cloud connection over the Bluetooth relay
- * (src/bt/ble_relay.h), with no pairing, and do nothing else that needs it. Never with a window or the
- * status: both take the radio from it.
+ * (src/bt/ble_relay.h), once it has paired with the board's own passkey, and do nothing else that needs
+ * it. Never with a window or the status: both take the radio from it.
  */
 #define GATE_RELAY   BIT(3)
 static atomic_t gate;
@@ -200,11 +200,16 @@ static atomic_t upload_done;
 /* The link that is up was made for the status alone: it can never pair. */
 static atomic_t status_link;
 #if defined(CONFIG_APP_BLE_RELAY)
-/* The link that is up was made for the relay: it never pairs either. */
+/*
+ * The link that is up was made for the relay. It pairs with the board's own passkey while the relay is
+ * offered, and only then (RELAY_PAIRS()): the relay's channel needs that pairing (docs/ble-relay.md).
+ */
 static atomic_t relay_link;
-#define RELAY_LINK() (atomic_get(&relay_link) != 0)
+#define RELAY_LINK()  (atomic_get(&relay_link) != 0)
+#define RELAY_PAIRS() (RELAY_LINK() && (atomic_get(&gate) & (GATE_OPEN | GATE_RELAY)) == GATE_RELAY)
 #else
-#define RELAY_LINK() false
+#define RELAY_LINK()  false
+#define RELAY_PAIRS() false
 #endif
 
 /*
@@ -497,11 +502,17 @@ static void on_connected(struct bt_conn *conn, uint8_t err)
 	}
 
 #if defined(CONFIG_APP_BLE_RELAY)
-	/* For the relay: no security is asked for. The relay's L2CAP server takes only this link. */
+	/*
+	 * For the relay: pairing is asked for at once, with the board's own passkey, as in a window. The relay's
+	 * L2CAP server and its PSM take only this link, once it has paired.
+	 */
 	if ((now & GATE_OPEN) == 0 && (now & GATE_RELAY) != 0) {
 		(void)atomic_set(&secure, 0);
 		(void)atomic_set(&relay_link, 1);
 		(void)atomic_set(&connected, 1);
+		if (bt_conn_set_security(conn, BT_SECURITY_L4) != 0) {
+			(void)bt_conn_disconnect(conn, BT_HCI_ERR_AUTH_FAIL);
+		}
 		return;
 	}
 #endif
@@ -543,7 +554,8 @@ static void on_security_changed(struct bt_conn *conn, bt_security_t level, enum 
 	struct bt_conn_info info;
 
 	if (err == BT_SECURITY_ERR_SUCCESS && level >= BT_SECURITY_L4 &&
-	    (atomic_get(&gate) & GATE_OPEN) != 0 && atomic_get(&status_link) == 0 &&
+	    (((atomic_get(&gate) & GATE_OPEN) != 0 && atomic_get(&status_link) == 0 && !RELAY_LINK()) ||
+	     RELAY_PAIRS()) &&
 	    bt_conn_get_info(conn, &info) == 0 &&
 	    (info.security.flags & BT_SECURITY_FLAG_SC) != 0 &&
 	    info.security.enc_key_size == KEY_SIZE_REQUIRED) {
@@ -601,8 +613,12 @@ static enum bt_security_err on_pairing_accept(struct bt_conn *conn,
 	ARG_UNUSED(conn);
 	ARG_UNUSED(feat);
 
-	/* A link made for the status or the relay never pairs, also in a window that opened meanwhile. */
-	return (atomic_get(&gate) & GATE_OPEN) != 0 && atomic_get(&status_link) == 0 && !RELAY_LINK()
+	/*
+	 * A link made for the status never pairs, also in a window that opened meanwhile. One made for the
+	 * relay pairs only while the relay is offered, and not in a window that opened meanwhile.
+	 */
+	return ((atomic_get(&gate) & GATE_OPEN) != 0 && atomic_get(&status_link) == 0 && !RELAY_LINK()) ||
+			       RELAY_PAIRS()
 		       ? BT_SECURITY_ERR_SUCCESS
 		       : BT_SECURITY_ERR_PAIR_NOT_ALLOWED;
 }
@@ -1278,11 +1294,17 @@ static void close_status_window(void)
 }
 
 #if defined(CONFIG_APP_BLE_RELAY)
-/* A window or the status takes the radio: the relay's advertising stops, and its phone goes. */
+/*
+ * A window or the status takes the radio, or the offer ends: the relay's advertising stops, its phone goes,
+ * and the board's passkey is wiped from memory again. A window that opens loads it again for itself.
+ */
 static void relay_yield(void)
 {
-	if ((atomic_and(&gate, ~GATE_RELAY) & GATE_RELAY) != 0 && atomic_get(&ready)) {
-		(void)bt_le_adv_stop();
+	if ((atomic_and(&gate, ~GATE_RELAY) & GATE_RELAY) != 0) {
+		if (atomic_get(&ready)) {
+			(void)bt_le_adv_stop();
+		}
+		bt_passkey_window_close();
 	}
 	if (atomic_get(&relay_link) != 0) {
 		bt_conn_foreach(BT_CONN_TYPE_LE, disconnect_one, NULL);
@@ -1800,8 +1822,15 @@ void bt_ota_on_tick(void)
 #if defined(CONFIG_APP_BLE_RELAY)
 		} else if ((atomic_get(&gate) & GATE_RELAY) != 0 &&
 			   (atomic_get(&connected) == 0 || atomic_get(&relay_link) != 0)) {
-			/* Offered: advertised until a phone comes, and its link kept. */
-			if (atomic_get(&connected) == 0 && atomic_get(&ready)) {
+			/*
+			 * Offered: advertised until a phone comes, and its link kept. Three failed pairings end
+			 * the offer, as they close a window; each wrong passkey also counts towards its lock.
+			 */
+			if (atomic_get(&failed_pairings) >= BT_OTA_MAX_FAILED_PAIRINGS &&
+			    atomic_get(&connected) == 0) {
+				relay_yield();
+				console_event("RELAY", "3 failed pairings: no longer offered until the next offer");
+			} else if (atomic_get(&connected) == 0 && atomic_get(&ready)) {
 				advertise();
 			}
 #endif
@@ -1858,10 +1887,14 @@ void bt_ota_relay_offer(bool on)
 		return;
 	}
 
-	if (bt_ota_radio_taken() || start_bluetooth() != 0) {
+	/* Only with the board's own passkey: with no cloud, the only one a phone can know. */
+	if (bt_ota_radio_taken() || bt_passkey_state() != BT_PASSKEY_STATE_SET || start_bluetooth() != 0) {
 		return;
 	}
 
+	/* Loaded for the offer, as for a window, before the gate opens: a pairing may come as soon as it has. */
+	(void)atomic_set(&failed_pairings, 0);
+	bt_passkey_window_open();
 	/* Advertising starts with the next tick, once the controller is ready. */
 	(void)atomic_or(&gate, GATE_RELAY);
 }

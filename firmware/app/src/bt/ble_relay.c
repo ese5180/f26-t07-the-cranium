@@ -24,6 +24,7 @@
 #include "ble_relay_proto.h"
 #include "ble_relay_uuid.h"
 #include "bt_ota.h"
+#include "bt_passkey.h"
 #include "cloud.h"
 #include "console.h"
 #include "device.h"
@@ -216,12 +217,21 @@ static void give_credits(void)
 
 /* ---- the channel: on the Bluetooth host's thread ------------------------------------------- */
 
+/* The link has paired with the board's own passkey: LE Secure Connections, authenticated, a 16-byte key. */
+static bool link_paired(struct bt_conn *conn)
+{
+	struct bt_conn_info info;
+
+	return conn != NULL && bt_conn_get_info(conn, &info) == 0 &&
+	       ble_relay_link_paired((uint8_t)info.security.level,
+				     (info.security.flags & BT_SECURITY_FLAG_SC) != 0,
+				     info.security.enc_key_size);
+}
+
 static void on_chan_connected(struct bt_l2cap_chan *chan)
 {
 	k_spinlock_key_t key;
 	uint32_t actions;
-
-	ARG_UNUSED(chan);
 
 	/* An SDU over the phone's MTU would be refused (-EMSGSIZE): one too small for OPEN cannot relay. */
 	if (relay_chan.tx.mtu < TX_MTU_MIN) {
@@ -229,10 +239,16 @@ static void on_chan_connected(struct bt_l2cap_chan *chan)
 		return;
 	}
 
-	(void)atomic_set(&channel_open, 1);
+	/* The server's level already asks for the pairing; a channel on a link without it gets no HELLO. */
 	key = k_spin_lock(&lock);
-	actions = ble_relay_on_channel(&session, true);
+	actions = ble_relay_on_channel(&session, true, link_paired(chan->conn));
 	k_spin_unlock(&lock, key);
+	if ((actions & BLE_RELAY_DO_DROP) != 0) {
+		(void)bt_l2cap_chan_disconnect(&relay_chan.chan);
+		return;
+	}
+
+	(void)atomic_set(&channel_open, 1);
 	carry_out(actions, K_NO_WAIT);
 	(void)app_event_post_simple(APP_EVENT_RELAY_UP);
 }
@@ -246,7 +262,7 @@ static void on_chan_disconnected(struct bt_l2cap_chan *chan)
 
 	(void)atomic_set(&channel_open, 0);
 	key = k_spin_lock(&lock);
-	actions = ble_relay_on_channel(&session, false);
+	actions = ble_relay_on_channel(&session, false, false);
 	credits_out = 0;
 	k_spin_unlock(&lock, key);
 	carry_out(actions & ~(BLE_RELAY_DO_CLOSE | BLE_RELAY_DO_DROP), K_NO_WAIT);
@@ -315,11 +331,10 @@ static int on_accept(struct bt_conn *conn, struct bt_l2cap_server *srv, struct b
 	k_spinlock_key_t key;
 	uint16_t initial;
 
-	ARG_UNUSED(conn);
 	ARG_UNUSED(srv);
 
-	/* Only the link that came for the relay, and one channel at a time. */
-	if (!bt_ota_relay_link()) {
+	/* Only the link that came for the relay, once it has paired, and one channel at a time. */
+	if (!bt_ota_relay_link() || !link_paired(conn)) {
 		return -EACCES;
 	}
 	if (atomic_get(&channel_open)) {
@@ -354,11 +369,14 @@ static ssize_t read_psm(struct bt_conn *conn, const struct bt_gatt_attr *attr, v
 	return bt_gatt_attr_read(conn, attr, buf, len, offset, value, sizeof(value));
 }
 
-/* Readable with no pairing: the PSM is no secret, and the channel it names needs none (docs/ble-relay.md). */
+/*
+ * Readable only on a link paired with LE Secure Connections (docs/ble-relay.md): the phone's first read is
+ * what makes its system ask for the board's passkey, before it opens the channel, which needs the same.
+ */
 BT_GATT_SERVICE_DEFINE(relay_service,
 	BT_GATT_PRIMARY_SERVICE(BT_UUID_DECLARE_128(BLE_RELAY_SERVICE_UUID_VAL)),
 	BT_GATT_CHARACTERISTIC(BT_UUID_DECLARE_128(BLE_RELAY_PSM_UUID_VAL), BT_GATT_CHRC_READ,
-			       BT_GATT_PERM_READ, read_psm, NULL, NULL),
+			       BT_GATT_PERM_READ_LESC, read_psm, NULL, NULL),
 );
 
 /* ---- the relay socket: on whichever thread uses it ------------------------------------------- */
@@ -786,7 +804,7 @@ static int relay_getaddrinfo(const char *node, const char *service, const struct
 
 	ARG_UNUSED(service);
 
-	if (atomic_get(&routing) == 0 || node == NULL || strcmp(node, route_host) != 0) {
+	if (atomic_get(&routing) == 0 || node == NULL || !ble_relay_host_is_own(node, route_host)) {
 		return DNS_EAI_NONAME;
 	}
 
@@ -881,7 +899,8 @@ bool ble_relay_on_tick(void)
 	/* Bluetooth starts with the first window or offer: the server can be registered only after it. */
 	if (!server_registered && bt_is_ready()) {
 		server.psm = 0;
-		server.sec_level = BT_SECURITY_L1;
+		/* LE Secure Connections with the passkey: the host refuses a channel on a link without it. */
+		server.sec_level = BT_SECURITY_L4;
 		server.accept = on_accept;
 		if (bt_l2cap_server_register(&server) == 0) {
 			psm_value = server.psm;
@@ -894,6 +913,7 @@ bool ble_relay_on_tick(void)
 
 	view = (struct ble_relay_view){
 		.provisioned = !device_is_factory() && identity_settings_get() != NULL,
+		.own_passkey = bt_passkey_state() == BT_PASSKEY_STATE_SET,
 		.window = bt_ota_radio_taken(),
 		.wifi_up = net_is_up(),
 		.channel = ble_relay_is_ready(),

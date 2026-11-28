@@ -39,8 +39,16 @@ static ssize_t read_status(struct bt_conn *conn, const struct bt_gatt_attr *attr
 			   uint16_t len, uint16_t offset)
 {
 	uint8_t copy[BT_OFFLINE_LEN];
-	k_spinlock_key_t key = k_spin_lock(&lock);
+	k_spinlock_key_t key;
 
+#if defined(CONFIG_APP_BLE_RELAY)
+	/* A link made for the relay pairs to relay, and gets nothing of offline mode: that takes a window. */
+	if (bt_ota_relay_link()) {
+		return BT_GATT_ERR(BT_ATT_ERR_AUTHORIZATION);
+	}
+#endif
+
+	key = k_spin_lock(&lock);
 	memcpy(copy, payload, sizeof(copy));
 	k_spin_unlock(&lock, key);
 	return bt_gatt_attr_read(conn, attr, buf, len, offset, copy, sizeof(copy));
@@ -57,6 +65,13 @@ static ssize_t write_control(struct bt_conn *conn, const struct bt_gatt_attr *at
 	ARG_UNUSED(conn);
 	ARG_UNUSED(attr);
 	ARG_UNUSED(flags);
+
+#if defined(CONFIG_APP_BLE_RELAY)
+	/* A link made for the relay pairs to relay, and gets nothing of offline mode: that takes a window. */
+	if (bt_ota_relay_link()) {
+		return BT_GATT_ERR(BT_ATT_ERR_AUTHORIZATION);
+	}
+#endif
 
 	if (offset != 0) {
 		return BT_GATT_ERR(BT_ATT_ERR_INVALID_OFFSET);

@@ -32,11 +32,14 @@ static enum ble_relay_state at_rest(const struct ble_relay_session *session)
 	return session->channel ? BLE_RELAY_IDLE : BLE_RELAY_NO_CHANNEL;
 }
 
-uint32_t ble_relay_on_channel(struct ble_relay_session *session, bool up)
+uint32_t ble_relay_on_channel(struct ble_relay_session *session, bool up, bool paired)
 {
 	if (up) {
 		if (session->channel) {
 			return 0;
+		}
+		if (!paired) {
+			return BLE_RELAY_DO_DROP;
 		}
 
 		session->channel = true;
@@ -228,7 +231,7 @@ uint32_t ble_relay_offer_tick(struct ble_relay_offer *offer, const struct ble_re
 		actions |= BLE_RELAY_HANDBACK;
 	}
 
-	wanted = view->provisioned && !view->window && !view->wifi_up &&
+	wanted = view->provisioned && view->own_passkey && !view->window && !view->wifi_up &&
 		 offer->wifi_down_seconds >= BLE_RELAY_OFFER_AFTER_SECONDS;
 	/* A relayed connection keeps its phone until it is handed back. */
 	kept = offer->offering && view->provisioned && !view->window && view->channel &&
@@ -248,6 +251,16 @@ uint32_t ble_relay_offer_tick(struct ble_relay_offer *offer, const struct ble_re
 bool ble_relay_use_relay(bool wifi_up, bool channel)
 {
 	return !wifi_up && channel;
+}
+
+bool ble_relay_link_paired(uint8_t level, bool sc, uint8_t key_size)
+{
+	return level >= BLE_RELAY_SECURITY_LEVEL && sc && key_size == BLE_RELAY_KEY_SIZE;
+}
+
+bool ble_relay_host_is_own(const char *host, const char *own)
+{
+	return host != NULL && own != NULL && own[0] != '\0' && strcmp(host, own) == 0;
 }
 
 uint16_t ble_relay_credits_due(size_t room, uint16_t outstanding, uint16_t mps)
