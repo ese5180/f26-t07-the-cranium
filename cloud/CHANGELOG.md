@@ -7,6 +7,14 @@ everything, the middle only for something big, never the first (docs/versions.md
 have been 1.11.0. The first paragraph of an entry is what the console shows under "What's new". Versions before 1.9.1
 were given later, from the history; each names its commit.
 
+## 2.31.6
+
+The Offline page in the iPhone and Android apps has a Bluetooth relay: type a board's name in the cloud and the phone carries that board's own connection to the cloud while the board has no Wi-Fi, with "Relaying for <board>" while it does. Needs firmware 1.21.0's relay build and app 0.9.8. Not yet tried with a board.
+
+`cloud/web/src/site/assets/offline.js` (createRelayFlow, relayWords, the relay panel), shown where the app's hello
+offers `bleRelay`; `bridge.js` knows the feature. The bridge's `ble.relay.start {thing}`, `ble.relay.stop` and
+`ble.relay.state` are in `apps/shared/bridge.json`. Design in `docs/ble-relay.md`.
+
 ## 2.31.7
 
 Revoking a release no longer says that a golden image promotion was stopped when a board had already taken it. Such a board may still make the revoked release its golden image at its restart, so the revocation now answers that it did not finish and names the promotion. Revoking again finishes once AWS has stopped the board. The rollout tick and Make golden say the same.
