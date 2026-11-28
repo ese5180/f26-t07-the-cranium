@@ -47,7 +47,8 @@ range downloader with resume and retries, SPI link and frames, and heartbeat rep
   **FAILED** when it refuses the file or rolls it back, with its reason.
 - The heartbeat's `pi` object gains `os`: what the Pi runs (version, slot, last result) and the file
   (state, the Pi's result for it, progress).
-- A build without `--pi` is unchanged to the byte: everything here is behind `CONFIG_APP_PI_DELTA`.
+- A build without `--pi` has none of it: everything here is behind `CONFIG_APP_PI_DELTA`. Its RAM is
+  unchanged; its flash, 16 bytes less ([Memory](#memory)).
 
 ## What phase 2 asks, and where it is
 
@@ -339,13 +340,14 @@ without `--pi`), read with `tools/memory_budget.py`.
 
 | Build | App flash free (of 794,474) | App RAM free (of 405,504) | MCUboot flash free | TF-M flash / RAM free |
 | --- | --- | --- | --- | --- |
-| Default (Bluetooth, the message link, no Pi updates), this branch | 33,226 | 1,860 | 12,484 | 552 / 12,532 |
-| Default, #279, for comparison | 33,226 | 1,860 | 12,484 | 552 / 12,532 |
+| Default (Bluetooth, the message link, no Pi updates), this branch | 33,178 | 1,860 | 12,484 | 552 / 12,532 |
+| Default, #321 (delta updates on #58's head), for comparison | 33,194 | 1,860 | 12,484 | 552 / 12,532 |
 | `--pi` (delta and OS updates, no Bluetooth), this branch | 91,850 | 18,448 | 12,484 | 552 / 12,532 |
 | `--pi`, #279 (delta updates only), for comparison | 98,338 | 18,880 | 12,484 | 552 / 12,532 |
 
-**The default build pays nothing:** its figures are #279's to the byte. Everything here is behind
-`CONFIG_APP_PI_DELTA`; the job record's `pi_from` is only in a Pi build.
+**The default build pays 16 bytes of flash and no RAM** against #321's (not traced: LTO places code
+between functions). Everything here is behind `CONFIG_APP_PI_DELTA`; the job record's `pi_from` is only
+in a Pi build. Its floors (32,768 / 900) hold, 410 and 960 bytes above.
 
 **A Pi build pays about 6.4 KB of flash and 432 bytes of RAM.** The flash, from the two builds' symbols
 (LTO moves code between functions, so roughly): the download, its read-back check and the placement
