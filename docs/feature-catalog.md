@@ -40,7 +40,7 @@ The firmware is one Zephyr application (`firmware/app`) behind MCUboot, document
 | Listening sessions | Sends what is played to the cloud for the customer site | 1.18.0 | README "Sessions" | Product-specific telemetry over MQTT |
 | LED and button language | Fixed patterns for every state on the nRF7002 DK | 1.x | `docs/led-guide.md`, README "Buttons" | One table a customer can read |
 | Memory budgets | Every build reports flash and RAM free per board; CI fails below the floors | — (#189) | `tools/memory_budget.py`, `tools/memory_budgets.json` | Catch growth before it reaches the board |
-| nRF5340 DK support | On ice since 2026-11-27: the branch `ice/nrf5340dk` (tag `archive/nrf5340dk`) brings back the same app as a Bluetooth-only board | 1.x | `docs/versions.md` "On ice" | Shows how to port to a board with no Wi-Fi |
+| nRF5340 DK support | On ice since 2026-11-27: the open draft PR "Bring back the nRF5340 DK" (tag `archive/nrf5340dk`) brings back the same app as a Bluetooth-only board | 1.x | `docs/versions.md` "On ice" | Shows how to port to a board with no Wi-Fi |
 
 ## Cloud and console features
 
@@ -186,7 +186,7 @@ Each feature as it lands, newest first. Earlier features are in the sections abo
 
 | Date | Feature | Version | PR |
 | --- | --- | --- | --- |
-| 2026-11-27 | The nRF5340 DK put on ice: its board files, Bluetooth-only mode, tools, tests, board type and words leave `main`; the branch `ice/nrf5340dk` and the tag `archive/nrf5340dk` keep them | console 2.31.2, apps 0.9.6, desktop 0.1.20 | #314 |
+| 2026-11-27 | The nRF5340 DK put on ice: its board files, Bluetooth-only mode, tools, tests, board type and words leave `main`; the open draft PR "Bring back the nRF5340 DK" and the tag `archive/nrf5340dk` keep them | console 2.31.2, apps 0.9.6, desktop 0.1.20 | #314 |
 | 2026-11-26 | Local CI: `scripts/ci/local-ci.sh` runs the workflows' checks on a teammate's computer, picked by the changed files, and sets the `local-ci` commit status (GitHub Actions off) | — | #312 |
 | 2026-11-26 | Customer site redesign: boards before mixes, health in plain words, label first, floating tab bar for the iPhone 17 Pro | console 2.31.1 | #309 |
 | 2026-11-26 | Our own Vitals: crash-free boards, connected time and the newest release, by day, board and version, from the events boards already send | console 2.31.0, apps 0.9.5, desktop 0.1.19 | #304 |

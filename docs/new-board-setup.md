@@ -3,7 +3,7 @@
 How to take an nRF7002 DK from nothing to a board that runs our firmware, has the golden image as its way back,
 and shows up online in the console. It takes about 20 minutes. The iPhone and Android apps come after it, in
 [The phone apps](#the-phone-apps). The nRF5340 DK is on ice ([versions.md](versions.md#on-ice)): its setup is on the
-branch `ice/nrf5340dk`.
+open draft PR "Bring back the nRF5340 DK".
 
 **Only for a blank board, or one you mean to wipe.** Step 3 erases the whole chip, including TF-M storage, where a
 board keeps its ID, Wi-Fi network, private key and certificates. Never run it on a working board: to update one,

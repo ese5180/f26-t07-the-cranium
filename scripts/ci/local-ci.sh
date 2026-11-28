@@ -485,7 +485,7 @@ expand_job() {
 
 # Configurations of ci.yml's firmware matrix that this script does not build: a branch that adds one has
 # to add it here too. "nRF5340 DK" is on ice (docs/versions.md, "On ice"): ci.yml keeps its entry, since
-# .github/ is never edited, and nothing builds it here; the branch ice/nrf5340dk brings its job back.
+# .github/ is never edited, and nothing builds it here; the draft PR "Bring back the nRF5340 DK" brings its job back.
 unknown_firmware_configurations() {
   [ -f "$WORKFLOWS/ci.yml" ] || return 0
   sed -n 's/^ *- configuration: *//p' "$WORKFLOWS/ci.yml" | while IFS= read -r name; do
@@ -657,7 +657,7 @@ job_python_tests() {
   while IFS='|' read -r file want <&3; do
     case "$file" in
       # On ice with the nRF5340 DK (docs/versions.md, "On ice"): ci.yml keeps its line, since .github/ is
-      # never edited, and the test is on the branch ice/nrf5340dk.
+      # never edited, and the test is in the draft PR "Bring back the nRF5340 DK".
       test_bt_only_check.py)
         echo "$file: on ice with the nRF5340 DK, not run"
         continue

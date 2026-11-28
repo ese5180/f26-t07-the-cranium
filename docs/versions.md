@@ -74,7 +74,7 @@ A board type put aside leaves `main`, and a branch keeps it ready to come back.
 
 | What | Since | Brought back by | The last `main` with it |
 | --- | --- | --- | --- |
-| The nRF5340 DK (`nrf5340dk`, Bluetooth only): its board files, `CONFIG_APP_BT_ONLY` and `src/bt_only/`, `build.sh --board nrf5340dk`, the tools' and the console's board type and words, Board setup's path, its tests and the local CI job `firmware-nrf5340dk` | 2026-11-27 (#314) | The branch `ice/nrf5340dk` and its draft pull request "Bring back the nRF5340 DK": it reverts the removal | Tag `archive/nrf5340dk` |
+| The nRF5340 DK (`nrf5340dk`, Bluetooth only): its board files, `CONFIG_APP_BT_ONLY` and `src/bt_only/`, `build.sh --board nrf5340dk`, the tools' and the console's board type and words, Board setup's path, its tests and the local CI job `firmware-nrf5340dk` | 2026-11-27 (#314) | The branch the draft PR "Bring back the nRF5340 DK" and its draft pull request "Bring back the nRF5340 DK": it reverts the removal | Tag `archive/nrf5340dk` |
 
 What the nRF7002 DK uses stays on `main`: Bluetooth update (SMP), offline Bluetooth mode and the board's own passkey
 (`CONFIG_APP_BT_STATIC_PASSKEY`, `BT_PASSKEY`), and the image's board-type and layout TLVs (`0xA1`, `0xA2`) with every

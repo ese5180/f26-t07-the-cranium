@@ -158,7 +158,7 @@ class Report(Build):
 
 
 # Configurations that ci.yml's firmware matrix still has, though they are on ice (docs/versions.md, "On ice"):
-# ci.yml is never edited, nothing builds them on main, and they have no floors here. The branch ice/nrf5340dk
+# ci.yml is never edited, nothing builds them on main, and they have no floors here. The draft PR "Bring back the nRF5340 DK"
 # brings the nRF5340 DK's back.
 ON_ICE = {"nRF5340 DK"}
 

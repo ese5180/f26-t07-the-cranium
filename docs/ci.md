@@ -171,7 +171,7 @@ no second turn, which would wait for ever for the one it is inside.
 
 The nRF5340 DK is on ice ([docs/versions.md](versions.md#on-ice)): `ci.yml` still has its firmware configuration and
 `test_bt_only_check.py`, since `.github/` is never edited, but neither is on `main` any more, and local CI skips both.
-The branch `ice/nrf5340dk` has them.
+The open draft PR "Bring back the nRF5340 DK" has them.
 
 The last job is the only one that runs for a release, and it runs for nothing else: not for a release made for a phone
 app's tag (`android-v…`, `ios-v…`), which has no files. The phone apps are released by a workflow of their own,
