@@ -79,7 +79,41 @@ The last one is #328: the console of 2.31.2 cancels only `cranium-*` jobs when a
 ## Phases
 
 1. **Native simulator and scenarios** (this pull request): the protocol, the OTA and golden scenarios, local CI's `board-sim` job.
-2. **WebAssembly and the console's Simulate page** (this pull request, console 2.32.0): the same C built with emscripten into one ES module with the WebAssembly inside (`cloud/web/src/site/assets/board-sim.js`, with `board-sim.json`, what it was built from), so that the console serves it as a script. The page (`simulate.js`) has the board (4 LEDs, 4 buttons, of which the firmware uses LED1-2 and Button 1-2), a serial terminal, run at 1, 10 or 60 times real time, Wi-Fi and power, and the cloud (shadow, jobs, deploy, revoke, make golden). The console's releases can be loaded into the simulated cloud as test images with their version, size, board and layout: the page reads the firmware list the console already has and writes nothing to the API. The console's Content-Security-Policy gains `'wasm-unsafe-eval'` (WebAssembly only, no `eval()`). The apps get the page with the web bundle, but their pages have their own policy without it, so there the page says to open the console in a browser; adding it to `apps/shared/bridge.json` and the apps' shells is a follow-up that needs their builds.
-3. **Live mode** (later): a real board's shadow, read-only, on the same page.
-4. **Replay** (later): a board's recorded events played into the simulator, which flags where today's firmware decides differently.
-5. **A virtual board on the real AWS IoT** (later, with the owner's approval): a thing and certificate of its own.
+2. **WebAssembly and a page with its own cloud** (this pull request, console 2.32.0, a first step): the same C built with emscripten into one ES module with the WebAssembly inside (`cloud/web/src/site/assets/board-sim.js`, with `board-sim.json`, what it was built from). The page (`simulate.js`) has the board (4 LEDs, 4 buttons, of which the firmware uses LED1-2 and Button 1-2), a serial terminal, run at 1, 10 or 60 times real time, Wi-Fi and power, and the simulated cloud. It stays as the board's offline mode, for trying things with no AWS at all. Phase 3 replaces its cloud with the real one.
+3. **A simulated board that is a real board to the console** (this pull request, next): below.
+4. **Live mode** (later): a real board's shadow, read-only, on the same page.
+5. **Replay** (later): a board's recorded events played into the simulator, which flags where today's firmware decides differently.
+
+## Phase 3: a simulated board on the real console
+
+When no board can be connected, the Simulate page makes one, and everything that is built and tested on a board is built and tested on it: registration, the fleet's pages, deployments of real releases, rollback, golden promotion, revoke, console commands, Pi update offers. To the console and to AWS IoT it is a board: a thing with a shadow and job executions, talking MQTT. It differs in three places only: it is marked simulated, it has no certificate, and its firmware runs in a browser tab.
+
+### The parts
+
+| Part | How |
+| --- | --- |
+| The firmware's cloud code | The WebAssembly gets a second cloud mode, `bridge`, besides `local` (`sim_cloud.c`). In it the real `src/cloud/cloud.c` is compiled in, on the AWS IoT library's stub (`stubs/net/aws_iot.h`, `mqtt_helper.h`, as `test_cloud.c` has it): its topics, its job parsing, its acks and their codes, its shadow topic. What it would send goes out of the protocol as `{"ev":"mqtt_publish","topic","payload"}` and what arrives comes in as `{"cmd":"mqtt_message","topic","payload"}`, with `mqtt_up` and `mqtt_down`. `src/cloud/command.c` (console commands) and `diag.c` (the shadow's report as `main.c` builds it) are compiled in as well, so the shadow and the commands are the board's own. |
+| Downloads | In `bridge` mode the downloader asks the page: `{"ev":"http_get","url"}`, and the page answers with `http_data` (base64 pieces), `http_done` or `http_error`. The page fetches the job's presigned S3 URL itself. |
+| The MQTT link | `simulate-mqtt.js`: MQTT 3.1.1 over a WebSocket to the account's AWS IoT endpoint (`/mqtt`), the URL signed with SigV4 from short-lived credentials (WebCrypto's HMAC-SHA-256). CONNECT with the thing name as client ID, SUBSCRIBE, PUBLISH at QoS 0 and 1, PINGREQ. No dependency. |
+| Credentials | `POST /api/sim/boards/{thing}/credentials`: the API assumes a new role, `SimBoardRole`, with a session policy for that one thing, for 15 minutes: `iot:Connect` on `client/cranium-sim-<id>`, `iot:Publish` and `iot:Receive` on `topic/$aws/things/cranium-sim-<id>/*` and the board's own event and command topics, `iot:Subscribe` on the matching `topicfilter/`. The role's own policy allows no more than `cranium-sim-*` things, so a session policy can only narrow it. The page asks again before they expire. Release managers only, on record. |
+| Registration | `POST /api/sim/boards`: a thing `cranium-sim-<8 hex>` with the attributes `boardType=nrf7002dk` and `simulated=true`, and no certificate. Not in the project's thing group, so nothing aimed at the fleet reaches it by itself. At most a few per person. The register handler for real boards (a CSR, a certificate) is not changed. |
+| The fleet's pages | A simulated board is shown on Devices and its own page with a "Simulated" badge, and left out of Vitals, the fleet's counts, the weekly report and alerts. A rollout and Update everything leave it out unless it is picked by hand. |
+| Releases | Deploying a release from the Firmware page to the simulated board is a real job. The board takes it as any board does: the job, the download of the real signed image, the header, TLV and board checks, the swap (the hash TLV checked; the signature still not), the trial, the confirm or the rollback. |
+| A version's own firmware | `scripts/firmware/build.sh` also builds that version's simulator (`make -C firmware/tests/host wasm`, when `emcc` is there) and uploads it next to the signed image, as `firmware/<sha256>.sim.js`. After the board's restart the page loads the simulator of the version it now runs (`GET /api/firmware/{version}/simulator`, a presigned URL), and falls back to its own when a release has none. The board's flash, records and golden sectors go from one to the next (`snapshot` and `restore`). |
+| Commands, golden, revoke, Pi offers | Through the console's own paths, unchanged: a command reaches `command.c`, a promotion `golden_promote.c` and the bootloader's decision, a revoke cancels what it cancels (so #328 shows on the simulated board until 2.31.3), and a Pi image job is refused as a board built without `--pi` refuses it. |
+| The page's policy | The Simulate page becomes a document of its own, `/simulate`, with its own Content-Security-Policy: `script-src 'self' 'wasm-unsafe-eval'`, `connect-src` the console's own plus `wss://` the IoT endpoint and `https://` the firmware bucket. The console's policy goes back to what it was (phase 2 adds `'wasm-unsafe-eval'` to it for now). The Developer tab opens it. The apps keep their policy and say to use a browser. |
+| AWS | Only through `cloud/infra/template.yaml` and the API's code, covered by `infra.test.mjs`: `SimBoardRole`, the API role's `sts:AssumeRole` on it and `iot:CreateThing`/`DeleteThing` for `cranium-sim-*`, and GET in the firmware bucket's CORS for the console's origins. Nothing is created by hand; it goes live with the owner's deploy. |
+
+### Why STS and not a custom authorizer
+
+A browser cannot present a client certificate on a WebSocket, so the board's usual mutual TLS is out. AWS IoT takes SigV4-signed WebSocket connections from IAM credentials; STS issues them for 15 minutes with a session policy that narrows them to one client ID and its topics, and AWS IoT evaluates that policy itself. A custom authorizer needs a Lambda function run at every connection, a token format and a signing key of its own, the authorizer resource and its permissions, and its own tests: more to build, run and get wrong, for the same result.
+
+### What needs the owner
+
+- STS with a session policy (above), or a custom authorizer.
+- Things with no certificate, for `cranium-sim-*` only, outside the project's thing group, and how many per person.
+- GET in the firmware bucket's CORS, so that a page can download a release as a board does.
+- `emcc` on the machine that builds releases, and `build.sh` uploading a `.sim.js` beside each signed image (a new optional file in the upload API).
+- The Simulate page as a document of its own for its policy, rather than `'wasm-unsafe-eval'` for the whole console.
+- The changes to `lib/boards.mjs`, `lib/golden.mjs` and `lib/deployments.mjs` that the fleet's exclusions need are another worker's files: they are made together with that worker.
+- Size: phase 3 is several days of work across the firmware simulator, the API, the template and the page. It goes into this pull request in the order above, each step behind its tests.
