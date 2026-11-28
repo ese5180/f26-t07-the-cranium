@@ -97,8 +97,9 @@ it: replay its commits onto a new branch from `main` and open a new pull request
 Every version listed in a changelog with a commit should have its tag; most of the apps' 0.8.9 to 0.8.22 and the desktop
 app's 0.1.1 to 0.1.15 have none, and nor has the Mac app. The firmware's 1.14.1 to 1.15.0, 1.18.0, 1.19.2 and 1.19.3 are tagged.
 
-**Console tags are deploy tags.** Pushing `console-v<version>` starts the Deploy console workflow, which deploys that commit
-([`docs/ci.md`](ci.md#deploying-the-console-from-github-actions)). The console's tags are `console-v2.4.3` and before,
+**Console tags are deploy tags.** A `console-v<version>` tag goes on the `prod` commit that was deployed
+([`release-flow.md`](release-flow.md)). Where the Deploy console workflow is on (it is off now), pushing one starts it,
+and it deploys that commit if it is on `prod` and `main` ([`docs/ci.md`](ci.md#deploying-the-console-from-github-actions)). The console's tags are `console-v2.4.3` and before,
 `console-v2.11.0`, and `console-v2.12.0` onward made by Actions (2.13.1 has none). The versions in between, 2.4.4 to
 2.10.x, have no tag and get none afterwards: pushing one would redeploy that old version over the current console.
 Their commits are in the changelog.
@@ -135,7 +136,7 @@ first, each its version and first paragraph (and its commit and date where the e
 A checkout that was never deployed has no `versions.json`: the foot says the version is not known, and What's new
 points to `cloud/CHANGELOG.md`. The local preview (`cloud/dev/preview.mjs`) makes it from the checkout.
 
-So a new console version shows once it is deployed: bump `cloud/VERSION`, add its entry, commit, merge to `main`, then do a prod deploy ([`docs/release-flow.md`](release-flow.md)) and push the tag `console-v<version>` on that `prod` commit. `cloud/deploy.sh` on a laptop is the fallback.
+So a new console version shows once it is deployed: bump `cloud/VERSION`, add its entry, commit, merge to `main`, then do a prod deploy ([`docs/release-flow.md`](release-flow.md)) and push the tag `console-v<version>` on that `prod` commit. While Actions is off, the prod deploy is `cloud/deploy.sh` on a laptop.
 
 ## Publishing an Android version
 
@@ -159,17 +160,20 @@ a version once and only upward, by `MARKETING_VERSION` and by `CURRENT_PROJECT_V
 ## Releasing from anywhere
 
 A tag does it all: `.github/workflows/release-apps.yml` builds and publishes the app the tag names, on GitHub Actions,
-once the commit has the new version and its changelog entry. Push the tag from any clone, or make it on GitHub's
+once the commit has the new version and its changelog entry. Release builds come from `prod`, so the tag goes on a
+`prod` commit whose console is deployed ([`release-flow.md`](release-flow.md#the-apps)). Push the tag from any clone, or make it on GitHub's
 website (Releases > Draft a new release > Choose a tag > Create new tag on publish), or run the workflow again from
 Actions > Release the apps > Run workflow:
 
 ```sh
-git tag -a android-v0.7.3 -m "<the first paragraph>" && git push origin main android-v0.7.3
-git tag -a ios-v0.7.3 -m "<the first paragraph>" && git push origin main ios-v0.7.3
+git tag -a android-v0.7.3 -m "<the first paragraph>" origin/prod && git push origin android-v0.7.3
+git tag -a ios-v0.7.3 -m "<the first paragraph>" origin/prod && git push origin ios-v0.7.3
 ```
 
 `apps/release.sh <version>` does the same for both apps, the version numbers and the commit included
-([`apps/README.md`](../apps/README.md#release-a-new-version-team)). The workflow released both apps' 0.7.1 and 0.7.2, and
+([`apps/README.md`](../apps/README.md#release-a-new-version-team)), but on `main`: it commits the version numbers there
+and tags that commit, so until it follows the release flow, bump the versions in a pull request and tag the `prod`
+commit by hand. The workflow released both apps' 0.7.1 and 0.7.2, and
 the iPhone app's 0.7.0, this way ([`docs/ci.md`](ci.md#releasing-the-apps)), and it refuses a tag that is not the version in the app's files. It needs
 four repository secrets, all set now. The owner sets them from a clone (each read from standard input, none echoed;
 [`docs/ci.md`](ci.md#releasing-the-apps) has what each holds and what they risk):
