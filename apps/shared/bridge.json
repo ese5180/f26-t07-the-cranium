@@ -236,8 +236,11 @@
     },
     "ble.relay.start": {
       "feature": "bleRelay",
-      "params": {"thing": {"type": "string", "max": 64, "pattern": "^cranium-[0-9a-f]{16}$"}},
-      "result": "{}. The Bluetooth relay (firmware 1.21.0, docs/ble-relay.md): this phone carries that board's own TLS connection to AWS IoT while the board has no Wi-Fi. Looks for a board advertising the relay service (D38F3C14-34A8-4CDD-8E9A-BDB7FE83A2F0), reads its PSM, which pairs the link with the board's own passkey (the system asks for it; a failed pairing ends the relay with state 'stopped' and its words, and is not tried again by itself), opens its L2CAP channel on that paired link, and goes on only if the board's HELLO names this thing; then opens TCP only to exactly the fleet's AWS IoT endpoint from the app's configuration (iotEndpoint), on 8883, as the board asks. failed in a build without iotEndpoint. Answers at once; how it goes comes as ble.relay.state. busy while another board is relayed, an update over Bluetooth runs or offline mode has a board."
+      "params": {
+        "thing": {"type": "string", "max": 64, "pattern": "^cranium-[0-9a-f]{16}$"},
+        "name": {"type": "string", "max": 12, "pattern": "^Cranium-[0-9A-F]{4}$"}
+      },
+      "result": "{}. The Bluetooth relay (firmware 1.21.0, docs/ble-relay.md): this phone carries that board's own TLS connection to AWS IoT while the board has no Wi-Fi. Looks for a board advertising the relay service (D38F3C14-34A8-4CDD-8E9A-BDB7FE83A2F0) under name, the Bluetooth name its passkey goes by (offline mode's list, BT_OFFLINE|NEW), exactly, and connects to no other: the pairing comes before HELLO, so a passkey typed for one board never reaches another's lock. Reads its PSM, which pairs the link with the board's own passkey (the system asks for it; a failed pairing ends the relay with state 'stopped' and its words, and is not tried again by itself), opens its L2CAP channel on that paired link, and goes on only if the board's HELLO names this thing; then opens TCP only to exactly the fleet's AWS IoT endpoint from the app's configuration (iotEndpoint), on 8883, as the board asks. failed in a build without iotEndpoint. Answers at once; how it goes comes as ble.relay.state. busy while another board is relayed, an update over Bluetooth runs or offline mode has a board."
     },
     "ble.relay.stop": {
       "feature": "bleRelay",

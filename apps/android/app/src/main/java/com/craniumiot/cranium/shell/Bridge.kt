@@ -113,7 +113,14 @@ object BridgeSpec {
         "ble.offline.accept" to MethodSpec("bleOffline", mapOf("version" to ParamSpec.Text(7, """^\d{1,3}\.\d{1,3}$"""))),
         "ble.offline.disconnect" to MethodSpec("bleOffline"),
         // The Bluetooth relay (firmware 1.21.0): this phone carries a board's own TLS connection to AWS IoT.
-        "ble.relay.start" to MethodSpec("bleRelay", mapOf("thing" to ParamSpec.Text(64, "^cranium-[0-9a-f]{16}\$"))),
+        "ble.relay.start" to MethodSpec(
+            "bleRelay",
+            mapOf(
+                "thing" to ParamSpec.Text(64, "^cranium-[0-9a-f]{16}\$"),
+                // The name the board advertises: only that board is connected to, and asks for a passkey.
+                "name" to ParamSpec.Text(12, "^Cranium-[0-9A-F]{4}\$"),
+            ),
+        ),
         "ble.relay.stop" to MethodSpec("bleRelay"),
         "usb.open" to MethodSpec("usb", mapOf("baudRate" to ParamSpec.Whole(1200, 1_000_000))),
         "usb.write" to MethodSpec(
