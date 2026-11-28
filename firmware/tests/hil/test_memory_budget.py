@@ -162,6 +162,10 @@ class Report(Build):
 # "Bring back the nRF5340 DK" brings the nRF5340 DK's back.
 ON_ICE = {"nRF5340 DK"}
 
+# Opt-in builds that no job of ci.yml makes (ci.yml is never edited): their floors are checked by hand with
+# tools/memory_budget.py, as their docs say. The Bluetooth relay, firmware 1.21.0: docs/ble-relay.md.
+BY_HAND = {"BLE relay"}
+
 
 class TheProjectsFloors(unittest.TestCase):
     def test_every_configuration_of_the_firmware_job_has_floors_that_read(self):
@@ -188,8 +192,8 @@ class TheProjectsFloors(unittest.TestCase):
         job = workflow.split("\n  firmware:\n", 1)[1].split("\n  # A release of firmware", 1)[0]
         in_matrix = set(re.findall(r"^ +- configuration: (.+)$", job, re.MULTILINE)) - ON_ICE
         keys = {key for key in json.loads(memory_budget.DEFAULT_BUDGETS.read_text()) if not key.startswith("_")}
-        self.assertEqual(keys - in_matrix - coming, set(), "floors for a configuration no job has")
-        for configuration in in_matrix | coming:
+        self.assertEqual(keys - in_matrix - coming - BY_HAND, set(), "floors for a configuration no job has")
+        for configuration in in_matrix | coming | BY_HAND:
             with self.subTest(configuration=configuration):
                 self.assertIn("app", memory_budget.load_budgets(memory_budget.DEFAULT_BUDGETS, configuration))
 
