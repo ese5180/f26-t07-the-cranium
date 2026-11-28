@@ -16,7 +16,7 @@ BUILD := build
 CC ?= cc
 SANITIZE := -fsanitize=address,undefined -fno-sanitize-recover=undefined
 # The firmware's sources are in folders under src/, each on the include path, as in its CMakeLists.txt.
-SRC_DIRS := $(SRC) $(addprefix $(SRC)/,bt cloud mflt ota policy)
+SRC_DIRS := $(SRC) $(addprefix $(SRC)/,bt cloud mflt own ota policy)
 CFLAGS := -std=c11 -O1 -g $(SANITIZE) $(addprefix -I,$(SRC_DIRS)) -Istubs -I$(CJSON_DIR)
 WARNINGS := -Wall -Wextra -Werror
 
@@ -41,7 +41,7 @@ test: $(BUILD)/host_tests $(BUILD)/console_tests $(BUILD)/console_output_tests $
 		$(BUILD)/command_mflt_tests $(BUILD)/mflt_link_tests $(BUILD)/reset_cause_tests \
 		$(BUILD)/bt_passkey_policy_tests $(BUILD)/bt_passkey_tests $(BUILD)/bt_ota_passkey_tests \
 		$(BUILD)/console_bt_offline_tests $(BUILD)/sessions_tests $(BUILD)/bt_offline_tests $(BUILD)/golden_record_tests \
-		$(BUILD)/crash_record_tests $(BUILD)/heartbeat_line_tests
+		$(BUILD)/crash_record_tests $(BUILD)/heartbeat_line_tests $(BUILD)/own_heartbeat_tests
 	./$(BUILD)/host_tests
 	./$(BUILD)/console_tests
 	./$(BUILD)/console_output_tests
@@ -51,6 +51,7 @@ test: $(BUILD)/host_tests $(BUILD)/console_tests $(BUILD)/console_output_tests $
 	./$(BUILD)/golden_record_tests
 	./$(BUILD)/crash_record_tests
 	./$(BUILD)/heartbeat_line_tests
+	./$(BUILD)/own_heartbeat_tests
 	./$(BUILD)/bt_ota_policy_tests
 	./$(BUILD)/bt_status_tests
 	./$(BUILD)/bt_offline_tests
@@ -167,15 +168,22 @@ $(BUILD)/reset_cause_tests: test_reset_cause.c $(SRC)/reset_cause.c $(SRC)/reset
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARNINGS) -o $@ test_reset_cause.c
 
-# From 1.22.0, our own record of a crash (src/mflt/crash_record.c) and the hourly heartbeat line
-# (src/mflt/heartbeat_line.c): plain C, each included by its test.
-$(BUILD)/crash_record_tests: test_crash_record.c $(SRC)/mflt/crash_record.c $(SRC)/mflt/crash_record.h
+# From 1.22.0, our own record of a crash (src/own/crash_record.c) and the hourly heartbeat line
+# (src/own/heartbeat_line.c): plain C, each included by its test. What the heartbeat counts
+# (src/own/own_heartbeat.c), included by its test against a fake clock, links, supply and board log.
+$(BUILD)/crash_record_tests: test_crash_record.c $(SRC)/own/crash_record.c $(SRC)/own/crash_record.h
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARNINGS) -o $@ test_crash_record.c
 
-$(BUILD)/heartbeat_line_tests: test_heartbeat_line.c $(SRC)/mflt/heartbeat_line.c $(SRC)/mflt/heartbeat_line.h
+$(BUILD)/heartbeat_line_tests: test_heartbeat_line.c $(SRC)/own/heartbeat_line.c $(SRC)/own/heartbeat_line.h
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARNINGS) -o $@ test_heartbeat_line.c
+
+$(BUILD)/own_heartbeat_tests: test_own_heartbeat.c $(SRC)/own/own_heartbeat.c $(SRC)/own/heartbeat_line.c \
+		$(SRC)/own/heartbeat_line.h $(SRC)/own/supply.h $(SRC)/mflt/mflt.h $(SRC)/cloud/cloud_events.h
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARNINGS) -DCONFIG_APP_OWN_HEARTBEAT=1 -DCONFIG_APP_OWN_HEARTBEAT_SECONDS=3600 \
+		-DCONFIG_APP_CLOUD_EVENTS=1 -o $@ test_own_heartbeat.c
 
 # Location by Wi-Fi (src/cloud/location.c), included by its test, against fakes of the Wi-Fi stack's scan, the
 # cloud, the update and the main loop's queue: what is kept, the JSON, when a scan happens and what holds
