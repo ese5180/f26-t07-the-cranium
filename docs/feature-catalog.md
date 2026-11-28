@@ -168,7 +168,7 @@ Each feature as it lands, newest first. Earlier features are in the sections abo
 
 | Date | Feature | Version | PR |
 | --- | --- | --- | --- |
-| 2026-11-28 | Release flow: `main` holds reviewed work, the new `prod` branch holds what is live; `cloud/deploy.sh` deploys only a commit on `prod`, and firmware builds from elsewhere upload with a note | — | #PRNUM |
+| 2026-11-28 | Release flow: `main` holds reviewed work, the new `prod` branch holds what is live; `cloud/deploy.sh` deploys only a commit on `prod`, and firmware builds from elsewhere upload with a note | — | #339 |
 | 2026-11-28 | Revoked releases stay off boards: the rollout tick cancels, within a minute, any open golden promotion of a revoked release; revoking again answers 200 when it still cancelled something | console 2.31.5 | #355 |
 | 2026-11-27 | The nRF5340 DK put on ice: its board files, Bluetooth-only mode, tools, tests, board type and words leave `main`; the open draft PR "Bring back the nRF5340 DK" and the tag `archive/nrf5340dk` keep them | console 2.31.2, apps 0.9.6, desktop 0.1.20 | #314 |
 | 2026-11-26 | Local CI: `scripts/ci/local-ci.sh` runs the workflows' checks on a teammate's computer, picked by the changed files, and sets the `local-ci` commit status (GitHub Actions off) | — | #312 |
