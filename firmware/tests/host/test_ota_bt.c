@@ -53,6 +53,8 @@ static struct {
 
 	/* The cloud. */
 	bool cloud_up;
+	/* The connection goes over the Bluetooth relay (firmware 1.21.0). */
+	bool cloud_relayed;
 	int next_requests;
 	int job_updates;
 	char last_update[256];
@@ -317,6 +319,11 @@ bool cloud_is_connected(void)
 	return fake.cloud_up;
 }
 
+bool cloud_is_relayed(void)
+{
+	return fake.cloud_relayed;
+}
+
 int cloud_jobs_request_next(void)
 {
 	fake.next_requests++;
@@ -557,6 +564,31 @@ static void test_the_cloud_proves_it_and_says_so(void)
 	CHECK(fake.confirms == 1);
 	CHECK(fake.cloud_proofs == 1);
 	CHECK(fake.cloud_ups == 2);
+}
+
+/*
+ * A connection over the Bluetooth relay takes no update (docs/ble-relay.md), so it is no proof that this image
+ * could take the next one: an image that broke Wi-Fi would otherwise be kept for good. The trial waits for Wi-Fi.
+ */
+static void test_a_relayed_connection_is_no_proof(void)
+{
+	fresh_fake();
+	fake.swap_type = BOOT_SWAP_TYPE_REVERT;
+	fake.cloud_relayed = true;
+	restart();
+
+	ota_on_cloud_up();
+	CHECK(fake.confirms == 0);
+	CHECK(fake.cloud_proofs == 0);
+	CHECK(fake.trials_passed == 0);
+	CHECK(ota_state() == OTA_TESTING);
+
+	/* The hand-back's connection, over Wi-Fi, proves it. */
+	fake.cloud_relayed = false;
+	ota_on_cloud_up();
+	CHECK(fake.confirms == 1);
+	CHECK(fake.cloud_proofs == 1);
+	CHECK(ota_state() == OTA_IDLE);
 }
 
 static void test_a_failed_confirmation_is_no_proof(void)
@@ -1514,6 +1546,7 @@ int main(void)
 	test_a_person_cannot_confirm_anything_else();
 	test_a_confirmation_that_fails_stays_on_trial();
 	test_the_cloud_proves_it_and_says_so();
+	test_a_relayed_connection_is_no_proof();
 	test_a_failed_confirmation_is_no_proof();
 	test_a_window_keeps_a_cloud_update_out_and_lets_it_in_after();
 	test_leaving_is_only_for_who_entered();

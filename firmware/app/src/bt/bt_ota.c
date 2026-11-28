@@ -31,6 +31,7 @@
 #include "bt_status.h"
 #if defined(CONFIG_APP_BLE_RELAY)
 #include "ble_relay.h"
+#include "ble_relay_uuid.h"
 #endif
 #include "cloud.h"
 #include "console.h"
@@ -208,8 +209,13 @@ static atomic_t list_reads;
 static atomic_t upload_done;
 /* The link that is up was made for the status alone: it can never pair. */
 static atomic_t status_link;
+#if defined(CONFIG_APP_BLE_RELAY)
 /* The link that is up was made for the relay: it never pairs either. */
 static atomic_t relay_link;
+#define RELAY_LINK() (atomic_get(&relay_link) != 0)
+#else
+#define RELAY_LINK() false
+#endif
 
 /*
  * What the upload under way has done, for the status: the image state and the refusal
@@ -544,7 +550,9 @@ static void on_disconnected(struct bt_conn *conn, uint8_t reason)
 	(void)atomic_set(&secure, 0);
 	(void)atomic_set(&connected, 0);
 	(void)atomic_set(&status_link, 0);
+#if defined(CONFIG_APP_BLE_RELAY)
 	(void)atomic_set(&relay_link, 0);
+#endif
 	/* A proof takes one link from start to finish. */
 	(void)atomic_set(&list_reads, 0);
 	(void)atomic_set(&gone_reason, reason);
@@ -615,8 +623,7 @@ static enum bt_security_err on_pairing_accept(struct bt_conn *conn,
 	ARG_UNUSED(feat);
 
 	/* A link made for the status or the relay never pairs, also in a window that opened meanwhile. */
-	return (atomic_get(&gate) & GATE_OPEN) != 0 && atomic_get(&status_link) == 0 &&
-			       atomic_get(&relay_link) == 0
+	return (atomic_get(&gate) & GATE_OPEN) != 0 && atomic_get(&status_link) == 0 && !RELAY_LINK()
 		       ? BT_SECURITY_ERR_SUCCESS
 		       : BT_SECURITY_ERR_PAIR_NOT_ALLOWED;
 }

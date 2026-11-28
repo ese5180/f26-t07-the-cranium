@@ -156,6 +156,10 @@ per SDU of at most 247 bytes; the phone may send frames split or joined across S
 - **Updates.** No firmware comes over the relay: the image download is HTTPS straight from S3, which the relay
   socket does not carry. A job offer that arrives over the relay is left queued in AWS IoT, and the board takes
   it once it is on Wi-Fi again. An update already under way goes on as it would with no network.
+- **Trials.** An image on trial is not confirmed by a relayed connection (`ota_on_cloud_up()`): that connection
+  takes no update, so it proves nothing about the next one, and an image that broke Wi-Fi would otherwise be
+  kept for good. The trial passes on the first Wi-Fi connection, the hand-back's for example, or times out and
+  the bootloader goes back to the image before, as it does with no Wi-Fi at all.
 - The board's restart rules (`stuck.c`) count Wi-Fi link time only, so a relay that cannot reach the cloud
   never restarts the board.
 
@@ -169,6 +173,9 @@ The relay is a pipe, not a store:
 - When the phone's TCP connection ends, the phone sends CLOSE "peer closed"; the board sees the end of the
   stream, and reconnects the same way.
 - OPENED must come within 15 s of OPEN, or the stream ends with "timeout".
+- A phone whose L2CAP MTU is smaller than the longest OPEN (133 bytes) is let go when its channel opens; the
+  board's frames are never longer than the phone's MTU. iOS and Android normally offer far more; the console
+  says what each phone took ("RELAY channel open").
 - Nothing is replayed across connections. TLS forbids it, and the board's own logic already deals with
   reconnects: QoS 1 shadow reports are sent again by the next report, events wait in their queue, Memfault
   chunks wait for their acknowledgement.
@@ -190,9 +197,13 @@ router on the path can do.
   AWS IoT's policy ties the certificate to the thing name, as always.
 - TLS stops replay, reordering and changed bytes within a connection; each connection has a new handshake.
 - The phone connects only to the host the board names in OPEN, only if it has the form
-  `<prefix>-ats.iot.<region>.amazonaws.com` for the region the app is configured for, and only on port 8883. A
-  board, or anything pretending to be one, cannot use a phone as a proxy to anywhere else.
-- The app relays only for the board the user picked, which it checks against HELLO.
+  `<prefix>-ats.iot.<region>.amazonaws.com` for its user pool's region, and only on port 8883. A board, or
+  anything pretending to be one, cannot use a phone as a proxy to anywhere else. The check is of the form, not
+  of the fleet's own endpoint: anything that offers the relay and names a board can have the phone open TCP to
+  some AWS IoT endpoint in that region (decision 2 below narrows it).
+- The app relays only for the board the user named, which it checks against HELLO. HELLO is not signed: the
+  check is of what the board says it is, not proof of it, so "Relaying for <board>" means "for a device that says
+  it is <board>". The board's own TLS is what proves the board to AWS IoT.
 
 **Pairing and bonding.** The relay channel and the PSM characteristic need no pairing (security level 1),
 and no bond is made. Pairing would add nothing to the confidentiality or integrity above, which TLS gives
@@ -201,12 +212,17 @@ design (`bt_ota.conf`). A relay that asked for that at every reconnect would be 
 offline mode keep needing an authenticated pairing; a relay link can never pair (`on_pairing_accept`) and
 reaches nothing that needs it.
 
-What an unencrypted Bluetooth link gives away:
+What a relay link with no pairing gives away:
 
-- **Who the board is, to someone listening.** HELLO carries the thing name. The TLS 1.2 handshake also sends
-  the board's certificate in clear, and its subject is `CN=<thing name>`, as on any network. Over Wi-Fi only
-  someone on that network sees it; over the relay, anyone in Bluetooth range who follows the connection does.
-  TLS 1.3 would encrypt the certificate, and an encrypted link would hide both from passive listeners.
+- **To any phone that connects, with nothing to sniff.** HELLO hands the thing name to whatever opens the
+  channel, and once the board connects over that channel, OPEN names the AWS IoT endpoint host, which the
+  repository does not publish. This is active disclosure to anyone in range, not something a listener has to
+  catch. A cheap way to narrow it: the app sends the name it expects first, and the board answers HELLO, and
+  sends OPEN, only to a match (decision 1).
+- **To someone listening.** The TLS 1.2 handshake sends the board's certificate in clear, and its subject is
+  `CN=<thing name>`; the ClientHello carries the endpoint as SNI. Over Wi-Fi only someone on that network sees
+  them; over the relay, anyone in Bluetooth range who follows the connection does. TLS 1.3 would encrypt the
+  certificate, and an encrypted link would hide all of it from passive listeners.
 - **Denial of service.** The board takes one Bluetooth connection at a time. A phone that holds the link
   without relaying keeps others away, but only on a board that has no Wi-Fi anyway, and only until a window is
   opened with Button 1, which drops it.
@@ -223,13 +239,18 @@ The iPhone and Android apps have the same relay (draft PR, paired with the firmw
 - Shell bridge: feature `bleRelay`, methods `ble.relay.start {thing}` and `ble.relay.stop`, event
   `ble.relay.state {state, thing, bytesUp, bytesDown}`. The page shows "Relaying for <board>".
 - The endpoint: no app has the AWS IoT endpoint today, and it is never written into the repository. The app
-  takes the host from OPEN and checks it against the configured region (above).
-- iOS background: the iPhone app has no Bluetooth background mode, so relaying lasts while the app is in the
-  foreground; when it goes to the background iOS suspends it, the relay stops, and the board reconnects when it
-  can. With the `bluetooth-central` background mode CoreBluetooth would keep the link and wake the app for
-  incoming data, but iOS still suspends the app between those events and may close its TCP connection while it
-  is suspended, so even then relaying in the background would last only while iOS lets it. Android keeps relaying as long as the app's process runs; a
-  foreground service with a "Relaying for <board>" notification is what keeps it going with the screen off.
+  takes the host from OPEN and checks it against its user pool's region (above).
+- A board whose HELLO names another board is let go and left alone for a minute, so that a phone looking for
+  one board does not hold another's only link in a loop. A board that only went out of reach is tried again at
+  once.
+- **In the background, the relay stops.** Both apps end the relay when they go to the background and let go of
+  the board's link, so that the board can take another phone; the page shows the relay as off when the app comes
+  back, and the person starts it again. Without that, a suspended iPhone app would keep the link and relay
+  nothing: iOS keeps a suspended app's connections and holds their events. The iPhone app has no Bluetooth
+  background mode; with `bluetooth-central` CoreBluetooth would wake the app for incoming data, but iOS still
+  suspends it between events and may close its TCP connection, so even then it would relay only while iOS lets
+  it. On Android, a foreground service with a "Relaying for <board>" notification is what would let the relay
+  go on with the app in the background or the screen off.
 - The Mac and desktop apps come later. The Mac app can share the iPhone code (CraniumKit already builds for
   macOS). The desktop app would need the GATT fallback.
 
@@ -240,14 +261,17 @@ nRF7002 DK, application image, measured with `tools/memory_budget.py` on builds 
 
 | Build | Flash free | RAM free | Floors (flash / RAM) |
 | --- | ---: | ---: | --- |
-| default (no relay) | 38,138 | 924 | 37,888 / 900, unchanged |
-| BLE relay (`--cmake-arg -DSB_EXTRA_CONF_FILE=ble_relay_sysbuild.conf`) | 24,722 | 2,452 | 24,576 / 2,304, new |
+| default (no relay) | 38,154 | 932 | 37,888 / 900, unchanged; the same image as 1.19.3's |
+| BLE relay (`--cmake-arg -DSB_EXTRA_CONF_FILE=ble_relay_sysbuild.conf`) | 24,578 | 916 | 24,064 / 900, new |
 
-The relay takes **13,416 bytes of flash and 2,568 bytes of RAM**. The default build has 924 bytes of RAM free,
-so the relay cannot simply be switched on there: it is opt-in, and its build gives it the 4,096 bytes that
-`bt_ota.conf` adds to the kernel heap for Bluetooth (`CONFIG_HEAP_MEM_POOL_SIZE` 44,240 back to 40,144, the
-value without Bluetooth). Whether that heap is still enough with Wi-Fi, Bluetooth and TLS all running is the
-first thing to check on hardware (`HEAP` on the serial console).
+The relay takes **13,576 bytes of flash and 2,576 bytes of RAM**. The default build has 932 bytes of RAM free,
+so the relay cannot simply be switched on there: it is opt-in, and its build gives it 2,560 of the 4,096 bytes
+that `bt_ota.conf` adds to the kernel heap for Bluetooth (`CONFIG_HEAP_MEM_POOL_SIZE` 44,240 down to 41,680).
+That leaves the application 916 bytes of RAM free, about what the default build keeps; a larger cut would only
+leave static RAM unused, out of the heap that Wi-Fi, Bluetooth and TLS share. Whether the heap is still enough
+with all three running is the first thing to check on hardware (`HEAP` on the serial console). No measured
+low-water mark exists yet: the console's Vitals (least free heap over 7 days) for boards already on a Bluetooth
+build would show whether 2.5 KB less is plausible before then.
 
 Where the RAM goes: the 768-byte receive ring, two transmit buffers (596 bytes), the L2CAP channel (232), the
 endpoint's name while routing (129), about 100 bytes of state, and about 740 bytes in the Bluetooth host's
@@ -268,11 +292,12 @@ some cost in throughput.
 
 ## Decisions for the owner
 
-1. **Pairing for the relay.** As built, the relay link needs no pairing. The alternative is to bond once with
-   the passkey so that only the owner's phones can relay and the link is encrypted. That needs
-   `CONFIG_BT_BONDABLE` and `CONFIG_BT_SETTINGS`, which the update's security rules forbid today, and RAM and
-   flash for stored bonds.
-2. **The exact endpoint in the apps.** As built, the apps accept any AWS IoT ATS endpoint in their configured
+1. **Pairing for the relay.** As built, the relay link needs no pairing, so HELLO's thing name and OPEN's
+   endpoint go to any phone that connects (Security). The alternative is to bond once with the passkey so that
+   only the owner's phones can relay and the link is encrypted. That needs `CONFIG_BT_BONDABLE` and
+   `CONFIG_BT_SETTINGS`, which the update's security rules forbid today, and RAM and flash for stored bonds. A
+   smaller step: the app names the board it expects first, and the board answers only a match.
+2. **The exact endpoint in the apps.** As built, the apps accept any AWS IoT ATS endpoint in their user pool's
    region. To accept only the fleet's own, `GET /api/apps/config` would also return the endpoint (the API
    already reads it for provisioning). That is a console change.
 3. **Flash and RAM floors** for the new "BLE relay" build in `tools/memory_budgets.json`, and whether to make
