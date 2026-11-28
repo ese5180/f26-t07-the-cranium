@@ -53,6 +53,7 @@ copied as they are. A change to a workflow file calls for all of that workflow's
 | `lint` | `lint.yml` | Every change | actionlint, shellcheck on the tracked scripts, `scripts/tests/notes-test.sh`, gitleaks on the history of HEAD | With shellcheck, actionlint and gitleaks |
 | `codeql` | `codeql.yml` | Every change | `codeql database create` and `analyze` for JavaScript/TypeScript, Python and the workflows, with the security-extended queries; fails on any result | Only with the CodeQL CLI; skipped otherwise |
 | `host-tests` | `ci.yml` | `firmware/` | `make -C firmware/tests/host` | macOS, Linux |
+| `board-sim` | Local only | `firmware/`, `docs/board-simulator.md` | `make -C firmware/tests/host sim`: the board simulator and its scenarios (`docs/board-simulator.md`) | macOS, Linux |
 | `python-tests` | `ci.yml` | `firmware/`, `tools/`, `scripts/board/`, `scripts/firmware/`, `pi/` | The console simulator, `test_new_board.py`, then the tests the branch's own `ci.yml` lists (each `run_test`, and `python3 pi/tests/...` where it has one), failing on a skip ci.yml does not list; then `scripts/tests/build-without-key-test.sh` (local only) | macOS, Linux |
 | `closed-loop` | `ci.yml` | `closed-loop/` | `./bench test` in `closed-loop/.venv` | macOS, Linux |
 | `cloud-tests` | `ci.yml` | `cloud/`, `apps/`, `firmware/`, `tools/`, `scripts/`, `docs/`, the golden image, Prettier's files, `ci.yml` and `deploy-console.yml` | Prettier 3.3.3, then `node --test` in `cloud/api`, `cloud/web` and `cloud/dev` | With Node.js |
@@ -121,7 +122,7 @@ no second turn, which would wait for ever for the one it is inside.
 | Every job | git and bash (macOS's own bash 3.2 is enough); on Windows, Git Bash |
 | `--post` | The GitHub CLI, signed in with `gh auth login` |
 | `lint` | `brew install shellcheck actionlint gitleaks`; on Linux shellcheck from the package manager, and actionlint and gitleaks as their release binaries, at the versions `lint.yml` names |
-| `host-tests`, `python-tests` | make, a C compiler (Xcode's command line tools, or build-essential) and Python 3.10 or newer. A Python that has `firmware/tests/requirements.txt` is used if there is one (`CRANIUM_PYTHON`, the SDK toolchain's, or `python3`); otherwise the job makes `.local-ci/cache/venv` with them. Without the SDK, the jobs fetch the few files of it the tests read (`firmware/tests/fetch-sdk-files.sh`) |
+| `host-tests`, `python-tests`, `board-sim` | make, a C compiler (Xcode's command line tools, or build-essential) and Python 3.10 or newer. A Python that has `firmware/tests/requirements.txt` is used if there is one (`CRANIUM_PYTHON`, the SDK toolchain's, or `python3`); otherwise the job makes `.local-ci/cache/venv` with them. Without the SDK, the jobs fetch the few files of it the tests read (`firmware/tests/fetch-sdk-files.sh`) |
 | `closed-loop` | Python 3.12 |
 | `cloud-tests`, `desktop-core` | Node.js 22 (another version works, and the log says so); npx fetches Prettier 3.3.3 the first time. On Linux without a display, xvfb (`xvfb-run`) |
 | `android` | JDK 17 (`brew install openjdk@17`, or `JAVA_HOME`) and the Android SDK (Android Studio, `ANDROID_HOME`, or `sdk.dir` in `apps/android/local.properties`) |
