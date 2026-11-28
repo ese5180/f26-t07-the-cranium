@@ -135,7 +135,18 @@ class RelayTest {
     fun `an upper-case host from the board is taken lower-cased`() {
         val pump = RelayPump(thing, host)
         pump.fromBoard(helloFrame(thing))
-        assertEquals(listOf(RelayPump.Action.Connect(host.uppercase(), 8883)), pump.fromBoard(openFrame(host.uppercase())))
+        // TCP goes to the configured endpoint itself, not to the board's spelling of it.
+        assertEquals(listOf(RelayPump.Action.Connect(host, 8883)), pump.fromBoard(openFrame(host.uppercase())))
+        assertEquals(RelayPump.State.Connecting(thing, host), pump.state)
+
+        // A KELVIN SIGN lower-cases to "k": the name checked, and the one connected to, is the endpoint's.
+        val withK = "k1b2c3d4e5f6g7-ats.iot.us-east-1.amazonaws.com"
+        val kelvin = RelayPump(thing, withK)
+        kelvin.fromBoard(helloFrame(thing))
+        assertEquals(
+            listOf(RelayPump.Action.Connect(withK, 8883)),
+            kelvin.fromBoard(openFrame("K1b2c3d4e5f6g7-ats.iot.us-east-1.amazonaws.com")),
+        )
     }
 
     @Test
