@@ -1,5 +1,10 @@
 # Mac app changelog
 
+## 0.4.2
+
+- With two DKs plugged in, Board setup and the Serial console reach the board the person chose for them. Up to 0.4.1 the first `usb.open` of a run asked which SEGGER J-Link to use, and every later one reopened that J-Link without asking, from any window, so Board setup of a second board (golden seal included) would have run on the first. A window's choice now holds only while that window has one of its ports open (Board setup's second port, the log, stays on the same board); once its last port closes, is unplugged or its page is left, the next open asks again. A port open in one window stays busy in the others, by its path (#332).
+- A page asked for by its file's own address (`/admin/index.html`, `/index.html`) is not found, so no page comes without its Content-Security-Policy: CraniumKit's `lookup` and `ShellPolicy.headers`, shared with the iPhone app 0.9.7 (#333).
+
 ## 0.4.1
 
 - Disconnect on the Serial console frees the board's serial port again, for other programs and the app itself. The app takes a port for its own use (TIOCEXCL), and macOS kept that until every program with the port open closed it, so with another program also holding it (a serial monitor, the bench's pyserial) later opens failed as busy. A close now ends exclusive use (TIOCNXCL) first. #289; not yet tried with a board.
