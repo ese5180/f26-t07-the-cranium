@@ -306,6 +306,12 @@ config APP_OWN_CRASH_RECORD
 	  four return addresses from the stack, and restarts the board. The diary's report sends it to
 	  the shadow as "crash" on every connection. No Memfault code.
 
+# Before Zephyr's own definition, which defaults to y once EXTRA_EXCEPTION_INFO is on: its stack walker
+# for the fault log needs unwind tables in every function, about 26 KB of flash (.ARM.exidx and the
+# unwinder). The crash record finds its return addresses itself, so it is off, as the Memfault SDK has it.
+config ARCH_STACKWALK
+	default n if APP_OWN_CRASH_RECORD
+
 config APP_OWN_HEARTBEAT
 	bool "Our own hourly heartbeat line of this firmware's metrics"
 	depends on APP_CLOUD_EVENTS && !MEMFAULT
