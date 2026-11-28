@@ -9,7 +9,7 @@ A version without an entry here still gets a note: the subjects of the firmware 
 
 ## 1.19.4
 
-HELP on the nRF7002 DK lists every section STATUS can show: device, wifi, cloud, certs, bluetooth and update. It listed only device, bluetooth and update, the nRF5340 DK's list, since offline mode brings the board's own passkey with it. Nothing else changes; not yet tried on a board.
+HELP on the nRF7002 DK lists every section STATUS can show: device, wifi, cloud, certs, bluetooth and update. It listed only device, bluetooth and update, the nRF5340 DK's list, ever since offline mode brought the board's own passkey with it. Nothing else changes; not yet tried on a board.
 
 `src/console_cmd.c`: STATUS's usage under `CONFIG_APP_BT_STATIC_PASSKEY` gives the sections in the order of
 `status_sections` (#327, from the review of #314). Test: `console_bt_offline_tests` reads HELP, built the way the
