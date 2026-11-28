@@ -54,6 +54,7 @@ The cloud is one AWS SAM stack (`cloud/infra/template.yaml`): an HTTP API, AWS I
 | Board names | A label first, the hardware ID second, everywhere | 2.25.14 | console 2.25.14 | People recognise names, not IDs |
 | Console navigation | Sections in groups in the sidebar; on a phone a floating pill tab bar (Overview, Devices, Deploy, Alerts, More) whose corners follow the screen's; old addresses redirect | 2.28.0 | `views.js` `navView`, `core.js` `MOVED`, `app.css` "The frame", `docs/console-design.md` | Concentric radii from one token, `--radius-screen` |
 | Firmware releases | Upload a signed image; the console checks the signature and registers the version once | 1.x | `firmware` page, `scripts/firmware/upload-to-console.sh` | A version number is burned once uploaded |
+| Revoked releases stay off boards | Revoking a release refuses its image and cancels its unfinished deployments and its golden promotions not yet taken; revoking again finishes what an earlier revocation missed; once a minute the rollout tick cancels any golden promotion of a revoked release that is still open | 2.31.5 | `cloud/api/src/handlers/firmware.mjs` `revoke`, `handlers/golden-sweep.mjs`, `tick.mjs` | A backstop outside the request for what one request cannot close: a job listing that lags, a request cut off while its job is made |
 | Deployments and staged rollouts | Send a release to one board, a group or the fleet, in waves, with rollback to the last good | 1.x | `deployments`, `rollout`, `docs/mass-updates.md` | Built on AWS IoT jobs |
 | Canary time limit | A canary that has not confirmed within 6 minutes (3 to 30 per rollout) halts the rest and says what it was doing; one still visibly downloading or restarting gets longer; a deployment of several boards gets a canary too | 2.30.1 | `cloud/api/src/lib/fleet.mjs` `canaryClock`, `handlers/rollouts.mjs`, `docs/fleet.md` | Judge a hang by progress, not by time alone: a limit from measured update times, extended while the device reports progress |
 | Groups | Boards grouped by type and by hand; roll out or roll back per group | 1.x | Devices page | Groups by board type are automatic |
@@ -186,6 +187,7 @@ Each feature as it lands, newest first. Earlier features are in the sections abo
 
 | Date | Feature | Version | PR |
 | --- | --- | --- | --- |
+| 2026-11-28 | Revoked releases stay off boards: the rollout tick cancels, within a minute, any open golden promotion of a revoked release; revoking again answers 200 when it still cancelled something | console 2.31.5 | #355 |
 | 2026-11-27 | The nRF5340 DK put on ice: its board files, Bluetooth-only mode, tools, tests, board type and words leave `main`; the open draft PR "Bring back the nRF5340 DK" and the tag `archive/nrf5340dk` keep them | console 2.31.2, apps 0.9.6, desktop 0.1.20 | #314 |
 | 2026-11-26 | Local CI: `scripts/ci/local-ci.sh` runs the workflows' checks on a teammate's computer, picked by the changed files, and sets the `local-ci` commit status (GitHub Actions off) | — | #312 |
 | 2026-11-26 | Customer site redesign: boards before mixes, health in plain words, label first, floating tab bar for the iPhone 17 Pro | console 2.31.1 | #309 |
