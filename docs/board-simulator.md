@@ -84,12 +84,20 @@ builds `build/<worktree>/board_sim` from that checkout's `firmware/app` (its upd
 
 The console is built with the board's Bluetooth options, so a change to HELP, STATUS or the passkey commands shows here: #330's firmware (HELP lists STATUS's six sections) passes the HELP scenario, which fails on 1.19.3.
 
+## The Pi link
+
+On a firmware that has the Raspberry Pi's message link (#58, and #321 to #323 on it), `make sim-pi SIM_SRC=<its worktree>` builds `board_sim_pi` and runs the scenarios on it. The board is then a Pi build: `CONFIG_APP_PI_LINK`, and with `src/pi/pi_dlink.c` also `CONFIG_APP_PI_DELTA`, as `build.sh --pi` makes it. `sim_pi.c` includes the real `src/pi/pi_link.c` and gives it the nRF5340's SPIS peripheral: what `pi_link.c` arms is what the board clocks out in the next transfer, then 0xff, and what the Pi clocks in goes to the driver's callback and the link's work, as on a board. `pi_rx.c` and `pi_frame.c` take the frames; in a Pi delta build `pi_dlink.c` answers the Pi's requests from the real `pi_card.c`, on an SD card in memory that a restart and a power cut keep.
+
+The Pi is the protocol's `pi` command, one transfer of 512 bytes each way (`{"cmd":"pi","op":"transfer","hex":...}`), and `stand_in_pi.py` packs the frames as `pi/cranium_link.py` does: a message (DATA, then a POLL until STATUS names it), and the requests INFO to READ and, from 1.20.2, FILE_INFO, FILE_READ, RESULT and OS_STATUS. The scenarios (`TestPiLink`): a message is delivered once and acknowledged, a damaged frame gets STATUS and is counted, STATUS|pi on the console, the link after a restart, no file offered on a new card (FILE_INFO, and FILE_READ refused), OS_STATUS kept and a RESULT for no file not kept. They are skipped on a firmware without the link.
+
+Not yet: the Pi updates themselves. `pi_delta_ota.c` (the jobs, the downloads, writing the card) is not compiled in; a stand-in for `pi_delta_ota.h` opens the card, serves it to the link and takes no job. A file to offer and an image on the card come with phase 3.4's Pi offers.
+
 ## Not simulated
 
 - **The radio.** No nRF7002 chip, Wi-Fi driver, `net.c`, TLS, MQTT or `cloud.c`: the link is up or down. Bluetooth has the window, the pairing and the passkey, not the radio: no advertising data, GATT (offline mode's status and accept-update), MCUmgr or an update over Bluetooth.
 - **TF-M.** Internal trusted storage is the fake board's records in memory, and protected storage `sim_bt.c`'s one record for the passkey; PSA crypto is only the SHA-256 that `ota.c` asks for. No key ever exists. The passkeys that `BT_OFFLINE|NEW` and a pairing draw come from the simulator's own random numbers, the same in every run.
 - **Signatures.** MCUboot's ECDSA check and the golden key are not run. The hash TLV is.
-- **Real timing.** One thread, no preemption, no interrupts: what runs on the downloader's or MQTT's thread on the board is an event here. The watchdog does not bite.
+- **Real timing.** One thread, no preemption, no interrupts: what runs on the downloader's or MQTT's thread on the board is an event here. The watchdog does not bite. The Pi link's work runs at the end of the transfer that scheduled it, so the Pi never finds READY low between two transfers.
 - **Memory limits.** The host has plenty. Stack, heap and flash budgets are `tools/memory_budget.py`'s check, on a real build.
 - **Other code in an image.** Every image runs this simulator's code; a test image's version and TLVs are real, its code is not. So a release that never confirms is made by keeping the cloud away from it, not by its code.
 - **A restart** clears the modules' RAM (their state structs) and keeps the slots, the records and the cloud. Static variables inside functions are not cleared.

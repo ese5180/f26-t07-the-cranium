@@ -94,6 +94,7 @@ const char *fw_version_running_string(void);
 #include "ota_job.h"
 #include "sim_board.h"
 #include "sim_bt.h"
+#include "sim_pi.h"
 
 /* ---- the board ---------------------------------------------------------------------------------- */
 
@@ -554,6 +555,7 @@ static void clear_ram(void)
 	watchdog_channel = -1;
 	memset(host_gpio_value, 0, sizeof(host_gpio_value));
 	sim_bt_clear_ram();
+	sim_pi_clear_ram();
 
 	board.queue_count = 0;
 	board.queue_head = 0;
@@ -614,6 +616,7 @@ static void boot(void)
 		if (ota_init() != 0) {
 			LOG_ERR("Update manager could not start");
 		}
+		sim_pi_boot();
 		if (device_is_factory()) {
 			LOG_WRN("Factory mode: send INIT|<id> on the console");
 		} else if (net_has_credentials() && board.network_in_range) {
@@ -640,6 +643,7 @@ void sim_board_reset(void)
 	board.connect_at = -1;
 	fake_reset();
 	sim_bt_reset();
+	sim_pi_reset();
 }
 
 int sim_board_provision(const char *device)
@@ -750,6 +754,7 @@ static void step_once(void)
 	}
 
 	sim_hal_download_step(SIM_STEP_MS);
+	sim_pi_step();
 
 	for (int i = 0; i < SIM_TIMERS_MAX; i++) {
 		struct k_timer *timer = board.timers[i].timer;
@@ -876,6 +881,20 @@ cJSON *sim_board_bluetooth(const cJSON *command, const char **error_class, char 
 	return fields;
 }
 
+cJSON *sim_board_pi(const cJSON *command, const char **error_class, char *error, size_t error_len)
+{
+	cJSON *volatile fields = NULL;
+
+	FIRMWARE(fields = sim_pi_command(command, error_class, error, error_len));
+	if (board.restart) {
+		restart();
+	}
+	if (board.running) {
+		send_output();
+	}
+	return fields;
+}
+
 void sim_board_watch_leds(bool on)
 {
 	board.watch_leds = on;
@@ -921,6 +940,9 @@ cJSON *sim_board_state(void)
 		cJSON_AddBoolToObject(ota_object, "trial", health_trial_active());
 	}
 	cJSON_AddItemToObject(state, "bluetooth", sim_bt_state(board.running));
+	if (sim_pi_level() != NULL) {
+		cJSON_AddItemToObject(state, "pi", sim_pi_state(board.running));
+	}
 	cJSON_AddItemToObject(state, "flash", sim_hal_state());
 	return state;
 }

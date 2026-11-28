@@ -21,6 +21,8 @@ import subprocess
 import sys
 import unittest
 
+from stand_in_pi import FILE_NONE, BoardRefused, StandInPi, encode
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 BOARD_SIM = os.environ.get("BOARD_SIM", os.path.join(HERE, "..", "build", "board_sim"))
 VERSION_FILE = os.environ.get("BOARD_SIM_VERSION", os.path.join(HERE, "..", "..", "..", "app", "VERSION"))
@@ -415,7 +417,9 @@ class TestBluetooth(Scenario):
         known = sim.console("STATUS|nothing")[-1]
         self.assertTrue(known.startswith("ERR unknown section, use one of: "), known)
         sections = known.split(": ", 1)[1].split()
-        self.assertEqual(sections, ["device", "wifi", "cloud", "certs", "bluetooth", "update"])
+        # The board's six, and "pi" in a build with the Pi's link.
+        for section in ("device", "wifi", "cloud", "certs", "bluetooth", "update"):
+            self.assertIn(section, sections)
         self.assertEqual(rows["STATUS"], "[<" + " or ".join(sections) + ">]")
         for section in sections:
             self.assertEqual(sim.console(f"STATUS|{section}")[-1], "OK", section)
@@ -498,6 +502,94 @@ class TestBluetooth(Scenario):
         self.assertEqual(sim.state()["ota"]["state"], "idle")
 
 
+def pi_level():
+    """What Pi link the simulator has: None, "link" (#58's) or "delta" (with Pi updates' requests)."""
+    sim = Sim()
+    try:
+        return sim.ok("info").get("pi")
+    finally:
+        sim.close()
+
+
+PI_LEVEL = pi_level() if os.access(BOARD_SIM, os.X_OK) else None
+
+
+@unittest.skipIf(PI_LEVEL is None, "the simulator has no Pi link: make sim-pi SIM_SRC=<a firmware with src/pi>")
+class TestPiLink(Scenario):
+    """A stand-in Raspberry Pi on the board's SPI link (stand_in_pi.py), on the real pi_link.c."""
+
+    def setUp(self):
+        super().setUp()
+        self.sim.online()
+        self.pi = StandInPi(self.sim)
+
+    def test_a_message_is_delivered_once_and_acknowledged(self):
+        sim, pi = self.sim, self.pi
+        self.assertTrue(sim.state()["pi"]["ready"])
+        sim.clear()
+        self.assertTrue(pi.send('{"t":"hb","n":1}'))
+        self.assertIn("[PI] link up", sim.serial())
+        self.assertIn('[PI] {"t":"hb","n":1}', sim.serial())
+        # The same frame again, as a Pi whose STATUS was lost sends it: acknowledged, not delivered twice.
+        sim.clear()
+        pi.transfer(encode(0x01, pi.session, pi.seq, b'{"t":"hb","n":1}'))
+        status = pi.poll()
+        self.assertEqual((status.session, status.ack), (pi.session, pi.seq))
+        self.assertEqual(sim.serial(), [])
+        self.assertEqual((pi.last["delivered"], pi.last["duplicates"]), (1, 1))
+        self.assertEqual(pi.last["last_hb"], '{"t":"hb","n":1}')
+
+    def test_a_damaged_frame_gets_status_and_counts(self):
+        pi = self.pi
+        frame = bytearray(encode(0x01, pi.session, pi.next_seq(), b'{"t":"np","title":"x"}'))
+        frame[20] ^= 0x04
+        pi.transfer(bytes(frame))
+        status = pi.poll()
+        self.assertEqual(status.kind, 0x81)
+        self.assertEqual(status.ack, 0)
+        self.assertEqual((pi.last["bad"], pi.last["bad_crc"], pi.last["delivered"]), (1, 1, 0))
+
+    def test_status_pi_on_the_console(self):
+        sim, pi = self.sim, self.pi
+        self.assertTrue(pi.send('{"t":"np","title":"a"}'))
+        status = sim.console("STATUS|pi")
+        self.assertIn("pi messages    1", status)
+        self.assertIn('pi last np     {"t":"np","title":"a"}', status)
+        self.assertTrue(any(line.startswith("pi link        up") for line in status), status)
+
+    def test_a_restart_starts_the_link_again(self):
+        sim, pi = self.sim, self.pi
+        self.assertTrue(pi.send('{"t":"hb","n":1}'))
+        sim.ok("console", line="REBOOT")
+        sim.run_until(is_boot(START), 5)
+        self.assertTrue(sim.state()["pi"]["ready"])
+        self.assertEqual(sim.state()["pi"]["delivered"], 0)
+        self.assertTrue(pi.send('{"t":"hb","n":2}'))
+
+    def needs(self, version, level="delta"):
+        if PI_LEVEL != level or built_version() < version:
+            self.skipTest(f"the Pi link of firmware {'.'.join(map(str, version))} with {level}")
+
+    def test_no_file_is_offered_on_a_new_card(self):
+        self.needs((1, 20, 2))
+        info = self.pi.file_info()
+        self.assertEqual(info["state"], FILE_NONE)
+        with self.assertRaises(BoardRefused) as refused:
+            self.pi.file_read(0, 64)
+        self.assertEqual(refused.exception.code, 4)
+
+    def test_os_status_is_kept_and_a_result_for_no_file_is_not(self):
+        self.needs((1, 20, 2))
+        sim, pi = self.sim, self.pi
+        self.assertTrue(pi.os_status("a", "a", False, 0, "2026.11.1")["taken"])
+        self.assertEqual(sim.state()["pi"]["os"], {"slot": "a", "trial": False, "last": 0,
+                                                   "version": "2026.11.1"})
+        self.assertFalse(pi.result(2, 0, "2026.11.2", "confirmed")["taken"])
+        # Not a version: kept as not known.
+        self.assertTrue(pi.os_status("b", "a", True, 1, "bad version!")["taken"])
+        self.assertEqual(sim.state()["pi"]["os"]["version"], "")
+
+
 class TestProtocol(Scenario):
     def error(self, line):
         self.sim.process.stdin.write(line + "\n")
@@ -514,7 +606,8 @@ class TestProtocol(Scenario):
         self.assertEqual(self.error('{"cmd":"button","n":7}'), "argument")
         self.assertEqual(self.error('{"cmd":"console","line":"STATUS"}'), "state")
         self.assertEqual(self.error('{"cmd":"bluetooth","op":"state"}'), "state")
-        self.assertEqual(self.error('{"cmd":"pi"}'), "unsupported")
+        if PI_LEVEL is None:
+            self.assertEqual(self.error('{"cmd":"pi"}'), "unsupported")
         self.assertEqual(self.error('{"cmd":"cloud","op":"deploy","version":"9.9.9+0"}'), "cloud")
         self.assertEqual(self.error('{"cmd":"run","seconds":-1}'), "argument")
 
