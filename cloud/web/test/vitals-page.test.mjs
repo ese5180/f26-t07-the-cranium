@@ -332,3 +332,93 @@ test("a board's page shows its tiles, its days and its versions, with links to t
   );
   assert.equal(one(waiting, 'a.back').getAttribute('href'), '#/vitals');
 });
+
+test("a board's own hourly heartbeat (firmware 1.22.0): what it adds up to, and a chart of each hour", () => {
+  const hour = (at, fields) => ({
+    at,
+    format: 1,
+    intervalMs: 3_600_000,
+    cloudMs: 3_600_000,
+    wifiMs: 3_600_000,
+    wifiDrops: 0,
+    mqttReconnects: 0,
+    reportsSent: 120,
+    reportsFailed: 0,
+    rssi: -58,
+    cpuX100: 1234,
+    timerStackFree: 1024,
+    supplyMv: 5012,
+    usb: 1,
+    ...fields,
+  });
+  const withBeats = vitals.readBoardVitals({
+    ...BOARD,
+    to: '2026-11-12T18:00:00.000Z',
+    heartbeat: {
+      heartbeats: 2,
+      hours: 2,
+      cloudShare: 0.75,
+      wifiShare: 1,
+      wifiDrops: 3,
+      mqttReconnects: 1,
+      reportsSent: 238,
+      reportsFailed: 2,
+      updatesFailed: 0,
+      chunkRetries: 0,
+      cpuMaxX100: 1234,
+      timerStackLeast: 1000,
+      supplyLeastMv: 4990,
+      supplyMostMv: 5012,
+    },
+    heartbeats: [
+      hour('2026-11-12T16:00:00.000Z', {}),
+      hour('2026-11-12T17:00:00.000Z', { cloudMs: 1_800_000, wifiDrops: 3, supplyMv: 4990, cpuX100: 'x' }),
+      { at: 'yesterday', cloudMs: 5 },
+    ],
+  });
+  // What the server said is checked: a value of another type is left out, a point without a time dropped.
+  assert.equal(withBeats.heartbeats.length, 2);
+  assert.equal(withBeats.heartbeats[1].cpuX100, null);
+  const root = draw(
+    vitals.boardVitalsView(
+      ctx(
+        { view: 'board-vitals', thing: A },
+        { days: 7, fleet: new Map(), board: new Map([[`${A}|7`, loaded(withBeats)]]) }
+      )
+    )
+  );
+  const card = one(root, '[data-key="heartbeat"]') ?? root;
+  const text = textOf(card);
+  assert.match(text, /Every hour, from the board/);
+  assert.match(text, /On AWS IoT 75% of 2 h sent/);
+  assert.match(text, /Wi-Fi drops 3 1 reconnect to AWS IoT/);
+  assert.match(text, /Reports not sent 2 of 240/);
+  assert.match(text, /Highest CPU 12\.3%/);
+  assert.match(text, /Supply 4\.99 V to 5\.01 V/);
+  assert.equal(all(root, 'figure.chart').length, 8);
+  assert.doesNotMatch(textOf(root), /object Object|undefined|NaN/);
+
+  // No heartbeats yet: the firmware that sends them is named; none could be read: it says so.
+  const none = draw(
+    vitals.boardVitalsView(
+      ctx(
+        { view: 'board-vitals', thing: A },
+        { days: 7, fleet: new Map(), board: new Map([[`${A}|7`, loaded(vitals.readBoardVitals(BOARD))]]) }
+      )
+    )
+  );
+  assert.match(textOf(none), /No hourly heartbeats in these 7 days\. A board sends them from firmware 1\.22\.0\./);
+  const unread = draw(
+    vitals.boardVitalsView(
+      ctx(
+        { view: 'board-vitals', thing: A },
+        {
+          days: 7,
+          fleet: new Map(),
+          board: new Map([[`${A}|7`, loaded(vitals.readBoardVitals({ ...BOARD, heartbeatsUnread: true }))]]),
+        }
+      )
+    )
+  );
+  assert.match(textOf(unread), /hourly heartbeats could not be read/);
+});

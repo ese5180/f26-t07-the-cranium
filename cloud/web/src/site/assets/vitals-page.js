@@ -3,7 +3,7 @@
  * from the events they already send. The fleet's page has the vitals Memfault shows (crash-free boards,
  * connected time, the share on the newest release), a chart a day, a row a board and a row a version; a
  * board's page has its days, with its Wi-Fi signal, lowest free heap and longest uptime from the last 7 days
- * of samples. Memfault's own metrics stay on a board's page (memfault-page.js).
+ * of samples, and from firmware 1.22.0 what the board counts itself every hour (its own heartbeat). Memfault's own metrics stay on a board's page (memfault-page.js).
  *
  * Everything comes through the console's own API (cloud/api/src/handlers/vitals.mjs). Every answer of the
  * server is checked here, field by field, before it is drawn: a field of another type is left out. The charts
@@ -161,6 +161,66 @@ export function readVitals(raw) {
   };
 }
 
+// From firmware 1.22.0, a board's own hourly heartbeat (cloud/api/src/lib/metrics.mjs).
+export const HEARTBEAT_FIRMWARE = '1.22.0';
+const HOUR_MS = 3_600_000;
+const HEARTBEAT_COUNTS = Object.freeze([
+  'intervalMs',
+  'cloudMs',
+  'wifiMs',
+  'wifiDrops',
+  'mqttReconnects',
+  'reportsSent',
+  'reportsFailed',
+  'cpuX100',
+  'timerStackFree',
+  'supplyMv',
+  'usb',
+  'updates',
+  'updatesFailed',
+  'updatesRefused',
+  'stuckRestarts',
+  'chunkRetries',
+]);
+
+/** One hour's heartbeat, or null: { at, rssi, <count>... }, null where the board had none. */
+export function readHeartbeat(raw) {
+  const value = object(raw);
+  const at = instant(value.at);
+  if (at === null) return null;
+  const point = { at, rssi: rssi(value.rssi) };
+  for (const name of HEARTBEAT_COUNTS) point[name] = whole(value[name]);
+  return point;
+}
+
+/** What a window's heartbeats add up to, or null. */
+export function readHeartbeatSummary(raw) {
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const heartbeats = whole(raw.heartbeats);
+  if (!heartbeats) return null;
+  const summary = {
+    heartbeats,
+    hours: number(raw.hours),
+    cloudShare: fraction(raw.cloudShare),
+    wifiShare: fraction(raw.wifiShare),
+  };
+  for (const name of [
+    'wifiDrops',
+    'mqttReconnects',
+    'reportsSent',
+    'reportsFailed',
+    'updatesFailed',
+    'chunkRetries',
+    'cpuMaxX100',
+    'timerStackLeast',
+    'supplyLeastMv',
+    'supplyMostMv',
+  ]) {
+    summary[name] = whole(raw[name]);
+  }
+  return summary;
+}
+
 /** One board's vitals, or what of them is sound. */
 export function readBoardVitals(raw) {
   const value = object(raw);
@@ -172,6 +232,9 @@ export function readBoardVitals(raw) {
     versions: list(value.versions).map(readCohort),
     samplesFrom: instant(value.samplesFrom),
     samplesUnread: value.samplesUnread === true,
+    heartbeat: readHeartbeatSummary(value.heartbeat),
+    heartbeats: list(value.heartbeats).map(readHeartbeat).filter(Boolean),
+    heartbeatsUnread: value.heartbeatsUnread === true,
     cut: value.cut === true,
     ...readWindow(value),
   };
@@ -648,6 +711,150 @@ function daysTable(daily) {
 }
 
 /** A board's vitals: its tiles, its days in charts and a table, and its versions. */
+function volts(mv) {
+  return mv === null ? '-' : `${(mv / 1000).toFixed(2)} V`;
+}
+
+/** A chart of one value of each hour's heartbeat over the last 7 days. */
+function hourChart(ctx, { key, title, points, value, unit, axisUnit, scale, format, describe, fromMs, toMs }) {
+  const drawn = points
+    .map((point) => ({ ms: Date.parse(point.at), v: value(point) }))
+    .filter((point) => point.v !== null && Number.isFinite(point.v));
+  return lineChart(ctx, {
+    key,
+    title,
+    unit,
+    axisUnit,
+    points: drawn,
+    fromMs,
+    toMs,
+    ...(scale ?? countScale(drawn.map((point) => point.v))),
+    format,
+    tickFormat: (tick) => String(tick),
+    gapMs: 1.5 * HOUR_MS,
+    describe,
+    emptyText: `No hourly heartbeats in the last ${SAMPLE_DAYS} days.`,
+  });
+}
+
+/**
+ * The board's own hourly heartbeat (firmware 1.22.0): what it adds up to over the window, and each hour of
+ * the last 7 days as charts.
+ */
+export function heartbeatCard(ctx, data, { thing, days }) {
+  const title = 'Every hour, from the board';
+  if (data.heartbeatsUnread) {
+    return card(
+      { key: 'heartbeat', title },
+      notice('warn', 'alert', "The board's hourly heartbeats could not be read.")
+    );
+  }
+  const summary = data.heartbeat;
+  if (summary === null) {
+    return card(
+      { key: 'heartbeat', title },
+      h(
+        'p',
+        { class: 'ui-card-note card-note' },
+        `No hourly heartbeats in these ${days} days. A board sends them from firmware ${HEARTBEAT_FIRMWARE}.`
+      )
+    );
+  }
+  const toMs = Date.parse(data.to ?? '') || Date.now();
+  const fromMs = Math.max(Date.parse(data.samplesFrom ?? '') || 0, toMs - SAMPLE_DAYS * DAY_MS);
+  const sent = summary.reportsSent ?? 0;
+  const failed = summary.reportsFailed ?? 0;
+  const supply =
+    summary.supplyLeastMv === null
+      ? '-'
+      : summary.supplyLeastMv === summary.supplyMostMv
+        ? volts(summary.supplyLeastMv)
+        : `${volts(summary.supplyLeastMv)} to ${volts(summary.supplyMostMv)}`;
+  const share = (part, whole) => (part === null || !whole ? null : Math.min(1, part / whole));
+  return card(
+    { key: 'heartbeat', title },
+    tiles([
+      ['On AWS IoT', percent(summary.cloudShare), summary.hours === null ? null : `of ${summary.hours} h sent`],
+      ['On Wi-Fi', percent(summary.wifiShare)],
+      [
+        'Wi-Fi drops',
+        String(summary.wifiDrops ?? 0),
+        plural(summary.mqttReconnects ?? 0, 'reconnect to AWS IoT', 'reconnects to AWS IoT'),
+      ],
+      ['Reports not sent', String(failed), sent + failed ? `of ${sent + failed}` : null],
+      ['Highest CPU', summary.cpuMaxX100 === null ? '-' : `${(summary.cpuMaxX100 / 100).toFixed(1)}%`],
+      [
+        'Supply',
+        supply,
+        summary.timerStackLeast === null ? null : `timer stack ${summary.timerStackLeast} B free at least`,
+      ],
+    ]),
+    h(
+      'div',
+      { class: 'diag-charts vitals-charts' },
+      hourChart(ctx, {
+        key: `vitals-${thing}-hb-cloud-${days}`,
+        title: `On AWS IoT, each hour, ${SAMPLE_DAYS} days`,
+        points: data.heartbeats,
+        value: (point) => {
+          const one = share(point.cloudMs, point.intervalMs);
+          return one === null ? null : Math.round(one * 1000) / 10;
+        },
+        unit: 'percent of the hour',
+        axisUnit: '%',
+        scale: { yMin: 0, yMax: 100, yTicks: [0, 25, 50, 75, 100] },
+        format: (value) => `${value}%`,
+        describe: 'the share of each hour this board was connected to AWS IoT, as it counted it',
+        fromMs,
+        toMs,
+      }),
+      hourChart(ctx, {
+        key: `vitals-${thing}-hb-drops-${days}`,
+        title: `Wi-Fi drops, each hour, ${SAMPLE_DAYS} days`,
+        points: data.heartbeats,
+        value: (point) => point.wifiDrops,
+        unit: 'times the board lost Wi-Fi in the hour',
+        axisUnit: '',
+        format: (value) => String(value),
+        describe: 'the Wi-Fi drops this board counted each hour',
+        fromMs,
+        toMs,
+      }),
+      hourChart(ctx, {
+        key: `vitals-${thing}-hb-cpu-${days}`,
+        title: `CPU, each hour, ${SAMPLE_DAYS} days`,
+        points: data.heartbeats,
+        value: (point) => (point.cpuX100 === null ? null : Math.round(point.cpuX100) / 100),
+        unit: 'percent of the time the CPU was busy',
+        axisUnit: '%',
+        scale: { yMin: 0, yMax: 100, yTicks: [0, 25, 50, 75, 100] },
+        format: (value) => `${value}%`,
+        describe: 'how busy the CPU was each hour',
+        fromMs,
+        toMs,
+      }),
+      hourChart(ctx, {
+        key: `vitals-${thing}-hb-supply-${days}`,
+        title: `Supply voltage, ${SAMPLE_DAYS} days`,
+        points: data.heartbeats,
+        value: (point) => (point.supplyMv === null || point.supplyMv === 0 ? null : point.supplyMv / 1000),
+        unit: 'volts, read once an hour',
+        axisUnit: 'V',
+        scale: { yMin: 0, yMax: 4, yTicks: [0, 1, 2, 3, 4] },
+        format: (value) => `${value.toFixed(2)} V`,
+        describe: "the board's supply voltage at each heartbeat",
+        fromMs,
+        toMs,
+      })
+    ),
+    h(
+      'p',
+      { class: 'ui-card-note card-note' },
+      `The board counts these itself and sends them every hour, from firmware ${HEARTBEAT_FIRMWARE}: drops and reconnects AWS IoT never sees, and its CPU and supply.`
+    )
+  );
+}
+
 export function boardVitalsView(ctx) {
   const { state } = ctx;
   const { thing } = state.route;
@@ -661,7 +868,7 @@ export function boardVitalsView(ctx) {
       eyebrow: 'Vitals',
       title: named,
       back,
-      lede: 'Connected time, restarts and drops by day, with a week of signal and memory.',
+      lede: "Connected time, restarts and drops by day, with a week of signal, memory and the board's own hourly heartbeat.",
       meta: [
         h('a', { key: 'board', href: deviceHref(thing) }, 'Board'),
         h('a', { key: 'diag', href: `#/diagnostics/${thing}` }, 'Diagnostics'),
@@ -752,6 +959,7 @@ export function boardVitalsView(ctx) {
         })
       )
     ),
+    heartbeatCard(ctx, data, { thing, days }),
     card({ key: 'days', title: 'Days' }, daysTable(data.daily)),
     data.versions.length
       ? card(

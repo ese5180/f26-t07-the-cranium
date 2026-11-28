@@ -253,3 +253,55 @@ test('the Crashes page has the same tabs to our own issues, and still draws as b
   assert.equal(one(tabs, 'a', 'Memfault').getAttribute('aria-current'), 'page');
   assert.equal(one(tabs, 'a', 'Our issues').getAttribute('href'), '#/issues');
 });
+
+test("a fault from the board's own crash record (firmware 1.22.0) shows its registers and return addresses", () => {
+  assert.equal(issues.readFault(null), null);
+  assert.equal(issues.readFault({ pc: 'nonsense', frames: 'x' }), null);
+  assert.deepEqual(issues.readFault({ pc: '0x1a2b4', lr: '0x1a2a1', frames: ['0x1b001', 'x', '0x1c011'] }), {
+    pc: '0x1a2b4',
+    lr: '0x1a2a1',
+    sp: null,
+    cfsr: null,
+    far: null,
+    frames: ['0x1b001', '0x1c011'],
+  });
+  const detail = issues.readOwnIssueDetail({
+    issue: {
+      ...ISSUE,
+      type: 'fault',
+      signature: 'fault:usagefault@0x1a2b4/1.22.0+0',
+      title: 'Fault: usagefault at 0x1a2b4',
+      perBoard: [{ thing: A, count: 1, firstSeen: ISSUE.lastSeen, lastSeen: ISSUE.lastSeen, versions: ['1.22.0+0'] }],
+      timeline: [
+        {
+          at: ISSUE.lastSeen,
+          thing: A,
+          version: '1.22.0+0',
+          text: 'Crashed: a usage fault (an undefined instruction) at 0x1a2b4 on 1.22.0+0, boot 12',
+          fault: {
+            pc: '0x1a2b4',
+            lr: '0x1a2a1',
+            sp: '0x2003f1c0',
+            cfsr: '0x10000',
+            far: '0x0',
+            frames: ['0x1b001', '0x1c011'],
+          },
+        },
+        // A restart without one: no line of registers.
+        { at: ISSUE.firstSeen, thing: A, version: '1.21.0+0', text: 'Last boot ended by the watchdog' },
+      ],
+      timelineCut: false,
+    },
+    days: 30,
+    boards: 1,
+  });
+  const state = { list: loaded(null), issue: new Map([[ID, loaded(detail)]]) };
+  const root = draw(issues.ownIssueView(ctx({ view: 'own-issue', id: ID }, state)));
+  const faults = all(root, '.own-issue-fault');
+  assert.equal(faults.length, 1);
+  assert.equal(
+    textOf(faults[0]).replace(/\s+/g, ' ').trim(),
+    'pc 0x1a2b4 lr 0x1a2a1 sp 0x2003f1c0 CFSR 0x10000 called from 0x1b001, 0x1c011'
+  );
+  assert.doesNotMatch(textOf(root), /object Object|undefined/);
+});
