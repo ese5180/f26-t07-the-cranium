@@ -629,6 +629,8 @@ static void test_only_the_boards_own_endpoint_is_resolved(void)
 	CHECK(!ble_relay_host_is_own("a1b2c3d4e5f6g7-ats.iot.us-east-1.amazonaws.com\n", own));
 	CHECK(!ble_relay_host_is_own("a1b2c3d4e5f6g7-ats.iot.us-east-1", own));
 	CHECK(!ble_relay_host_is_own("amazonaws.com", own));
+	/* Exactly: the same name in upper case is another name here. */
+	CHECK(!ble_relay_host_is_own("A1B2C3D4E5F6G7-ATS.IOT.US-EAST-1.AMAZONAWS.COM", own));
 	/* No name, or no endpoint provisioned. */
 	CHECK(!ble_relay_host_is_own(NULL, own));
 	CHECK(!ble_relay_host_is_own("", own));
