@@ -260,8 +260,8 @@ nRF7002 DK, application image, measured with `tools/memory_budget.py` on builds 
 
 | Build | Flash free | RAM free | Floors (flash / RAM) |
 | --- | ---: | ---: | --- |
-| default (no relay) | 38,154 | 932 | 37,888 / 900, unchanged; the same image as 1.19.3's |
-| BLE relay (`--cmake-arg -DSB_EXTRA_CONF_FILE=ble_relay_sysbuild.conf`) | 24,578 | 916 | 24,064 / 900, new |
+| default (no relay) | 38,178 | 932 | 37,888 / 900, unchanged; the same as main's |
+| BLE relay (`--cmake-arg -DSB_EXTRA_CONF_FILE=ble_relay_sysbuild.conf`) | 24,602 | 916 | 24,064 / 900, new |
 
 The relay takes **13,576 bytes of flash and 2,576 bytes of RAM**. The default build has 932 bytes of RAM free,
 so the relay cannot simply be switched on there: it is opt-in, and its build gives it 2,560 of the 4,096 bytes

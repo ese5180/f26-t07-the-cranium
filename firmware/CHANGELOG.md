@@ -26,8 +26,8 @@ times out and the bootloader goes back. A phone whose L2CAP MTU cannot take OPEN
 
 Memory (`tools/memory_budgets.json`, new configuration "BLE relay"): the relay takes 13,576 bytes of flash and
 2,576 of RAM. Its build gives it 2,560 of the 4,096 bytes that `bt_ota.conf` adds to the kernel heap (44,240 to
-41,680): app 24,578 flash / 916 RAM free. The default build has no relay and is the same image as 1.19.3's:
-38,154 / 932.
+41,680): app 24,602 flash / 916 RAM free. The default build has no relay and is the same as main's:
+38,178 / 932.
 
 ## 1.19.6
 
