@@ -4,6 +4,12 @@ One entry per version, newest first. The version is `craniumVersionName` in `app
 `craniumVersionCode` counts the versions); each is tagged `android-v<version>` on its commit. The two phone apps keep the
 same numbers for the same features. The first paragraph of an entry is what the console's Apps page shows.
 
+## 0.9.7
+
+A page of the console or the customer site always comes with its security policy. Android already answered a page's file by its own address (`/admin/index.html`, `/index.html`) with not found, so its pages never came without their Content-Security-Policy; the iPhone app now does the same. (versionCode 44)
+
+Nothing of the app changed but its version and a test: `ShellServeTest` asks for every route and every file of a bundle by its own path and checks that each page it serves carries its route's policy (#333).
+
 ## 0.9.6
 
 One board type (console 2.31.2 and later): the nRF5340 DK is set aside, and the pages no longer mark a board as "Bluetooth only". The console's refusal for such a board is gone from the activity log's words. (versionCode 43)
