@@ -21,15 +21,16 @@ only while `cloud.c` makes a relayed connection, so the TLS socket, `mqtt_helper
 hand back after 30 s of Wi-Fi, OPENED within 15 s, credits only for room in the 768-byte ring. `bt_ota.c` gets a
 relay gate next to the status one: the relay link pairs with the board's own passkey (LE Secure Connections, as a
 window's; wrong passkeys count towards its lock, three failures end the offer), gets nothing of SMP or offline
-mode, and a window or the post-update status takes the radio from it. A channel on a link that has not paired is
+mode, and a window or the post-update status takes the radio from it (a window clears the relay link's pairing
+before it opens). A channel on a link that has not paired is
 let go with no HELLO. The DNS hook resolves only the board's own endpoint, exactly (`ble_relay_host_is_own()`). A job offer that comes over the relay stays queued in AWS IoT until the board is on Wi-Fi.
 
 An image on trial is not confirmed by a relayed connection, which takes no update: the trial passes on Wi-Fi, or
 times out and the bootloader goes back. A phone whose L2CAP MTU cannot take OPEN is let go; frames never exceed it.
 
-Memory (`tools/memory_budgets.json`, new configuration "BLE relay"): the relay takes 13,896 bytes of flash (320 of
+Memory (`tools/memory_budgets.json`, new configuration "BLE relay"): the relay takes 13,912 bytes of flash (336 of
 them for the pairing and the exact endpoint) and 2,576 of RAM. Its build gives it 2,560 of the 4,096 bytes that
-`bt_ota.conf` adds to the kernel heap (44,240 to 41,680): app 24,282 flash / 916 RAM free, over the floors of
+`bt_ota.conf` adds to the kernel heap (44,240 to 41,680): app 24,266 flash / 916 RAM free, over the floors of
 24,064 / 900. The default build has none of the relay's code and is the same as main's: 38,178 / 932.
 
 ## 1.19.4
