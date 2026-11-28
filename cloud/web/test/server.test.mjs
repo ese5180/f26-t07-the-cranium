@@ -27,7 +27,7 @@ const SETTINGS = {
 
 // Images also from OpenStreetMap's tile server, for the map (assets/map.js), and from nowhere else.
 const CSP =
-  "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: https://tile.openstreetmap.org; " +
+  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: https://tile.openstreetmap.org; " +
   `connect-src 'self' ${LOGIN} ${USER_POOL_API}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
 
 /** An event as API Gateway sends it. A value given as undefined stays undefined. */
@@ -89,6 +89,21 @@ test('the page is served at / and is revalidated on every load', async () => {
   assert.match(response.body, /<noscript>/);
   assert.doesNotMatch(response.body, /%BUILD%|%CONFIG%/);
   assertSecurityHeaders(response);
+});
+
+test('at /simulate the console page may also compile WebAssembly, and at / it may not', async () => {
+  const simulate = await serve(request('/simulate'));
+  const main = await serve(request('/'));
+  assert.equal(simulate.statusCode, 200);
+  assert.equal(simulate.body, main.body);
+  assert.equal(
+    simulate.headers['content-security-policy'],
+    CSP.replace("script-src 'self';", "script-src 'self' 'wasm-unsafe-eval';")
+  );
+  assert.equal(main.headers['content-security-policy'], CSP);
+  assert.doesNotMatch(main.headers['content-security-policy'], /wasm/);
+  // The home page and the customer site have no Simulate page.
+  assert.equal((await serve(request('/simulate/x'))).statusCode, 404);
 });
 
 test('the page carries the sign-in settings', async () => {
