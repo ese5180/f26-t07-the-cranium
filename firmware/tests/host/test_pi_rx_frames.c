@@ -101,9 +101,9 @@ int main(void)
 	CHECK(rx.polls == 1);
 
 #if defined(CONFIG_APP_PI_DELTA)
-	printf("pi_rx_delta_tests: %d checks, %d failures\n", checks, failures);
+	printf("pi_rx_frames_delta_tests: %d checks, %d failures\n", checks, failures);
 #else
-	printf("pi_rx_tests: %d checks, %d failures\n", checks, failures);
+	printf("pi_rx_frames_tests: %d checks, %d failures\n", checks, failures);
 #endif
 	return failures == 0 ? 0 : 1;
 }
