@@ -106,7 +106,12 @@ static void send_heartbeat(void)
 	take(values);
 	/* What the access point is called, or its address, is never read here. */
 	if (net_is_up()) {
-		set(&values[HB_WIFI_RSSI], net_rssi());
+		int rssi = net_rssi();
+
+		/* 0 is net_rssi()'s answer when it could not read the link: no reading, so left empty. */
+		if (rssi >= HEARTBEAT_RSSI_MIN && rssi <= HEARTBEAT_RSSI_MAX) {
+			set(&values[HB_WIFI_RSSI], rssi);
+		}
 	}
 #if defined(CONFIG_INIT_STACKS) && defined(CONFIG_THREAD_STACK_INFO)
 	{

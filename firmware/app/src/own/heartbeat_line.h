@@ -36,7 +36,7 @@ enum heartbeat_metric {
 	/* Shadow reports that got out, and those that did not. */
 	HB_SYNC_OK,
 	HB_SYNC_FAILED,
-	/* The Wi-Fi signal, dBm, at the last reading. */
+	/* The Wi-Fi signal, dBm, at the last reading: HEARTBEAT_RSSI_MIN to HEARTBEAT_RSSI_MAX. */
 	HB_WIFI_RSSI,
 	/* CPU in use, hundredths of a percent: none from 1.22.0, which keeps no run-time statistics. */
 	HB_CPU_PCT_X100,
@@ -53,6 +53,10 @@ enum heartbeat_metric {
 	HB_CHUNK_RETRIES,
 	HB_METRICS,
 };
+
+/* The signal the cloud reads (cloud/api/src/lib/metrics.mjs); a reading outside it is left empty. */
+#define HEARTBEAT_RSSI_MIN (-127)
+#define HEARTBEAT_RSSI_MAX (-1)
 
 struct heartbeat_value {
 	int32_t value;

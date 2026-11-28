@@ -440,8 +440,8 @@ static const struct line firmware_lines[] = {
 	{ "CONSOLE", "migrated: device id set to ABC123", NULL },
 	{ "CONSOLE", "WIFI done on the serial console: save a WPA2 network and join it", NULL },
 	{ "CONSOLE", "Bluetooth pairing code changed", NULL },
-	/* From 1.22.0, mflt.c: the hourly heartbeat line (src/mflt/heartbeat_line.h), as it is. */
-	{ "metrics", "1 3600000,3598012,3600000,0,0,120,0,-58,1234,1024,5012,1,0,0,0,0,0", NULL },
+	/* From 1.22.0, own_heartbeat.c: the hourly heartbeat line (src/own/heartbeat_line.h), as it is. */
+	{ "metrics", "1 3600000,3598012,3600000,0,0,120,0,-58,,1024,5012,1,0,0,0,0,", NULL },
 	{ "metrics", "1 3600000,,3600000,,,,,,,,,,,,,,", NULL },
 	/* command.c, from 1.13.0: the answers to the console's commands */
 	{ "CMD", "identify for 15 s (3f9c2a1b7d4e6f80)", NULL },

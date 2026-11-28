@@ -178,7 +178,9 @@ static void test_the_memfault_command_takes_one_now(void)
 	mflt_note_cloud_lost();
 	mflt_on_net_down();
 	net_up = false;
-	now_ms = 7212000;
+	/* Ten seconds of the main loop's ticks since the last: the hour has begun to run. */
+	tick_until(7212000);
+	CHECK(seconds == 10);
 	mflt_heartbeat_now();
 	CHECK(lines == 1);
 	CHECK_TEXT(last_line, "1 10000,0,0,1,0,0,0,,,,5012,1,0,0,0,0,");
@@ -203,6 +205,60 @@ static void test_readings_that_fail_are_empty(void)
 	stuck = 0;
 }
 
+static void test_wifi_up_again_does_not_start_its_time_again(void)
+{
+	/* Up at t, and up again 5 s later (another address, a second event) with no down between. */
+	long long t = now_ms + 1000;
+
+	now_ms = t;
+	net_up = true;
+	mflt_heartbeat_now();
+	mflt_on_net_up();
+	now_ms = t + 5000;
+	mflt_on_net_up();
+	now_ms = t + 8000;
+	mflt_heartbeat_now();
+	/* 8 s, all of them on Wi-Fi, and no drop. */
+	CHECK_TEXT(last_line, "1 8000,0,8000,0,0,0,0,-58,,,5012,1,0,0,0,0,");
+	/* Down again, and a heartbeat that takes the drop: the next test starts from nothing. */
+	mflt_on_net_down();
+	net_up = false;
+	mflt_heartbeat_now();
+}
+
+static void test_a_signal_that_could_not_be_read_is_empty(void)
+{
+	/* net_rssi() says 0 when it cannot read the link, and nothing outside -127 to -1 is a reading. */
+	net_up = true;
+	mflt_on_net_up();
+	rssi = 0;
+	now_ms += 1000;
+	mflt_heartbeat_now();
+	CHECK_TEXT(last_line, "1 1000,0,1000,0,0,0,0,,,,5012,1,0,0,0,0,");
+	rssi = -128;
+	now_ms += 1000;
+	mflt_heartbeat_now();
+	CHECK_TEXT(last_line, "1 1000,0,1000,0,0,0,0,,,,5012,1,0,0,0,0,");
+	rssi = 3;
+	now_ms += 1000;
+	mflt_heartbeat_now();
+	CHECK_TEXT(last_line, "1 1000,0,1000,0,0,0,0,,,,5012,1,0,0,0,0,");
+	/* Its ends are readings. */
+	rssi = -127;
+	now_ms += 1000;
+	mflt_heartbeat_now();
+	CHECK_TEXT(last_line, "1 1000,0,1000,0,0,0,0,-127,,,5012,1,0,0,0,0,");
+	rssi = -1;
+	now_ms += 1000;
+	mflt_heartbeat_now();
+	CHECK_TEXT(last_line, "1 1000,0,1000,0,0,0,0,-1,,,5012,1,0,0,0,0,");
+	rssi = -58;
+	/* Down again, and a heartbeat that takes the drop: the next test starts from nothing. */
+	mflt_on_net_down();
+	net_up = false;
+	mflt_heartbeat_now();
+}
+
 static void test_a_down_link_never_runs_backwards(void)
 {
 	/* Lost twice, and a Wi-Fi down with no up before it: nothing counted twice, nothing negative. */
@@ -222,6 +278,8 @@ int main(void)
 	test_every_connection_after_the_first_is_a_reconnect();
 	test_the_memfault_command_takes_one_now();
 	test_readings_that_fail_are_empty();
+	test_wifi_up_again_does_not_start_its_time_again();
+	test_a_signal_that_could_not_be_read_is_empty();
 	test_a_down_link_never_runs_backwards();
 
 	printf("own_heartbeat_tests: %d checks, %d failures\n", checks, failures);
