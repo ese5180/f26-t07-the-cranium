@@ -2011,6 +2011,7 @@ const SECTION_OF = {
   'release-notes': 'developer',
   tokens: 'developer',
   database: 'developer',
+  simulate: 'developer',
   rollout: 'deployments',
   issue: 'memfault',
   // Our own issues belong with Memfault's: the crashes (issues-page.js).
@@ -2292,6 +2293,8 @@ export function developerTabs(current) {
       ['tokens', 'API tokens'],
       // The console's DynamoDB tables, read only, for release managers (db-page.js).
       ['database', 'Database'],
+      // The board simulator, in this tab (simulate.js).
+      ['simulate', 'Simulate'],
     ]
       .filter(([view]) => !(SERIAL_PAGES.includes(view) && serialPagesHidden()))
       .map(([view, label]) =>
