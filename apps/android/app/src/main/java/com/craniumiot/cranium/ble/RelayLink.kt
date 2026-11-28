@@ -37,13 +37,20 @@ import java.io.OutputStream
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 
 /**
  * The Bluetooth relay for one board (firmware 1.21.0, docs/ble-relay.md): this phone carries the board's own
  * TLS connection to AWS IoT. It finds a board advertising the relay service, reads the PSM over GATT, opens
  * the L2CAP channel (API 29 and later) and lets [RelayPump] decide; TCP is a plain [Socket], with no TLS of its
- * own, since the bytes are the board's TLS already. Each side is read on its own coroutine and written with
+ * own, since the bytes are the board's TLS already, and only to the fleet's [endpoint].
+ *
+ * The board's PSM can be read only on a link paired with its own passkey: the read is what makes Android ask for
+ * it, and the channel opens on that paired link ([BluetoothDevice.createL2capChannel], which needs it too). A
+ * pairing that fails (a wrong passkey, none typed, or the board letting the link go meanwhile) ends the relay with
+ * state "stopped", and the app does not try again by itself: each wrong passkey counts towards the board's lock
+ * (docs/ble-relay.md, "Pairing"). Each side is read on its own coroutine and written with
  * blocking writes, so a slow side holds the other back: L2CAP's credits stop the board, TCP's window the server.
  *
  * A board that turns out to be another one is let go, and the next one tried; a board that goes out of reach is
@@ -55,7 +62,7 @@ class RelayLink(
     private val context: Context,
     private val scope: CoroutineScope,
     private val thing: String?,
-    private val region: String,
+    private val endpoint: String,
     private val onStatus: (Status) -> Unit,
 ) {
     data class Status(val state: String, val thing: String?, val bytesUp: Long, val bytesDown: Long, val error: String?)
@@ -82,6 +89,10 @@ class RelayLink(
                 tried += device.address
                 val words = try {
                     relay(device)
+                } catch (e: PairingFailed) {
+                    // No other try: the next could be another wrong passkey, and three lock the board's.
+                    report(status.copy(state = "stopped", error = e.words))
+                    return@launch
                 } catch (e: IOException) {
                     "The board went out of reach."
                 }
@@ -134,16 +145,37 @@ class RelayLink(
         return found
     }
 
-    /** One board, from connecting to the end of its channel. Returns why it ended, in words. */
+    private class PairingFailed(val words: String) : Exception(words)
+
+    /**
+     * One board, from connecting to the end of its channel. Returns why it ended, in words, or throws
+     * [PairingFailed].
+     */
     private suspend fun relay(device: BluetoothDevice): String? {
         report(status.copy(state = "connecting", error = null))
         val psm = CompletableDeferred<Int>()
-        val gatt = device.connectGatt(context.applicationContext, false, psmReader(psm), BluetoothDevice.TRANSPORT_LE)
+        val asked = AtomicBoolean(false)
+        val reader = psmReader(psm) {
+            asked.set(true)
+            report(status.copy(state = "pairing", error = null))
+        }
+        val gatt = device.connectGatt(context.applicationContext, false, reader, BluetoothDevice.TRANSPORT_LE)
         var channel: BluetoothSocket? = null
         try {
-            val number = withTimeoutOrNull(STEP_MS) { psm.await() } ?: return "The board did not open the relay in time."
-            if (number == 0) return "The board's relay is not listening yet."
-            channel = device.createInsecureL2capChannel(number)
+            val number = try {
+                withTimeoutOrNull(PAIRING_MS) { psm.await() }
+            } catch (e: IOException) {
+                // The board lets a link go whose pairing failed.
+                if (asked.get()) throw PairingFailed(NOT_PAIRED) else throw e
+            }
+            when {
+                number == null && asked.get() -> throw PairingFailed(NOT_PAIRED_IN_TIME)
+                number == null -> return "The board did not open the relay in time."
+                number < 0 -> throw PairingFailed(NOT_PAIRED)
+                number == 0 -> return "The board's relay is not listening yet."
+            }
+            report(status.copy(state = "connecting", error = null))
+            channel = device.createL2capChannel(number!!)
             openChannel = channel
             withContext(Dispatchers.IO) { channel.connect() }
             return pipe(channel)
@@ -155,7 +187,8 @@ class RelayLink(
         }
     }
 
-    private fun psmReader(psm: CompletableDeferred<Int>) = object : BluetoothGattCallback() {
+    /** The PSM, 0 for a board that does not offer it, or -1 for a read refused because the pairing failed. */
+    private fun psmReader(psm: CompletableDeferred<Int>, onPairing: () -> Unit) = object : BluetoothGattCallback() {
         override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
             if (newState == BluetoothProfile.STATE_CONNECTED) gatt.discoverServices()
             else if (newState == BluetoothProfile.STATE_DISCONNECTED) psm.completeExceptionally(IOException("gone"))
@@ -164,7 +197,13 @@ class RelayLink(
         override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
             val characteristic = gatt.getService(UUID.fromString(RelayProtocol.SERVICE_UUID))
                 ?.getCharacteristic(UUID.fromString(RelayProtocol.PSM_UUID))
-            if (characteristic == null) psm.complete(0) else gatt.readCharacteristic(characteristic)
+            if (characteristic == null) {
+                psm.complete(0)
+                return
+            }
+            // The PSM needs the pairing: Android asks for the passkey now, and reads once it has paired.
+            onPairing()
+            gatt.readCharacteristic(characteristic)
         }
 
         @Deprecated("Before Android 13")
@@ -177,14 +216,15 @@ class RelayLink(
             take(value, status)
 
         private fun take(value: ByteArray?, status: Int) {
-            if (status != BluetoothGatt.GATT_SUCCESS || value == null || value.size < 2) psm.complete(0)
+            if (status != BluetoothGatt.GATT_SUCCESS) psm.complete(-1)
+            else if (value == null || value.size < 2) psm.complete(0)
             else psm.complete((value[0].toInt() and 0xff) or ((value[1].toInt() and 0xff) shl 8))
         }
     }
 
     /** The channel's life: both ways at once, until the pump ends it or a side goes. */
     private suspend fun pipe(channel: BluetoothSocket): String? = coroutineScope {
-        val pump = RelayPump(thing, region)
+        val pump = RelayPump(thing, endpoint)
         val lock = Mutex()
         val toBoard = Mutex()
         val toServer = Mutex()
@@ -303,7 +343,11 @@ class RelayLink(
 
     private companion object {
         const val SCAN_MS = 10_000L
-        const val STEP_MS = 15_000L
+        /** From connecting to the PSM, the person typing the passkey into the system's box included. */
+        const val PAIRING_MS = 60_000L
+        const val NOT_PAIRED = "The board did not pair. Start the relay again and type the passkey that Board setup showed."
+        const val NOT_PAIRED_IN_TIME =
+            "The board did not pair in time. Start the relay again and type the passkey that Board setup showed."
         const val CONNECT_MS = 10_000
         const val BUFFER = 4096
     }

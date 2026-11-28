@@ -9,11 +9,16 @@ were given later, from the history; each names its commit.
 
 ## 2.31.4
 
-The Offline page in the iPhone and Android apps has a Bluetooth relay: type a board's name in the cloud and the phone carries that board's own connection to the cloud while the board has no Wi-Fi, with "Relaying for <board>" while it does. Needs firmware 1.21.0's relay build and app 0.9.8. Not yet tried with a board.
+The Offline page in the iPhone and Android apps has a Bluetooth relay: type a board's name in the cloud and the phone carries that board's own connection to the cloud while the board has no Wi-Fi, with "Relaying for <board>" while it does. Needs firmware 1.21.0's relay build and app 0.9.8. The phone pairs with the board's own passkey first ("Pairing with <board>: type its passkey when the phone asks"), and a failed pairing is said with the relay off. Not yet tried with a board.
 
 `cloud/web/src/site/assets/offline.js` (createRelayFlow, relayWords, the relay panel), shown where the app's hello
 offers `bleRelay`; `bridge.js` knows the feature. The bridge's `ble.relay.start {thing}`, `ble.relay.stop` and
 `ble.relay.state` are in `apps/shared/bridge.json`. Design in `docs/ble-relay.md`.
+
+`GET /api/apps/config` has `iotEndpoint`, the account's AWS IoT data endpoint (`DescribeEndpoint`, asked once per
+instance as provisioning does; left out when AWS IoT does not answer), between the customer keys and `liveUrl`, as
+`apps/configure.sh` writes it from `IotEndpoint` in `cloud/.deploy/outputs.json`. It is the only host the apps' relay
+opens TCP to for a board (docs/ble-relay.md). The API's role has `iot:DescribeEndpoint` already.
 
 ## 2.31.3
 

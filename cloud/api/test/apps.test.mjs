@@ -399,6 +399,7 @@ test("the apps' configuration is apps/config/cranium.json, from the stack, for e
   // Exactly the keys of the file, in its order, as apps/configure.sh writes them.
   assert.deepEqual(Object.keys(answer.body), [
     'consoleUrl',
+    'iotEndpoint',
     'loginDomain',
     'mobileClientId',
     'redirectUri',
@@ -407,6 +408,7 @@ test("the apps' configuration is apps/config/cranium.json, from the stack, for e
   ]);
   assert.deepEqual(answer.body, {
     consoleUrl: 'https://console.example.invalid',
+    iotEndpoint: 'a1b2c3d4e5f6g7-ats.iot.us-east-1.amazonaws.com',
     loginDomain: 'https://local.auth.us-east-1.amazoncognito.com',
     mobileClientId: 'localmobile',
     redirectUri: 'cranium://signin',
@@ -439,6 +441,7 @@ test("with the customer pool's phone client, the configuration has the apps' cus
       'customerClientId',
       'customerRegion',
       'customerUserPoolId',
+      'iotEndpoint',
       'loginDomain',
       'mobileClientId',
       'redirectUri',
@@ -458,11 +461,12 @@ test("with the customer pool's phone client, the configuration has the apps' cus
     // The site's own client never goes to a phone.
     assert.equal(JSON.stringify(answer.body).includes(`"${CUSTOMER_CLIENT_ID}"`), false);
   }
-  // A deployment from before the phone client: the six values only.
+  // A deployment from before the phone client: the six values and the endpoint only.
   const older = createCustomerWorld({ mobileClientId: '' });
   const viewer = older.addStaff('viewer', ['viewers']);
   assert.deepEqual(Object.keys((await older.console('GET', '/api/apps/config', { as: viewer })).body), [
     'consoleUrl',
+    'iotEndpoint',
     'loginDomain',
     'mobileClientId',
     'redirectUri',
@@ -471,14 +475,30 @@ test("with the customer pool's phone client, the configuration has the apps' cus
   ]);
 });
 
+test("the configuration has the account's AWS IoT endpoint, the only host the apps' Bluetooth relay opens TCP to", async () => {
+  const { call, viewer } = setup();
+  const body = (await call('GET', '/api/apps/config', { as: viewer })).body;
+  assert.equal(body.iotEndpoint, 'a1b2c3d4e5f6g7-ats.iot.us-east-1.amazonaws.com');
+  assert.match(body.iotEndpoint, /^[a-z0-9]{1,64}-ats\.iot\.us-east-1\.amazonaws\.com$/);
+
+  // AWS IoT does not answer: the configuration has no endpoint, so no app built from it relays, and the rest is there.
+  const quiet = createTestConsole();
+  quiet.fake.failNext('describeDataEndpoint');
+  const someone = quiet.addUser('someone', ['viewers']);
+  const answer = await quiet.call('GET', '/api/apps/config', { as: someone });
+  assert.equal(answer.status, 200);
+  assert.equal('iotEndpoint' in answer.body, false);
+  assert.equal(answer.body.consoleUrl, 'https://console.example.invalid');
+});
+
 test('with the live API, the configuration has its address, which the apps put into their pages’ policy', async () => {
   const LIVE = 'wss://abc123def4.execute-api.us-east-1.amazonaws.com/live';
   const live = createTestConsole({ env: { LIVE_URL: LIVE } });
   const someone = live.addUser('someone', ['viewers']);
   const body = (await live.call('GET', '/api/apps/config', { as: someone })).body;
   assert.equal(body.liveUrl, LIVE);
-  // In the file's order: after the customer keys, before loginDomain.
-  assert.deepEqual(Object.keys(body).slice(1, 3), ['liveUrl', 'loginDomain']);
+  // In the file's order: after the customer keys and iotEndpoint, before loginDomain.
+  assert.deepEqual(Object.keys(body).slice(1, 4), ['iotEndpoint', 'liveUrl', 'loginDomain']);
   // Without it, as a stack from before console 2.4.0: no key at all.
   const older = createTestConsole({ env: { LIVE_URL: '' } });
   const viewer = older.addUser('viewer', ['viewers']);

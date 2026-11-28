@@ -6,11 +6,13 @@ same numbers for the same features. The first paragraph of an entry is what the 
 
 ## 0.9.11
 
-Bluetooth relay, not yet tried with a board: from the Offline page, this phone carries a board's own connection to the cloud while the board has no Wi-Fi (firmware 1.21.0's relay build). The board's connection stays encrypted from end to end; the app only passes the bytes on, and only to AWS IoT in the app's region. (versionCode 48)
+Bluetooth relay, not yet tried with a board: from the Offline page, this phone carries a board's own connection to the cloud while the board has no Wi-Fi (firmware 1.21.0's relay build). The phone pairs with the board's own passkey first, as for offline mode, and a wrong or missing passkey ends the relay with a note instead of trying again. The board's connection stays encrypted from end to end; the app only passes the bytes on, and only to the fleet's own AWS IoT endpoint (`iotEndpoint` in the app's configuration, console 2.31.4): an app built without it does not relay. (versionCode 48)
 
 `core/Relay.kt` (RelayProtocol, RelayReader, RelayPump), tested with a fake board and server against the firmware's
 sample frames, as the iPhone app is. `ble/RelayLink.kt`: the relay service scan, the PSM over GATT,
-`createInsecureL2capChannel` (Android 10 and later; the feature is offered only there) and a plain `Socket`. The
+`createL2capChannel` on the link the PSM read paired (Android 10 and later; the feature is offered only there; state
+"pairing", 60 s for the passkey), `RelayProtocol.allowed` exactly against `iotEndpoint` (`BuildConfig.IOT_ENDPOINT`,
+checked by the build and by `CraniumConfig.isIotEndpoint`) and a plain `Socket`. The
 bridge's `bleRelay`, never at the same time as an update or offline mode. The relay stops when the app goes to the
 background (a foreground service would keep it going), a board whose HELLO names another board is left alone for a
 minute (`RelayCandidates`), and Stop closes the channel and the socket at once, also during a connect.

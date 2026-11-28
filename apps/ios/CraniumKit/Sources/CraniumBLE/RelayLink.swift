@@ -9,11 +9,17 @@ import Network
 /// are the board's TLS already. Bounded both ways: past 64 KB waiting, the other side is not read until it
 /// drains, and L2CAP's credits or TCP's window hold the sender back.
 ///
+/// The board's PSM can be read only on a link paired with its own passkey: the first read is what makes iOS
+/// ask for it, before the channel opens, which needs the same pairing. A pairing that fails (a wrong passkey,
+/// none typed, or the board letting the link go meanwhile) ends the relay, and the app does not try again by
+/// itself: each wrong passkey counts towards the board's lock (docs/ble-relay.md, "Pairing").
+///
 /// Everything runs on the main queue. A board that turns out to be another one is let go, and the next one
 /// tried; a board that goes out of reach is looked for again until `stop()`.
 public final class RelayLink: NSObject {
     public struct Status: Equatable, Sendable {
-        /// "looking", "connecting", "ready" (channel open, no stream), "relaying", or "stopped".
+        /// "looking", "connecting", "pairing" (waiting for the passkey), "ready" (channel open, no stream),
+        /// "relaying", or "stopped".
         public var state: String
         public var thing: String?
         public var bytesUp: Int
@@ -27,7 +33,7 @@ public final class RelayLink: NSObject {
 
     private unowned let radio: BoardRadio
     private let thing: String?
-    private let region: String
+    private let endpoint: String
     private var stopped = false
 
     private var candidates: [CBPeripheral] = []
@@ -46,14 +52,19 @@ public final class RelayLink: NSObject {
 
     private static let serviceUUID = CBUUID(string: RelayProtocol.serviceUUID)
     private static let psmUUID = CBUUID(string: RelayProtocol.psmUUID)
-    /// A board must get from connected to an open channel in this time.
+    /// A board must get from connected to an open channel in this time, past the pairing.
     private static let stepTimeout: TimeInterval = 15
+    /// The person has this long to type the passkey into the system's box.
+    private static let pairingTimeout: TimeInterval = 60
     private var attempt = 0
+    /// The PSM read is out, which pairs the link first.
+    private var pairing = false
 
-    init(radio: BoardRadio, thing: String?, region: String) {
+    /// `endpoint`: the fleet's AWS IoT endpoint (`CraniumConfig.iotEndpoint`), the only host it connects to.
+    init(radio: BoardRadio, thing: String?, endpoint: String) {
         self.radio = radio
         self.thing = thing
-        self.region = region
+        self.endpoint = endpoint
         super.init()
     }
 
@@ -107,14 +118,26 @@ public final class RelayLink: NSObject {
         armTimeout()
     }
 
-    private func armTimeout() {
+    private func armTimeout(_ seconds: TimeInterval = RelayLink.stepTimeout) {
         attempt += 1
         let token = attempt
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.stepTimeout) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self] in
             guard let self, self.attempt == token, self.channel == nil, self.peripheral != nil else { return }
+            if self.pairing {
+                self.pairingFailed("The board did not pair in time. Start the relay again and type the passkey that Board setup showed.")
+                return
+            }
             self.teardown(error: "The board did not open the relay in time.")
             self.tryNext()
         }
+    }
+
+    /// No other try: the next could be another wrong passkey, and three lock the board's.
+    private func pairingFailed(_ words: String) {
+        stopped = true
+        radio.stopRelayScan()
+        teardown(error: words)
+        update(state: "stopped")
     }
 
     // MARK: The pump's actions
@@ -269,6 +292,7 @@ public final class RelayLink: NSObject {
             radio.cancel(peripheral)
         }
         peripheral = nil
+        pairing = false
         attempt += 1
         status.error = error
     }
@@ -304,6 +328,11 @@ extension RelayLink: RadioLink {
     }
 
     func radioDidDisconnect(_ error: Error?) {
+        // The board lets a link go whose pairing failed.
+        if pairing {
+            pairingFailed("The board did not pair. Start the relay again and type the passkey that Board setup showed.")
+            return
+        }
         let actions = pump?.channelClosed() ?? []
         perform(actions)
         teardown(error: "The board went out of reach.")
@@ -333,11 +362,27 @@ extension RelayLink: CBPeripheralDelegate {
             tryNext()
             return
         }
+        // The board's PSM needs the pairing: iOS asks for the passkey now, and reads once it has paired.
+        pairing = true
+        update(state: "pairing")
+        armTimeout(Self.pairingTimeout)
         peripheral.readValue(for: psm)
     }
 
     public func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
-        guard characteristic.uuid == Self.psmUUID, let value = characteristic.value, value.count >= 2 else { return }
+        guard characteristic.uuid == Self.psmUUID else { return }
+        if let error {
+            pairingFailed(OfflineLink.words(for: error))
+            return
+        }
+        pairing = false
+        update(state: "connecting")
+        armTimeout()
+        guard let value = characteristic.value, value.count >= 2 else {
+            teardown(error: "That board does not offer the relay.")
+            tryNext()
+            return
+        }
         let psm = CBL2CAPPSM(value[value.startIndex]) | CBL2CAPPSM(value[value.startIndex + 1]) << 8
         guard psm != 0 else {
             teardown(error: "The board's relay is not listening yet.")
@@ -354,7 +399,7 @@ extension RelayLink: CBPeripheralDelegate {
             return
         }
         self.channel = channel
-        pump = RelayPump(expectedThing: thing, region: region)
+        pump = RelayPump(expectedThing: thing, endpoint: endpoint)
         for stream in [channel.inputStream as Stream, channel.outputStream as Stream] {
             stream.delegate = self
             // .common: also while a finger drags the page, when the main run loop is in tracking mode.
