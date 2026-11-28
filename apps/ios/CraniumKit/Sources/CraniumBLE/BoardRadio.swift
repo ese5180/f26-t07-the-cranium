@@ -125,10 +125,10 @@ public final class BoardRadio: NSObject, @unchecked Sendable {
         central.connect(peripheral, options: nil)
     }
 
-    /// The relay for the board whose thing name is `thing` (any board that offers it, for nil), in the app's
-    /// configured AWS region. Call `start()` on it.
-    public func relayLink(thing: String?, region: String) -> RelayLink {
-        RelayLink(radio: self, thing: thing, region: region)
+    /// The relay for the board whose thing name is `thing` (any board that offers it, for nil), to the fleet's
+    /// AWS IoT `endpoint` alone. Call `start()` on it.
+    public func relayLink(thing: String?, endpoint: String) -> RelayLink {
+        RelayLink(radio: self, thing: thing, endpoint: endpoint)
     }
 
     func register(_ link: RadioLink, for peripheral: CBPeripheral) {
