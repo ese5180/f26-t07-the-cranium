@@ -299,7 +299,7 @@ final class ShellBridgeHost {
         // The Bluetooth relay: the host a board asks for must be exactly the fleet's AWS IoT endpoint.
         dispatcher.register("ble.relay.start") { [unowned self] params in
             guard let loaded = try model.loaded, let endpoint = loaded.config.iotEndpoint else {
-                throw BridgeError.failed("This app was built without the fleet's AWS IoT endpoint (console 2.31.4 or later, "
+                throw BridgeError.failed("This app was built without the fleet's AWS IoT endpoint (console 2.31.6 or later, "
                     + "apps/configure.sh), so it cannot check where a board connects, and does not relay.")
             }
             try radio.relayStart(thing: params.string("thing"), bluetoothName: params.string("name"), endpoint: endpoint)

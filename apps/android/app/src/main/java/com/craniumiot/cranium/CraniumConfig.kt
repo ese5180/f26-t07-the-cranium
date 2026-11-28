@@ -29,7 +29,7 @@ data class CraniumConfig(
     val liveUrl: String = "",
     /**
      * The fleet's AWS IoT data endpoint, `<prefix>-ats.iot.<region>.amazonaws.com`: the only host the Bluetooth
-     * relay opens TCP to (docs/ble-relay.md). Empty for a configuration written before console 2.31.4 had it:
+     * relay opens TCP to (docs/ble-relay.md). Empty for a configuration written before console 2.31.6 had it:
      * then the app does not relay.
      */
     val iotEndpoint: String = "",
