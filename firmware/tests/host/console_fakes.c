@@ -275,6 +275,8 @@ int app_cloud_retry_in(void)
 	return fake.cloud_retry_in;
 }
 
+/* The board simulator (sim/) links the real ota.c, and has an event queue of its own. */
+#if !defined(BOARD_SIM)
 enum ota_state ota_state(void)
 {
 	return fake.ota;
@@ -289,12 +291,14 @@ const char *ota_last_result(void)
 {
 	return "none";
 }
+#endif
 
 uint8_t stuck_count(void)
 {
 	return fake.stuck_count;
 }
 
+#if !defined(BOARD_SIM)
 int app_event_post(const struct app_event *event)
 {
 	if (fake.event_queue_full) {
@@ -308,6 +312,7 @@ int app_event_post(const struct app_event *event)
 
 	return 0;
 }
+#endif
 
 int app_event_post_simple(enum app_event_type type)
 {
