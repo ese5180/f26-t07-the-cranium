@@ -252,15 +252,17 @@ config APP_BT_OTA_TRIAL_MIN_SECONDS
 
 config APP_BLE_RELAY
 	bool "Bluetooth relay: a phone carries the cloud connection when there is no Wi-Fi"
-	depends on WIFI
+	depends on WIFI && APP_BT_STATIC_PASSKEY
 	depends on BT_L2CAP_DYNAMIC_CHANNEL && BT_L2CAP_SEG_RECV && NET_SOCKETS_OFFLOAD
 	help
 	  From 1.21.0, nRF7002 DK, off by default: build with
 	  -DSB_EXTRA_CONF_FILE=ble_relay_sysbuild.conf, which adds ble_relay.conf. After a minute
-	  without Wi-Fi the board advertises the relay, and a phone running the Cranium app moves the
-	  bytes of the board's own TLS connection to AWS IoT between an L2CAP channel and TCP. The
-	  board keeps its certificate and its session; the phone never sees either. See
-	  src/bt/ble_relay.h and docs/ble-relay.md.
+	  without Wi-Fi, on a board with a passkey of its own (BT_OFFLINE|NEW), the board advertises
+	  the relay. A phone running the Cranium app pairs with that passkey (LE Secure Connections,
+	  as in an update window) and then moves the bytes of the board's own TLS connection to AWS
+	  IoT between an L2CAP channel and TCP, to the board's own endpoint only. The board keeps its
+	  certificate and its session; the phone never sees either. See src/bt/ble_relay.h and
+	  docs/ble-relay.md.
 
 if APP_BLE_RELAY
 

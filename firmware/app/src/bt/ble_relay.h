@@ -9,8 +9,9 @@
  * changes: while ble_relay_route_begin() is in force, the TCP socket that the TLS socket asks for is this
  * file's relay socket, and the endpoint's name resolves to an address that only the relay socket takes.
  *
- * On the air: a GATT service with the channel's PSM (read with no pairing, as Apple's L2CAP guidance has
- * it), and an L2CAP channel that needs no pairing either, because TLS protects what it carries.
+ * On the air: a GATT service with the channel's PSM and an L2CAP channel, both only on a link paired with
+ * the board's own passkey (LE Secure Connections), so that no phone that has not paired learns the thing name
+ * or the endpoint. The DNS hook resolves only the board's own endpoint.
  * policy/ble_relay_proto.h has the frames, policy/ble_relay_policy.h the decisions.
  */
 
