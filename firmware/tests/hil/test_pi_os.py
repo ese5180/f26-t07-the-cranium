@@ -189,6 +189,25 @@ class FetchTests(Base):
         outcome, _, board, _ = self.fetch(pi)
         self.assertEqual((outcome, board["result"]), ("handled already", "confirmed"))
 
+    def test_the_next_update_waits_for_the_restart_after_a_trial(self):
+        """A boot that tryboot started takes no update, also once its trial was kept (apply refuses):
+        the next offer waits, unanswered and unread, for the first run after the Pi restarts."""
+        self.download(update_file(self.key, "1.1.0", "1.0.0"), "1.1.0", "1.0.0")
+        pi = sim.Pi(self.dir / "pi", "1.0.0")
+        self.assertEqual(self.fetch(pi)[0], "confirmed")
+        self.assertEqual((pi.state["trial"], pi.state["tryboot"]), (False, True))
+        data = update_file(self.key, "1.2.0", "1.1.0", seed=2)
+        self.assertEqual(self.download(data, "1.2.0", "1.1.0", "--job", 2)["result"], "ok")
+        outcome, counts, board, _ = self.fetch(pi)
+        self.assertEqual((outcome, board["result"], board["read"]), ("trial boot", "none", "0"))
+        self.assertEqual(counts["refused"], "0")
+        # Its status says trial, with the slot it runs the default one: off trial, for the board.
+        self.assertEqual((board["os_version"], board["os_slot"], board["os_trial"]), ("1.1.0", "b", "0"))
+        pi.restart()
+        outcome, _, board, _ = self.fetch(pi)
+        self.assertEqual((outcome, board["result"], board["read"]), ("confirmed", "confirmed", str(len(data))))
+        self.assertEqual((pi.state["version"], pi.state["slot"]), ("1.2.0", "a"))
+
     def test_nothing_without_a_job(self):
         data = update_file(self.key, "1.1.0", "1.0.0")
         self.download(data, "1.1.0", "1.0.0")

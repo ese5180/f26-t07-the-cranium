@@ -2,7 +2,7 @@
 """A stand-in for the Raspberry Pi's `cranium-update fetch`, against the board (docs/pi-os-update.md).
 
     tools/pi_os_sim.py --harness firmware/tests/host/build/pi_delta_harness --card CARD \\
-        --version 1.0.0 --slot a --work DIR [--pubkey PUB.pem] [--unhealthy]
+        --version 1.0.0 --slot a --work DIR [--pubkey PUB.pem] [--unhealthy] [--restarted]
 
 This is not the Pi's program: `cranium-update fetch` is the Pi's owner's to write (pi/, on the
 tryboot branch). It is the contract's executable form, run by firmware/tests/hil/test_pi_os.py against
@@ -11,7 +11,9 @@ firmware/tests/host/pi_delta_harness.c). It does what docs/pi-os-update.md asks 
 
 1. OS_STATUS: what it runs (`cranium-update status`).
 2. FILE_INFO. Nothing to do unless a file is offered; a generation it has handled already only has
-   its result sent again, if the board has not taken it yet.
+   its result sent again, if the board has not taken it yet. Nothing either during a boot that tryboot
+   started (`status` says trial), also after the trial was kept: `apply` refuses every update then, so
+   the file waits, unanswered, for the first run after the Pi's next restart (Pi.restart()).
 3. It declines a file that is not for it, before reading any of it: not newer, or a delta from a
    version it does not run. RESULT "refused", with the reason.
 4. FILE_READ from where its partial file ends (a restart goes on), 480 bytes at a time, pipelined;
@@ -151,14 +153,22 @@ class Pi:
             self.state = {"version": version, "slot": slot, "trial": False, "last": 0, "last_version": "",
                           "handled": {}, "pending": None}
             self.save()
+        # "trial": on trial, the new slot not yet kept. "tryboot": this boot was started by tryboot, which
+        # `status` reports as its "trial" until the Pi next restarts, also once `confirm` has kept the slot.
+        self.state.setdefault("tryboot", self.state["trial"])
 
     def save(self):
         self.state_path.write_text(json.dumps(self.state, sort_keys=True))
 
+    def restart(self):
+        """The Pi restarts: a boot from [all], no longer the one tryboot started."""
+        self.state["tryboot"] = False
+        self.save()
+
     def status(self, client: OsClient):
         s = self.state
         client.os_status(s["slot"], s["slot"] if not s["trial"] else ("b" if s["slot"] == "a" else "a"),
-                         s["trial"], s["last"], s["version"], s["last_version"])
+                         s["tryboot"], s["last"], s["version"], s["last_version"])
 
     def send_result(self, client: OsClient, code: int, generation: int, version: str, reason: str = ""):
         """Kept until the board answers it: a restart sends it first."""
@@ -216,6 +226,9 @@ def fetch(client: OsClient, pi: Pi, pubkey: Path | None = None, healthy: bool = 
     generation = info["generation"]
     if str(generation) in s["handled"]:
         return "handled already"
+    # apply refuses every update in a boot that tryboot started: wait for the restart, unanswered.
+    if s["tryboot"]:
+        return "trial boot"
 
     # Not for this Pi: said at once, before any of it is read.
     if info["from"] and info["from"] != s["version"]:
@@ -248,7 +261,7 @@ def fetch(client: OsClient, pi: Pi, pubkey: Path | None = None, healthy: bool = 
     pi.send_result(client, APPLIED, generation, info["version"])
     part.unlink()
     old_version, old_slot = s["version"], s["slot"]
-    s.update(version=info["version"], slot="b" if old_slot == "a" else "a", trial=True)
+    s.update(version=info["version"], slot="b" if old_slot == "a" else "a", trial=True, tryboot=True)
     pi.save()
     pi.status(client)
     # confirm, at the next boot: kept if healthy, else the old slot boots again.
@@ -258,7 +271,7 @@ def fetch(client: OsClient, pi: Pi, pubkey: Path | None = None, healthy: bool = 
         pi.send_result(client, CONFIRMED, generation, info["version"])
         outcome = "confirmed"
     else:
-        s.update(version=old_version, slot=old_slot, trial=False, last=ROLLED_BACK,
+        s.update(version=old_version, slot=old_slot, trial=False, tryboot=False, last=ROLLED_BACK,
                  last_version=info["version"])
         pi.save()
         pi.send_result(client, ROLLED_BACK, generation, info["version"], "health check failed")
@@ -276,6 +289,8 @@ def main(argv=None) -> int:
     parser.add_argument("--work", required=True, help="the Pi's /data/cranium-ota/, kept between runs")
     parser.add_argument("--pubkey", help="the Ed25519 public key (PEM) the manifest is checked with")
     parser.add_argument("--unhealthy", action="store_true", help="the health check fails on trial")
+    parser.add_argument("--restarted", action="store_true",
+                        help="the Pi has restarted since the last run (no longer the boot tryboot started)")
     parser.add_argument("--budget", type=int, help="stop after this many transfers of the file")
     parser.add_argument("--offer", action="store_true", help="the board's job offers the file it holds")
     parser.add_argument("--flip-every", type=int, default=0, help="damage one transfer in this many")
@@ -287,6 +302,8 @@ def main(argv=None) -> int:
     messages = MessageSender(transport)
     client = OsClient(transport, session=0x0505, messages=messages, messages_every=args.messages_every)
     pi = Pi(Path(args.work), args.version, args.slot)
+    if args.restarted:
+        pi.restart()
     try:
         outcome = fetch(client, pi, Path(args.pubkey) if args.pubkey else None, not args.unhealthy,
                         args.budget)

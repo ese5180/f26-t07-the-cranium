@@ -249,7 +249,11 @@ not yet answered, and the partial file.
 1. **A result not yet answered** (the Pi restarted before the board's answer came): send that RESULT first.
 2. **OS_STATUS**, with `cranium-update status`: slot, default, trial, `last.result`, version, `last.version`.
 3. **FILE_INFO.** Nothing to do unless state is 2 (offered). A generation it has handled already: stop
-   (its result went with it).
+   (its result went with it). **Nothing during a boot that tryboot started:** while `status` says
+   `trial`, take no offer and send no RESULT; stop. `apply` refuses every update in such a boot (`this boot
+   is a trial: confirm or roll it back before the next update`), also after `confirm` has kept the slot,
+   until the Pi next restarts; a RESULT refused then would fail a job whose file is good. The board keeps
+   offering the file, and the first run after the restart takes it ([question 7](#questions-for-the-pis-side)).
 4. **Not for this Pi, before reading any of it:** `from` set and not the version it runs, or `version`
    not newer than it (`version_key`, as `apply` compares): RESULT refused, with the reason. Stop.
 5. **Read** with FILE_READ from where its partial file (`<sha256>.part`) ends, 480 bytes at a time,
@@ -263,6 +267,9 @@ not yet answered, and the partial file.
 6. **The whole file's SHA-256** must be FILE_INFO's. If not: delete it and start again (a few times at most).
 7. **`apply`** it (`apply_update(..., reboot=False)`): the signature, the manifest against the running slot,
    the new slot written and checked. If it raises `UpdateError`: RESULT refused, with its message. Stop.
+   The message's first 255 bytes go (*n* is one byte), cut on a character boundary; the board keeps 32
+   of them. Anything else `apply` raises (a file that is not a tar, `/data` full) is not an
+   `UpdateError`: [question 8](#questions-for-the-pis-side).
 8. **RESULT applied**, then `reboot '0 tryboot'`. Keep the generation with the pending update in
    `state.json` (or beside it), so that the next step knows which one it was.
 9. **After the trial** (`confirm` has run at boot): RESULT confirmed, or rolled back with the reason (the
@@ -362,8 +369,8 @@ and says why. The RAM floor (18,432) holds, 16 bytes above it. The default build
 | `make -C firmware/tests/host`: `pi_os_tests` | The file header (every field, every refusal, a reason with `"`, `\`, controls and UTF-8 cleaned); the download onto a blank card, the same job again (nothing downloaded), another job for the same file (offered anew), another file, a full image, a whole number of sectors; **the power cut at each of 58 writes in turn**, from a blank card and from one holding another file, each resuming in one call with at most a save's worth again and never "ready" with the wrong bytes; a lost connection, a short server, a withdrawn job (half way, and before it starts), the card pulled and put back, a card that cannot be written, no card; a wrong SHA-256 (twice, then refused, nothing kept), a byte wrong from the server once, a bit stored wrong once; next to #279's mirror (placed past it, the mirror and its state untouched, a delta image that would reach the file refused), a file too large, a header that points into the mirror, a torn newer copy, a failed save leaving RAM as it was, garbage where the header goes; **every file request**: before the link has a card, a card not read yet, no file, downloading, held, offered, the whole file in 480-byte pieces, nine malformed or out-of-range FILE_READs, malformed RESULTs, a RESULT for another generation or version, kept ones (on the card after a reopen), a long and dirty reason, a card that cannot be written, malformed OS_STATUS, a version that is not one, a new file where the old one was with the link's cache full (the card open all along), a full image's flag, the card taken out and put back, a header that cannot be read, a message between requests; what a job decides from each result and status; each report's JSON; the heartbeat's `os` in each state, at its longest exactly `PI_DELTA_REPORT_MAX`; the job document (14 bad ones); the delta update's progress report, which now shares the same function; a header whose place wraps around 64 bits; a delta image taking a held file's room (never an offered one's), alone and through a whole delta update; the bytes of a job counted over its calls; a Pi on trial only while the slot it runs is not its default (`status` says trial until the restart after `confirm`); a reason as long as *n* can say | 769 checks |
 | `make -C firmware/tests/host`: `pi_delta_ota_tests` | The board's glue (`pi_delta_ota.c`, the real source) with the card in memory, a cloud that records the job's reports, no network, and the update's thread run until it waits: a `pi_os` job whose download keeps failing ends FAILED after 10 calls in a row, also after a delta job fetched blocks; a card swapped while a file is offered, for one with the same generation and a stored "confirmed": neither its file nor its result is taken, the job's file goes onto it, and the first card put back is offered again at once and ends the job with its own result; the same card taken out and put back; a withdrawn job | 52 checks |
 | `pi_delta_tests`, `app_pi_tests`, `pi_rx_frames_tests`, `pi_rx_frames_delta_tests`, `host_tests` | #279's, with `os` in every card report and the longest heartbeat; `0x20` to `0x23` taken in a Pi build and unknown in any other; `"op":"pi_os"` unsupported in a build without Pi updates | 1041, 13,964, 45, 45, 482 checks |
-| `firmware/tests/hil/test_pi_os.py` | The board's C code on the host (`pi_delta_harness os-update` and `serve --offer`) and `tools/pi_os_sim.py` as the Pi, with update files laid out as `cranium_ota.py make` writes them and signed with Ed25519: an update end to end (status, offer, read, signature, applied, trial, confirmed, status; the board keeps the result across a restart); nothing without a job; the Pi cut off half way and going on; refused before reading (wrong `from`; not newer); a bad signature; rolled back; a full image; a noisy wire with messages between the requests; a result sent again after a Pi restart; eight malformed requests; the download with a lost connection and a power cut; a wrong SHA-256 never offered; a delta image and an OS file on one card, each taken by its own stand-in | 15 tests |
-| `firmware/tests/hil/test_pi_os_tryboot.py` | The Pi's own `pi/cranium_ota.py` (the tryboot branch, read with `git show` when the tests run, never copied here; skipped, saying so, without it) on both ends of the board's C code: `make` builds and signs a real update (throwaway Ed25519 key, small images), the board downloads and offers it, it is read back whole over FILE_READ (its manifest and signature first, checked with the Pi's own `verify`), and the Pi's `apply`, on files that stand for its partitions as in its own tests, checks and installs the bytes the board served; its `status` as OS_STATUS before, on and after the trial, `confirm` kept and rolled back, a full image, and `apply`'s three refusals (another key, not newer, another starting point) as RESULT with its words; `pi/cranium_link.py` sending before every request of a whole update, and its `--status` right after a request whose answer nobody took | 8 tests |
+| `firmware/tests/hil/test_pi_os.py` | The board's C code on the host (`pi_delta_harness os-update` and `serve --offer`) and `tools/pi_os_sim.py` as the Pi, with update files laid out as `cranium_ota.py make` writes them and signed with Ed25519: an update end to end (status, offer, read, signature, applied, trial, confirmed, status; the board keeps the result across a restart); nothing without a job; the Pi cut off half way and going on; refused before reading (wrong `from`; not newer); a bad signature; rolled back; a full image; a noisy wire with messages between the requests; a result sent again after a Pi restart; eight malformed requests; the download with a lost connection and a power cut; a wrong SHA-256 never offered; a delta image and an OS file on one card, each taken by its own stand-in; the next update offered in the boot that tryboot started, after its trial was kept, left unanswered until the Pi restarts | 16 tests |
+| `firmware/tests/hil/test_pi_os_tryboot.py` | The Pi's own `pi/cranium_ota.py` (the tryboot branch, read with `git show` when the tests run, never copied here; skipped, saying so, without it) on both ends of the board's C code: `make` builds and signs a real update (throwaway Ed25519 key, small images), the board downloads and offers it, it is read back whole over FILE_READ (its manifest and signature first, checked with the Pi's own `verify`), and the Pi's `apply`, on files that stand for its partitions as in its own tests, checks and installs the bytes the board served; its `status` as OS_STATUS before, on and after the trial, `confirm` kept and rolled back, a full image, and `apply`'s three refusals (another key, not newer, another starting point) as RESULT with its words; `pi/cranium_link.py` sending before every request of a whole update, and its `--status` right after a request whose answer nobody took; its `apply` refusing the next update in the boot that tryboot started, after `confirm` kept the slot, and installing it from the board after the restart | 9 tests |
 | `firmware/tests/hil/test_pi_delta.py` | #279's, unchanged | 19 tests |
 
 All host suites: 46, green. CI is off (GitHub Actions is paused); all of it was run locally.
@@ -385,16 +392,29 @@ All host suites: 46, green. CI is off (GitHub Actions is paused); all of it was 
    request whose answer nobody took it prints `no status frame: {'bad_reply': 1}` and exits 1 (the next
    one passes). `confirm` tries again every 10 s, so one costs 10 s of the trial; a second POLL in
    `--status` would cost nothing.
-5. **Reason text.** The board keeps 32 bytes of ASCII. `apply`'s refusals run 41 to 99 bytes (`the
+5. **Reason text.** The board keeps 32 bytes of ASCII. `apply`'s refusals run 31 to 110 bytes (`the
    signature does not match the Pi OS signing key`, `1.1.0 is not newer than the running 1.2.0`, `the
-   running slot's root partition is not 1.0.0: this delta does not apply to it (a full image does)`).
-   RESULT takes any reason *n* can say (255 bytes; 64 before), so `fetch` can send `str(e)` as it is, but
-   the board keeps `the signature does not match the`, `1.1.0 is not newer than the runn` and `the
+   running slot's root partition is not 1.0.0: this delta does not apply to it (a full image does)`, and
+   110 for a card that is not A/B). RESULT takes any reason *n* can say (255 bytes; 64 before), so `fetch`
+   can send `str(e)` (its first 255 bytes: a message that quotes a file name can be longer), but the board
+   keeps `the signature does not match the`, `1.1.0 is not newer than the runn` and `the
    running slot's root partitio`. A short word first (`signature`, `not_newer`, `wrong_start`), or more
    room on the board (32 bytes more of RAM in a Pi build, which is 16 bytes above its floor)?
 6. **The SPI clock.** `cranium-link` clocks at 1 MHz by default: about 115 KB/s at most for FILE_READ.
    This page's and #279's estimates assume 8 MHz, not tried on the board's SPI target. Will `fetch` use
    `--hz`, or is a minute for a 5 MB delta fine?
+7. **Another update in the boot that tryboot started.** `apply` refuses while the device tree says
+   tryboot, so after a confirmed trial the Pi takes no update until it restarts, and step 3 makes `fetch`
+   wait for that restart. Is that what you want, or should `apply` take an update once `confirm` has kept
+   the slot (nothing `pending`)? `test_pi_os_tryboot.py` checks the rule against your `cranium_ota.py`.
+8. **Errors that are not `UpdateError`.** A file that is not a tar (`tarfile.ReadError`) or `/data` full
+   (`OSError`) is not a refusal of `apply`'s. RESULT refused with the error's text fails the job at once;
+   sending nothing leaves it waiting for the next run (and the job for its hours). Which, for each?
+9. **Where the file waits (the owner's and Demetrius's).** `docs/pi-tryboot.md` (phase 2, nRF 1) puts a
+   few-MB delta in the board's external flash, about 6 MB free between the secondary slot and the golden
+   image, and only larger ones on the SD card of #196. This PR puts every file on the SD card (#279's),
+   in a file area at its end: no new flash partition, and a file of any size, but every Pi board then
+   needs the microSD breakout, also for a small delta. Keep the SD card, or add the flash partition?
 
 ## Untested on hardware
 
