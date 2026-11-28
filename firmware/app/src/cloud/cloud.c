@@ -424,13 +424,18 @@ static void connect_work_handler(struct k_work *work)
 
 	/* Blocks until the broker has acknowledged the subscriptions, or fails. */
 #if defined(CONFIG_APP_BLE_RELAY)
-	/* Over a phone: the socket and the name that this connection makes and resolves go to the relay. */
-	if (atomic_get(&relayed)) {
+	/*
+	 * Over a phone: the socket and the name that this connection makes and resolves go to the relay.
+	 * Read once, so that the end always matches the beginning.
+	 */
+	const bool via_relay = atomic_get(&relayed) != 0;
+
+	if (via_relay) {
 		LOG_INF("Through the Bluetooth relay");
 		ble_relay_route_begin(connect_host);
 	}
 	err = aws_iot_connect(&aws_config);
-	if (atomic_get(&relayed)) {
+	if (via_relay) {
 		ble_relay_route_end();
 	}
 #else

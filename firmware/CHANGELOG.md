@@ -21,9 +21,13 @@ hand back after 30 s of Wi-Fi, OPENED within 15 s, credits only for room in the 
 relay gate next to the status one: the relay link never pairs, and a window or the post-update status takes the
 radio from it. A job offer that comes over the relay stays queued in AWS IoT until the board is on Wi-Fi.
 
-Memory (`tools/memory_budgets.json`, new configuration "BLE relay"): the relay takes 13,416 bytes of flash and
-2,568 of RAM. Its build gives it the 4 KB that `bt_ota.conf` adds to the kernel heap (44,240 to 40,144): app
-24,722 flash / 2,452 RAM free. The default build has no relay and is unchanged at 38,138 / 924.
+An image on trial is not confirmed by a relayed connection, which takes no update: the trial passes on Wi-Fi, or
+times out and the bootloader goes back. A phone whose L2CAP MTU cannot take OPEN is let go; frames never exceed it.
+
+Memory (`tools/memory_budgets.json`, new configuration "BLE relay"): the relay takes 13,576 bytes of flash and
+2,576 of RAM. Its build gives it 2,560 of the 4,096 bytes that `bt_ota.conf` adds to the kernel heap (44,240 to
+41,680): app 24,578 flash / 916 RAM free. The default build has no relay and is the same image as 1.19.3's:
+38,154 / 932.
 
 ## 1.19.4
 
