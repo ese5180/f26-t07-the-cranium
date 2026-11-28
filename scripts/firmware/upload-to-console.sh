@@ -113,21 +113,10 @@ elif command == 'body':
     if len(note) > 500 and what:
         # The entry is what matters; the bracketed note is cut first.
         note = what[:500] if len(what) + 4 > 500 else f"{what} ({notes[:500 - len(what) - 4]})"
-    body = {'filename': name, 'notes': say(note, 500), 'data': base64.b64encode(data).decode('ascii')}
-    # From console 2.32.0: the build's symbols beside the image (tools/own_symbols.py), for the console's own
-    # copy of what the boards send Memfault. Only when they are of this version.
-    symbols_path = re.sub(r'\.signed\.bin$', '', path) + '.symbols.json'
-    if symbols_path != path and os.path.isfile(symbols_path):
-        try:
-            with open(symbols_path, encoding='utf-8') as file:
-                symbols = json.load(file)
-            if isinstance(symbols, dict) and symbols.get('version') == version:
-                body['symbols'] = symbols
-        except (OSError, ValueError):
-            pass
     with open(out, 'w', encoding='utf-8') as file:
-        json.dump(body, file, separators=(',', ':'))
-    print(version, hashlib.sha256(data).hexdigest(), 'symbols' if 'symbols' in body else 'none')
+        json.dump({'filename': name, 'notes': say(note, 500),
+                   'data': base64.b64encode(data).decode('ascii')}, file)
+    print(version, hashlib.sha256(data).hexdigest())
 elif command == 'sha256':
     data = load(args[0])
     release = data.get('release') if isinstance(data, dict) else None
@@ -193,7 +182,7 @@ trap 'rm -rf "$work"' EXIT
 token=""
 reply="$work/reply.json"
 
-read -r version sha256 with_symbols <<< "$(py body "$image" "$notes" "$work/body.json" "$REPO_DIR")" \
+read -r version sha256 <<< "$(py body "$image" "$notes" "$work/body.json" "$REPO_DIR")" \
   || die "$image is not an MCUboot image"
 
 api() {
@@ -210,11 +199,6 @@ api POST /firmware "$work/body.json"
 case "$http_status" in
   201)
     echo "Uploaded release $version. It is on the console's Firmware page; no board gets it until it is deployed."
-    [ "$with_symbols" = symbols ] && echo "Its symbols went with it, for the console's own crashes and metrics."
-    exit 0 ;;
-  200)
-    # The same image again with its symbols (console 2.32.0): the release is as it was, and has them now.
-    echo "Release $version is already on the console, with these same bytes; its symbols are there now."
     exit 0 ;;
   000)
     die "the console at $console_url could not be reached" "$(tr -cd '\40-\176' < "$work/curl.err" | head -c 300)" ;;
