@@ -188,7 +188,7 @@ class UsbConsole(private val app: Application, private val scope: CoroutineScope
             is ProbeChoice.Ask -> {
                 // Android's question for each J-Link not allowed yet, so the list shows their serial numbers;
                 // one the person refused is not offered.
-                val allowed = choice.probes.filter { probe -> device(probe)?.let { permit(it) } == true }.map { it.deviceId }
+                val allowed = choice.probes.filter { jlink -> device(jlink)?.let { permit(it) } == true }.map { it.deviceId }
                 look()
                 val offered = _usb.value.probes.filter { it.deviceId in allowed }
                 if (offered.isEmpty()) return session.failedToOpen(NOT_ALLOWED)
