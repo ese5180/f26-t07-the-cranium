@@ -27,6 +27,12 @@ data class CraniumConfig(
      * Empty for a configuration written before console 2.4.0 had it: then the pages poll.
      */
     val liveUrl: String = "",
+    /**
+     * The fleet's AWS IoT data endpoint, `<prefix>-ats.iot.<region>.amazonaws.com`: the only host the Bluetooth
+     * relay opens TCP to (docs/ble-relay.md). Empty for a configuration written before console 2.31.4 had it:
+     * then the app does not relay.
+     */
+    val iotEndpoint: String = "",
 ) {
     /** All four customer values are there: customers can sign in. The build takes all four or none. */
     val hasCustomer: Boolean
@@ -50,11 +56,22 @@ data class CraniumConfig(
             customerRegion = BuildConfig.CUSTOMER_REGION,
             customerUserPoolId = BuildConfig.CUSTOMER_USER_POOL_ID,
             liveUrl = BuildConfig.LIVE_URL,
+            iotEndpoint = BuildConfig.IOT_ENDPOINT,
         )
 
         private val REGION = Regex("^[a-z]{2}(-[a-z]+)+-[0-9]{1,2}$")
         private val STAGE = Regex("^[A-Za-z0-9_-]{1,128}$")
         private val API_ID = Regex("^[a-z0-9]{10}$")
+        private val ENDPOINT_PREFIX = Regex("^[a-z0-9]{1,64}$")
+
+        /**
+         * Whether [endpoint] is an AWS IoT data endpoint in [region]: 1 to 64 lower-case letters and digits, then
+         * `-ats.iot.<region>.amazonaws.com`. The build checks the same.
+         */
+        fun isIotEndpoint(endpoint: String, region: String): Boolean {
+            val suffix = "-ats.iot.$region.amazonaws.com"
+            return REGION.matches(region) && endpoint.endsWith(suffix) && ENDPOINT_PREFIX.matches(endpoint.removeSuffix(suffix))
+        }
 
         /**
          * Whether [url] is the live API's address in [region], as the stack's LiveUrl output is: `wss://`,
