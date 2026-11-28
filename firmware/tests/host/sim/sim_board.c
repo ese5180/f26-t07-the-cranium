@@ -145,7 +145,7 @@ static jmp_buf *reboot_target;
 #define FIRMWARE(...)                                                                          \
 	do {                                                                                   \
 		jmp_buf here;                                                                  \
-		jmp_buf *outer = reboot_target;                                                \
+		jmp_buf *volatile outer = reboot_target;                                       \
 		reboot_target = &here;                                                         \
 		if (setjmp(here) == 0) {                                                       \
 			__VA_ARGS__;                                                           \
