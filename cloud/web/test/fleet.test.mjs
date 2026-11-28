@@ -694,7 +694,7 @@ test('the Overview says the newest release of each type named, and counts a boar
   const newest = all(page, 'section.card').find((el) => textOf(el).startsWith('Newest releases'));
   assert.deepEqual(
     all(newest, 'li').map((el) => textOf(one(el, 'span.board-chip'))),
-    ['For otherboard · layout 1', 'For nRF7002 DK · layout 1']
+    ['For otherboard (unknown type) · layout 1', 'For nRF7002 DK · layout 1']
   );
   // No board is of the type that only the first release names.
   assert.match(textOf(newest), /1\.13\.0\+1.*1\.13\.0\+0.*1 of 3 boards on it/s);
