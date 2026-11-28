@@ -29,12 +29,16 @@ const CLOUD_KEPT = 100;
 const DEFAULT_SIZE = 210 * 1024;
 
 const LEDE = 'The board’s own firmware on a simulated board and cloud, in this tab.';
-const HOW =
-  'The update manager, golden promotion, LED patterns, buttons and serial console are the firmware’s ' +
-  'own code (firmware/app/src), built to WebAssembly. The flash, the bootloader, Wi-Fi and the cloud ' +
-  'are simulated. A release from the firmware list goes into the simulated cloud as a test image with ' +
-  'its version, size, board type and layout: deploying it here creates no deployment. See ' +
-  'docs/board-simulator.md for what is real and what is not.';
+const HOW = {
+  title: 'How Simulate works',
+  text: [
+    'The update manager, golden promotion, LED patterns, buttons and serial console are the firmware\u2019s own ' +
+      'code (firmware/app/src), built to WebAssembly. The flash, the bootloader, Wi-Fi and the cloud are simulated.',
+    'A release from the firmware list goes into the simulated cloud as a test image with its version, size, ' +
+      'board type and layout: deploying it here creates no deployment. docs/board-simulator.md says what is real ' +
+      'and what is not.',
+  ],
+};
 
 /** The engine as the page loads it: board-sim.js, emscripten's module with the WebAssembly inside. */
 export async function loadEngine() {
