@@ -87,7 +87,6 @@ would otherwise make the push `git push origin :prod`, which deletes `prod`. The
 only after a good deploy and smoke test. When `cloud/deploy.sh` or `cloud/smoke.sh` fails, nothing is tagged and `prod`
 has already moved: see [Rolling back](#rolling-back).
 
-
 - `prod` moves after the approval and after every check that can be made on the commit before it, and right before
   `cloud/deploy.sh`, which needs the commit to be on `prod` already.
 - The push to `prod` is refused unless it is a fast-forward. A fast-forward could still bring a commit that is not on
