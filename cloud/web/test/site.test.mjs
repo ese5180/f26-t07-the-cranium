@@ -157,7 +157,13 @@ test('the page has no inline script, style or event handler', () => {
   assert.doesNotMatch(page, /\sstyle\s*=/i);
   assert.doesNotMatch(page, /\son[a-z]+\s*=/i);
   assert.doesNotMatch(page, /javascript:/i);
-  for (const match of page.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
+  // Browsers also end a script at '</script >' or '</script foo>', so the end tag takes anything up to its '>'.
+  const scripts = /<script\b([^>]*)>([\s\S]*?)<\/script[^>]*>/gi;
+  assert.deepEqual(
+    [...'<script>a()</script ><script>b()</script foo>'.matchAll(scripts)].map((match) => match[2]),
+    ['a()', 'b()']
+  );
+  for (const match of page.matchAll(scripts)) {
     assert.match(match[1], /\ssrc="/, 'a script element must load a file');
     assert.equal(match[2].trim(), '', 'a script element must be empty');
   }
