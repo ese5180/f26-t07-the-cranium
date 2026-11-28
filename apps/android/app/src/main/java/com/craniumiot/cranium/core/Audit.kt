@@ -169,6 +169,11 @@ object AuditText {
         "firmware.notes" to Action(
             "changed the note of", "tried to change the note of", "tried to change the note of a release", Glyph.FILE,
         ),
+        // A release's board simulator, uploaded by scripts/firmware/build.sh (docs/board-simulator.md).
+        "firmware.simulator" to Action(
+            "uploaded the simulator of", "tried to upload the simulator of", "tried to upload the simulator of a release",
+            Glyph.FILE,
+        ),
         // The console's Apps page: publishing the Android app, and a download of it.
         "app.upload" to Action(
             "started publishing the Android app", "tried to start publishing the Android app",
@@ -264,6 +269,15 @@ object AuditText {
         "device.rename" to Action(
             "renamed", "tried to rename", "tried to rename a board", Glyph.CHIP,
             doneAlone = "renamed a board",
+        ),
+        // A simulated board, made or deleted on the Simulate page (docs/board-simulator.md).
+        "sim.create" to Action(
+            "made", "tried to make", "tried to make a simulated board", Glyph.CHIP,
+            doneAlone = "made a simulated board",
+        ),
+        "sim.delete" to Action(
+            "deleted", "tried to delete", "tried to delete a simulated board", Glyph.CHIP,
+            doneAlone = "deleted a simulated board",
         ),
         // A new board registered in AWS IoT through the console (docs/new-board-setup.md).
         "device.register" to Action(
@@ -431,6 +445,13 @@ object AuditText {
         "phone_not_allowed" to "The phone app’s sign-in cannot be used for that",
         "phone_sign_in_again" to "A change from the phone needs a sign-in in the last 15 minutes",
         "too_many_tokens" to "That person already had as many API tokens as one may have",
+        // The board simulator (docs/board-simulator.md): simulated boards, and a release's simulator.
+        "too_many_simulated" to "That person already had as many simulated boards as one may have",
+        "invalid_simulator" to "That was not the board simulator, built as one file of at most 1 MiB",
+        "simulator_exists" to "The release already had a simulator, with other bytes",
+        "no_simulator" to "The release has no simulator",
+        "simulated_exists" to "A simulated board of that name was there already",
+        "unknown_simulated" to "There was no simulated board of that name",
         "invalid_token_name" to "The token’s name was empty, too long or not one line",
         "invalid_days" to "The token’s lifetime was not a whole number of days from 1 to 90",
         "invalid_token_id" to "Not a valid token ID",
