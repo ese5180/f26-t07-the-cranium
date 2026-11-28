@@ -349,6 +349,17 @@ elif ! git -C "$REPO_DIR" diff --quiet -- firmware/app/VERSION 2>/dev/null; then
   echo "firmware/app/VERSION now says ${expected%+*}, and that change is not committed."
 fi
 
+# From console 2.32.0 (docs/memfault.md, "Our own copy of the Memfault data"): the ELF's function symbols and
+# the order of its heartbeat metrics, beside the image, which scripts/firmware/upload-to-console.sh sends with
+# it, so that the console reads this image's coredumps and heartbeats as Memfault does. A failure here never
+# fails the build.
+if [ "$board_type" = nrf7002dk ]; then
+  if ! python3 -I "$REPO_DIR/tools/own_symbols.py" --build "$BUILD_DIR" --version "$expected" \
+      --out "$REPO_DIR/binaries/${name%.signed.bin}.symbols.json"; then
+    echo "warning: no symbols for the console's own crashes and metrics: see above." >&2
+  fi
+fi
+
 if [ "$upload" = false ]; then
   echo "Next: upload binaries/$name on the console's Firmware page, or run scripts/firmware/upload-to-console.sh."
   if [ "$board_type" = nrf7002dk ]; then
