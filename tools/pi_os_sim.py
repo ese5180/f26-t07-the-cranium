@@ -79,7 +79,12 @@ class OsClient(PiClient):
 
     def result(self, code: int, generation: int, version: str, reason: str = "") -> bool:
         """RESULT; True if the board kept it (it names the generation and version it holds)."""
-        text = reason.encode()[:REASON_MAX]
+        text = reason.encode()
+        n = min(len(text), REASON_MAX)
+        # On a character boundary, as #58's pi_rx_text_cut(): back up over continuation bytes.
+        while 0 < n < len(text) and text[n] & 0xC0 == 0x80:
+            n -= 1
+        text = text[:n]
         payload = struct.pack("<BBHI32s", code, len(text), 0, generation, version.encode()) + text
         answer = self.request(RESULT, payload).payload
         return answer[5] == 1
@@ -161,7 +166,10 @@ class Pi:
         self.state_path.write_text(json.dumps(self.state, sort_keys=True))
 
     def restart(self):
-        """The Pi restarts: a boot from [all], no longer the one tryboot started."""
+        """The Pi restarts: a boot from [all], no longer the one tryboot started. A trial not kept yet
+        ends there (the old slot boots, `confirm` says rolled back), which this does not model."""
+        if self.state["trial"]:
+            raise RuntimeError("a restart during a trial not kept yet rolls it back: not modelled")
         self.state["tryboot"] = False
         self.save()
 
