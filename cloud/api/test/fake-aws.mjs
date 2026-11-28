@@ -1182,6 +1182,19 @@ export function createFakeAws({
       return { created: true };
     },
 
+    // Simulated boards (src/aws-sim.mjs): the things marked simulated, and their deletion.
+    async listSimulatedThings() {
+      return [...things]
+        .filter(([name, item]) => /^cranium-sim-[0-9a-f]{8}$/.test(name) && item.attributes?.simulated === 'true')
+        .map(([thing, item]) => ({ thing, attributes: { ...item.attributes } }));
+    },
+
+    async deleteSimulatedThing(thing) {
+      if (!/^cranium-sim-[0-9a-f]{8}$/.test(String(thing)))
+        throw new TypeError('only a simulated board is deleted here');
+      return { deleted: things.delete(thing) };
+    },
+
     async addThingToGroup(thing) {
       checkThingName('AddThingToThingGroup', thing);
       if (!things.has(thing)) throw awsError('AddThingToThingGroup', 'ResourceNotFoundException', { status: 404 });

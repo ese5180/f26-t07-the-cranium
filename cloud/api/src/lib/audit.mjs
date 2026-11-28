@@ -135,6 +135,9 @@ export const ACTIONS = Object.freeze([
   'device.register',
   // A board's name given or taken away on its page (handlers/devices.mjs, lib/names.mjs): the name before and after.
   'device.rename',
+  // A simulated board made or deleted on the Simulate page (handlers/sim.mjs, docs/board-simulator.md).
+  'sim.create',
+  'sim.delete',
   // Board setup's Wi-Fi defaults handed to a release manager (handlers/setup.mjs): whether any, never which.
   'setup.wifi_defaults',
   // An export of the Database page (handlers/db.mjs): which table, the filters, how many items.

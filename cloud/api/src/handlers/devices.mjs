@@ -22,6 +22,7 @@ import { EXECUTION_STATUSES, isoTime } from '../lib/jobs.mjs';
 import { memfaultView } from '../lib/memfault.mjs';
 import { NAMES_PK, labelFromItem, requireBoardLabel } from '../lib/names.mjs';
 import { deviceFromShadow, unknownDevice } from '../lib/shadow.mjs';
+import { isExpired, isSimulatedThing, readSimulated, withoutSimulated } from '../lib/simulated.mjs';
 import { isThing, parseJobId, requireThing } from '../lib/validate.mjs';
 
 const SHADOW_CACHE_MS = 5000;
@@ -92,10 +93,32 @@ export function createDeviceHandlers({ aws, config, now, log }) {
     return labels;
   }
 
-  /** The Devices with their names given in the console. */
+  /** The Devices with their names given in the console, and a simulated board marked as one. */
   async function labelled(devices) {
     const labels = await readLabels();
-    return devices.map((device) => ({ ...device, label: labels.get(device.thing) ?? null }));
+    return devices.map((device) => ({
+      ...device,
+      label: labels.get(device.thing) ?? null,
+      ...(isSimulatedThing(device.thing) ? { simulated: true } : {}),
+    }));
+  }
+  // The simulated boards that have not expired (lib/simulated.mjs), and when they were read: { boards, at }.
+  let simulated = null;
+
+  /** The live simulated boards, as readSimulated() gives them. One that cannot be listed hides them; it never fails a list. */
+  async function simulatedBoards() {
+    if (typeof aws.listSimulatedThings !== 'function') return [];
+    if (simulated !== null && now() - simulated.at < SHADOW_CACHE_MS) return simulated.boards;
+    try {
+      const boards = (await aws.listSimulatedThings())
+        .map(readSimulated)
+        .filter((board) => board !== null && !isExpired(board, now()));
+      simulated = { boards, at: now() };
+    } catch (error) {
+      log({ level: 'warn', event: 'simulated_unlisted', error: describeError(error).message });
+      return [];
+    }
+    return simulated.boards;
   }
   // Whether a Memfault project key is stored, and until when that answer holds: { stored, until }.
   let memfaultKey = null;
@@ -137,9 +160,18 @@ export function createDeviceHandlers({ aws, config, now, log }) {
     });
   }
 
-  /** The names of the project's boards, each once, sorted. */
+  /**
+   * The names of the project's boards, each once, sorted: the group's, and the simulated boards, which are not
+   * in the group but are boards to every page that acts on one (docs/board-simulator.md).
+   */
   async function groupThings() {
-    return [...new Set((await aws.listGroupThings()).filter(isThing))].sort();
+    const simulatedThings = (await simulatedBoards()).map((board) => board.thing);
+    return [...new Set([...(await aws.listGroupThings()).filter(isThing), ...simulatedThings])].sort();
+  }
+
+  /** The boards that count the fleet: the group's, without the simulated. */
+  async function fleetThings() {
+    return withoutSimulated(await groupThings());
   }
 
   /**
@@ -164,6 +196,11 @@ export function createDeviceHandlers({ aws, config, now, log }) {
   return {
     loadDevices,
     groupThings,
+    fleetThings,
+    simulatedBoards,
+    forgetSimulated: () => {
+      simulated = null;
+    },
     loadShadows,
 
     async list() {
