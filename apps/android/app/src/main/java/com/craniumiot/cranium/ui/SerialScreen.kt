@@ -20,11 +20,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -115,7 +117,9 @@ fun SerialScreen(vm: ConsoleViewModel, me: Me?) {
     ConsoleScreen(title = "Serial console", help = "serial", actions = actions, primary = primary) {
         item(key = "state") { ConnectionRow(state, usbState) }
         state.problem?.let { problem ->
-            val warn = phase == SerialSession.Phase.SILENT || problem.startsWith("No board found") || problem.startsWith("The app was not allowed")
+            val warn = phase == SerialSession.Phase.SILENT || problem.startsWith("No board found") ||
+                problem.startsWith("The app was not allowed") || problem.startsWith("No board was chosen") ||
+                problem.startsWith("That board's J-Link")
             item(key = "problem") { OneLine(problem, tone = if (warn) Tone.WARN else Tone.BAD, glyph = Glyph.ALERT) }
         }
         item(key = "transcript") {
@@ -153,9 +157,36 @@ fun SerialScreen(vm: ConsoleViewModel, me: Me?) {
             }
         }
     }
+    // Which board, when more than one J-Link is on the cable (#348).
+    usbState.choosing?.let { probes -> ProbeChooser(probes, usb::choose) }
 }
 
 // The connection.
+
+/**
+ * The question which board, as the new app and the Mac app ask it: the J-Links on the cable by product name
+ * and serial number. Choosing one opens its port and nothing else's; Cancel (or Back) opens none.
+ */
+@Composable
+private fun ProbeChooser(probes: List<UsbConsole.Probe>, onAnswer: (UsbConsole.Probe?) -> Unit) {
+    AlertDialog(
+        onDismissRequest = { onAnswer(null) },
+        title = { Text("Choose the board's USB port") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    "More than one J-Link is on the cable. Pick the board by its J-Link's serial number; the app opens " +
+                        "its port and talks to nothing else.",
+                    style = ConsoleType.small,
+                )
+                for (probe in probes) {
+                    TextButton(onClick = { onAnswer(probe) }, modifier = Modifier.fillMaxWidth()) { Text(probe.title) }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onAnswer(null) }) { Text("Cancel") } },
+    )
+}
 
 /** Where the connection stands, the board and its firmware, and the port, in one row. */
 @Composable
@@ -164,7 +195,15 @@ private fun ConnectionRow(state: SerialSession.State, usb: UsbConsole.UsbState) 
     val (tone, glyph, words) = when (state.phase) {
         SerialSession.Phase.IDLE -> Triple(Tone.IDLE, Glyph.MINUS_CIRCLE, "Not connected")
         SerialSession.Phase.OPENING ->
-            Triple(Tone.LIVE, Glyph.HOURGLASS, if (usb.askingPermission) "Asking for the USB port…" else "Choosing a port…")
+            Triple(
+                Tone.LIVE,
+                Glyph.HOURGLASS,
+                when {
+                    usb.askingPermission -> "Asking for the USB port…"
+                    usb.choosing != null -> "Choosing the board…"
+                    else -> "Choosing a port…"
+                },
+            )
         SerialSession.Phase.PROBING -> Triple(Tone.LIVE, Glyph.HOURGLASS, "Asking the board who it is…")
         SerialSession.Phase.SILENT -> Triple(Tone.WARN, Glyph.ALERT, "No answer on this port")
         SerialSession.Phase.READY -> Triple(Tone.GOOD, Glyph.CHECK_CIRCLE, "Connected")
@@ -178,8 +217,14 @@ private fun ConnectionRow(state: SerialSession.State, usb: UsbConsole.UsbState) 
         }
         if (port != null && state.phase != SerialSession.Phase.IDLE) add("VCOM$port of ${usb.ports}")
         if (state.phase == SerialSession.Phase.IDLE) {
-            val probe = usb.probes.firstOrNull()
-            add(if (probe == null) "Plug the DK's J-Link USB port into this phone." else "${probe.name} is plugged in.")
+            val probe = usb.probes.singleOrNull()
+            add(
+                when {
+                    usb.probes.isEmpty() -> "Plug the DK's J-Link USB port into this phone."
+                    probe != null -> "${probe.name} is plugged in."
+                    else -> "${usb.probes.size} J-Links are plugged in; Connect asks which board."
+                },
+            )
         }
     }
     val busy = state.phase == SerialSession.Phase.OPENING || state.phase == SerialSession.Phase.PROBING ||
