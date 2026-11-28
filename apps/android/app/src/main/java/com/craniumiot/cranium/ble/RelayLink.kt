@@ -16,6 +16,7 @@ import android.content.Context
 import android.os.Build
 import android.os.ParcelUuid
 import androidx.annotation.RequiresApi
+import com.craniumiot.cranium.core.RelayCandidates
 import com.craniumiot.cranium.core.RelayProtocol
 import com.craniumiot.cranium.core.RelayPump
 import kotlinx.coroutines.CompletableDeferred
@@ -65,6 +66,11 @@ class RelayLink(
 
     private var job: Job? = null
     private val tried = mutableSetOf<String>()
+    /** Boards whose HELLO named another one, left alone a while. Used on [scope]'s thread and the scan's. */
+    private val rule = RelayCandidates()
+    /** What a blocking connect may be waiting on, for [stop] to close: cancelling does not interrupt it. */
+    @Volatile private var openChannel: BluetoothSocket? = null
+    @Volatile private var openServer: Socket? = null
     private val adapter get() = (context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager).adapter
 
     fun start() {
@@ -87,6 +93,9 @@ class RelayLink(
     suspend fun stop() {
         val running = job
         job = null
+        // First what a blocking connect or read waits on, so that Stop answers at once.
+        runCatching { openChannel?.close() }
+        runCatching { openServer?.close() }
         running?.cancelAndJoin()
         report(status.copy(state = "stopped"))
     }
@@ -108,7 +117,9 @@ class RelayLink(
             suspendCancellableCoroutine { waiting ->
                 val callback = object : ScanCallback() {
                     override fun onScanResult(callbackType: Int, result: ScanResult) {
-                        if (result.device.address in tried || !waiting.isActive) return
+                        val address = result.device.address
+                        val allowed = synchronized(rule) { rule.mayTry(address, System.currentTimeMillis()) }
+                        if (address in tried || !allowed || !waiting.isActive) return
                         scanner.stopScan(this)
                         waiting.resume(result.device)
                     }
@@ -133,9 +144,11 @@ class RelayLink(
             val number = withTimeoutOrNull(STEP_MS) { psm.await() } ?: return "The board did not open the relay in time."
             if (number == 0) return "The board's relay is not listening yet."
             channel = device.createInsecureL2capChannel(number)
+            openChannel = channel
             withContext(Dispatchers.IO) { channel.connect() }
             return pipe(channel)
         } finally {
+            openChannel = null
             runCatching { channel?.close() }
             gatt.disconnect()
             gatt.close()
@@ -212,6 +225,7 @@ class RelayLink(
                         serverJob?.cancel()
                         serverJob = launch {
                             val socket = Socket()
+                            openServer = socket
                             val connected = runCatching {
                                 withContext(Dispatchers.IO) { socket.connect(InetSocketAddress(action.host, action.port), CONNECT_MS) }
                             }.isSuccess
@@ -253,7 +267,12 @@ class RelayLink(
                         serverJob?.cancel()
                         runCatching { socket?.close() }
                     }
-                    RelayPump.Action.CloseChannel -> ended.complete((pump.state as? RelayPump.State.Ended)?.words)
+                    RelayPump.Action.CloseChannel -> {
+                        if (pump.wrongBoard) {
+                            synchronized(rule) { rule.wrongBoard(channel.remoteDevice.address, System.currentTimeMillis()) }
+                        }
+                        ended.complete((pump.state as? RelayPump.State.Ended)?.words)
+                    }
                 }
             }
         }
@@ -274,6 +293,7 @@ class RelayLink(
         try {
             ended.await()
         } finally {
+            openServer = null
             runCatching { server?.close() }
             runCatching { channel.close() }
             serverJob?.cancel()

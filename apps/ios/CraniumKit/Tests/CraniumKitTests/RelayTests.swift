@@ -91,6 +91,10 @@ private func hex(_ text: String) -> Data {
         #expect(!RelayProtocol.allowed(host: "example.com", port: 8883, region: "us-east-1"))
         #expect(!RelayProtocol.allowed(host: "a1b2-ats.iot.us-east-1xamazonaws.com", port: 8883, region: "us-east-1"))
         #expect(!RelayProtocol.allowed(host: ok, port: 8883, region: "us-east-1|.*"))
+        // End of input only: ICU's $ alone would let a final newline through.
+        #expect(!RelayProtocol.allowed(host: ok + "\n", port: 8883, region: "us-east-1"))
+        // The rule is for lower case; the pump lower-cases what the board says before it asks.
+        #expect(!RelayProtocol.allowed(host: ok.uppercased(), port: 8883, region: "us-east-1"))
     }
 }
 
@@ -148,7 +152,35 @@ private func hex(_ text: String) -> Data {
         let pump = RelayPump(expectedThing: thing, region: "us-east-1")
         #expect(pump.fromBoard(helloFrame("cranium-ffffffffffffffff")) == [.closeChannel])
         #expect(pump.state == .ended("That is another board."))
+        #expect(pump.wrongBoard)
         #expect(pump.fromBoard(openFrame(host)).isEmpty)
+
+        // Only a name that is not the one asked for counts; the right board in capitals is the right board.
+        let right = RelayPump(expectedThing: thing, region: "us-east-1")
+        _ = right.fromBoard(helloFrame(thing.uppercased()))
+        #expect(!right.wrongBoard)
+        let gone = relaying()
+        _ = gone.channelClosed()
+        #expect(!gone.wrongBoard)
+    }
+
+    @Test func anUpperCaseHostFromTheBoardIsTakenLowerCased() {
+        let pump = RelayPump(expectedThing: thing, region: "us-east-1")
+        _ = pump.fromBoard(helloFrame(thing))
+        #expect(pump.fromBoard(openFrame(host.uppercased())) == [.connect(host: host.uppercased(), port: 8883)])
+    }
+
+    /// A board whose HELLO named another one is left alone for a minute; any other board, at once.
+    @Test func aWrongBoardIsLeftAloneForAMinute() {
+        var rule = RelayCandidates()
+        let start = Date(timeIntervalSince1970: 1_000_000)
+        #expect(rule.mayTry("A", at: start))
+        rule.wrongBoard("A", at: start)
+        #expect(!rule.mayTry("A", at: start))
+        #expect(!rule.mayTry("A", at: start.addingTimeInterval(RelayCandidates.wrongBoardSeconds - 1)))
+        #expect(rule.mayTry("B", at: start))
+        #expect(rule.mayTry("A", at: start.addingTimeInterval(RelayCandidates.wrongBoardSeconds)))
+        #expect(RelayCandidates.wrongBoardSeconds == 60)
     }
 
     @Test func aHostOutsideTheRuleIsRefused() {
