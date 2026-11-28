@@ -15,7 +15,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const VERSION = /^extraMetadata:\n(?:[ \t]+.*\n)*?[ \t]+version:[ \t]*['"]?(\d+\.\d+\.\d+)['"]?[ \t]*$/m;
+const VERSION = /^extraMetadata:\n(?:[ \t].*\n)*?[ \t]+version:[ \t]*['"]?(\d+\.\d+\.\d+)['"]?[ \t]*$/m;
 
 /** extraMetadata.version of an electron-builder file's text, or null. A Windows checkout has CRLF line ends. */
 export function versionIn(text) {

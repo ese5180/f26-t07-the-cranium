@@ -59,4 +59,6 @@ test("a platform's version is extraMetadata.version in its electron-builder file
   assert.equal(versionIn('extends: base\r\nextraMetadata:\r\n  version: 0.1.3\r\n'), '0.1.3');
   assert.equal(versionIn('version: 0.1.0\n'), null);
   assert.equal(versionIn('extraMetadata:\n  name: x\nversion: 0.1.0\n'), null);
+  // Many whitespace-only lines are read in one pass, not tried every way the old pattern could split them.
+  assert.equal(versionIn('extraMetadata:\n' + '\t\t\n'.repeat(64)), null);
 });
