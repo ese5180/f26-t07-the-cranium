@@ -7,6 +7,14 @@ everything, the middle only for something big, never the first (docs/versions.md
 have been 1.11.0. The first paragraph of an entry is what the console shows under "What's new". Versions before 1.9.1
 were given later, from the history; each names its commit.
 
+## 2.31.3
+
+What a board says it is now comes before what its thing says in every case, a type the console does not know included, as the fleet already had it. No live board is affected: the fleet asks the board first and keeps its word, and no page shows anything new.
+
+- `resolveBoard({ shadow, attributes })` in `lib/boards.mjs` checks the board's own unknown type before the thing's known one, the order of `handlers/fleet.mjs` ("What the board says in its diagnostics wins"); before, given both, it took the thing's (from the review of 2.31.2, #326).
+- Tests: a board that reports a type the console does not know keeps it although its thing says `nrf7002dk`.
+- API only: the iPhone, Android and desktop apps host the same pages and do not change.
+
 ## 2.31.2
 
 The console knows one board type again, the nRF7002 DK: the nRF5340 DK is set aside. An image built for the nRF5340 DK is refused when it is uploaded, as any type the console does not know, and every registration through the console needs the board's certificate signing request. The "Bluetooth only" board is gone from the pages: its badge, filter and count on Devices, its tile and count on the Overview, its reason on the Map, its row on Vitals and its line in the weekly report. No registered board and no release is of that type, so what the fleet shows does not change.

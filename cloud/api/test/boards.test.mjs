@@ -176,7 +176,7 @@ test('a board is what it says it is, else what its thing says, else a nrf7002dk'
   });
   assert.deepEqual(
     resolveBoard({ shadow: shadow({ board: 'nrf5340dk' }), attributes: { board: 'nrf7002dk' } }).type,
-    'nrf7002dk'
+    'nrf5340dk'
   );
   assert.equal(resolveBoard({ shadow: shadow({ board: 'nrf5340dk' }) }).from, 'board');
   assert.deepEqual(resolveBoard({ attributes: { board: 'Not A Type' } }).type, 'nrf7002dk');
