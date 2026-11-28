@@ -943,7 +943,7 @@ A new version reaches every phone that has the app, from anywhere and for free. 
 2026-11-24) a release is made only from a release manager's computer: `apps/android/build-release.sh` and
 `apps/ios/scripts/build-ipa.sh --publish`. The workflow `.github/workflows/release-apps.yml`, which made one from a tag
 `android-v<version>` or `ios-v<version>` or from **Run workflow** on GitHub's website
-([`docs/ci.md`](ci.md#releasing-the-apps)), is disabled with the rest. Either way it ends on the console, and the phones
+([`docs/ci.md`](ci.md#releasing-the-apps)), is disabled with the rest. A release ends on the console, and the phones
 take it from there.
 
 **Android: in the app.** The app asks the console's `GET /api/apps` when it opens and once a day in the background
