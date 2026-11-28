@@ -207,14 +207,14 @@ class RelayPump(private val expectedThing: String?, private val endpoint: String
                 }
             }
             message is RelayMessage.Open && now is State.Ready -> {
-                // TCP goes to the name that was checked, which is then the configured endpoint itself, never to
-                // the board's own spelling of it.
+                // TCP goes to the configured endpoint itself once the board's name for it has been checked
+                // against it, never to the board's own spelling of it.
                 val checked = message.host.lowercase()
                 if (!RelayProtocol.allowed(checked, message.port, endpoint)) {
                     listOf(Action.ToBoard(RelayProtocol.close(RelayProtocol.REFUSED)))
                 } else {
-                    state = State.Connecting(now.thing, checked)
-                    listOf(Action.Connect(checked, message.port))
+                    state = State.Connecting(now.thing, endpoint)
+                    listOf(Action.Connect(endpoint, message.port))
                 }
             }
             message is RelayMessage.Data && now is State.Relaying -> {
