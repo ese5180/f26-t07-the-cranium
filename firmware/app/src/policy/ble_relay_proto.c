@@ -62,6 +62,25 @@ int ble_relay_close(uint8_t reason, uint8_t *out)
 	return BLE_RELAY_HEADER_LEN + 1;
 }
 
+size_t ble_relay_data_chunk(size_t len, uint16_t mtu, uint16_t sdu_max, uint16_t mtu_min)
+{
+	uint16_t sdu = mtu < mtu_min ? mtu_min : mtu;
+	size_t room;
+
+	if (sdu > sdu_max) {
+		sdu = sdu_max;
+	}
+	if (sdu <= BLE_RELAY_HEADER_LEN) {
+		return 0;
+	}
+
+	room = sdu - BLE_RELAY_HEADER_LEN;
+	if (room > BLE_RELAY_PAYLOAD_MAX) {
+		room = BLE_RELAY_PAYLOAD_MAX;
+	}
+	return len < room ? len : room;
+}
+
 void ble_relay_reader_init(struct ble_relay_reader *reader, uint16_t data_max)
 {
 	memset(reader, 0, sizeof(*reader));
