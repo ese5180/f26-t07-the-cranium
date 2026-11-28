@@ -948,7 +948,12 @@ int ota_init(void)
 
 void ota_on_cloud_up(void)
 {
-	if (ota.state == OTA_TESTING && !IS_ENABLED(CONFIG_APP_TEST_FAULT_NO_CONFIRM)) {
+	/*
+	 * Not over the Bluetooth relay (src/bt/ble_relay.h): a relayed connection takes no update, so it
+	 * proves nothing about the next one. The trial passes on a Wi-Fi connection, or times out and the
+	 * bootloader goes back, as with no Wi-Fi at all.
+	 */
+	if (ota.state == OTA_TESTING && !cloud_is_relayed() && !IS_ENABLED(CONFIG_APP_TEST_FAULT_NO_CONFIRM)) {
 		/*
 		 * The trial: this image booted, joined Wi-Fi, authenticated to AWS IoT with the
 		 * device certificate and subscribed to its topics. It can therefore receive a
