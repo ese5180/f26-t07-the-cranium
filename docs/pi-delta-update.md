@@ -566,14 +566,14 @@ and without `--pi`), read with `tools/memory_budget.py`.
 
 | Build | App flash free (of 794,474) | App RAM free (of 405,504) | MCUboot flash free | TF-M flash / RAM free |
 | --- | --- | --- | --- | --- |
-| Default (Bluetooth, the message link, no delta updates), this branch | 33,226 | 1,860 | 12,484 | 552 / 12,532 |
-| Default, #58 alone, for comparison | 33,226 | 1,860 | 12,484 | 552 / 12,532 |
-| `--pi` (the message link with delta updates, no Bluetooth), this branch | 98,370 | 18,880 | 12,484 | 552 / 12,532 |
+| Default (Bluetooth, the message link, no delta updates), this branch | 33,194 | 1,860 | 12,484 | 552 / 12,532 |
+| Default, #58 alone, for comparison | 33,194 | 1,860 | 12,484 | 552 / 12,532 |
+| `--pi` (the message link with delta updates, no Bluetooth), this branch | 98,338 | 18,880 | 12,484 | 552 / 12,532 |
 | `--pi` before the card went into the heartbeat, for comparison | 98,442 | 18,944 | 12,484 | 552 / 12,532 |
 | `--pi` with a link of its own (#276), for comparison | 100,210 | 19,808 | 12,484 | 552 / 12,532 |
 | No Bluetooth, 1.18.0, for comparison (`tools/memory_budgets.json`) | 128,410 | 36,104 | 15,212 | 552 / 12,532 |
 
-**The default build pays nothing:** 33,226 bytes of flash and 1,860 of RAM free, #58's own figures to the
+**The default build pays nothing:** 33,194 bytes of flash and 1,860 of RAM free, #58's own figures to the
 byte. Everything of this is behind `CONFIG_APP_PI_DELTA`, and the job record's Pi fields are only in a Pi
 build.
 
