@@ -41,7 +41,7 @@ test: $(BUILD)/host_tests $(BUILD)/console_tests $(BUILD)/console_output_tests $
 		$(BUILD)/command_mflt_tests $(BUILD)/mflt_link_tests $(BUILD)/reset_cause_tests \
 		$(BUILD)/bt_passkey_policy_tests $(BUILD)/bt_passkey_tests $(BUILD)/bt_ota_passkey_tests \
 		$(BUILD)/console_bt_offline_tests $(BUILD)/sessions_tests $(BUILD)/bt_offline_tests $(BUILD)/golden_record_tests \
-		$(BUILD)/ble_relay_tests
+		$(BUILD)/ble_relay_tests $(BUILD)/app_relay_tests
 	./$(BUILD)/host_tests
 	./$(BUILD)/console_tests
 	./$(BUILD)/console_output_tests
@@ -80,6 +80,7 @@ test: $(BUILD)/host_tests $(BUILD)/console_tests $(BUILD)/console_output_tests $
 	./$(BUILD)/console_bt_offline_tests
 	./$(BUILD)/sessions_tests
 	./$(BUILD)/ble_relay_tests
+	./$(BUILD)/app_relay_tests
 
 $(BUILD)/cJSON.o: $(CJSON_DIR)/cJSON.c
 	@mkdir -p $(BUILD)
@@ -317,6 +318,14 @@ $(BUILD)/stuck_policy_tests: test_stuck_policy.c $(SRC)/policy/stuck_policy.c $(
 $(BUILD)/join_policy_tests: test_join_policy.c $(SRC)/policy/join_policy.c $(SRC)/policy/join_policy.h
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARNINGS) -o $@ test_join_policy.c $(SRC)/policy/join_policy.c
+
+# The application with the Bluetooth relay compiled in (CONFIG_APP_BLE_RELAY): every test of app_tests again,
+# and the relay's own rules in main.c (a job offer waits while relayed; a channel is an uplink).
+$(BUILD)/app_relay_tests: test_app.c $(SRC)/main.c $(SRC)/net.c $(SRC)/diag.c $(SRC)/stuck.c $(SRC)/policy/stuck_policy.c \
+		$(SRC)/policy/join_policy.c $(SRC)/bt/ble_relay.h $(CONSOLE_HEADERS)
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARNINGS) $(CONSOLE_DEFINES) -DCONFIG_APP_BLE_RELAY=1 -o $@ test_app.c $(SRC)/policy/stuck_policy.c \
+		$(SRC)/policy/join_policy.c
 
 # The Bluetooth relay's frames and decisions (src/policy/ble_relay_*.c). --print gives the sample frames
 # that the apps' tests hold.
