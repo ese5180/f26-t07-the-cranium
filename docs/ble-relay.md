@@ -18,7 +18,7 @@ requests. **Not tried on hardware.**
 - [The apps](#the-apps)
 - [Cost in flash and RAM](#cost-in-flash-and-ram)
 - [What is left](#what-is-left)
-- [Decisions for the owner](#decisions-for-the-owner)
+- [Decided for the owner](#decided-for-the-owner)
 
 ## How it works
 
@@ -241,15 +241,18 @@ The iPhone and Android apps have the same relay (draft PR, paired with the firmw
 - `RelayLink`: scan for the relay service, connect, read the PSM, which makes the phone's system ask for the
   board's passkey and pair, then open the L2CAP channel on the paired link (iOS `CBL2CAPChannel`, Android
   `createL2capChannel`), then TCP with `NWConnection` (iOS) or a plain `Socket` (Android). No TLS in the app:
-  the bytes are already the board's TLS. A pairing that fails (a wrong passkey, or none typed) ends the relay
-  with "pairing": the app does not try again by itself, because each wrong passkey counts towards the board's
-  lock.
+  the bytes are already the board's TLS. While the system asks for the passkey the app reports "pairing", for
+  up to 60 s. A pairing that fails (a wrong passkey, none typed, or the board letting the link go) ends the
+  relay ("stopped", with its words): the app does not try again by itself, because each wrong passkey counts
+  towards the board's lock.
 - Shell bridge: feature `bleRelay`, methods `ble.relay.start {thing}` and `ble.relay.stop`, event
-  `ble.relay.state {state, thing, bytesUp, bytesDown}`. The page shows "Relaying for <board>".
+  `ble.relay.state {state, thing, bytesUp, bytesDown, error}`. The page shows "Pairing with <board>: type its
+  passkey when the phone asks", then "Relaying for <board>".
 - The endpoint: the app's configuration has `iotEndpoint`, the fleet's AWS IoT endpoint, which
   `apps/configure.sh` copies from the stack (`cloud/.deploy/outputs.json`) and `GET /api/apps/config` returns. It
   is never written into the repository. The app takes the host from OPEN and opens TCP only if it is exactly
-  that endpoint (above); with none configured the relay ends with "no endpoint".
+  that endpoint (above), and TCP goes to that name as configured, not to the board's spelling of it. An app
+  built with no endpoint does not relay, and says why.
 - A board whose HELLO names another board is let go and left alone for a minute, so that a phone looking for
   one board does not hold another's only link in a loop. A board that only went out of reach is tried again at
   once.
