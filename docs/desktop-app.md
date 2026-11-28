@@ -149,8 +149,9 @@ A release of one system is a tag. The installers end in `apps/dist/` in git, nex
 
 1. **Make the version.** Bump `extraMetadata.version` in `apps/desktop/electron-builder.<system>.yml`, and add the
    version's entry at the top of `apps/desktop/CHANGELOG.<system>.md` ([docs/versions.md](versions.md)).
-2. **Tag and push.** Commit, then tag that commit `desktop-windows-v<version>` or `desktop-linux-v<version>`, and push
-   the tag. Or press Run workflow under Actions > Release the apps, with app `desktop-windows` or `desktop-linux` and
+2. **Tag and push.** Commit it in a pull request to `main`. Once a prod deploy has moved `prod` to it
+   ([release-flow.md](release-flow.md#the-apps)), tag that `prod` commit `desktop-windows-v<version>` or
+   `desktop-linux-v<version>`, and push the tag. Or press Run workflow under Actions > Release the apps, with app `desktop-windows` or `desktop-linux` and
    the tag as `ref`.
 3. **The release job runs.** The Desktop app job of
    [`release-apps.yml`](../.github/workflows/release-apps.yml) runs on that system:

@@ -97,7 +97,9 @@ the builds in `dist/`, and the phones it can see).
 2. `apps/release.sh <version>` (both apps), or `apps/release.sh <version> android` / `ios`. It sets the version numbers,
    commits, pushes, and tags `android-v<version>` / `ios-v<version>`. GitHub's **Release the apps** workflow then builds,
    signs and publishes them on the console's Apps page; phones get them as above. From GitHub's website instead:
-   Actions > Release the apps > **Run workflow**.
+   Actions > Release the apps > **Run workflow**. Release builds come from `prod`
+   ([docs/release-flow.md](../docs/release-flow.md#the-apps)), and the script still commits on `main` and tags that
+   commit: until it follows the release flow, bump the versions in a pull request and tag the `prod` commit by hand.
 3. `apps/release.sh <version> --wait` also waits for the workflow and puts the published builds in `dist/`
    (`apps/fetch-builds.sh`, checked against the console's SHA-256), committed to git.
 

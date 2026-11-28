@@ -100,8 +100,8 @@ HTTP API (`GET /app/{proxy+}`, public like the pages, 10 a second and bursts of 
    with newer pages than the console has deployed, such as the Offline page before console 2.27.0, shows them. The same,
    a newer or an unknown version keeps the downloaded one. The built-in pages' starts are counted like a download's:
    two without `app.ready`, and the downloaded bundle is shown again, so a broken build cannot keep a phone on a blank
-   page. **Release builds of the apps come from `main` after that console is deployed** (tag `console-v<version>`
-   first, then the app), so built-in pages are only "newer" when they really are newer than what the console serves;
+   page. **Release builds of the apps come from `prod` after that console is deployed** (tag `console-v<version>`
+   on the `prod` commit first, then the app on a `prod` commit; [`release-flow.md`](release-flow.md#the-apps)), so built-in pages are only "newer" when they really are newer than what the console serves;
    a build from a branch with a console version that never ships would otherwise hold phones on its pages until the
    console passes that number. A path in a manifest is
    only a key: files are kept as `objects/<sha256>`, so no path from a server ever becomes a file name.
@@ -1035,6 +1035,7 @@ source does not, since SideStore reads it every time it looks for updates.
 
 **The owner's iPhone, from the Mac.** `apps/ios/scripts/renew.sh --schedule` keeps building the app from `main` and
 installing it over the Mac's Wi-Fi with Xcode's free team, as before ([`apps/ios/README.md`](../apps/ios/README.md)).
+That is the owner's own phone, not a release, so it can run ahead of the live console.
 It does not need the console, and it works with SideStore on other phones.
 
 **Publishing the iPhone app by hand.** `apps/ios/scripts/build-ipa.sh --publish`, on a Mac with Xcode and

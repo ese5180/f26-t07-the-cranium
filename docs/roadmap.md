@@ -140,8 +140,8 @@ These plans carry no console numbers: each takes the next one when it is made.
 - **QR codes and labels for boards**, and Scan board in the phone apps (console 2.13.4, apps 0.8.13, desktop app 0.1.8)
   ([`new-board-setup.md`](new-board-setup.md)).
 - **Release notes from the commits** (`scripts/release/notes.sh`, and `--notes` in `github-release.sh`).
-- **Console deploys by tag:** pushing `console-v<version>` deploys it from GitHub Actions; the laptop is the fallback
-  ([`ci.md`](ci.md)).
+- **Console deploys by tag:** pushing `console-v<version>` deployed it from GitHub Actions, until Actions was turned
+  off ([`ci.md`](ci.md)). Since 2026-11-28 only a commit on `prod` is deployed ([`release-flow.md`](release-flow.md)).
 - **Staged rollouts with parallel stages** (console 2.8.0): a canary, then 1 to 10 stages that each update all their
   boards at once, with a soak time and a failure limit, and a suggested plan in the Roll out dialog
   ([`fleet.md`](fleet.md)).

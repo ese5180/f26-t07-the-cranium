@@ -987,7 +987,7 @@ aws login --profile cranium                     # browser sign-in, up to 12 hour
 export AWS_PROFILE=cranium AWS_REGION=us-east-1
 
 scripts/console/open-console.sh                         # sign in, deploy if needed, open the console
-cloud/deploy.sh                                 # create or update the stacks (the owner's fallback)
+cloud/deploy.sh                                 # create or update the stacks, from a checkout of prod
 cloud/users.sh add <email> release-manager      # the person gets an invitation by e-mail
 cloud/smoke.sh                                  # checks that do not need a sign-in
 
@@ -995,9 +995,11 @@ python3 tools/cranium_secrets.py wifi           # once per machine, see secrets/
 python3 tools/provision_device.py               # once per board
 ```
 
-Deploying is done from GitHub Actions now, with no AWS sign-in: Actions → Deploy console → Run workflow on `main`,
-which anyone with write access can do, with no approval step ([docs/ci.md](ci.md#deploying-the-console-from-github-actions)). `cloud/deploy.sh` above is the
-owner's fallback, and the way to give it parameters or `--replace-signing-key`.
+Only a commit on `prod` (and `main`) is deployed, by the steps in [docs/release-flow.md](release-flow.md#a-prod-deploy):
+`cloud/deploy.sh` above, run from a checkout of `prod`, refuses any other commit, so a merge to `main` deploys nothing.
+It is the way while GitHub Actions is off, and the way to give it parameters or `--replace-signing-key`. The Deploy
+console workflow, if it is turned on again, needs no AWS sign-in and runs on a `console-v*` tag of a `prod` commit;
+anyone with write access can start it, with no approval step ([docs/ci.md](ci.md#deploying-the-console-from-github-actions)).
 
 A session can end sooner than that: one on 2026-11-01 ended after about 2 hours and 20 minutes. A long
 bench run that needs AWS stops when it does.

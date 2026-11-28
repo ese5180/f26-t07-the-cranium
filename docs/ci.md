@@ -479,6 +479,8 @@ A release on GitHub installs nothing by itself. To install it, follow
 [`.github/workflows/release-apps.yml`](../.github/workflows/release-apps.yml) releases the phone apps from anywhere: a
 tag pushed from any clone, or **Run workflow** on GitHub's website, from any device. Both jobs end on the console,
 and every phone takes the new version from there ([`docs/mobile-apps.md`](mobile-apps.md#updates-on-every-phone)).
+Release builds come from `prod`: the tag goes on a `prod` commit whose console is deployed
+([`release-flow.md`](release-flow.md#the-apps)).
 
 | Job | Runs for | What it does |
 | --- | --- | --- |
@@ -528,17 +530,19 @@ keep it in a file of its own rather than reusing `~/.cranium/console-token` if y
 it runs out; a job with a dead token fails with the console's 401. After a new deployment of the stack under another
 address, set `CRANIUM_CONFIG_JSON` again.
 
-**Making a release.** As in [`docs/versions.md`](versions.md): bump the version, add the changelog entry, commit, then
-tag that commit and push the tag, which starts the job:
+**Making a release.** As in [`docs/versions.md`](versions.md): bump the version and add the changelog entry in a pull
+request to `main`. Once a prod deploy has moved `prod` to it ([`release-flow.md`](release-flow.md#the-apps)), tag that
+`prod` commit and push the tag, which starts the job:
 
 ```sh
-git tag -a ios-v0.7.3 -m "<the first paragraph>"
-git push origin main ios-v0.7.3
+git tag -a ios-v0.7.3 -m "<the first paragraph>" origin/prod
+git push origin ios-v0.7.3
 ```
 
-`apps/release.sh <version>` does all of it for both apps ([`apps/README.md`](../apps/README.md#release-a-new-version-team)).
+`apps/release.sh <version>` does all of it for both apps ([`apps/README.md`](../apps/README.md#release-a-new-version-team)),
+but on `main`: it commits there and tags that commit, so until it follows the release flow, tag the `prod` commit by hand.
 From a phone or any browser: on GitHub, Releases > Draft a new release > Choose a tag, type `ios-v0.7.3`, **Create new
-tag on publish**, target `main`, then Publish release. The tag starts the job; the release itself has no files and
+tag on publish**, target `prod`, then Publish release. The tag starts the job; the release itself has no files and
 needs none. To run a release again (after setting a secret, say): Actions > Release the apps > Run workflow, with the
 app and the tag as `ref`. Publishing the same build twice is refused as other bytes under a published version, which
 is harmless: the first one stands.
@@ -591,18 +595,29 @@ no check at all.
 
 ## Deploying the console from GitHub Actions
 
-This is how the console is deployed. [`.github/workflows/deploy-console.yml`](../.github/workflows/deploy-console.yml)
-runs `cloud/deploy.sh` on a GitHub runner, so a teammate can deploy without any access to the AWS account or its
-console. The script is the same one the owner runs on a laptop: it runs the `api` and `web` tests first and deploys
-nothing if one fails. **It has run:** the console has gone out this way from 2.12.0 on, by pushing a tag.
+This is how the console was deployed until GitHub Actions was turned off (see the top of this page); since then the
+owner deploys from a laptop, from a checkout of `prod` ([`release-flow.md`](release-flow.md#a-prod-deploy)).
+[`.github/workflows/deploy-console.yml`](../.github/workflows/deploy-console.yml) runs `cloud/deploy.sh` on a GitHub
+runner, so a teammate can deploy without any access to the AWS account or its console. The script is the same one the
+owner runs on a laptop: it runs the `api` and `web` tests first and deploys nothing if one fails. **It has run:** the
+console went out this way from 2.12.0 on, by pushing a tag, until Actions was turned off.
 
-**The usual way is a tag.** After a console change is merged to `main` with its version in `cloud/VERSION` and its changelog
-entry, push `console-v<version>` on the merge commit (`git tag -a console-v2.13.4 -m "<first paragraph>"`, then
-`git push origin console-v2.13.4`) and Actions deploys it. Run workflow on `main` and the laptop (below) are the other ways.
-Tags of older versions are not pushed, because that would redeploy them ([`versions.md`](versions.md)).
+**Only from `prod`, if it is turned on again.** Since 2026-11-28 `main` holds reviewed work and `prod` what is live, and
+`cloud/deploy.sh` deploys only a commit that is on `prod` and on `main`, on the runner as on a laptop
+([`release-flow.md`](release-flow.md)). So the workflow must run on `prod`: a `console-v<version>` tag on the `prod`
+commit. Turning it on again, and the `.github/` change that goes with it, need the owner's approval
+([`release-flow.md`](release-flow.md#open-for-the-owner-to-decide)).
 
-**Anyone with write access to the repository can run Deploy console from `main`, and there is no approval step.** The
-run deploys what is on `main` (or a `console-v*` tag) at that moment, so what reaches the console is what was merged.
+**With the workflow on, the way is a tag on `prod`.** Once a prod deploy has moved `prod` to the console change (its
+version in `cloud/VERSION` and its changelog entry), push `console-v<version>` on that `prod` commit
+(`git tag -a console-v2.13.4 -m "<first paragraph>"`, then `git push origin console-v2.13.4`) and Actions deploys it. The
+tag push is the deploy: push it instead of running `cloud/deploy.sh` on the laptop, or the same commit is deployed twice.
+A merge to `main` deploys nothing, and a tag on a commit that is not on `prod` stops at the prod check. Tags of older
+versions are not pushed, because that would redeploy them ([`versions.md`](versions.md)).
+
+**Anyone with write access to the repository can push a `console-v*` tag or run Deploy console, and there is no approval
+step.** Run on `main`, it stops at the prod check unless `main` and `prod` are the same commit, so what reaches the
+console is what was reviewed and moved to `prod`.
 
 **How it gets into AWS.** The job asks GitHub for an OIDC token and trades it for credentials of the role
 `cranium-github-deploy`, which lasts an hour at most. No AWS key is stored in GitHub. The role comes from
@@ -611,7 +626,9 @@ repository on `main` or a `console-v*` tag (subjects `repo:ese5180/f26-t07-the-c
 `repo:ese5180/f26-t07-the-cranium:ref:refs/tags/console-v*`, audience `sts.amazonaws.com`). GitHub now names the repository by its immutable subject in the tokens
 (`repo:<owner>@<id>/<name>@<id>`), which the role first refused: the template's `GitHubSubjectPrefix` parameter holds that
 form, and the role trusts both names, for `main` and `console-v*` tags only. Started on any other
-branch, or from a pull request or a fork, the run gets no credentials and stops at "Configure AWS credentials". Its permissions are what `cloud/deploy.sh` does: CloudFormation on `cranium-ota` and
+branch, or from a pull request or a fork, the run gets no credentials and stops at "Configure AWS credentials". That
+includes `prod`: Run workflow on `prod` needs `refs/heads/prod` in this trust and the stack updated, which is the
+owner's to decide ([`release-flow.md`](release-flow.md#open-for-the-owner-to-decide)). Its permissions are what `cloud/deploy.sh` does: CloudFormation on `cranium-ota` and
 `cranium-ota-bootstrap`, the package bucket, IAM only on roles named `cranium-ota-*` and passing them only to Lambda
 and AWS IoT, and the Lambda, API Gateway, Cognito, DynamoDB, AWS IoT, EventBridge, SNS, Secrets Manager and CloudWatch
 Logs actions that the stack needs. The template says, statement by statement, where AWS allows no narrower limit. It
@@ -621,8 +638,9 @@ statement allows `*`.
 
 What it can still do, plainly: CloudFormation makes the console's roles with the policies that `template.yaml` writes,
 so a changed template could make a `cranium-ota-*` role with wider rights. That is why only `main` and `console-v*`
-tags get the role: a change to `cloud/infra/` deploys only once it is merged, so review it in its pull request. Whoever
-can push a `console-v*` tag can deploy that tag's commit.
+tags get the role: a change to `cloud/infra/` deploys only once it is merged and `prod` has moved to it, so review it in
+its pull request. Whoever can push a `console-v*` tag can deploy that tag's commit: the run uses the tagged commit's own
+`cloud/deploy.sh`, so its prod check stops a mistake, not someone who changed the script in that commit.
 
 ### The owner's one-time steps
 
@@ -676,9 +694,11 @@ the log, which is public.
 
 ### Deploying, for a teammate
 
-1. Actions → **Deploy console** → **Run workflow**. Under "Use workflow from" choose `main` (or a `console-v*` tag),
-   then **Run workflow**. Pushing a tag `console-v<version>` starts the same run.
-   It starts at once: there is no approval. On another branch it fails at "Configure AWS credentials" and changes
+1. Once the workflow is on again and a prod deploy has moved `prod` ([`release-flow.md`](release-flow.md)): Actions →
+   **Deploy console** → **Run workflow**. Under "Use workflow from" choose the `console-v*` tag of the `prod` commit,
+   then **Run workflow**. Pushing that tag starts the same run.
+   It starts at once: there is no approval. On `main` it stops at the prod check unless `main` and `prod` are the same
+   commit, and on another branch, `prod` included, it fails at "Configure AWS credentials"; either way it changes
    nothing.
 2. Read the log. The last step prints the console's address and the commit it was built from.
 
@@ -686,11 +706,12 @@ Template parameters (`ConsoleDomainName=…`, `IotLogLevel=…` and the rest of 
 to the workflow. A parameter keeps its current value when it is not given, so a run of the workflow leaves them as
 they are; changing one is for the owner's laptop.
 
-### The owner's fallback: the laptop
+### The laptop, the way while Actions is off
 
-`cloud/deploy.sh`, signed in with `AWS_PROFILE=cranium`, still works as before ([cloud/README.md](../cloud/README.md#deploy)).
-It is the way for a new signing key (`--replace-signing-key`), a template parameter, and for when
-GitHub Actions is down.
+`cloud/deploy.sh`, signed in with `AWS_PROFILE=cranium`, from a checkout of `prod`
+([`release-flow.md`](release-flow.md#a-prod-deploy), [cloud/README.md](../cloud/README.md#deploy)). It is the way while
+GitHub Actions is off, for a new signing key (`--replace-signing-key`), a template parameter, and for when GitHub
+Actions is down.
 
 ## Requiring these checks on main
 
