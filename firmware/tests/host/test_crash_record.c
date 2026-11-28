@@ -1,9 +1,10 @@
 /*
- * Host-side tests of src/mflt/crash_record.c, from 1.22.0: our own record of a crash, which the fault
- * handler fills in RAM that outlives the reset and the diary's report sends to the shadow. Its layout
- * (every image from 1.22.0 reads what another left), the check that keeps an older image's leftovers
- * from being taken for a record, which words of the stack are taken for return addresses, and the
- * JSON the cloud reads. The real file is included; the code it asks about is a fake.
+ * Host-side tests of src/own/crash_record.c, from 1.22.0: our own record of a crash, which Zephyr's
+ * fatal error hook (src/own/own_crash.c) fills in RAM that outlives the reset and the diary's report
+ * sends to the shadow. Its layout (every image from 1.22.0 reads what another left), the check that
+ * keeps an older image's leftovers from being taken for a record, which words of the stack are taken
+ * for return addresses, why it says the board crashed, and the JSON the cloud reads. The real file is
+ * included; the code it asks about is a fake.
  */
 
 #include <stddef.h>
@@ -358,6 +359,47 @@ static void test_the_longest_json_fits(void)
 	CHECK(crash_record_json(&record, json, 10) == -1);
 }
 
+/* Zephyr's reasons, as <zephyr/fatal_types.h> numbers them (own_crash.c checks the copy). */
+#define K_ERR_CPU_EXCEPTION  0
+#define K_ERR_SPURIOUS_IRQ   1
+#define K_ERR_ARM_USAGE_UNDEFINED_INSTRUCTION 39
+
+static void test_why_it_crashed(void)
+{
+	/* The exception being handled says what fault it was. */
+	CHECK(crash_reason_of(K_ERR_CPU_EXCEPTION, CRASH_VECTOR_HARDFAULT, 0, false) == CRASH_HARDFAULT);
+	CHECK(crash_reason_of(K_ERR_CPU_EXCEPTION, CRASH_VECTOR_MEMMANAGE, 0x82u, false) == CRASH_MEMMANAGE);
+	CHECK(crash_reason_of(K_ERR_CPU_EXCEPTION, CRASH_VECTOR_BUSFAULT, 0x8200u, false) == CRASH_BUSFAULT);
+	CHECK(crash_reason_of(K_ERR_ARM_USAGE_UNDEFINED_INSTRUCTION, CRASH_VECTOR_USAGEFAULT, 0x10000u, false) ==
+	      CRASH_USAGEFAULT);
+	CHECK(crash_reason_of(K_ERR_CPU_EXCEPTION, CRASH_VECTOR_NMI, 0, false) == CRASH_NMI);
+	/* A usage fault escalated to a hard fault is still a hard fault, as Memfault says it. */
+	CHECK(crash_reason_of(K_ERR_CPU_EXCEPTION, CRASH_VECTOR_HARDFAULT, 0x10000u, false) == CRASH_HARDFAULT);
+
+	/* A stack that ran into its limit, whether Zephyr or CFSR says it. */
+	CHECK(crash_reason_of(CRASH_ZEPHYR_STACK_CHK_FAIL, CRASH_VECTOR_USAGEFAULT, CRASH_CFSR_STKOF, false) ==
+	      CRASH_STACK_OVERFLOW);
+	CHECK(crash_reason_of(K_ERR_CPU_EXCEPTION, CRASH_VECTOR_USAGEFAULT, CRASH_CFSR_STKOF, false) ==
+	      CRASH_STACK_OVERFLOW);
+	CHECK(crash_reason_of(CRASH_ZEPHYR_STACK_CHK_FAIL, 11, 0, false) == CRASH_STACK_OVERFLOW);
+
+	/* k_panic() and k_oops() come through the SVC (11); a failed __ASSERT() is k_panic() after it. */
+	CHECK(crash_reason_of(CRASH_ZEPHYR_KERNEL_PANIC, 11, 0, false) == CRASH_PANIC);
+	CHECK(crash_reason_of(CRASH_ZEPHYR_KERNEL_OOPS, 11, 0, false) == CRASH_PANIC);
+	CHECK(crash_reason_of(CRASH_ZEPHYR_KERNEL_PANIC, 11, 0, true) == CRASH_ASSERT);
+	/* An assert that overflowed the stack on its way down is the overflow. */
+	CHECK(crash_reason_of(CRASH_ZEPHYR_STACK_CHK_FAIL, CRASH_VECTOR_USAGEFAULT, 0, true) ==
+	      CRASH_STACK_OVERFLOW);
+
+	/* Anything else: unknown, never a number the cloud does not have. */
+	CHECK(crash_reason_of(K_ERR_SPURIOUS_IRQ, 16 + 5, 0, false) == CRASH_UNKNOWN);
+	CHECK(crash_reason_of(K_ERR_CPU_EXCEPTION, 0, 0, false) == CRASH_UNKNOWN);
+	CHECK(crash_reason_of(K_ERR_CPU_EXCEPTION, 7, 0, false) == CRASH_UNKNOWN);
+	for (uint32_t vector = 0; vector < 512; vector++) {
+		CHECK(crash_reason_of(K_ERR_CPU_EXCEPTION, vector, 0, false) < CRASH_REASONS);
+	}
+}
+
 int main(void)
 {
 	test_the_layout_is_the_same_in_every_image();
@@ -373,6 +415,7 @@ int main(void)
 	test_the_reasons_keep_their_numbers();
 	test_the_json();
 	test_the_longest_json_fits();
+	test_why_it_crashed();
 
 	printf("crash_record_tests: %d checks, %d failures\n", checks, failures);
 	return failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;

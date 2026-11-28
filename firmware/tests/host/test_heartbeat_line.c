@@ -1,8 +1,9 @@
 /*
- * Host-side tests of src/mflt/heartbeat_line.c, from 1.22.0: the line of our own hourly heartbeat,
- * which mflt.c sends to the board log with the tag "metrics" and the cloud keeps as a time series.
- * The order of the values (the cloud reads them by position), an empty value for one the SDK did
- * not have, signed and unsigned values, and that an hour's line fits the board log's longest text.
+ * Host-side tests of src/own/heartbeat_line.c, from 1.22.0: the line of our own hourly heartbeat,
+ * which src/own/own_heartbeat.c sends to the board log with the tag "metrics" and the cloud keeps as
+ * a time series. The order of the values (the cloud reads them by position), an empty value for one
+ * there is none of, signed and unsigned values, and that an hour's line fits the board log's longest
+ * text. What goes into the line, test_own_heartbeat.c.
  */
 
 #include <stdio.h>
@@ -33,7 +34,7 @@ static int checks;
 		}                                                                            \
 	} while (0)
 
-/* What mflt.c passes: every value unsigned but the signal. */
+/* What own_heartbeat.c passes: every value unsigned but the signal. */
 #define UNSIGNED_MASK (((1u << HB_METRICS) - 1u) & ~(1u << HB_WIFI_RSSI))
 
 static void set(struct heartbeat_value values[HB_METRICS], enum heartbeat_metric metric, int32_t value)
