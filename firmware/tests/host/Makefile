@@ -40,7 +40,8 @@ test: $(BUILD)/host_tests $(BUILD)/console_tests $(BUILD)/console_output_tests $
 		$(BUILD)/command_tests $(BUILD)/location_tests $(BUILD)/location_bt_tests $(BUILD)/image_compat_tests \
 		$(BUILD)/command_mflt_tests $(BUILD)/mflt_link_tests $(BUILD)/reset_cause_tests \
 		$(BUILD)/bt_passkey_policy_tests $(BUILD)/bt_passkey_tests $(BUILD)/bt_ota_passkey_tests \
-		$(BUILD)/console_bt_offline_tests $(BUILD)/sessions_tests $(BUILD)/bt_offline_tests $(BUILD)/golden_record_tests
+		$(BUILD)/console_bt_offline_tests $(BUILD)/sessions_tests $(BUILD)/bt_offline_tests $(BUILD)/golden_record_tests \
+		$(BUILD)/crash_record_tests $(BUILD)/heartbeat_line_tests
 	./$(BUILD)/host_tests
 	./$(BUILD)/console_tests
 	./$(BUILD)/console_output_tests
@@ -48,6 +49,8 @@ test: $(BUILD)/host_tests $(BUILD)/console_tests $(BUILD)/console_output_tests $
 	./$(BUILD)/ui_tests
 	./$(BUILD)/golden_policy_tests
 	./$(BUILD)/golden_record_tests
+	./$(BUILD)/crash_record_tests
+	./$(BUILD)/heartbeat_line_tests
 	./$(BUILD)/bt_ota_policy_tests
 	./$(BUILD)/bt_status_tests
 	./$(BUILD)/bt_offline_tests
@@ -133,7 +136,7 @@ $(BUILD)/cloud_events_tests: test_cloud_events.c $(SRC)/cloud/cloud_events.c $(S
 		$(SRC)/cloud/cloud.h $(SRC)/net.h $(SRC)/boot_diary.h stubs/zephyr/kernel.h $(BUILD)/cJSON.o
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARNINGS) -DCONFIG_APP_LOG_LEVEL=0 -DCONFIG_APP_CLOUD_EVENTS=1 -DCONFIG_APP_BOOT_DIARY=1 \
-		-o $@ test_cloud_events.c $(BUILD)/cJSON.o -lm
+		-DCONFIG_APP_OWN_HEARTBEAT=1 -o $@ test_cloud_events.c $(BUILD)/cJSON.o -lm
 
 # The console's commands (src/cloud/command.c), included by its test, against fakes of the main loop's queue,
 # the LEDs, the reports and the location: reading a message strictly, hostile ones above all, and what
@@ -163,6 +166,16 @@ $(BUILD)/mflt_link_tests: test_mflt_link.c $(SRC)/mflt/mflt_link.c $(SRC)/mflt/m
 $(BUILD)/reset_cause_tests: test_reset_cause.c $(SRC)/reset_cause.c $(SRC)/reset_cause.h stubs/host_hw.h
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARNINGS) -o $@ test_reset_cause.c
+
+# From 1.22.0, our own record of a crash (src/mflt/crash_record.c) and the hourly heartbeat line
+# (src/mflt/heartbeat_line.c): plain C, each included by its test.
+$(BUILD)/crash_record_tests: test_crash_record.c $(SRC)/mflt/crash_record.c $(SRC)/mflt/crash_record.h
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARNINGS) -o $@ test_crash_record.c
+
+$(BUILD)/heartbeat_line_tests: test_heartbeat_line.c $(SRC)/mflt/heartbeat_line.c $(SRC)/mflt/heartbeat_line.h
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARNINGS) -o $@ test_heartbeat_line.c
 
 # Location by Wi-Fi (src/cloud/location.c), included by its test, against fakes of the Wi-Fi stack's scan, the
 # cloud, the update and the main loop's queue: what is kept, the JSON, when a scan happens and what holds

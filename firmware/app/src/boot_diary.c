@@ -9,6 +9,10 @@
 
 #include "cloud.h"
 #include "console.h"
+#if defined(CONFIG_APP_OWN_CRASH_RECORD)
+#include "crash_record.h"
+#include "mflt.h"
+#endif
 #include "store.h"
 #include "version.h"
 
@@ -87,4 +91,15 @@ void boot_diary_report(void)
 		strcpy(json + used, "]}}");
 		(void)cloud_shadow_report(json);
 	}
+
+#if defined(CONFIG_APP_OWN_CRASH_RECORD)
+	/*
+	 * From 1.22.0, the last crash right after it, in the same buffer (src/mflt/crash_record.h): on
+	 * every connection, as the diary is. The cloud makes one event of each crash, by its boot.
+	 */
+	BUILD_ASSERT(sizeof(json) >= CRASH_RECORD_JSON_MAX, "the crash record must fit the buffer");
+	if (mflt_crash_json(json, sizeof(json)) > 0) {
+		(void)cloud_shadow_report(json);
+	}
+#endif
 }

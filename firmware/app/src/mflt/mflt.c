@@ -55,6 +55,23 @@
 #include "version.h"
 #endif
 #include "stuck.h"
+#if defined(CONFIG_APP_OWN_CRASH_RECORD)
+#include <app_version.h>
+#include <cmsis_core.h>
+#include <memfault/panics/arch/arm/cortex_m.h>
+#include <memfault/panics/coredump.h>
+#include <zephyr/linker/linker-defs.h>
+#include <zephyr/linker/section_tags.h>
+#if defined(CONFIG_APP_BOOT_DIARY)
+#include "boot_diary.h"
+#endif
+#include "crash_record.h"
+#endif
+#if defined(CONFIG_APP_OWN_HEARTBEAT)
+#include <memfault/metrics/utils.h>
+#include "cloud_events.h"
+#include "heartbeat_line.h"
+#endif
 
 #if !defined(KERNEL_VERSION_MAJOR) || KERNEL_VERSION_MAJOR < 3
 #error "Memfault's metric keys need Zephyr's version.h here, or they differ from the SDK's (#200)"
@@ -203,6 +220,73 @@ static uint32_t supply_millivolts(void)
 	return ((uint32_t)sample * 3600U) / 4096U;
 }
 
+#if defined(CONFIG_APP_OWN_HEARTBEAT)
+/* Not in this build: the SDK refuses the key, and the line has an empty value there. */
+#define HB_ABSENT { -1 }
+
+/*
+ * The SDK's key of each value of our own heartbeat line (heartbeat_line.h), which its iterator hands
+ * back once its heartbeat is complete. A compound literal as a static initializer is a GNU C
+ * extension.
+ */
+static const MemfaultMetricId heartbeat_keys[HB_METRICS] = {
+	[HB_INTERVAL_MS] = MEMFAULT_METRICS_KEY(MemfaultSdkMetric_IntervalMs),
+	[HB_CLOUD_CONNECTED_MS] = MEMFAULT_METRICS_KEY(connectivity_connected_time_ms),
+	[HB_WIFI_CONNECTED_MS] = MEMFAULT_METRICS_KEY(wifi_connected_time_ms),
+	[HB_WIFI_DISCONNECTS] = MEMFAULT_METRICS_KEY(wifi_disconnect_count),
+	[HB_MQTT_RECONNECTS] = MEMFAULT_METRICS_KEY(mqtt_reconnect_count),
+	[HB_SYNC_OK] = MEMFAULT_METRICS_KEY(sync_successful),
+	[HB_SYNC_FAILED] = MEMFAULT_METRICS_KEY(sync_failure),
+	[HB_WIFI_RSSI] = MEMFAULT_METRICS_KEY(wifi_sta_rssi),
+#if defined(CONFIG_MEMFAULT_METRICS_DEFAULT_SET_ENABLE) && defined(CONFIG_THREAD_RUNTIME_STATS)
+	[HB_CPU_PCT_X100] = MEMFAULT_METRICS_KEY(cpu_usage_pct),
+#else
+	[HB_CPU_PCT_X100] = HB_ABSENT,
+#endif
+#if defined(CONFIG_MEMFAULT_METRICS_DEFAULT_SET_ENABLE) && defined(CONFIG_THREAD_STACK_INFO)
+	[HB_TIMER_STACK_FREE] = MEMFAULT_METRICS_KEY(TimerTaskFreeStack),
+#else
+	[HB_TIMER_STACK_FREE] = HB_ABSENT,
+#endif
+	[HB_SUPPLY_MV] = MEMFAULT_METRICS_KEY(supply_mv),
+	[HB_USB_POWER] = MEMFAULT_METRICS_KEY(power_usb_present),
+	[HB_OTA_ATTEMPTS] = MEMFAULT_METRICS_KEY(ota_attempt_count),
+	[HB_OTA_FAILURES] = MEMFAULT_METRICS_KEY(ota_failure_count),
+	[HB_OTA_REFUSALS] = MEMFAULT_METRICS_KEY(ota_refusal_count),
+	[HB_STUCK_RESTARTS] = MEMFAULT_METRICS_KEY(stuck_restart_count),
+	[HB_CHUNK_RETRIES] = MEMFAULT_METRICS_KEY(memfault_chunk_retry_count),
+};
+
+/* Each metric of the SDK's heartbeat, under its lock: the value of ours that has its key. */
+static bool take_heartbeat_value(void *context, const sMemfaultMetricInfo *metric)
+{
+	struct heartbeat_value *values = context;
+
+	for (size_t i = 0; i < HB_METRICS; i++) {
+		if (heartbeat_keys[i]._impl == metric->key._impl) {
+			values[i].set = metric->is_set;
+			values[i].value = metric->val.i32;
+			break;
+		}
+	}
+	return true;
+}
+
+/* On the thread of the heartbeat, after the SDK and this file have set everything for the hour. */
+static void send_heartbeat_line(void)
+{
+	struct heartbeat_value values[HB_METRICS] = { 0 };
+	char line[HEARTBEAT_LINE_MAX];
+	int len;
+
+	memfault_metrics_heartbeat_iterate(take_heartbeat_value, values);
+	len = heartbeat_line(line, sizeof(line), values, BIT_MASK(HB_METRICS) & ~BIT(HB_WIFI_RSSI));
+	if (len > 0) {
+		cloud_events_add(HEARTBEAT_LINE_TAG, line, (size_t)len);
+	}
+}
+#endif /* CONFIG_APP_OWN_HEARTBEAT */
+
 /* On the system work queue, every hour, or on the main loop for the memfault command. */
 void memfault_metrics_heartbeat_collect_data(void)
 {
@@ -213,7 +297,105 @@ void memfault_metrics_heartbeat_collect_data(void)
 	if (mv != 0) {
 		MEMFAULT_METRIC_SET_UNSIGNED(supply_mv, mv);
 	}
+#if defined(CONFIG_APP_OWN_HEARTBEAT)
+	/* Last: the SDK has tallied its timers and its own metrics before this is called. */
+	send_heartbeat_line();
+#endif
 }
+
+#if defined(CONFIG_APP_OWN_CRASH_RECORD)
+/*
+ * Our own record of the last crash (crash_record.h), in the RAM after Memfault's coredump that
+ * nothing initialises: CRASH_RECORD in the board's overlay. The newest crash takes its place.
+ */
+static struct crash_record crash Z_GENERIC_SECTION(CRASH_RECORD);
+BUILD_ASSERT(sizeof(struct crash_record) == DT_REG_SIZE(DT_NODELABEL(sram0_ns_crash_record)),
+	     "the crash record must fill its region, CRASH_RECORD");
+
+/* The application's RAM, where the stack that faulted is. */
+#define CRASH_RAM_START DT_REG_ADDR(DT_CHOSEN(zephyr_sram))
+#define CRASH_RAM_END   (CRASH_RAM_START + DT_REG_SIZE(DT_CHOSEN(zephyr_sram)))
+
+static uint32_t code_before(uint32_t address)
+{
+	const uint16_t *code = (const uint16_t *)(uintptr_t)(address - 4);
+
+	return code[0] | ((uint32_t)code[1] << 16);
+}
+
+static enum crash_reason crash_reason_of(eMemfaultRebootReason reason)
+{
+	switch (reason) {
+	case kMfltRebootReason_HardFault:
+		return CRASH_HARDFAULT;
+	case kMfltRebootReason_MemFault:
+		return CRASH_MEMMANAGE;
+	case kMfltRebootReason_BusFault:
+		return CRASH_BUSFAULT;
+	case kMfltRebootReason_UsageFault:
+		return CRASH_USAGEFAULT;
+	case kMfltRebootReason_Assert:
+		return CRASH_ASSERT;
+	case kMfltRebootReason_KernelPanic:
+		return CRASH_PANIC;
+	case kMfltRebootReason_SoftwareWatchdog:
+	case kMfltRebootReason_TaskWatchdog:
+		return CRASH_WATCHDOG;
+	case kMfltRebootReason_StackOverflow:
+		return CRASH_STACK_OVERFLOW;
+	case kMfltRebootReason_Nmi:
+		return CRASH_NMI;
+	case kMfltRebootReason_OutOfMemory:
+		return CRASH_OUT_OF_MEMORY;
+	default:
+		return CRASH_UNKNOWN;
+	}
+}
+
+/*
+ * Memfault's fault handler calls this first, before it saves its coredump, with interrupts off and on
+ * the stack the fault is handled on. It only reads: the registers, the stack and the code. The stack
+ * pointer before the exception is worked out as the SDK does it, just after.
+ */
+void memfault_platform_fault_handler(const sMfltRegState *regs, eMemfaultRebootReason reason)
+{
+	const sMfltExceptionFrame *frame = regs->exception_frame;
+	uint32_t sp = (uint32_t)(uintptr_t)frame + ((regs->exc_return & BIT(4)) == 0 ? 0x68u : 0x20u);
+	struct crash_input input = {
+		.reason = crash_reason_of(reason),
+		.version = ((uint32_t)APP_VERSION_MAJOR << 24) | ((uint32_t)APP_VERSION_MINOR << 16) |
+			   ((uint32_t)APP_PATCHLEVEL << 8) | (uint32_t)APP_TWEAK,
+#if defined(CONFIG_APP_BOOT_DIARY)
+		.boot = boot_diary_boots(),
+#endif
+		.pc = frame->pc,
+		.lr = frame->lr,
+		.psr = frame->xpsr,
+		.cfsr = SCB->CFSR,
+		.mmfar = SCB->MMFAR,
+		.bfar = SCB->BFAR,
+		.code_start = (uint32_t)(uintptr_t)__text_region_start,
+		.code_end = (uint32_t)(uintptr_t)__text_region_end,
+		.code_before = code_before,
+	};
+
+	if (frame->xpsr & BIT(9)) {
+		sp += 4;
+	}
+	input.sp = sp;
+	/* At most the 256 bytes above sp, which Memfault's coredump reads right after this as well. */
+	if (sp >= CRASH_RAM_START && sp < CRASH_RAM_END && (sp & 3u) == 0) {
+		input.stack = (const uint32_t *)(uintptr_t)sp;
+		input.stack_words = (CRASH_RAM_END - sp) / 4;
+	}
+	crash_record_fill(&crash, &input);
+}
+
+int mflt_crash_json(char *buf, size_t len)
+{
+	return crash_record_valid(&crash) ? crash_record_json(&crash, buf, len) : 0;
+}
+#endif /* CONFIG_APP_OWN_CRASH_RECORD */
 
 static void read_wifi_metrics(void)
 {

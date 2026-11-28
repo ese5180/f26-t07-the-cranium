@@ -7,6 +7,15 @@ choosing a release, in at most 440 characters. Anything after it is detail for t
 
 A version without an entry here still gets a note: the subjects of the firmware commits since the previous version.
 
+## 1.22.0
+
+Our own crash record and hourly heartbeat, not yet tried on a board: after a crash the board sends why, where and the addresses it was called from with its boot diary, and every hour the metrics it counted itself as one board-log line, so the console's own Issues and Vitals (console 2.32.0) have them without Memfault. Memfault's coredump and heartbeat are unchanged.
+
+- The crash record (`src/mflt/crash_record.c`, `CONFIG_APP_OWN_CRASH_RECORD`): `memfault_platform_fault_handler()`, which Memfault's fault handler calls before its coredump, fills 56 bytes in RAM that outlives the reset (`CRASH_RECORD` at 0x2006ffc0, in the 64 bytes after Memfault's coredump that were unused, below MCUboot's heap marker): the reason, the version and boot that crashed, `pc`, `lr`, `sp`, `psr`, CFSR, MMFAR or BFAR when CFSR keeps one, and up to four return addresses from the stack (a word that points just after a BL or BLX in the code). A magic number, a format and a check keep an older image's leftovers out. The diary's report sends it as `"crash"` in the shadow on every connection, in its 480-byte buffer.
+- The heartbeat line (`src/mflt/heartbeat_line.c`, `CONFIG_APP_OWN_HEARTBEAT`): when the SDK takes its heartbeat, 17 of its metrics, read through its iterator, go to the board log with the tag `metrics` (a new source in `cloud_events.c`) as `1 <values>`, comma-separated by position, empty where the SDK has none.
+- Flash and RAM: 1,192 bytes of flash (crash record 856, heartbeat line 336 with its board-log source) and no RAM: 36,986 bytes of flash and 932 of RAM free. That is 902 bytes under the application's flash floor of 37,888 (`tools/memory_budgets.json`), which this version does not change: the owner decides (lower it, turn the heartbeat line off by default, or free bytes elsewhere). Design and sizes: `docs/memfault.md`, "Our own crash record and heartbeat".
+- Host tests: `crash_record_tests` (548 checks), `heartbeat_line_tests` (33), and the `metrics` line in `cloud_events_tests`.
+
 ## 1.19.3
 
 Golden image promotion, not yet tried on a board: the golden image can be replaced over the air with a record signed by the offline golden key, from the console's Make golden. The board seals only a release it runs and has confirmed, and never an older golden image. Needs this version's bootloader, which takes one debug-port flash; the gesture works as before.

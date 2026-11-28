@@ -1,0 +1,74 @@
+/*
+ * Our own hourly heartbeat, from 1.22.0 (docs/memfault.md, "Our own crash record and heartbeat"):
+ * stage 3 of our own Memfault (docs/own-observability.md). When the Memfault SDK takes its hourly
+ * heartbeat, src/mflt/mflt.c reads the same metrics and sends them to the board log as one line with
+ * the tag "metrics", which the cloud keeps as a time series of the board's:
+ *
+ *   1 3600000,3598012,3600000,0,0,120,0,-58,1234,1024,5012,1,0,0,0,0,0
+ *
+ * The format number, a space, then the values in the order of enum heartbeat_metric, comma-separated,
+ * each empty when the SDK has none this hour (a counter that never moved, a reading that failed). A
+ * new metric goes at the end, and a new format number only when one changes its meaning or is
+ * taken out, so the cloud reads every format it has ever seen. Digits, commas and a minus: nothing
+ * a person typed and nothing secret, so the line is sent as it is.
+ */
+
+#ifndef HEARTBEAT_LINE_H_
+#define HEARTBEAT_LINE_H_
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#define HEARTBEAT_LINE_FORMAT 1
+#define HEARTBEAT_LINE_TAG    "metrics"
+
+/* The values of format 1, in their order. The cloud has the same list (cloud/api/src/lib/metrics.mjs). */
+enum heartbeat_metric {
+	/* The heartbeat's length, ms. */
+	HB_INTERVAL_MS,
+	/* Connected to AWS IoT, ms. */
+	HB_CLOUD_CONNECTED_MS,
+	/* Associated to Wi-Fi, ms. */
+	HB_WIFI_CONNECTED_MS,
+	HB_WIFI_DISCONNECTS,
+	HB_MQTT_RECONNECTS,
+	/* Shadow reports that got out, and those that did not. */
+	HB_SYNC_OK,
+	HB_SYNC_FAILED,
+	/* The Wi-Fi signal, dBm, at the last reading. */
+	HB_WIFI_RSSI,
+	/* CPU in use, hundredths of a percent. */
+	HB_CPU_PCT_X100,
+	/* The least free stack of the timer thread, bytes. */
+	HB_TIMER_STACK_FREE,
+	/* Supply voltage, mV, and whether USB powers the board. */
+	HB_SUPPLY_MV,
+	HB_USB_POWER,
+	HB_OTA_ATTEMPTS,
+	HB_OTA_FAILURES,
+	HB_OTA_REFUSALS,
+	HB_STUCK_RESTARTS,
+	HB_CHUNK_RETRIES,
+	HB_METRICS,
+};
+
+struct heartbeat_value {
+	int32_t value;
+	bool set;
+};
+
+/*
+ * The longest line, with its NUL: the board log's longest text (CLOUD_EVENTS_TEXT_MAX). An hour's
+ * values take about 70 characters; a line that does not fit is not sent, rather than cut in a number.
+ */
+#define HEARTBEAT_LINE_MAX 161
+
+/*
+ * The line of these values, without "[metrics] " and without a newline. Returns its length, or -1 if
+ * it does not fit. A value marked unsigned (unsigned_mask, bit per metric) is printed as one.
+ */
+int heartbeat_line(char *buf, size_t len, const struct heartbeat_value values[HB_METRICS],
+		   uint32_t unsigned_mask);
+
+#endif /* HEARTBEAT_LINE_H_ */
