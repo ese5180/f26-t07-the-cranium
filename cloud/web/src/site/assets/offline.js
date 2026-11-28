@@ -314,7 +314,7 @@ export function createOfflineFlow({ bridge, onChange = () => {}, device = 'devic
 // The Bluetooth relay.
 
 const THING = /^cranium-[0-9a-f]{16}$/;
-const RELAY_STATES = ['looking', 'connecting', 'ready', 'relaying', 'stopped'];
+const RELAY_STATES = ['looking', 'connecting', 'pairing', 'ready', 'relaying', 'stopped'];
 
 /**
  * The relay for one board, as the app reports it (ble.relay.state). `wanted` is what the person typed: the
@@ -375,6 +375,8 @@ export function relayWords(relay, name = null) {
       return `Looking for ${board}…`;
     case 'connecting':
       return `Connecting to ${board}…`;
+    case 'pairing':
+      return `Pairing with ${board}: type its passkey when the phone asks`;
     case 'ready':
       return `Connected to ${board}, waiting for it to reach the cloud`;
     case 'relaying':
@@ -400,7 +402,7 @@ function relayPanel(model) {
     h(
       'p',
       { class: 'quiet' },
-      'With no Wi-Fi, a board can reach the cloud through this phone. Its connection stays encrypted from the board to the cloud: the app only passes it on.'
+      'With no Wi-Fi, a board can reach the cloud through this phone. The phone pairs with the board’s passkey first, as for offline mode. Its connection stays encrypted from the board to the cloud: the app only passes it on.'
     ),
     on
       ? h(

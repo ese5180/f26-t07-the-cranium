@@ -296,12 +296,13 @@ final class ShellBridgeHost {
             radio.offlineDisconnect()
             return [:]
         }
-        // The Bluetooth relay: the host a board asks for must be AWS IoT in this build's region.
+        // The Bluetooth relay: the host a board asks for must be exactly the fleet's AWS IoT endpoint.
         dispatcher.register("ble.relay.start") { [unowned self] params in
-            guard let loaded = try model.loaded, let region = loaded.config.userPool?.region else {
-                throw BridgeError.failed("This build has no AWS region, so it cannot check where a board connects.")
+            guard let loaded = try model.loaded, let endpoint = loaded.config.iotEndpoint else {
+                throw BridgeError.failed("This app was built without the fleet's AWS IoT endpoint (console 2.31.4 or later, "
+                    + "apps/configure.sh), so it cannot check where a board connects, and does not relay.")
             }
-            try radio.relayStart(thing: params.string("thing"), region: region)
+            try radio.relayStart(thing: params.string("thing"), endpoint: endpoint)
             return [:]
         }
         dispatcher.register("ble.relay.stop") { [unowned self] _ in
