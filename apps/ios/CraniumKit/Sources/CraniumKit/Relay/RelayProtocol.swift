@@ -53,7 +53,8 @@ public enum RelayProtocol {
     public static func allowed(host: String, port: UInt16, region: String) -> Bool {
         guard port == Self.port, !region.isEmpty, region.range(of: "^[a-z0-9-]{1,32}$", options: .regularExpression) != nil
         else { return false }
-        let pattern = "^[a-z0-9]{1,64}-ats\\.iot\\.\(NSRegularExpression.escapedPattern(for: region))\\.amazonaws\\.com$"
+        // \\z, not $: ICU's $ also matches before a final newline, which Kotlin's matches() refuses.
+        let pattern = "^[a-z0-9]{1,64}-ats\\.iot\\.\(NSRegularExpression.escapedPattern(for: region))\\.amazonaws\\.com\\z"
         return host.range(of: pattern, options: .regularExpression) != nil
     }
 }

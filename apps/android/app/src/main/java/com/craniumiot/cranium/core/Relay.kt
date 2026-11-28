@@ -160,6 +160,9 @@ class RelayPump(private val expectedThing: String?, private val region: String) 
 
     var state: State = State.WaitingHello
         private set
+    /** The relay ended because HELLO named another board: [RelayCandidates] leaves that board alone a while. */
+    var wrongBoard = false
+        private set
     var bytesUp = 0L
         private set
     var bytesDown = 0L
@@ -195,7 +198,10 @@ class RelayPump(private val expectedThing: String?, private val region: String) 
             message is RelayMessage.Hello && now is State.WaitingHello -> when {
                 message.version != RelayProtocol.VERSION ->
                     end("The board speaks another version of the relay (${message.version}). Update the app.")
-                expectedThing != null && !expectedThing.equals(message.thing, ignoreCase = true) -> end("That is another board.")
+                expectedThing != null && !expectedThing.equals(message.thing, ignoreCase = true) -> {
+                    wrongBoard = true
+                    end("That is another board.")
+                }
                 else -> {
                     dataMax = message.dataMax.coerceIn(1, RelayProtocol.PAYLOAD_MAX)
                     state = State.Ready(message.thing)
@@ -271,5 +277,29 @@ class RelayPump(private val expectedThing: String?, private val region: String) 
         val was = streaming
         state = State.Ended(words)
         return earlier + (if (was) listOf(Action.CloseServer) else emptyList()) + Action.CloseChannel
+    }
+}
+
+/**
+ * Which boards offering the relay [com.craniumiot.cranium.ble.RelayLink] may try now, as the iPhone app's
+ * RelayCandidates. One whose HELLO named another board is left alone for [WRONG_BOARD_MS]: the scan finds it again
+ * at once, and trying it in a loop would hold that board's only Bluetooth link from the phone that should relay
+ * for it. One that only went out of reach may be tried again at once.
+ */
+class RelayCandidates {
+    private val leftAlone = mutableMapOf<String, Long>()
+
+    /** The board at this address named another board in its HELLO. */
+    fun wrongBoard(address: String, nowMs: Long) {
+        leftAlone[address] = nowMs + WRONG_BOARD_MS
+    }
+
+    fun mayTry(address: String, nowMs: Long): Boolean {
+        leftAlone.entries.removeAll { it.value <= nowMs }
+        return address !in leftAlone
+    }
+
+    companion object {
+        const val WRONG_BOARD_MS = 60_000L
     }
 }

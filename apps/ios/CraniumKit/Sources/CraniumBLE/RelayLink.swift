@@ -32,6 +32,8 @@ public final class RelayLink: NSObject {
 
     private var candidates: [CBPeripheral] = []
     private var tried: Set<UUID> = []
+    /// Boards whose HELLO named another one, left alone a while (`RelayCandidates`).
+    private var rule = RelayCandidates()
     private var peripheral: CBPeripheral?
     private var channel: CBL2CAPChannel?
     private var pump: RelayPump?
@@ -80,6 +82,7 @@ public final class RelayLink: NSObject {
 
     private func found(_ candidate: CBPeripheral) {
         guard !stopped, !tried.contains(candidate.identifier),
+              rule.mayTry(candidate.identifier.uuidString, at: Date()),
               !candidates.contains(where: { $0.identifier == candidate.identifier }) else { return }
         candidates.append(candidate)
         if peripheral == nil { tryNext() }
@@ -131,6 +134,9 @@ public final class RelayLink: NSObject {
             case .closeChannel:
                 let words: String?
                 if case .ended(let text) = pump?.state { words = text } else { words = nil }
+                if pump?.wrongBoard == true, let id = peripheral?.identifier.uuidString {
+                    rule.wrongBoard(id, at: Date())
+                }
                 teardown(error: words)
                 tryNext()
             }
@@ -251,7 +257,7 @@ public final class RelayLink: NSObject {
             for stream in [channel.inputStream as Stream?, channel.outputStream as Stream?] {
                 stream?.delegate = nil
                 stream?.close()
-                stream?.remove(from: .main, forMode: .default)
+                stream?.remove(from: .main, forMode: .common)
             }
         }
         channel = nil
@@ -351,7 +357,8 @@ extension RelayLink: CBPeripheralDelegate {
         pump = RelayPump(expectedThing: thing, region: region)
         for stream in [channel.inputStream as Stream, channel.outputStream as Stream] {
             stream.delegate = self
-            stream.schedule(in: .main, forMode: .default)
+            // .common: also while a finger drags the page, when the main run loop is in tracking mode.
+            stream.schedule(in: .main, forMode: .common)
             stream.open()
         }
         report()
