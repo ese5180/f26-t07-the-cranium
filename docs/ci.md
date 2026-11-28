@@ -50,7 +50,7 @@ copied as they are. A change to a workflow file calls for all of that workflow's
 | Job (`--job`) | Workflow | Called for by | What runs | Where it can run |
 | --- | --- | --- | --- | --- |
 | `scan` | `ci.yml`, No private key in git | Every change | `scripts/ci/scan-tracked-files.sh` | Anywhere |
-| `lint` | `lint.yml` | Every change | actionlint, shellcheck on the tracked scripts, `scripts/tests/notes-test.sh`, gitleaks on the history of HEAD | With shellcheck, actionlint and gitleaks |
+| `lint` | `lint.yml` | Every change | actionlint, shellcheck on the tracked scripts, `scripts/tests/notes-test.sh`, `scripts/tests/prod-note-test.sh`, gitleaks on the history of HEAD | With shellcheck, actionlint and gitleaks |
 | `codeql` | `codeql.yml` | Every change | `codeql database create` and `analyze` for JavaScript/TypeScript, Python and the workflows, with the security-extended queries; fails on any result | Only with the CodeQL CLI; skipped otherwise |
 | `host-tests` | `ci.yml` | `firmware/` | `make -C firmware/tests/host` | macOS, Linux |
 | `python-tests` | `ci.yml` | `firmware/`, `tools/`, `scripts/board/`, `scripts/firmware/`, `pi/` | The console simulator, `test_new_board.py`, then the tests the branch's own `ci.yml` lists (each `run_test`, and `python3 pi/tests/...` where it has one), failing on a skip ci.yml does not list; then `scripts/tests/build-without-key-test.sh` (local only) | macOS, Linux |

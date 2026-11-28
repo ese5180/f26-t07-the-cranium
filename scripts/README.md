@@ -19,7 +19,7 @@ Each script finds the repository from its own place, so it runs from any folder.
 | Script | What it does |
 | --- | --- |
 | `new-board.sh` | Sets up a new board, from out of the box to online on the console: checks this computer (`check`), finds the one board plugged in, asks for its serial number's last 4 digits, then builds, flashes, puts on the golden image and the newest release, provisions and checks it. `--dry-run` runs nothing, `--from <step>` goes on where it stopped, and `status` shows a board. [`docs/new-board-setup.md`](../docs/new-board-setup.md#the-quick-way) |
-| `build.sh` | Builds the firmware with the next unused version, leaves the signed image in `binaries/`, and uploads it to the console's Firmware page (`--no-upload` not to). It never deploys |
+| `build.sh` | Builds the firmware with the next unused version, leaves the signed image in `binaries/`, and uploads it to the console's Firmware page (`--no-upload` not to). It never deploys. A build from a commit that is not on `prod` uploads with a note saying so (`docs/release-flow.md`); its test is `scripts/tests/prod-note-test.sh` |
 | `upload-to-console.sh` | Uploads one signed image to the console with your API token; `build.sh` runs it after each build |
 | `check-image.sh` | Checks an image before it goes anywhere: the console's own checks, its build record, its commit on main, and CI |
 | `flash-netcore.sh` | The one USB step: puts the Bluetooth controller on a board's network core |

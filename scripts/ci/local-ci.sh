@@ -600,6 +600,8 @@ job_lint() {
   git ls-files -z '*.sh' ':!firmware/tests/hil/build_image.sh' | xargs -0 shellcheck -S warning -f gcc
   step "Release notes script (scripts/tests/notes-test.sh)"
   scripts/tests/notes-test.sh
+  step "Firmware builds' note when not on prod (scripts/tests/prod-note-test.sh)"
+  scripts/tests/prod-note-test.sh
   pinned="$(sed -n 's/^ *GITLEAKS_VERSION: *//p' "$WORKFLOWS/lint.yml")"
   # The whole history of this commit. Actions scanned every branch it fetched; a clone's branches differ
   # from person to person (a fetched pull request of someone else's, say), so here it is HEAD's history.
