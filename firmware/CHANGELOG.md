@@ -45,8 +45,8 @@ the HTTP head, the card's report: no card, empty, ready, mid-update, a version t
 `test_app.c` built as a Pi build (`app_pi_tests`: the heartbeat with its card, and without it when the card cannot be
 read) and `firmware/tests/hil/test_pi_delta.py` (the tool, and the board's C code on the host with real
 ECDSA against packages the tool signed, with the stand-in Pi taking only the changed blocks, messages between its
-requests, and `pi/cranium_link.py` beside them), and `test_pi_rx_frames.c` (the message link's receiver with and without this). Memory (local builds): the default build is #58's to the byte, 33,226 bytes of flash and 1,860 of RAM free; a `--pi` build has
-98,370 of flash and 18,880 of RAM free, its floors in `tools/memory_budgets.json` (`Pi delta updates`); the card
+requests, and `pi/cranium_link.py` beside them), and `test_pi_rx_frames.c` (the message link's receiver with and without this). Memory (local builds): the default build is #58's to the byte, 33,194 bytes of flash and 1,860 of RAM free; a `--pi` build has
+98,338 of flash and 18,880 of RAM free, its floors in `tools/memory_budgets.json` (`Pi delta updates`); the card
 in the heartbeat (392 bytes of flash) is paid for by the SD stack's notes, which a Pi build leaves out (it logs their
 warnings and errors), and two of the update's log lines.
 
