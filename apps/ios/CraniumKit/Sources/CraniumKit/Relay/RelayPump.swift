@@ -82,14 +82,14 @@ public final class RelayPump {
             state = .ready(thing: hello.thing)
             return []
         case (.open(let host, let port), .ready(let thing)):
-            // TCP goes to the name that was checked, which is then the configured endpoint itself, never to the
-            // board's own spelling of it.
+            // TCP goes to the configured endpoint itself once the board's name for it has been checked against
+            // it, never to the board's own spelling of it.
             let checked = host.lowercased()
             guard RelayProtocol.allowed(host: checked, port: port, endpoint: endpoint) else {
                 return [.toBoard(RelayProtocol.close(.refused))]
             }
-            state = .connecting(thing: thing, host: checked)
-            return [.connect(host: checked, port: port)]
+            state = .connecting(thing: thing, host: endpoint)
+            return [.connect(host: endpoint, port: port)]
         case (.data(let bytes), .relaying):
             bytesUp += bytes.count
             return bytes.isEmpty ? [] : [.toServer(bytes)]
