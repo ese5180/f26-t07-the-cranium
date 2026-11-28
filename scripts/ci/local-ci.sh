@@ -34,7 +34,7 @@ WORKFLOWS="$REPO/.github/workflows"
 NCS_VERSION="$(sed -n 's/^NCS_VERSION=\(v[0-9][0-9.]*\)$/\1/p' "$REPO/scripts/firmware/build.sh")"
 NCS_VERSION="${NCS_VERSION:-v3.4.0}"
 
-JOBS="scan lint codeql host-tests python-tests closed-loop cloud-tests desktop-core android ios macos
+JOBS="scan lint codeql host-tests board-sim python-tests closed-loop cloud-tests desktop-core android ios macos
   firmware-default firmware-no-bt firmware-pi cranium-mix firmware-image desktop-linux desktop-windows"
 
 case "$(uname -s)" in
@@ -62,6 +62,7 @@ job_title() {
     lint) echo "Workflows, scripts and secrets" ;;
     codeql) echo "CodeQL" ;;
     host-tests) echo "Host tests" ;;
+    board-sim) echo "Board simulator" ;;
     python-tests) echo "Python tests" ;;
     closed-loop) echo "Closed-loop bench" ;;
     cloud-tests) echo "Cloud tests" ;;
@@ -87,6 +88,8 @@ job_workflow() {
     firmware-image) echo firmware-image.yml ;;
     desktop-linux) echo desktop-linux.yml ;;
     desktop-windows) echo desktop-windows.yml ;;
+    # Local only: no workflow ever had it (docs/board-simulator.md).
+    board-sim) echo "local only" ;;
     *) echo ci.yml ;;
   esac
 }
@@ -103,6 +106,7 @@ job_paths() {
   case "$1" in
     scan | lint | codeql) echo "*" ;;
     host-tests) echo "firmware/* .github/workflows/ci.yml" ;;
+    board-sim) echo "firmware/* docs/board-simulator.md" ;;
     python-tests) echo "firmware/* tools/* scripts/board/* scripts/firmware/* scripts/tests/build-without-key-test.sh pi/* .github/workflows/ci.yml" ;;
     closed-loop) echo "closed-loop/* .github/workflows/ci.yml" ;;
     cloud-tests)
@@ -343,11 +347,12 @@ job_blocker() {
       [ -z "$missing" ] || echo "tool|install${missing} (brew install shellcheck actionlint gitleaks; on Linux their release binaries, at the versions lint.yml names)"
       ;;
     codeql) have codeql || echo "tool|the CodeQL CLI is not installed (github.com/github/codeql-action/releases, about 1 GB with its query packs)" ;;
-    host-tests | python-tests)
+    host-tests | python-tests | board-sim)
       have make || missing="$missing make"
       have cc || have gcc || have clang || missing="$missing a C compiler"
       [ -n "$NCS" ] || have git || missing="$missing git"
       if [ "$1" = python-tests ] && [ -z "$PY" ] && [ -z "$BASE_PY" ]; then missing="$missing Python 3.10+"; fi
+      if [ "$1" = board-sim ] && ! have python3; then missing="$missing Python 3"; fi
       [ -z "$missing" ] || echo "tool|install${missing}"
       ;;
     closed-loop)
@@ -633,6 +638,14 @@ job_host_tests() {
   ensure_zephyr_base
   step "The tests, with the address and undefined-behaviour sanitizers"
   make -C firmware/tests/host
+}
+
+# The board simulator's scenarios (docs/board-simulator.md): the real update manager on a simulated
+# board and cloud. Its runner needs nothing but Python's own library.
+job_board_sim() {
+  ensure_zephyr_base
+  step "The board simulator, with the address and undefined-behaviour sanitizers, and its scenarios"
+  make -C firmware/tests/host sim
 }
 
 job_python_tests() {
@@ -950,6 +963,7 @@ run_job_body() {
     lint) job_lint ;;
     codeql) job_codeql ;;
     host-tests) job_host_tests ;;
+    board-sim) job_board_sim ;;
     python-tests) job_python_tests ;;
     closed-loop) job_closed_loop ;;
     cloud-tests) job_cloud_tests ;;
