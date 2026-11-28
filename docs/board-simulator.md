@@ -30,10 +30,10 @@ Simulated, in `firmware/tests/host/sim/`:
 
 | The commercial simulator | Ours |
 | --- | --- |
-| Real firmware compiled to WebAssembly, run from a config, main loop pumped in real time, no hardware | The modules above, native now (`make -C firmware/tests/host build/board_sim`), WebAssembly in phase 2; `run` pumps the loop |
+| Real firmware compiled to WebAssembly, run from a config, main loop pumped in real time, no hardware | The modules above, native (`make -C firmware/tests/host build/board_sim`) and WebAssembly (`make -C firmware/tests/host wasm`); `run` pumps the loop, and the console's page pumps it in real time or faster |
 | Placeholder identities for devices not yet installed | The simulated board's thing name, endpoint and download host are placeholders (`*.sim.invalid`); nothing reaches AWS |
 | Radio relay between device harnesses and the base unit | The simulated MQTT link between board and cloud; the radio itself is not simulated |
-| A page with the device's controls: buttons with real gestures, LEDs the firmware drives, sensors, scheduled routines now | Phase 2: the console's Simulate page. Buttons are press and release at real times (`ui.c` tells a long press), LEDs are what `ui.c` sets, "fire now" is `run` |
+| A page with the device's controls: buttons with real gestures, LEDs the firmware drives, sensors, scheduled routines now | The console's Simulate page (Developer). Buttons go down and up with the pointer or the keys (`ui.c` tells a long press), LEDs are what `ui.c` sets, "fire now" is Skip 30 s or 5 min |
 | Live mode, mirroring a real unit read-only | Later: a real board's shadow on the same page |
 | Replay of a unit's recorded events through today's firmware | Later: a board's events, played into the simulator |
 | Headless: a check runs proposed changes through it; a pre-push check flags bad provisioning data | `firmware/tests/host/sim/test_board_sim.py` in local CI's `board-sim` job. A provisioning check is later |
@@ -56,7 +56,7 @@ JSON lines on standard input and output (`firmware/tests/host/sim/board_sim.c` l
 {"cmd":"cloud","op":"shadow"}                    and "jobs", "revoke", "promote_golden", "rules"
 ```
 
-Events: `serial` (the UART's lines), `log` (the firmware's log lines), `boot`, `bootloader`, `led` (with `watch`), `cloud`.
+Events: `serial` (the UART's lines), `log` (the firmware's log lines), `boot`, `bootloader`, `power`, `led` (with `watch`), `cloud`.
 
 Error classes: `protocol` (not a JSON object, no or unknown `cmd`), `argument` (a field missing or wrong), `state` (not now: the board is off, a button that is not there), `cloud` (the simulated console refused: an unknown or revoked release), `unsupported` (not simulated).
 
@@ -79,7 +79,7 @@ The last one is #328: the console of 2.31.2 cancels only `cranium-*` jobs when a
 ## Phases
 
 1. **Native simulator and scenarios** (this pull request): the protocol, the OTA and golden scenarios, local CI's `board-sim` job.
-2. **WebAssembly and the console's Simulate page**: the same C built with emscripten; a page with the board (4 LEDs, 4 buttons, of which the firmware uses LED1-2 and Button 1-2), a serial terminal, Wi-Fi and power, and the cloud (shadow, jobs, deploy, revoke, promote golden). A real release from the console's firmware list can be loaded into the simulated cloud: read-only against the API, it never creates a deployment. The apps get the page with the web bundle.
+2. **WebAssembly and the console's Simulate page** (this pull request, console 2.32.0): the same C built with emscripten into one ES module with the WebAssembly inside (`cloud/web/src/site/assets/board-sim.js`, with `board-sim.json`, what it was built from), so that the console serves it as a script. The page (`simulate.js`) has the board (4 LEDs, 4 buttons, of which the firmware uses LED1-2 and Button 1-2), a serial terminal, run at 1, 10 or 60 times real time, Wi-Fi and power, and the cloud (shadow, jobs, deploy, revoke, make golden). The console's releases can be loaded into the simulated cloud as test images with their version, size, board and layout: the page reads the firmware list the console already has and writes nothing to the API. The console's Content-Security-Policy gains `'wasm-unsafe-eval'` (WebAssembly only, no `eval()`). The apps get the page with the web bundle, but their pages have their own policy without it, so there the page says to open the console in a browser; adding it to `apps/shared/bridge.json` and the apps' shells is a follow-up that needs their builds.
 3. **Live mode** (later): a real board's shadow, read-only, on the same page.
 4. **Replay** (later): a board's recorded events played into the simulator, which flags where today's firmware decides differently.
 5. **A virtual board on the real AWS IoT** (later, with the owner's approval): a thing and certificate of its own.
