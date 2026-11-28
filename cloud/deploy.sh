@@ -526,6 +526,28 @@ write_outputs() {
   mv "$DEPLOY_DIR/outputs.json.tmp" "$DEPLOY_DIR/outputs.json"
 }
 
+# Only a commit on the prod branch goes live (docs/release-flow.md): main holds reviewed work, prod what is
+# deployed. The commit checked out must be prod's tip or an older commit of prod (a roll back), with cloud/
+# as committed. CRANIUM_DEPLOY_ANY_COMMIT=1 skips the check, for an emergency the owner asked for.
+check_prod() {
+  local repo head
+  if [ "${CRANIUM_DEPLOY_ANY_COMMIT:-}" = 1 ]; then
+    echo "Note: CRANIUM_DEPLOY_ANY_COMMIT=1, so this deploys without checking that the commit is on prod."
+    return 0
+  fi
+  repo="$(git -C "$CLOUD_DIR" rev-parse --show-toplevel 2>/dev/null)" || return 0  # an unpacked copy: no git to ask
+  head="$(git -C "$repo" rev-parse HEAD)"
+  git -C "$repo" fetch -q origin prod ||
+    die "could not fetch the prod branch, so nothing was deployed" "Only a commit on prod is deployed (docs/release-flow.md)."
+  git -C "$repo" merge-base --is-ancestor "$head" FETCH_HEAD ||
+    die "${head:0:8} is not on the prod branch, so nothing was deployed" \
+      "Deploy from a checkout of prod. To put reviewed work from main live, move prod first:" \
+      "git push origin <commit of main>:prod (docs/release-flow.md)."
+  [ -z "$(git -C "$repo" status --porcelain --untracked-files=no -- cloud)" ] ||
+    die "cloud/ has changes that are not committed, so nothing was deployed" "Deploy a clean checkout of prod."
+  echo "Deploying ${head:0:8}, which is on prod."
+}
+
 main() {
   local arg requested_protection="" replace_signing_key=no slugs_given=no slugs slug
   local extra=()
@@ -561,6 +583,7 @@ main() {
 
   check_tools
   check_sources
+  check_prod
   # The link to a board in Memfault: from the arguments, else the environment or ~/.cranium/memfault.json.
   if [ "$slugs_given" = no ]; then
     slugs="$(memfault_slug_overrides)" || exit 1
