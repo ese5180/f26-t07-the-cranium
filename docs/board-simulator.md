@@ -66,6 +66,18 @@ Error classes: `protocol` (not a JSON object, no or unknown `cmd`), `argument` (
 
 The last one is #328: the console of 2.31.2 cancels only `cranium-*` jobs when a release is revoked, and the simulated cloud does the same (`revoke_cancels_golden` off), so the board seals the revoked release. The test is an expected failure until console 2.31.3 (#329) is merged and the simulated cloud's default follows it. With the rule on, the same scenario passes.
 
+## Another branch's firmware
+
+While no board can be connected, a run of the scenarios on a firmware pull request's own sources counts as its board test for merging into main; a test on a real board is still needed before it is deployed. With the pull request's worktree:
+
+```
+make -C firmware/tests/host sim SIM_SRC=~/cranium-work/<worktree>
+```
+
+builds `build/<worktree>/board_sim` from that checkout's `firmware/app` (its update manager, golden code, console and the rest), with this checkout's stubs, fakes and simulator, and runs the scenarios on it. `make -C firmware/tests/host SIM_SRC=<root>` runs the host tests on it the same way. A branch that adds a module the simulator does not compile, or calls something its fakes do not have, fails to build: the simulator gets it first.
+
+What such a run cannot show: the console is built without the nRF7002 DK's Bluetooth options (`CONFIG_APP_BT_OTA`, `CONFIG_APP_BT_OFFLINE`, the board's own passkey), so HELP and STATUS have no Bluetooth section here. #330 (HELP lists STATUS's six sections) passes every scenario on the simulator, but its own change shows only once the simulator's console has those options and the passkey and offline fakes.
+
 ## Not simulated
 
 - **The radio.** No nRF7002 chip, Wi-Fi driver, `net.c`, TLS, MQTT or `cloud.c`: the link is up or down. Bluetooth (update, offline mode, passkey) is not in it yet.
