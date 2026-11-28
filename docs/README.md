@@ -74,6 +74,7 @@ Adam's `LICENSE` and `NOTICE.md`; Hapimatic (AGPL-3.0) is downloaded by `setup.s
 | Document | What it covers |
 | --- | --- |
 | [`ci.md`](ci.md) | Continuous integration: what runs, what it proves and what it does not |
+| [`board-simulator.md`](board-simulator.md) | The board simulator: the firmware's own code on a simulated nRF7002 DK and cloud, its protocol, scenarios and limits |
 | [`test-results.md`](test-results.md) | Test results |
 | [`roadmap.md`](roadmap.md) | What was done lately, what is in progress, what is planned next, and what is on hold |
 | [`feature-catalog.md`](feature-catalog.md) | Every feature of the platform in one place, with where it lives and how to reuse it on another IoT device; updated as features merge |
