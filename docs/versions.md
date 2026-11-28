@@ -4,9 +4,9 @@ These things have their own version number, changelog and git tags. The rule is 
 for almost everything (1.11.0 to 1.11.1), the middle one only for something big (1.11.x to 1.12.0), and never the
 first; see [Which number goes up](#which-number-goes-up). Each version is a git tag on the commit it was built from, so `git checkout <tag>` gives exactly that source.
 
-| What | Version lives in | Changelog | In the files (2026-11-20) | Shown |
+| What | Version lives in | Changelog | In the files (2026-11-28) | Shown |
 | --- | --- | --- | --- | --- |
-| Firmware | `firmware/app/VERSION` (`scripts/firmware/build.sh` sets the next one) | [`firmware/CHANGELOG.md`](../firmware/CHANGELOG.md) | 1.19.3 (not tried on a board; the golden promotion in it is untried too); the newest tags are `v1.19.2` and `v1.19.3` (from 1.19.2 the tag is `v<version>`; `firmware-v1.18.0` and earlier have the old name; 1.19.0 and 1.19.1 have none) | On the console's Firmware page, each release with its note from the changelog |
+| Firmware | `firmware/app/VERSION` (`scripts/firmware/build.sh` sets the next one) | [`firmware/CHANGELOG.md`](../firmware/CHANGELOG.md) | 1.19.3 (the owner's nRF7002 DK has run it with its new bootloader since 2026-11-12; the golden promotion over the air in it is untried); the newest tags are `v1.19.2` and `v1.19.3` (from 1.19.2 the tag is `v<version>`; `firmware-v1.18.0` and earlier have the old name; 1.19.0 and 1.19.1 have none) | On the console's Firmware page, each release with its note from the changelog |
 | Console (website, API, AWS stack) | `cloud/VERSION` | [`cloud/CHANGELOG.md`](../cloud/CHANGELOG.md) | 2.31.3, not yet deployed; 2.31.2 is live, and the newest tag is `console-v2.31.2`, on the commit that went live (pushed as the marker of a deploy from the laptop) | At the foot of every page of the console ("Console 2.31.2" on the live one), What's new on its History page, and `GET /api/me` |
 | iPhone app | `MARKETING_VERSION` in `apps/ios/project.yml` (and `CURRENT_PROJECT_VERSION`, the build, counts the versions) | [`apps/ios/CHANGELOG.md`](../apps/ios/CHANGELOG.md) | 0.9.7; the newest tag is `ios-v0.9.1` | More, Help, About in the app; the console's Apps page and every member's SideStore source, each version as it was published (before the first, from the changelog as deployed) |
 | Android app | `craniumVersionName` in `apps/android/gradle.properties` | [`apps/android/CHANGELOG.md`](../apps/android/CHANGELOG.md) | 0.9.7; the newest tag is `android-v0.9.1` | More, Help, About in the app; the console's Apps page, each version as it was published |
@@ -54,8 +54,8 @@ what the apps show without a new app version, and the app's settings say which c
 | 2026-11-15 | 2.27.7 | | | Make golden (firmware 1.19.3), readable timeline counts |
 | 2026-11-15 | 2.28.0 | | | Navigation in groups, a floating tab bar, Fleet folded into Devices and Deployments |
 | 2026-11-16 | | | 0.1.15 | The desktop app's Bluetooth reader refuses malformed answers |
-| 2026-11-24 | 2.29.0 | | | Plays: what each board played from its Pi (firmware 1.20.1, #283) |
-| 2026-11-24 | 2.30.0 | 0.9.2 | 0.1.16 | Raspberry Pi images on the Firmware page (boards need firmware 1.20.0 built with `--pi`, #279) |
+| 2026-11-24 | 2.29.0 | | | Plays: what each board played from its Pi (#283; firmware 1.20.1, still draft #322) |
+| 2026-11-24 | 2.30.0 | 0.9.2 | 0.1.16 | Raspberry Pi images on the Firmware page (boards need firmware 1.20.0 built with `--pi`, now draft #321, which replaced #279) |
 | 2026-11-25 | 2.30.1 | 0.9.3 | 0.1.17 | A canary's time limit; a deployment to several boards goes to a canary first |
 | 2026-11-25 | | | | Mac app 0.4.1: Disconnect frees the board's serial port for other programs and the app (#289) |
 | 2026-11-25 | 2.30.3 | 0.9.4 | 0.1.18 | Our own Issues under Crashes, stage 1 of our own Memfault (#236); Connect device says the Pi's tracks need firmware 1.20.1 |
@@ -67,8 +67,8 @@ what the apps show without a new app version, and the app's settings say which c
 | 2026-11-28 | | 0.9.7 | 0.1.21 | Fixes from the bug hunt of the apps (Mac app 0.4.2): with two DKs on a Mac, every connect asks which board, so Board setup never reaches a board nobody chose (#332); no page is served without its security policy (#333); the desktop app keeps the pages on screen through console updates (#331) |
 | 2026-11-28 | 2.31.5 | | | The rollout tick cancels, within a minute, any open golden promotion of a revoked release (#347, #344); revoking again answers 200 when it still cancelled something (#346) |
 
-The console's 2.18.0 to 2.28.0 and 2.31.0 to 2.31.2 are tagged `console-v<version>`, except 2.25.7 and 2.27.4, which have no tag (2.27.1 to 2.27.3 have no entry; 2.29.x and 2.30.x have no tags). The apps' 0.8.17 to 0.8.20 and
-the desktop app's 0.1.1 to 0.1.15 have no tags (the app tags are `ios-v0.8.21`, `ios-v0.9.0`, `ios-v0.9.1` and the same for
+The console's 2.18.0 to 2.28.0 and 2.31.0 to 2.31.2 are tagged `console-v<version>`, except 2.25.7 and 2.27.4, which have no tag (2.27.1 to 2.27.3 have no entry; 2.29.x and 2.30.x have no tags). The apps' 0.8.17 to 0.8.20 and 0.9.2 to 0.9.7 and
+the desktop app's 0.1.1 to 0.1.21 have no tags (the app tags are `ios-v0.8.21`, `ios-v0.9.0`, `ios-v0.9.1` and the same for
 Android).
 
 ## On ice
@@ -96,8 +96,8 @@ it: replay its commits onto a new branch from `main` and open a new pull request
    push is also the deploy: Actions runs `cloud/deploy.sh` for it.
 4. For a GitHub Release, `scripts/release/notes.sh <from> <to> <area>` writes the notes from the commits between two tags.
 
-Every version listed in a changelog with a commit should have its tag; most of the apps' 0.8.9 to 0.8.22 and the desktop
-app's 0.1.1 to 0.1.15 have none, and nor has the Mac app. The firmware's 1.14.1 to 1.15.0, 1.18.0, 1.19.2 and 1.19.3 are tagged.
+Every version listed in a changelog with a commit should have its tag; most of the apps' 0.8.9 to 0.8.22, their 0.9.2 to 0.9.7 and the desktop
+app's 0.1.1 to 0.1.21 have none, and nor has the Mac app. The firmware's 1.14.1 to 1.15.0, 1.18.0, 1.19.2 and 1.19.3 are tagged.
 
 **Console tags are deploy tags.** Pushing `console-v<version>` starts the Deploy console workflow, which deploys that commit
 ([`docs/ci.md`](ci.md#deploying-the-console-from-github-actions)). The console's tags are `console-v2.4.3` and before,
