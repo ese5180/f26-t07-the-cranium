@@ -83,6 +83,15 @@ val liveUrl = if (craniumConfig["liveUrl"] != null) {
     ""
 }
 
+// The fleet's AWS IoT data endpoint (console 2.31.4, docs/ble-relay.md): the only host the Bluetooth relay opens
+// TCP to for a board. A configuration without it builds an app that does not relay. In the user pool's Region,
+// as DescribeEndpoint gives it for iot:Data-ATS (CraniumConfig.isIotEndpoint checks the same).
+val iotEndpoint = if (craniumConfig["iotEndpoint"] != null) {
+    configValue("iotEndpoint", Regex("^[a-z0-9]{1,64}-ats\\.iot\\.${Regex.escape(region)}\\.amazonaws\\.com$"))
+} else {
+    ""
+}
+
 // Help: apps/shared/help.json, the topics both phone apps show, goes into the app as an asset when
 // it is there. Without it the Help screen says that this build has none.
 val helpFile: File = rootDir.resolve("../shared/help.json").canonicalFile
@@ -206,6 +215,7 @@ android {
         buildConfigField("String", "CUSTOMER_USER_POOL_ID", "\"$customerUserPoolId\"")
         // Empty when the configuration has no live API: the pages poll.
         buildConfigField("String", "LIVE_URL", "\"$liveUrl\"")
+        buildConfigField("String", "IOT_ENDPOINT", "\"$iotEndpoint\"")
         buildConfigField("boolean", "EXAMPLE_CONFIG", usingExampleConfig.toString())
         // AppAuth's redirect receiver listens for this scheme: cranium://signin.
         manifestPlaceholders["appAuthRedirectScheme"] = redirectUri.substringBefore("://")
