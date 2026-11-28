@@ -108,7 +108,7 @@ phone would route or NAT it to the internet.
 
 The relay uses an L2CAP connection-oriented channel (LE credit-based flow control):
 
-- iOS (`CBPeripheral.openL2CAPChannel`, iOS 11 and later) and Android (`BluetoothDevice.createInsecureL2capChannel`,
+- iOS (`CBPeripheral.openL2CAPChannel`, iOS 11 and later) and Android (`BluetoothDevice.createL2capChannel`,
   API 29 and later) both hand it over as an input and an output stream. macOS has the same API as iOS.
 - Credits are real flow control in both directions: the board gives the phone a credit only for room it has,
   and a phone that stops reading stops the board's sends.
@@ -144,8 +144,9 @@ per SDU of at most 247 bytes; the phone may send frames split or joined across S
 
 `src/policy/ble_relay_policy.c` decides, and the host tests cover it:
 
-- **Offer.** The board advertises the relay when it is provisioned, not in factory mode, no Bluetooth update
-  window or post-update status is open, and Wi-Fi has been down for 60 s without a break. A window that opens
+- **Offer.** The board advertises the relay when it is provisioned, not in factory mode, has a passkey of its
+  own that is not locked, no Bluetooth update window or post-update status is open, and Wi-Fi has been down for
+  60 s without a break. A window that opens
   takes the radio: the relay's advertising stops and its phone is let go. The offer comes back when the window
   closes.
 - **Path.** Each cloud connection picks its path when it starts: Wi-Fi if Wi-Fi is up, else the relay if a
@@ -195,36 +196,41 @@ router on the path can do.
 - The board's private key never leaves TF-M. The phone gets nothing that would let it connect as the board.
   AWS IoT's policy ties the certificate to the thing name, as always.
 - TLS stops replay, reordering and changed bytes within a connection; each connection has a new handshake.
-- The phone connects only to the host the board names in OPEN, only if it has the form
-  `<prefix>-ats.iot.<region>.amazonaws.com` for its user pool's region, and only on port 8883. A board, or
-  anything pretending to be one, cannot use a phone as a proxy to anywhere else. The check is of the form, not
-  of the fleet's own endpoint: anything that offers the relay and names a board can have the phone open TCP to
-  some AWS IoT endpoint in that region (decision 2 below narrows it).
+- The board names in OPEN, and its DNS hook resolves, only its own AWS IoT endpoint from its provisioned
+  settings, exactly (`ble_relay_host_is_own()`): another endpoint in the same region is not resolved. The phone
+  connects only to the host in OPEN, only if it is exactly the fleet's endpoint from the app's configuration
+  (`iotEndpoint`, from `GET /api/apps/config` or `apps/configure.sh`), and only on port 8883. An app with no
+  endpoint configured does not relay. A board, or anything pretending to be one, cannot use a phone as a proxy
+  to anywhere else, not even to another AWS IoT endpoint in the region.
 - The app relays only for the board the user named, which it checks against HELLO. HELLO is not signed: the
   check is of what the board says it is, not proof of it, so "Relaying for <board>" means "for a device that says
   it is <board>". The board's own TLS is what proves the board to AWS IoT.
 
-**Pairing and bonding.** The relay channel and the PSM characteristic need no pairing (security level 1),
-and no bond is made. Pairing would add nothing to the confidentiality or integrity above, which TLS gives
-end to end, and the board's pairing needs a passkey from its console each time, because it keeps no bonds by
-design (`bt_ota.conf`). A relay that asked for that at every reconnect would be no use. The update service and
-offline mode keep needing an authenticated pairing; a relay link can never pair (`on_pairing_accept`) and
-reaches nothing that needs it.
+**Pairing.** The relay needs a link paired with the board's own passkey, the one Bluetooth update and offline
+mode use (`BT_OFFLINE|NEW`, `src/bt/bt_passkey.h`): LE Secure Connections with MITM protection and a 16-byte
+key, as an update window's link. A board without a passkey of its own, or with it locked, does not offer the
+relay: with no cloud there is no other passkey a phone could know.
 
-What a relay link with no pairing gives away:
+- The board asks for the pairing as soon as the phone connects (`bt_conn_set_security(BT_SECURITY_L4)`), the PSM
+  characteristic is readable only at that level (`BT_GATT_PERM_READ_LESC`), and so is the L2CAP server
+  (`sec_level = BT_SECURITY_L4`). `on_accept()` and `on_chan_connected()` check the link again
+  (`ble_relay_link_paired()`): a channel on a link that has not paired is let go with no HELLO
+  (`ble_relay_on_channel(..., paired = false)`), so nothing, not even the thing name, goes to a phone that has
+  not paired. Host tests: `test_a_channel_on_an_unpaired_link_is_refused`,
+  `test_a_link_pairs_as_an_update_windows_does`, `test_never_offered_without_the_boards_own_passkey`.
+- The passkey is read out of protected storage when the relay is offered and wiped when the offer ends, as for
+  a window. Each wrong passkey counts towards its lock (3, across restarts), as in a window, and three failed
+  pairings end the offer until the next one.
+- No bond is kept: bonds stay forbidden (`CONFIG_BT_BONDABLE`, `CONFIG_BT_SETTINGS` are `#error`s in
+  `bt_ota.c`). Each new link pairs again, so a phone that lost the link asks for the passkey again.
+- A relay link gets nothing else that pairing opens: no SMP command (they need a window, `GATE_OPEN`), and
+  nothing of offline mode (`bt_offline.c` refuses a relay link).
 
-- **To any phone that connects, with nothing to sniff.** HELLO hands the thing name to whatever opens the
-  channel, and once the board connects over that channel, OPEN names the AWS IoT endpoint host, which the
-  repository does not publish. This is active disclosure to anyone in range, not something a listener has to
-  catch. A cheap way to narrow it: the app sends the name it expects first, and the board answers HELLO, and
-  sends OPEN, only to a match (decision 1).
-- **To someone listening.** The TLS 1.2 handshake sends the board's certificate in clear, and its subject is
-  `CN=<thing name>`; the ClientHello carries the endpoint as SNI. Over Wi-Fi only someone on that network sees
-  them; over the relay, anyone in Bluetooth range who follows the connection does. TLS 1.3 would encrypt the
-  certificate, and an encrypted link would hide all of it from passive listeners.
-- **Denial of service.** The board takes one Bluetooth connection at a time. A phone that holds the link
-  without relaying keeps others away, but only on a board that has no Wi-Fi anyway, and only until a window is
-  opened with Button 1, which drops it.
+What is left for a listener: nothing of HELLO, OPEN or the board's TLS handshake, which all go over the
+encrypted link. Someone who recorded a whole pairing could work the passkey out afterwards, as for a window
+(`bt_passkey.h`): store a new one with `BT_OFFLINE|NEW` when that may have happened. **Denial of service:** the
+board takes one Bluetooth connection at a time. A phone that holds the link without pairing keeps others away
+until the pairing times out, and three failed pairings end the offer; a window opened with Button 1 drops it.
 
 ## The apps
 
@@ -232,13 +238,18 @@ The iPhone and Android apps have the same relay (draft PR, paired with the firmw
 
 - `RelayProtocol` (frames, a streaming reader, the host check) and `RelayPump` (the state machine and the
   bounded pipe), with no Bluetooth or sockets in them, tested with a fake channel and a fake socket.
-- `RelayLink`: scan for the relay service, connect, read the PSM, open the L2CAP channel (iOS
-  `CBL2CAPChannel`, Android `createInsecureL2capChannel`), then TCP with `NWConnection` (iOS) or a plain
-  `Socket` (Android). No TLS in the app: the bytes are already the board's TLS.
+- `RelayLink`: scan for the relay service, connect, read the PSM, which makes the phone's system ask for the
+  board's passkey and pair, then open the L2CAP channel on the paired link (iOS `CBL2CAPChannel`, Android
+  `createL2capChannel`), then TCP with `NWConnection` (iOS) or a plain `Socket` (Android). No TLS in the app:
+  the bytes are already the board's TLS. A pairing that fails (a wrong passkey, or none typed) ends the relay
+  with "pairing": the app does not try again by itself, because each wrong passkey counts towards the board's
+  lock.
 - Shell bridge: feature `bleRelay`, methods `ble.relay.start {thing}` and `ble.relay.stop`, event
   `ble.relay.state {state, thing, bytesUp, bytesDown}`. The page shows "Relaying for <board>".
-- The endpoint: no app has the AWS IoT endpoint today, and it is never written into the repository. The app
-  takes the host from OPEN and checks it against its user pool's region (above).
+- The endpoint: the app's configuration has `iotEndpoint`, the fleet's AWS IoT endpoint, which
+  `apps/configure.sh` copies from the stack (`cloud/.deploy/outputs.json`) and `GET /api/apps/config` returns. It
+  is never written into the repository. The app takes the host from OPEN and opens TCP only if it is exactly
+  that endpoint (above); with none configured the relay ends with "no endpoint".
 - A board whose HELLO names another board is let go and left alone for a minute, so that a phone looking for
   one board does not hold another's only link in a loop. A board that only went out of reach is tried again at
   once.
@@ -289,15 +300,14 @@ some cost in throughput.
 - The desktop app (GATT fallback) and the Mac app.
 - The console could show "via Bluetooth relay" for a board, from a field in its report.
 
-## Decisions for the owner
+## Decided for the owner
 
-1. **Pairing for the relay.** As built, the relay link needs no pairing, so HELLO's thing name and OPEN's
-   endpoint go to any phone that connects (Security). The alternative is to bond once with the passkey so that
-   only the owner's phones can relay and the link is encrypted. That needs `CONFIG_BT_BONDABLE` and
-   `CONFIG_BT_SETTINGS`, which the update's security rules forbid today, and RAM and flash for stored bonds. A
-   smaller step: the app names the board it expects first, and the board answers only a match.
-2. **The exact endpoint in the apps.** As built, the apps accept any AWS IoT ATS endpoint in their user pool's
-   region. To accept only the fleet's own, `GET /api/apps/config` would also return the endpoint (the API
-   already reads it for provisioning). That is a console change.
-3. **Flash and RAM floors** for the new "BLE relay" build in `tools/memory_budgets.json`, and whether to make
-   room so that the relay can be on by default.
+The owner left these to judgement for the best result; decided 2026-11-28:
+
+1. **The RAM cost:** the relay build keeps its 2,560 bytes of kernel heap for the relay, and its floors stay
+   24,064 bytes of flash and 900 of RAM. The default build is unchanged.
+2. **Pairing:** required, with the board's own passkey and LE Secure Connections, as for Bluetooth update and
+   offline mode (Security). The apps pair before they open the channel and stop on a failed or wrong passkey.
+3. **The endpoint:** exact. The board resolves and names only its own endpoint from its provisioned settings,
+   and the apps open TCP only to the fleet's endpoint from their configuration; another endpoint in the same
+   region is refused on both sides.

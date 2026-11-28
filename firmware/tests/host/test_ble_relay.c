@@ -293,9 +293,9 @@ static void test_a_stream_from_channel_to_close(void)
 	ble_relay_session_init(&s);
 	CHECK(ble_relay_on_connect(&s, 0, &actions) == -ENETUNREACH);
 
-	CHECK(ble_relay_on_channel(&s, true) == BLE_RELAY_DO_HELLO);
+	CHECK(ble_relay_on_channel(&s, true, true) == BLE_RELAY_DO_HELLO);
 	CHECK(s.state == BLE_RELAY_IDLE);
-	CHECK(ble_relay_on_channel(&s, true) == 0);
+	CHECK(ble_relay_on_channel(&s, true, true) == 0);
 
 	CHECK(ble_relay_on_connect(&s, 1000, &actions) == 0 && actions == BLE_RELAY_DO_OPEN);
 	CHECK(ble_relay_connect_result(&s) == -EINPROGRESS);
@@ -325,7 +325,7 @@ static void test_the_board_closes_its_socket(void)
 	uint32_t actions;
 
 	ble_relay_session_init(&s);
-	(void)ble_relay_on_channel(&s, true);
+	(void)ble_relay_on_channel(&s, true, true);
 	(void)ble_relay_on_connect(&s, 0, &actions);
 	(void)ble_relay_on_frame(&s, BLE_RELAY_OPENED, NULL, 0);
 
@@ -345,7 +345,7 @@ static void test_refused_and_timed_out_opens(void)
 	uint8_t reason = BLE_RELAY_REASON_REFUSED;
 
 	ble_relay_session_init(&s);
-	(void)ble_relay_on_channel(&s, true);
+	(void)ble_relay_on_channel(&s, true, true);
 	(void)ble_relay_on_connect(&s, 0, &actions);
 	CHECK(ble_relay_on_frame(&s, BLE_RELAY_CLOSE, &reason, 1) == BLE_RELAY_DO_WAKE);
 	CHECK(ble_relay_connect_result(&s) == -ECONNREFUSED);
@@ -375,19 +375,19 @@ static void test_the_link_goes(void)
 	uint32_t actions;
 
 	ble_relay_session_init(&s);
-	(void)ble_relay_on_channel(&s, true);
-	CHECK(ble_relay_on_channel(&s, false) == 0);
+	(void)ble_relay_on_channel(&s, true, true);
+	CHECK(ble_relay_on_channel(&s, false, true) == 0);
 	CHECK(s.state == BLE_RELAY_NO_CHANNEL);
 
-	(void)ble_relay_on_channel(&s, true);
+	(void)ble_relay_on_channel(&s, true, true);
 	(void)ble_relay_on_connect(&s, 0, &actions);
 	(void)ble_relay_on_frame(&s, BLE_RELAY_OPENED, NULL, 0);
-	CHECK(ble_relay_on_channel(&s, false) == BLE_RELAY_DO_WAKE);
+	CHECK(ble_relay_on_channel(&s, false, true) == BLE_RELAY_DO_WAKE);
 	CHECK(s.state == BLE_RELAY_ENDED && s.reason == BLE_RELAY_REASON_LINK);
 	CHECK(ble_relay_stream_error(&s) == -ECONNRESET);
 
 	/* A new channel before the old socket is closed: HELLO, and the ended stream stays ended. */
-	CHECK(ble_relay_on_channel(&s, true) == BLE_RELAY_DO_HELLO);
+	CHECK(ble_relay_on_channel(&s, true, true) == BLE_RELAY_DO_HELLO);
 	CHECK(s.state == BLE_RELAY_ENDED);
 	CHECK(ble_relay_on_connect(&s, 0, &actions) == -EBUSY);
 	/* No CLOSE for a stream whose channel is gone. */
@@ -396,7 +396,7 @@ static void test_the_link_goes(void)
 
 	/* Closed with no channel left: no channel to rest on. */
 	(void)ble_relay_on_connect(&s, 0, &actions);
-	(void)ble_relay_on_channel(&s, false);
+	(void)ble_relay_on_channel(&s, false, true);
 	CHECK(ble_relay_on_socket_closed(&s) == 0);
 	CHECK(s.state == BLE_RELAY_NO_CHANNEL);
 }
@@ -407,7 +407,7 @@ static void test_a_phone_that_breaks_the_protocol_loses_the_channel(void)
 	uint32_t actions;
 
 	ble_relay_session_init(&s);
-	(void)ble_relay_on_channel(&s, true);
+	(void)ble_relay_on_channel(&s, true, true);
 	CHECK(ble_relay_on_frame(&s, BLE_RELAY_HELLO, NULL, 0) == BLE_RELAY_DO_DROP);
 	CHECK(ble_relay_on_frame(&s, BLE_RELAY_OPEN, NULL, 0) == BLE_RELAY_DO_DROP);
 
@@ -436,7 +436,7 @@ static void test_handback_ends_the_stream_with_a_close(void)
 
 	ble_relay_session_init(&s);
 	CHECK(ble_relay_on_handback(&s) == 0);
-	(void)ble_relay_on_channel(&s, true);
+	(void)ble_relay_on_channel(&s, true, true);
 	(void)ble_relay_on_connect(&s, 0, &actions);
 	(void)ble_relay_on_frame(&s, BLE_RELAY_OPENED, NULL, 0);
 	CHECK(ble_relay_on_handback(&s) == (BLE_RELAY_DO_WAKE | BLE_RELAY_DO_CLOSE));
@@ -459,7 +459,7 @@ static uint32_t seconds(struct ble_relay_offer *offer, const struct ble_relay_vi
 static void test_offered_only_after_a_minute_without_wifi(void)
 {
 	struct ble_relay_offer offer;
-	struct ble_relay_view view = { .provisioned = true };
+	struct ble_relay_view view = { .provisioned = true, .own_passkey = true };
 
 	ble_relay_offer_init(&offer);
 	CHECK(seconds(&offer, &view, BLE_RELAY_OFFER_AFTER_SECONDS - 1) == 0);
@@ -490,6 +490,7 @@ static void test_never_offered_unprovisioned_or_during_a_window(void)
 	CHECK(seconds(&offer, &view, 600) == 0);
 
 	view.provisioned = true;
+	view.own_passkey = true;
 	view.window = true;
 	CHECK(seconds(&offer, &view, 600) == 0);
 
@@ -504,7 +505,7 @@ static void test_never_offered_unprovisioned_or_during_a_window(void)
 static void test_a_relayed_connection_is_handed_back_to_wifi(void)
 {
 	struct ble_relay_offer offer;
-	struct ble_relay_view view = { .provisioned = true };
+	struct ble_relay_view view = { .provisioned = true, .own_passkey = true };
 	uint32_t all;
 
 	ble_relay_offer_init(&offer);
@@ -545,6 +546,95 @@ static void test_credits_never_exceed_the_room(void)
 	CHECK(ble_relay_credits_due(246, 0, 247) == 0);
 	CHECK(ble_relay_credits_due(768, 0, 0) == 0);
 	CHECK(ble_relay_credits_due((size_t)70000 * 2, 0, 1) == UINT16_MAX);
+}
+
+/* ---- pairing, and the board's own endpoint ------------------------------------------------------ */
+
+static void test_a_channel_on_an_unpaired_link_is_refused(void)
+{
+	struct ble_relay_session s;
+	uint8_t payload[1] = { 0 };
+	uint32_t actions;
+
+	ble_relay_session_init(&s);
+
+	/* Let go at once, with no HELLO: the thing name never goes to a phone that has not paired. */
+	CHECK(ble_relay_on_channel(&s, true, false) == BLE_RELAY_DO_DROP);
+	CHECK(!s.channel);
+	CHECK(s.state == BLE_RELAY_NO_CHANNEL);
+
+	/* Nothing it sends is taken: no stream starts, no bytes are stream bytes, OPENED opens nothing. */
+	CHECK(ble_relay_on_connect(&s, 0, &actions) == -ENETUNREACH);
+	CHECK((actions & BLE_RELAY_DO_OPEN) == 0);
+	CHECK(!ble_relay_on_data(&s, &actions));
+	CHECK((ble_relay_on_frame(&s, BLE_RELAY_OPENED, NULL, 0) & BLE_RELAY_DO_WAKE) == 0);
+	CHECK(s.state != BLE_RELAY_STREAMING);
+	(void)ble_relay_on_frame(&s, BLE_RELAY_CLOSE, payload, 1);
+	CHECK(ble_relay_connect_result(&s) != 0);
+
+	/* Its going changes nothing, and the next channel, on a paired link, gets its HELLO. */
+	CHECK(ble_relay_on_channel(&s, false, false) == 0);
+	ble_relay_session_init(&s);
+	CHECK(ble_relay_on_channel(&s, true, true) == BLE_RELAY_DO_HELLO);
+	CHECK(s.channel);
+}
+
+static void test_a_link_pairs_as_an_update_windows_does(void)
+{
+	/* LE Secure Connections, authenticated with the passkey, a 16-byte key. */
+	CHECK(ble_relay_link_paired(4, true, 16));
+	/* Encrypted but not authenticated (Just Works), not encrypted, or open. */
+	CHECK(!ble_relay_link_paired(3, true, 16));
+	CHECK(!ble_relay_link_paired(2, true, 16));
+	CHECK(!ble_relay_link_paired(1, false, 0));
+	CHECK(!ble_relay_link_paired(0, false, 0));
+	/* Legacy pairing, or a shorter key, even at level 4. */
+	CHECK(!ble_relay_link_paired(4, false, 16));
+	CHECK(!ble_relay_link_paired(4, true, 7));
+	CHECK(!ble_relay_link_paired(4, true, 15));
+}
+
+static void test_never_offered_without_the_boards_own_passkey(void)
+{
+	struct ble_relay_offer offer;
+	struct ble_relay_view view = { .provisioned = true };
+
+	/* None stored, or locked: no phone could know the passkey, so nothing is advertised. */
+	ble_relay_offer_init(&offer);
+	CHECK(seconds(&offer, &view, 600) == 0);
+	CHECK(!offer.offering);
+
+	/* One stored: the offer comes. Locked meanwhile, and no relayed connection: it goes. */
+	view.own_passkey = true;
+	CHECK(ble_relay_offer_tick(&offer, &view) == BLE_RELAY_OFFER_START);
+	view.own_passkey = false;
+	CHECK(ble_relay_offer_tick(&offer, &view) == BLE_RELAY_OFFER_STOP);
+}
+
+static void test_only_the_boards_own_endpoint_is_resolved(void)
+{
+	static const char own[] = "a1b2c3d4e5f6g7-ats.iot.us-east-1.amazonaws.com";
+
+	CHECK(ble_relay_host_is_own(own, own));
+	CHECK(ble_relay_host_is_own("a1b2c3d4e5f6g7-ats.iot.us-east-1.amazonaws.com", own));
+
+	/* Another account's endpoint in the same region, as the apps' old rule would have taken. */
+	CHECK(!ble_relay_host_is_own("z9y8x7w6v5u4t3-ats.iot.us-east-1.amazonaws.com", own));
+	/* The same endpoint in another region, or without -ats. */
+	CHECK(!ble_relay_host_is_own("a1b2c3d4e5f6g7-ats.iot.us-west-2.amazonaws.com", own));
+	CHECK(!ble_relay_host_is_own("a1b2c3d4e5f6g7.iot.us-east-1.amazonaws.com", own));
+	/* Near misses: a longer name, a trailing dot or newline, a prefix, the bare domain. */
+	CHECK(!ble_relay_host_is_own("evil.a1b2c3d4e5f6g7-ats.iot.us-east-1.amazonaws.com", own));
+	CHECK(!ble_relay_host_is_own("a1b2c3d4e5f6g7-ats.iot.us-east-1.amazonaws.com.", own));
+	CHECK(!ble_relay_host_is_own("a1b2c3d4e5f6g7-ats.iot.us-east-1.amazonaws.com\n", own));
+	CHECK(!ble_relay_host_is_own("a1b2c3d4e5f6g7-ats.iot.us-east-1", own));
+	CHECK(!ble_relay_host_is_own("amazonaws.com", own));
+	/* No name, or no endpoint provisioned. */
+	CHECK(!ble_relay_host_is_own(NULL, own));
+	CHECK(!ble_relay_host_is_own("", own));
+	CHECK(!ble_relay_host_is_own(own, ""));
+	CHECK(!ble_relay_host_is_own(own, NULL));
+	CHECK(!ble_relay_host_is_own("", ""));
 }
 
 /* ---- the samples the apps check against ----------------------------------------------------- */
@@ -590,6 +680,10 @@ int main(int argc, char **argv)
 	test_a_relayed_connection_is_handed_back_to_wifi();
 	test_the_path_for_a_connection();
 	test_credits_never_exceed_the_room();
+	test_a_channel_on_an_unpaired_link_is_refused();
+	test_a_link_pairs_as_an_update_windows_does();
+	test_never_offered_without_the_boards_own_passkey();
+	test_only_the_boards_own_endpoint_is_resolved();
 
 	printf("ble_relay_tests: %d checks, %d failures\n", checks, failures);
 	return failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
