@@ -726,6 +726,7 @@ test('staged rollouts move on every minute, in a function of their own that can 
       'CheckScheduleCreators',
       'StartAndReadDeployments',
       'CancelAndReadJobs',
+      'CancelRevokedPromotions',
       'ReadOneExecution',
       'ReadBoards',
       'ListBoards',
@@ -813,6 +814,22 @@ test('staged rollouts move on every minute, in a function of their own that can 
   assert.equal(/Action: \S+:\*/.test(role), false);
   assert.ok(statement(role, 'PassPresignRoleToIot').includes('iam:PassedToService: iot.amazonaws.com'));
   assert.ok(block(block(template, 'Outputs', 0), 'RolloutsFunctionName').includes('Value: !Ref RolloutTickFn'));
+
+  // The sweep of golden image promotions (console 2.31.5, handlers/golden-sweep.mjs): AWS IoT checks the job's own
+  // ARN, so an open promotion of a revoked release can be cancelled only if gold-* is named for CancelJob. Named for
+  // that alone: the tick makes no promotion and reads none of their jobs or executions.
+  const promotion = buildGoldenJobId('1.19.3+0', 1, Date.UTC(2026, 10, 28, 12, 0, 0), 'a1b2');
+  const sweep = statement(role, 'CancelRevokedPromotions');
+  assert.deepEqual(
+    [...sweep.matchAll(/iot:(\w+)/g)].map((match) => match[1]),
+    ['CancelJob']
+  );
+  assert.deepEqual(jobPatterns(sweep), ['gold-*']);
+  assert.ok(promotion.startsWith('gold-'), `gold-* does not cover a promotion (${promotion})`);
+  assert.equal((role.match(/:job\/gold-/g) ?? []).length, 1);
+  for (const sid of ['StartAndReadDeployments', 'CancelAndReadJobs', 'ReadOneExecution']) {
+    assert.deepEqual(jobPatterns(statement(role, sid)), ['cranium-*'], sid);
+  }
 });
 
 // The customer site (docs/customer-site.md).

@@ -25,6 +25,12 @@
  * a deployment, a staged rollout or a roll back to last good, through the same handlers as a start by
  * hand, each claimed by a conditional write so that it starts once. A roll back to last good reads the
  * boards' update histories for its plan, read only.
+ *
+ * From console 2.31.5 it then cancels, with force, every golden image promotion (gold-*) that is still open
+ * while its release is revoked (handlers/golden-sweep.mjs): the backstop for a promotion that its own request
+ * and the revocation both missed. Such a promotion is cancelled by the next run, within about a minute, not at
+ * once. Like the snapshot, a sweep that fails is logged, never holds up the rollouts, and changes nothing in
+ * what a run returns.
  */
 
 import { randomBytes } from 'node:crypto';
@@ -34,6 +40,7 @@ import { createAuditHandlers } from './handlers/audit.mjs';
 import { createDeploymentHandlers } from './handlers/deployments.mjs';
 import { createDeviceHandlers } from './handlers/devices.mjs';
 import { createFleetHandlers } from './handlers/fleet.mjs';
+import { createGoldenSweep } from './handlers/golden-sweep.mjs';
 import { createMemfaultHandlers } from './handlers/memfault.mjs';
 import { createReportHandlers } from './handlers/reports.mjs';
 import { createRolloutHandlers, runRolloutTick } from './handlers/rollouts.mjs';
@@ -102,6 +109,7 @@ export function createRolloutTick({
     memfault: () => memfault,
     publish: typeof alerts?.publish === 'function' ? (mail) => alerts.publish(mail) : null,
   });
+  const golden = createGoldenSweep(context);
   return async () => {
     // Scheduled starts that are due, before the rollouts move on (handlers/schedules.mjs).
     try {
@@ -109,6 +117,12 @@ export function createRolloutTick({
       if (started.due > 0) log({ event: 'schedules_due', ...started });
     } catch (error) {
       log({ level: 'error', event: 'schedules_not_read', error: String(error?.message ?? error).slice(0, 200) });
+    }
+    // Open golden promotions of revoked releases, cancelled with force (handlers/golden-sweep.mjs).
+    try {
+      await golden.sweep();
+    } catch (error) {
+      log({ level: 'error', event: 'golden_sweep_failed', error: String(error?.message ?? error).slice(0, 200) });
     }
     const outcome = await runRolloutTick(rollouts, log);
     if (typeof alerts?.watch === 'function') await alerts.watch(memfault);

@@ -1,0 +1,101 @@
+/**
+ * The rollout tick's sweep of golden image promotions (console 2.31.5, issues #347 and #344): every
+ * run (tick.mjs, once a minute) cancels, with force, each promotion job (gold-*, lib/golden.mjs) that
+ * is still open while its release is revoked.
+ *
+ * Revoking a release cancels the promotions it can see (handlers/deployments.mjs cancelUnfinished),
+ * and a promotion that is made while its release is revoked cancels its own job (handlers/golden.mjs).
+ * Two gaps are left that no request can close:
+ *
+ *   - the promotion's request runs out of time around CreateJob while the release is revoked: from
+ *     then on the request's adapter refuses every call (app.mjs guarded), so it can neither read the
+ *     release again nor cancel its job, and AWS IoT makes the job anyway;
+ *   - ListJobs does not show a job made a moment earlier when the revocation lists them (AWS does not
+ *     promise that it does), and the promotion's own re-read saw the release still active.
+ *
+ * This is the backstop for both, outside any request. It is not instant: such a promotion is cancelled
+ * by the next run, within about a minute. A board that took the job in that time and handed the record
+ * to its bootloader still seals the release at its restart; that is the firmware's part (issue #345).
+ *
+ * One run lists the jobs once. Only the gold-* jobs that are still open (IN_PROGRESS, SCHEDULED) are
+ * looked at: the console cancels a promotion only with force, which ends its boards' executions too, so a
+ * CANCELED one is over, as are COMPLETED and DELETION_IN_PROGRESS. With none open, nothing more is asked
+ * of AWS. Otherwise each version's release is read once (getRelease reads consistently), and every open
+ * promotion of a release that is revoked, or has no usable record at all, is cancelled. A release that
+ * cannot be read, and a cancel that is refused or fails, are logged and tried again on the next run.
+ *
+ * Nothing goes in the activity log: the job itself keeps the reason code RELEASE_REVOKED and the comment.
+ */
+
+import { parseGoldenJobId } from '../lib/golden.mjs';
+import { strictVersion } from '../lib/validate.mjs';
+import { releaseFromItem, releaseKey } from './firmware.mjs';
+
+// The statuses of a job that may still offer it to a board.
+const OPEN = Object.freeze(['IN_PROGRESS', 'SCHEDULED']);
+export const SWEEP_REASON = 'RELEASE_REVOKED';
+export const SWEEP_COMMENT = 'revoked release, rollout tick';
+
+function message(error) {
+  return String(error?.message ?? error).slice(0, 200);
+}
+
+/**
+ * @param {{ aws: object, log: (line: object) => void }} context  the tick's adapter (paced) and log
+ * @returns {{ sweep: () => Promise<{ open: number, cancelled: string[], failed: string[] }> }}
+ *   one run: how many promotions were open, those it cancelled, and those it could not cancel
+ */
+export function createGoldenSweep({ aws, log }) {
+  async function sweep() {
+    const open = new Map(); // version -> ids of its open promotions
+    let count = 0;
+    for (const job of await aws.listJobs()) {
+      const promotion = parseGoldenJobId(job.jobId);
+      if (promotion === null || !OPEN.includes(job.status)) continue;
+      if (!open.has(promotion.version)) open.set(promotion.version, []);
+      open.get(promotion.version).push(job.jobId);
+      count += 1;
+    }
+    const cancelled = [];
+    const failed = [];
+    if (count === 0) return { open: 0, cancelled, failed };
+
+    const versions = [];
+    for (const version of [...open.keys()].sort()) {
+      let release;
+      try {
+        release = releaseFromItem(await aws.getRelease(releaseKey(strictVersion(version).parts)));
+      } catch (error) {
+        // Not known to be revoked: left alone this run.
+        log({ level: 'warn', event: 'golden_sweep_release_unread', version, error: message(error) });
+        continue;
+      }
+      if (release !== null && release.status === 'active') continue;
+      versions.push(version);
+      for (const jobId of open.get(version).sort()) {
+        try {
+          const result = await aws.cancelJob({ jobId, force: true, reasonCode: SWEEP_REASON, comment: SWEEP_COMMENT });
+          if (result.ok) cancelled.push(jobId);
+          else if (result.reason !== 'not_found') {
+            // Refused: over by now, or not; the next run's listing says which.
+            failed.push(jobId);
+            log({ level: 'error', event: 'golden_sweep_cancel_failed', promotion: jobId, reason: result.reason });
+          }
+        } catch (error) {
+          failed.push(jobId);
+          log({ level: 'error', event: 'golden_sweep_cancel_failed', promotion: jobId, error: message(error) });
+        }
+      }
+    }
+    if (cancelled.length > 0) {
+      log({
+        event: 'golden_sweep_cancelled',
+        versions: versions.filter((version) => open.get(version).some((jobId) => cancelled.includes(jobId))),
+        promotions: cancelled,
+      });
+    }
+    return { open: count, cancelled, failed };
+  }
+
+  return { sweep };
+}

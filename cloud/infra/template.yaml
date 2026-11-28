@@ -2631,7 +2631,8 @@ Resources:
   # ALERTS) and the alert topic. From console 2.15.0, the fleet health score's snapshot of the day:
   # a new item of its own partition (pk HEALTH), and a read of the boards' events (pk cranium-*) of the
   # last week, for their restarts and the ends of their updates. From console 2.18.0, the weekly report's
-  # Monday e-mail: its own partition (pk RPT) and a read of the activity log. No S3, no Cognito.
+  # Monday e-mail: its own partition (pk RPT) and a read of the activity log. From console 2.31.5, the cancel
+  # of an open golden image promotion (job gold-*) whose release is revoked. No S3, no Cognito.
   RolloutTickRole:
     Type: AWS::IAM::Role
     Properties:
@@ -2755,6 +2756,13 @@ Resources:
                   - iot:DescribeJob
                   - iot:ListJobExecutionsForJob
                 Resource: !Sub 'arn:${AWS::Partition}:iot:${AWS::Region}:${AWS::AccountId}:job/cranium-*'
+              # The sweep of golden image promotions (console 2.31.5, src/handlers/golden-sweep.mjs): an open
+              # promotion (gold-*) of a revoked release, cancelled with force. Only the cancel: the sweep finds
+              # them with ListJobs and reads their releases (REL) as above, and reads nothing else of the job.
+              - Sid: CancelRevokedPromotions
+                Effect: Allow
+                Action: iot:CancelJob
+                Resource: !Sub 'arn:${AWS::Partition}:iot:${AWS::Region}:${AWS::AccountId}:job/gold-*'
               - Sid: ReadOneExecution
                 Effect: Allow
                 Action: iot:DescribeJobExecution
