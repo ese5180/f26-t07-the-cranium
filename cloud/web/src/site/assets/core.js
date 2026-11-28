@@ -165,6 +165,8 @@ const SECTIONS = [
   'vitals',
   // The console's DynamoDB tables, read only, for release managers, under Developer (db-page.js).
   'database',
+  // The board simulator, under Developer (simulate.js, docs/board-simulator.md).
+  'simulate',
   // Two to four boards side by side, with their version timelines (compare.js): #/compare?boards=a,b.
   'compare',
   // The weekly fleet report: the weeks, and a week's page (reports.js, docs/reports.md).

@@ -1053,6 +1053,27 @@ const pages = {
     interval: () => IDLE_REFRESH_MS,
     holdStill: () => dialogOpen(),
   },
+  // The board simulator (simulate.js, docs/board-simulator.md): the firmware's own code, built to
+  // WebAssembly, on a simulated board and cloud in this tab. It reads the firmware list and writes nothing.
+  simulate: {
+    title: 'Simulate',
+    view: (ctx) =>
+      simulateScript && simulateSession
+        ? simulateScript.simulateView(ctx, simulateSession)
+        : scriptPending(ctx, 'simulate', 'Simulate'),
+    resources: () => [state.firmware],
+    async refresh(full) {
+      if (!simulateScript) {
+        simulateScript = await pageScript(() => import('./simulate.js'));
+        simulateSession =
+          simulateScript?.createSimSession({ loadEngine: simulateScript.loadEngine, onChange: draw }) ?? null;
+      }
+      if (due(state.firmware, full)) await load(state.firmware, api.firmware);
+      draw();
+    },
+    interval: () => 0,
+    painted: () => simulateScript?.keepTerminalInView(),
+  },
   // The console's DynamoDB tables, read only, for release managers (db-page.js, docs/database.md). Read
   // when opened and by hand, never by a timer: every read costs a Query or a Scan of one page.
   database: {
@@ -1126,6 +1147,8 @@ const pages = {
 
 let serialScript = null;
 let setupScript = null;
+let simulateScript = null;
+let simulateSession = null;
 let historyScript = null;
 let releaseNotesScript = null;
 let bluetoothScript = null;
@@ -1950,6 +1973,8 @@ function showRoute() {
   if (dialog) dialog.close(true);
   // Leaving the Offline page lets go of the board, so that the radio is free for an update over Bluetooth.
   if (state.route?.view === 'offline' && route.view !== 'offline') offlineFlow?.leave();
+  // Leaving Simulate stops its clock; the simulated board keeps its state until the tab closes.
+  if (state.route?.view === 'simulate' && route.view !== 'simulate') simulateSession?.pause();
   // A page's filters are what its address says: none when it has no ?.
   if (Object.hasOwn(FILTERS, route.view)) state.filters[route.view] = readFilters(route.view, route.query ?? {});
   state.filtersOpen = false;
