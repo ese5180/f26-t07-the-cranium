@@ -13,7 +13,7 @@
     "tfm": { "flash_free_min": 500, "ram_free_min": 12288 }
   },
   "BLE relay": {
-    "_measured": "1.21.0 (Bluetooth relay, docs/ble-relay.md): the nRF7002 DK's default build plus ble_relay_sysbuild.conf, which gives the relay 2,560 of the 4,096 bytes that bt_ota.conf adds to the kernel heap (CONFIG_HEAP_MEM_POOL_SIZE 44240 down to 41680). app 24578 flash / 916 RAM free, mcuboot 12484 flash, tfm 552 flash / 12532 RAM; the default build of the same commit has app 38154 flash / 932 RAM free, as 1.19.3 has, so the relay takes 13576 bytes of flash and 2576 of RAM. A new configuration: its flash floor is one 512 step below what it has, since 24576 would leave 2 bytes",
+    "_measured": "1.21.0 (Bluetooth relay, docs/ble-relay.md): the nRF7002 DK's default build plus ble_relay_sysbuild.conf, which gives the relay 2,560 of the 4,096 bytes that bt_ota.conf adds to the kernel heap (CONFIG_HEAP_MEM_POOL_SIZE 44240 down to 41680). app 24602 flash / 916 RAM free, mcuboot 12484 flash, tfm 552 flash / 12532 RAM; the default build of the same commit has app 38178 flash / 932 RAM free, as main has, so the relay takes 13576 bytes of flash and 2576 of RAM. A new configuration: its flash floor is one 512 step below what it has, since 24576 would leave 26 bytes",
     "app": { "flash_free_min": 24064, "ram_free_min": 900 },
     "mcuboot": { "flash_free_min": 12288 },
     "tfm": { "flash_free_min": 500, "ram_free_min": 12288 }
