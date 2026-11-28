@@ -122,6 +122,18 @@
   --radius-tile: 10px;
   --radius-card: 14px;
   --radius-pill: 999px;
+  /*
+   * The Simulate page's board (simulate.js): the nRF7002 DK's own colours, its board, LEDs and buttons,
+   * the same in both themes, as the board is.
+   */
+  --sim-board: #1f5a3a;
+  --sim-board-ink: #f4efe7;
+  --sim-board-edge: #0f2c1d;
+  --sim-led-off: #3a3a2e;
+  --sim-led-on: #7ee08a;
+  --sim-led-glow: rgb(126 224 138 / 0.7);
+  --sim-button-ring: #c9c2b5;
+  --sim-button-cap: #2b2b2b;
   /* The smallest target for a finger: 44 pt (Apple), 48 dp (Material) where a row has the room. */
   --tap: 44px;
   --topbar: 52px;
@@ -13838,9 +13850,9 @@ button.back {
   gap: 18px;
   margin-bottom: 0;
   padding: 18px;
-  border-radius: 14px;
-  background: #1f5a3a;
-  color: #f4efe7;
+  border-radius: var(--radius-card);
+  background: var(--sim-board);
+  color: var(--sim-board-ink);
 }
 
 .sim-board-name {
@@ -13870,14 +13882,14 @@ button.back {
 .sim-led-lamp {
   width: 18px;
   height: 18px;
-  border: 2px solid #0f2c1d;
+  border: 2px solid var(--sim-board-edge);
   border-radius: 50%;
-  background: #3a3a2e;
+  background: var(--sim-led-off);
 }
 
 .sim-led.is-on .sim-led-lamp {
-  background: #7ee08a;
-  box-shadow: 0 0 10px 3px rgb(126 224 138 / 0.7);
+  background: var(--sim-led-on);
+  box-shadow: 0 0 10px 3px var(--sim-led-glow);
 }
 
 .sim-buttons {
@@ -13892,7 +13904,7 @@ button.back {
   gap: 6px;
   padding: 6px 2px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-tile);
   background: transparent;
   color: inherit;
   font: inherit;
@@ -13903,7 +13915,7 @@ button.back {
 }
 
 .sim-button:focus-visible {
-  outline: 2px solid #f4efe7;
+  outline: 2px solid var(--sim-board-ink);
   outline-offset: 2px;
 }
 
@@ -13915,10 +13927,10 @@ button.back {
 .sim-button-cap {
   width: 34px;
   height: 34px;
-  border: 3px solid #c9c2b5;
+  border: 3px solid var(--sim-button-ring);
   border-radius: 50%;
-  background: #2b2b2b;
-  box-shadow: 0 3px 0 #0f2c1d;
+  background: var(--sim-button-cap);
+  box-shadow: 0 3px 0 var(--sim-board-edge);
 }
 
 .sim-button.is-down .sim-button-cap {

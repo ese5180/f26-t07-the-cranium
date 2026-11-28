@@ -22,6 +22,9 @@ const HISTORY_DATA = 'history.json';
 const VERSIONS_DATA = 'versions.json';
 // And release-notes.json, which it writes beside it (versions.test.mjs, release-notes.test.mjs).
 const RELEASE_NOTES_DATA = 'release-notes.json';
+// What the Simulate page's WebAssembly was built from (firmware/tests/host/sim/wasm_stamp.py): for make sim's
+// check, never fetched by the page.
+const SIMULATOR_STAMP = 'board-sim.json';
 // Leaflet 1.9.4, the map's library (map.js), as its npm package has it, and its licence: not the
 // console's own code, so checked by their digests below and kept out of the checks of the console's.
 const VENDORED = Object.freeze({
@@ -37,7 +40,7 @@ const assets = visible(new URL('assets/', SITE))
   .filter(
     (name) =>
       !name.startsWith('home.') &&
-      ![HISTORY_DATA, VERSIONS_DATA, RELEASE_NOTES_DATA].includes(name) &&
+      ![HISTORY_DATA, VERSIONS_DATA, RELEASE_NOTES_DATA, SIMULATOR_STAMP].includes(name) &&
       !Object.hasOwn(VENDORED, name)
   )
   .sort();
@@ -78,6 +81,7 @@ const ON_DEMAND = [
   'reports.js',
   'serial.js',
   'setup.js',
+  'simulate.js',
   'team.js',
   'telemetry.js',
   'vitals-page.js',
@@ -85,7 +89,13 @@ const ON_DEMAND = [
 // Imported by a page's script, so fetched with it and never on a cold load: the Apps page's QR encoder, and
 // the steps after a Bluetooth send, which the Bluetooth page imports.
 // And Board setup's serial recovery (recovery.js), which setup.js imports.
-const WITH_THEIR_PAGE = ['qrcode.js', 'recovery.js', 'updatewatch.js'];
+const WITH_THEIR_PAGE = ['board-sim.js', 'qrcode.js', 'recovery.js', 'updatewatch.js'];
+// A page script that loads an engine of its own when it starts, and nothing else on demand: the Simulate page's
+// board simulator, the firmware's code as WebAssembly (docs/board-simulator.md), 180 KB that no other page needs.
+const ENGINES = Object.freeze({ 'simulate.js': ['board-sim.js'] });
+// What an engine imports of its own: emscripten's loader asks Node for its module loader when it runs under Node
+// (the page's tests), behind ENVIRONMENT_IS_NODE, which a browser never takes.
+const ENGINE_IMPORTS = Object.freeze({ 'board-sim.js': ['"node:module"'] });
 const atOnce = assets.filter((name) => !ON_DEMAND.includes(name) && !WITH_THEIR_PAGE.includes(name));
 const styles = assets.filter((name) => name.endsWith('.css'));
 const read = (name) => readFileSync(new URL(name, SITE), 'utf8');
@@ -141,8 +151,13 @@ test('scripts import only each other, by relative path, and only app.js fetches 
         fetched.sort(),
         ON_DEMAND.map((file) => `'./${file}'`)
       );
-    else assert.deepEqual(fetched, [], `${name} must not import on demand`);
-    for (const file of name === 'app.js' ? ON_DEMAND : []) visit(file);
+    else
+      assert.deepEqual(
+        fetched,
+        ENGINE_IMPORTS[name] ?? (ENGINES[name] ?? []).map((file) => `'./${file}'`),
+        `${name} must not import on demand`
+      );
+    for (const file of name === 'app.js' ? ON_DEMAND : (ENGINES[name] ?? [])) visit(file);
     for (const match of source.matchAll(/^\s*(?:import|export)\s[^'"]*?from\s+'([^']+)'/gm)) {
       assert.match(match[1], /^\.\/[a-z]+\.js$/, `${name} imports ${match[1]}`);
       visit(match[1].slice(2));
@@ -249,6 +264,9 @@ test('nothing is fetched from anywhere else', () => {
     // Board setup's self-check hands its simulated board a download address under .invalid (RFC 2606), which
     // nothing can fetch: data for the board's CLOUD line, never a request.
     if (name === 'setup.js') others = others.replace(/'https:\/\/self-check\.example\.invalid\/firmware\/'/g, '');
+    // The board simulator's own simulated cloud names its download host under .invalid too, inside the
+    // WebAssembly's data (firmware/tests/host/sim/sim.h, SIM_URL_PREFIX): never a request.
+    if (name === 'board-sim.js') others = others.replace(/https:\/\/firmware\.sim\.invalid/g, '');
     assert.doesNotMatch(others.replace(namespaces, ''), /https?:\/\/[a-z0-9]/i, `${name} names another site`);
   }
   assert.doesNotMatch(css, /@import/);

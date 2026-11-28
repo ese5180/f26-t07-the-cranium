@@ -7,6 +7,7 @@
 #   scripts/firmware/upload-to-console.sh                                     binaries/latest.signed.bin
 #   scripts/firmware/upload-to-console.sh binaries/cranium-1.11.4-0.signed.bin  that image
 #   scripts/firmware/upload-to-console.sh <image> "notes for the release"
+#   scripts/firmware/upload-to-console.sh <image> "notes" <image>.sim.js      and its board simulator
 #
 # The release's note is the first paragraph of the version's entry in firmware/CHANGELOG.md, with the
 # note given here after it in brackets (scripts/firmware/build.sh gives the commit it built from). A version with
@@ -20,6 +21,10 @@
 # The console checks the signature itself and registers a version once. A version that is already
 # there with the same bytes counts as uploaded; with other bytes it is an error. The token is never
 # printed and never put on a command line.
+#
+# A board simulator given third (scripts/firmware/build.sh makes it, docs/board-simulator.md) goes up after
+# the image, for the console's Simulate page. Whatever becomes of it, the release's upload stands: a
+# console before 2.32.0 does not take one, and says so with a 404.
 #
 # Exit status: 0 uploaded or already there, 1 refused or failed, 2 no token, so nothing was tried.
 
@@ -36,12 +41,14 @@ die() {
 }
 
 case "${1:-}" in
-  -h|--help) sed -n '3,20p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h|--help) sed -n '3,25p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
 esac
 
 image="${1:-$REPO_DIR/binaries/latest.signed.bin}"
 notes="${2:-Uploaded by scripts/firmware/upload-to-console.sh}"
+simulator="${3:-}"
 [ -f "$image" ] || die "no image at $image"
+[ -z "$simulator" ] || [ -f "$simulator" ] || die "no board simulator at $simulator"
 command -v curl > /dev/null || die "curl was not found"
 command -v python3 > /dev/null || die "python3 was not found"
 
@@ -122,6 +129,13 @@ elif command == 'sha256':
     release = data.get('release') if isinstance(data, dict) else None
     value = release.get('sha256') if isinstance(release, dict) else None
     print(value if isinstance(value, str) and re.fullmatch(r'[0-9a-f]{64}', value) else '')
+elif command == 'simulator':
+    # The body of a board simulator's upload: its bytes, base64 encoded.
+    path, out = args
+    with open(path, 'rb') as file:
+        data = file.read()
+    with open(out, 'w', encoding='utf-8') as file:
+        json.dump({'data': base64.b64encode(data).decode('ascii')}, file)
 elif command == 'error':
     data = load(args[0])
     error = data.get('error') if isinstance(data, dict) else None
@@ -194,11 +208,30 @@ api() {
   http_status="$(curl "${args[@]}" "$console_url/api/t$path" 2> "$work/curl.err")" || http_status=000
 }
 
+encoded="$(python3 -I -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$version")"
+
+# The release's board simulator, after the release: never a reason for the upload to fail.
+upload_simulator() {
+  [ -n "$simulator" ] || return 0
+  py simulator "$simulator" "$work/simulator.json" || {
+    echo "warning: $simulator could not be read: the release has no simulator." >&2
+    return 0
+  }
+  api POST "/firmware/$encoded/simulator" "$work/simulator.json"
+  case "$http_status" in
+    201) echo "Uploaded its board simulator, for the console's Simulate page." ;;
+    200) echo "Its board simulator is on the console already." ;;
+    404) echo "The console takes no board simulator for it (it does from console 2.32.0): the release has none." ;;
+    *) echo "warning: the board simulator was not uploaded ($http_status): $(py error "$reply" 2> /dev/null)" >&2 ;;
+  esac
+}
+
 echo "Uploading firmware $version to the console."
 api POST /firmware "$work/body.json"
 case "$http_status" in
   201)
     echo "Uploaded release $version. It is on the console's Firmware page; no board gets it until it is deployed."
+    upload_simulator
     exit 0 ;;
   000)
     die "the console at $console_url could not be reached" "$(tr -cd '\40-\176' < "$work/curl.err" | head -c 300)" ;;
@@ -207,10 +240,10 @@ case "$http_status" in
       "It is unknown, revoked or expired. Make a new one on the console: Developer > API tokens." ;;
   409)
     # Already registered: only the same bytes count as uploaded.
-    encoded="$(python3 -I -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$version")"
     api GET "/firmware/$encoded"
     if [ "$http_status" = 200 ] && [ "$(py sha256 "$reply")" = "$sha256" ]; then
       echo "Release $version is already on the console, with these same bytes."
+      upload_simulator
       exit 0
     fi
     die "the console already has a release $version, with other bytes" \

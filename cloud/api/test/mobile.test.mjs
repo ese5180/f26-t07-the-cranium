@@ -266,6 +266,15 @@ const ROUTES = [
   { route: 'GET /api/firmware/{version}', path: `/api/firmware/${V}`, status: 200, phone: true },
   { route: 'GET /api/firmware/{version}/image', path: `/api/firmware/${V}/image`, status: 200, phone: true },
   { route: 'GET /api/pairing/{name}', path: '/api/pairing/Cranium-1A2B', status: 200, phone: true },
+  // A release's board simulator (handlers/firmware.mjs): none uploaded in this world, and an empty one refused.
+  { route: 'GET /api/firmware/{version}/simulator', path: `/api/firmware/${V}/simulator`, status: 404, phone: true },
+  {
+    route: 'POST /api/firmware/{version}/simulator',
+    path: `/api/firmware/${V}/simulator`,
+    status: 400,
+    phone: true,
+    body: { data: '' },
+  },
   {
     route: 'POST /api/firmware/{version}/revoke',
     path: `/api/firmware/${V}/revoke`,

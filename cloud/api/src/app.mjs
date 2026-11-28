@@ -91,7 +91,7 @@ import { createDbHandlers } from './handlers/db.mjs';
 import { createDeploymentHandlers } from './handlers/deployments.mjs';
 import { createDeviceHandlers } from './handlers/devices.mjs';
 import { createEventHandlers } from './handlers/events.mjs';
-import { UPLOAD_BODY_LIMIT, createFirmwareHandlers } from './handlers/firmware.mjs';
+import { SIMULATOR_BODY_LIMIT, UPLOAD_BODY_LIMIT, createFirmwareHandlers } from './handlers/firmware.mjs';
 import { createPiImageHandlers } from './handlers/pi-images.mjs';
 import { createGoldenHandlers } from './handlers/golden.mjs';
 import { createFleetHandlers } from './handlers/fleet.mjs';
@@ -504,6 +504,13 @@ export function createApp({
       { action: 'firmware.bluetooth_send', maxBody: SMALL_BODY_LIMIT },
       atBoard
     ),
+    // A release's board simulator (handlers/firmware.mjs, docs/board-simulator.md): scripts/firmware/build.sh
+    // uploads it beside the image, with a token; the Simulate page reads it.
+    route('POST', '/api/firmware/{version}/simulator', firmware.simulator, {
+      action: 'firmware.simulator',
+      maxBody: SIMULATOR_BODY_LIMIT,
+    }),
+    route('GET', '/api/firmware/{version}/simulator', firmware.simulatorFile),
     route('POST', '/api/firmware/{version}/revoke', firmware.revoke, {
       action: 'firmware.revoke',
       maxBody: SMALL_BODY_LIMIT,

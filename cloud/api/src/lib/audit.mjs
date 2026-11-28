@@ -90,6 +90,8 @@ export const ACTIONS = Object.freeze([
   'schedule.start',
   'device.seen',
   'firmware.notes',
+  // A release's board simulator, uploaded beside its image (handlers/firmware.mjs, docs/board-simulator.md).
+  'firmware.simulator',
   // Golden image promotion (handlers/golden.mjs, console 2.27.7): a release's signed record, and a promotion.
   'firmware.golden_record',
   'golden.promote',
