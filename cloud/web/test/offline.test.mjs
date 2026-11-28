@@ -340,6 +340,27 @@ test('the relay is there only where the app offers it', () => {
   assert.match(words(view(w)), /Relay for this board/);
 });
 
+test('the relay asks for the passkey, and a failed pairing is said with the relay off', async () => {
+  const w = relayWorld();
+  const relay = w.flow.relay;
+  relay.setWanted(THING);
+  await relay.start();
+
+  w.emit('ble.relay.state', { state: 'pairing', thing: THING, bytesUp: 0, bytesDown: 0, error: null });
+  assert.equal(relay.relay.state, 'pairing');
+  assert.equal(off.relayWords(relay.relay), `Pairing with ${THING}: type its passkey when the phone asks`);
+  assert.match(words(view(w)), /type its passkey when the phone asks/);
+  assert.match(words(view(w)), /Stop relaying/);
+
+  // The app ends the relay itself on a failed pairing: the page says why, and offers to start again.
+  const why = 'The board did not pair. Start the relay again and type the passkey that Board setup showed.';
+  w.emit('ble.relay.state', { state: 'stopped', thing: THING, bytesUp: 0, bytesDown: 0, error: why });
+  assert.equal(relay.relay.state, 'stopped');
+  assert.match(words(view(w)), /The board did not pair/);
+  assert.match(words(view(w)), /Relay for this board/);
+  assert.doesNotMatch(words(view(w)), /Stop relaying/);
+});
+
 test('the relay starts for the board named, and says when it relays', async () => {
   const w = relayWorld();
   const relay = w.flow.relay;
