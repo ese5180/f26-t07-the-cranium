@@ -300,8 +300,8 @@ test("the site serves the console's own core.js, views.js and app.css, byte for 
 test('the page has no inline script, style or handler, and refers only to its own files', () => {
   assert.doesNotMatch(page, /<style[\s>]|\sstyle\s*=|\son[a-z]+\s*=|javascript:/i);
   // Browsers also end a script at '</script >' or '</script foo>', but not at '</scriptx>':
-  // after '</script' the end tag needs whitespace, '/' or '>'.
-  const scriptElements = /<script\b([^>]*)>([\s\S]*?)<\/script(?:[\s/][^>]*)?>/gi;
+  // after '</script' the end tag needs HTML whitespace (tab, LF, FF, CR, space), '/' or '>'.
+  const scriptElements = /<script\b([^>]*)>([\s\S]*?)<\/script(?:[\t\n\f\r /][^>]*)?>/gi;
   assert.deepEqual(
     [...'<script>a()</script ><script>b()</script foo><script>c()</scriptx>d()</script/>'.matchAll(scriptElements)].map(
       (match) => match[2]

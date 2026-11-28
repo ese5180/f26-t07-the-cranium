@@ -158,8 +158,8 @@ test('the page has no inline script, style or event handler', () => {
   assert.doesNotMatch(page, /\son[a-z]+\s*=/i);
   assert.doesNotMatch(page, /javascript:/i);
   // Browsers also end a script at '</script >' or '</script foo>', but not at '</scriptx>':
-  // after '</script' the end tag needs whitespace, '/' or '>'.
-  const scriptElements = /<script\b([^>]*)>([\s\S]*?)<\/script(?:[\s/][^>]*)?>/gi;
+  // after '</script' the end tag needs HTML whitespace (tab, LF, FF, CR, space), '/' or '>'.
+  const scriptElements = /<script\b([^>]*)>([\s\S]*?)<\/script(?:[\t\n\f\r /][^>]*)?>/gi;
   assert.deepEqual(
     [...'<script>a()</script ><script>b()</script foo><script>c()</scriptx>d()</script/>'.matchAll(scriptElements)].map(
       (match) => match[2]
