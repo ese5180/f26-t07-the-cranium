@@ -316,6 +316,15 @@ test('deploy.sh tells the commit and which deployed files differ from it', () =>
     place(path, text);
     assert.ok(state('source_changes').out.includes(path), path);
   }
+  // New files count even with git set to hide untracked files.
+  const hidden = inScript('deploy.sh', `REPO_DIR=${repo}; source_changes`, {
+    GIT_CONFIG_GLOBAL: '/dev/null',
+    GIT_CONFIG_NOSYSTEM: '1',
+    GIT_CONFIG_COUNT: '1',
+    GIT_CONFIG_KEY_0: 'status.showUntrackedFiles',
+    GIT_CONFIG_VALUE_0: 'no',
+  });
+  assert.ok(hidden.out.includes('cloud/web/src/new.mjs'), hidden.out);
   // Except the history file, which this script writes from the commits themselves.
   const before = state('source_changes').out;
   place('cloud/web/src/site/assets/history.json', '{}\n');
@@ -374,6 +383,10 @@ test('deploy.sh deploys only a commit of prod that is on main, with cloud/ and f
   place('firmware/keys/fw_signing_pub.pem');
   place('firmware/keys/golden_promote_pub.pem');
   place('.gitignore', '/cloud/.deploy/\n');
+  // deploy.sh itself, as a checkout has it, and what its check_sources looks for.
+  place('cloud/deploy.sh', readFileSync(join(CLOUD, 'deploy.sh'), 'utf8'));
+  place('cloud/api/src/index.mjs');
+  place('cloud/web/src/server.mjs');
   const one = commit('one');
   git(clone, 'push', '-q', 'origin', 'HEAD:main', 'HEAD:prod');
   place('cloud/web/src/site/index.html', 'two\n');
@@ -384,6 +397,11 @@ test('deploy.sh deploys only a commit of prod that is on main, with cloud/ and f
   passes("prod's tip");
   at(two);
   refused('is not on the prod branch', "main's tip, before prod moves to it");
+  // deploy.sh runs the check itself, before its first AWS call.
+  const run = bash([join(clone, 'cloud/deploy.sh')], quiet);
+  assert.equal(run.status, 1, run.out);
+  assert.ok(run.err.includes('is not on the prod branch'), run.err);
+  assert.deepEqual(run.calls, [], 'an AWS call before the check');
   git(clone, 'push', '-q', 'origin', `${two}:prod`);
   passes('once prod moved to it');
   at(one);
@@ -398,10 +416,31 @@ test('deploy.sh deploys only a commit of prod that is on main, with cloud/ and f
   at(two);
   passes('an older commit of prod that is on main');
 
-  // What would be packaged or become a stack parameter counts, new files too; ignored files and the rest do not.
+  // What would be packaged or become a stack parameter counts: new files too, even with git set to hide them, and
+  // ignored files in what is packaged. Other ignored files, the JSON deploy.sh writes itself, and the rest do not.
   place('cloud/web/src/site/notes.html');
   refused('not committed', 'an untracked file in cloud/');
+  const hide = { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'status.showUntrackedFiles', GIT_CONFIG_VALUE_0: 'no' };
+  assert.equal(check(hide).status, 1, 'an untracked file in cloud/web/src/, with git set not to show untracked files');
   rmSync(join(clone, 'cloud/web/src/site/notes.html'));
+  place('firmware/keys/other_pub.pem');
+  assert.equal(check(hide).status, 1, 'an untracked key in firmware/keys/, with git set not to show untracked files');
+  rmSync(join(clone, 'firmware/keys/other_pub.pem'));
+  writeFileSync(join(clone, '.git/info/exclude'), '*.local.json\n/cloud/api/src/versions.json\n');
+  place('cloud/web/src/site/assets/notes.local.json', '{}\n');
+  refused('not committed', 'an ignored file in cloud/web/src/, which the package holds');
+  rmSync(join(clone, 'cloud/web/src/site/assets/notes.local.json'));
+  place('cloud/api/src/versions.json', '{}\n');
+  passes('the versions file deploy.sh writes itself');
+  rmSync(join(clone, 'cloud/api/src/versions.json'));
+  // A .git that is not a checkout: git reads the folder as part of the checkout around it.
+  const nested = join(clone, 'nested');
+  mkdirSync(join(nested, '.git'), { recursive: true });
+  const around = check({}, nested);
+  assert.equal(around.status, 1, around.out);
+  assert.ok(around.err.includes('of another checkout'), around.err);
+  assert.equal(inScript('deploy.sh', `REPO_DIR='${nested}'; source_commit`, quiet).out.trim(), 'unknown');
+  rmSync(nested, { recursive: true });
   place('firmware/keys/golden_promote_pub.pem', 'changed\n');
   refused('not committed', 'an edited key in firmware/keys/');
   git(clone, 'checkout', '--', 'firmware/keys');
