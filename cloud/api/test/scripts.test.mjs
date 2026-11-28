@@ -4,7 +4,16 @@
 
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -416,10 +425,23 @@ test('deploy.sh deploys only a commit of prod that is on main, with cloud/ and f
     assert.equal(unpacked.status, 0, unpacked.err);
     assert.ok(unpacked.err.includes('warning: this copy is not a git checkout'), dir);
     assert.ok(!unpacked.out.includes('which is on prod'), dir);
+    // Nor is the commit of a checkout around it the one deployed.
+    assert.equal(inScript('deploy.sh', `REPO_DIR='${dir}'; source_commit`, quiet).out.trim(), 'unknown', dir);
   }
 
-  // No origin to ask.
+  // A .git that git cannot read is no unpacked copy: a worktree whose main clone moved is refused.
   at(two);
+  const worktree = join(root, 'worktree');
+  git(clone, 'worktree', 'add', '-q', '--detach', worktree, two);
+  const before = check({}, worktree);
+  assert.equal(before.status, 0, before.err);
+  renameSync(clone, `${clone}-moved`);
+  const unreadable = check({}, worktree);
+  assert.equal(unreadable.status, 1, unreadable.out);
+  assert.ok(unreadable.err.includes('git cannot read this checkout'), unreadable.err);
+  renameSync(`${clone}-moved`, clone);
+
+  // No origin to ask.
   git(clone, 'remote', 'rename', 'origin', 'upstream');
   refused('could not fetch prod and main', 'no origin');
 });

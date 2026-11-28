@@ -378,13 +378,21 @@ esac
 set +e
 # Boards get releases built from prod (docs/release-flow.md); a build from anything else still uploads, with a
 # note on the terminal and in the release's notes, which the Firmware page shows where Deploy is pressed. The
-# fetch asks for nothing (no password or passphrase prompt) and gives up on a slow connection; when it cannot
-# reach origin, the note is left out and the upload goes on as before.
-if GIT_TERMINAL_PROMPT=0 \
+# fetch asks for nothing (no password or passphrase prompt) and gives up on a slow connection. When it cannot
+# reach origin, or prod is gone there, the prod fetched last is compared; with none, the note says that prod
+# could not be checked. The upload goes on either way.
+prod_ref=prod
+GIT_TERMINAL_PROMPT=0 \
   GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-$(git -C "$REPO_DIR" config core.sshCommand 2>/dev/null || echo ssh)} -o BatchMode=yes -o ConnectTimeout=10" \
-  git -C "$REPO_DIR" fetch -q origin +refs/heads/prod:refs/remotes/origin/prod 2>/dev/null &&
-  ! git -C "$REPO_DIR" merge-base --is-ancestor HEAD refs/remotes/origin/prod; then
-  echo "Note: $(git -C "$REPO_DIR" rev-parse --short HEAD) is not on prod. Deploy this release to a board only for a test;"
+  git -C "$REPO_DIR" fetch -q origin +refs/heads/prod:refs/remotes/origin/prod 2>/dev/null ||
+  prod_ref="the prod fetched last (prod could not be fetched from origin)"
+built_at="$(git -C "$REPO_DIR" rev-parse --short HEAD 2>/dev/null || echo "this build")"
+if ! git -C "$REPO_DIR" rev-parse -q --verify refs/remotes/origin/prod > /dev/null 2>&1; then
+  echo "Note: could not check whether $built_at is on prod: none was ever fetched from origin. Deploy this release to a"
+  echo "      board only for a test; releases for the fleet are built from a checkout of prod (docs/release-flow.md)."
+  notes="$notes; not checked against prod, for a test on one board"
+elif ! git -C "$REPO_DIR" merge-base --is-ancestor HEAD refs/remotes/origin/prod 2>/dev/null; then
+  echo "Note: $built_at is not on $prod_ref. Deploy this release to a board only for a test;"
   echo "      releases for the fleet are built from a checkout of prod (docs/release-flow.md)."
   notes="$notes; not on prod, for a test on one board"
 fi
