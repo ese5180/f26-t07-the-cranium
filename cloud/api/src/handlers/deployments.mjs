@@ -29,6 +29,7 @@
 import { conflict, describeError, field, notFound, unprocessable } from '../http.mjs';
 import { boardsValue, change } from '../lib/audit.mjs';
 import { DEFAULT_CANARY_MINUTES, MAX_CANARY_MINUTES, MIN_CANARY_MINUTES, requireWhole } from '../lib/fleet.mjs';
+import { parseGoldenJobId } from '../lib/golden.mjs';
 import {
   EXECUTION_STATUSES,
   IN_PROGRESS_TIMEOUT_MIN,
@@ -456,11 +457,14 @@ export function createDeploymentHandlers(
   }
 
   /**
-   * Cancel, with force, every deployment of a version that is not over. Used when a
-   * release is revoked. One job that cannot be cancelled does not stop the others.
+   * Cancel, with force, every deployment of a version that is not over, and every golden
+   * image promotion of it (gold-*, lib/golden.mjs). Used when a release is revoked: a board
+   * that has not taken its promotion yet, offline or not polled, would otherwise take it
+   * later and seal the revoked release as its golden image. One job that cannot be
+   * cancelled does not stop the others.
    *
-   * Returns { cancelled, failed }: the deployments this call cancelled, and those
-   * with a board that could not be confirmed as stopped.
+   * Returns { cancelled, promotions, failed }: the deployments and the promotions this call
+   * cancelled, and the jobs of either kind with a board that could not be confirmed as stopped.
    *
    * AWS documents what a forced cancellation does to a job that is in progress: its
    * boards are stopped, a few seconds later, and a board looks at its job once more
@@ -479,11 +483,13 @@ export function createDeploymentHandlers(
    * settles it.
    */
   async function cancelUnfinished(version, comment) {
-    const jobs = (await listedJobs({ fresh: true }))
-      .filter((job) => parseJobId(job.jobId).version === version)
+    const jobs = (await aws.listJobs())
+      .filter((job) => (parseJobId(job.jobId) ?? parseGoldenJobId(job.jobId))?.version === version)
       .sort((a, b) => (a.jobId < b.jobId ? -1 : 1));
     const cancelled = [];
+    const promotions = [];
     const failed = [];
+    const done = (jobId) => (parseGoldenJobId(jobId) !== null ? promotions : cancelled).push(jobId);
     await mapLimit(jobs, MAX_IN_FLIGHT, async (job) => {
       try {
         if (job.status === 'COMPLETED' || job.status === 'DELETION_IN_PROGRESS') return;
@@ -499,12 +505,12 @@ export function createDeploymentHandlers(
         forget(job.jobId);
         if (!result.ok && result.reason === 'not_found') return;
         if (result.ok && !cancelledBefore) {
-          cancelled.push(job.jobId);
+          done(job.jobId);
           return;
         }
         const [after, left] = await Promise.all([aws.describeJob(job.jobId), openExecutions(job.jobId)]);
         if ((after === null || OVER.includes(after.status)) && left.length === 0) {
-          if (result.ok) cancelled.push(job.jobId);
+          if (result.ok) done(job.jobId);
           return;
         }
         failed.push(job.jobId);
@@ -522,7 +528,7 @@ export function createDeploymentHandlers(
       }
     });
     listing = null;
-    return { cancelled: cancelled.sort(), failed: failed.sort() };
+    return { cancelled: cancelled.sort(), promotions: promotions.sort(), failed: failed.sort() };
   }
 
   /**

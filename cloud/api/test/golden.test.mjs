@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { test } from 'node:test';
 
+import { releaseKey } from '../src/handlers/firmware.mjs';
 import { RECORD_SIZE, buildGoldenJobId, parseGoldenJobId, parseRecord, readGolden } from '../src/lib/golden.mjs';
 import { parseVersion } from '../src/lib/mcuboot.mjs';
 import { readReported } from '../src/lib/shadow.mjs';
@@ -286,6 +287,61 @@ test('a promotion goes to registered boards only, and never of a revoked release
   const response = await promote('1.19.3+0', [THING]);
   assert.equal(response.status, 409);
   assert.equal(response.body.error.code, 'release_revoked');
+});
+
+test('revoking a release also stops its golden promotion that a board has not taken yet', async () => {
+  const { release, uploadRecord, recordFor, promote, call, fake, manager } = setup();
+  await release('1.19.3+0');
+  await uploadRecord('1.19.3+0', recordFor('1.19.3+0', 1));
+  const promoted = await promote('1.19.3+0', [THING]);
+  assert.equal(promoted.status, 201, JSON.stringify(promoted.body));
+  const { id } = promoted.body.promotion;
+
+  const revoked = await call('POST', `/api/firmware/${encodeURIComponent('1.19.3+0')}/revoke`, {
+    as: manager,
+    body: { reason: 'bad build' },
+  });
+  assert.equal(revoked.status, 200, JSON.stringify(revoked.body));
+
+  // The board was offline; it comes back and asks for its next job.
+  const next = fake.device(THING).nextJob();
+  assert.equal(next, null, `the board is still offered ${next?.jobId}: it would seal the revoked release as golden`);
+
+  assert.deepEqual(revoked.body.promotions, [id]);
+  // The deployments it cancelled are still those alone.
+  assert.deepEqual(revoked.body.cancelled, []);
+  const job = fake.jobs.get(id);
+  assert.deepEqual([job.status, job.forceCanceled, job.reasonCode], ['CANCELED', true, 'RELEASE_REVOKED']);
+});
+
+test('a release revoked while its promotion is being created wins', async () => {
+  const { release, uploadRecord, recordFor, promote, fake, manager } = setup();
+  await release('1.19.3+0');
+  await uploadRecord('1.19.3+0', recordFor('1.19.3+0', 1));
+  const original = fake.createJob;
+  // The release is revoked by someone else just after the job was created, too late for the revocation to see it.
+  fake.createJob = async (input) => {
+    const result = await original(input);
+    await fake.markReleaseRevoked({
+      sk: releaseKey(parseVersion('1.19.3+0')),
+      revoked: { by: { sub: 'x', email: '' }, at: 'now', reason: 'r' },
+    });
+    return result;
+  };
+  const response = await promote('1.19.3+0', [THING]);
+  fake.createJob = original;
+
+  assert.equal(response.status, 409, JSON.stringify(response.body));
+  assert.equal(response.body.error.code, 'release_revoked');
+  const [job] = [...fake.jobs.values()];
+  assert.ok(parseGoldenJobId(job.jobId) !== null);
+  assert.deepEqual(
+    [job.status, job.forceCanceled, job.reasonCode, job.comment],
+    ['CANCELED', true, 'RELEASE_REVOKED', manager.sub]
+  );
+  assert.equal(fake.device(THING).nextJob(), null);
+  const entry = fake.auditLog().at(-1);
+  assert.deepEqual([entry.target, entry.outcome, entry.detail.code], [job.jobId, 'rejected', 'release_revoked']);
 });
 
 test("a board's golden image is on its page and in the list of boards", async () => {

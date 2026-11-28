@@ -9,10 +9,13 @@ were given later, from the history; each names its commit.
 
 ## 2.31.3
 
-What a board says it is now comes before what its thing says in every case, a type the console does not know included, as the fleet already had it. No live board is affected: the fleet asks the board first and keeps its word, and no page shows anything new.
+Revoking a release now also cancels its golden image promotions that a board has not taken yet: a board that was offline no longer comes back, takes the promotion and makes the revoked release its golden image. A promotion made in the same moment as the revocation is cancelled too. What a board says it is also comes before what its thing says in every case, as the fleet already had it.
 
-- `resolveBoard({ shadow, attributes })` in `lib/boards.mjs` checks the board's own unknown type before the thing's known one, the order of `handlers/fleet.mjs` ("What the board says in its diagnostics wins"); before, given both, it took the thing's (from the review of 2.31.2, #326).
-- Tests: a board that reports a type the console does not know keeps it although its thing says `nrf7002dk`.
+- Revoke (#328): `cancelUnfinished` in `handlers/deployments.mjs` cancels, with force, the release's open `gold-*` jobs (`parseGoldenJobId`) as well as its deployments, one listing for both; it saw `cranium-*` jobs only, so a queued promotion stayed queued for as long as its board was away. A promotion that cannot be confirmed as stopped counts toward `revoke_incomplete`, so the revocation is recorded as enforced only once both kinds are done. The answer names the promotions it cancelled in `promotions`; `cancelled`, and the activity log's count, are still the deployments.
+- Promotion (#328): `POST /api/golden/promotions` reads the release again once its job exists, as a deployment does, and cancels the job with force if the release was revoked meanwhile (`release_revoked`). A release it cannot read again counts as revoked, since no bucket stands between a promotion's record and a board.
+- IAM: none needed; the API role already cancels `gold-*` jobs (`CancelAndReadDeployments`, checked in `infra.test.mjs`).
+- `resolveBoard({ shadow, attributes })` in `lib/boards.mjs` checks the board's own unknown type before the thing's known one, the order of `handlers/fleet.mjs` ("What the board says in its diagnostics wins"); before, given both, it took the thing's (from the review of 2.31.2, #326). No live path reached it.
+- Tests: a revoked release's queued promotion is cancelled and no longer offered to its board; a release revoked while its promotion is made wins; a board that reports a type the console does not know keeps it although its thing says `nrf7002dk`.
 - API only: the iPhone, Android and desktop apps host the same pages and do not change.
 
 ## 2.31.2

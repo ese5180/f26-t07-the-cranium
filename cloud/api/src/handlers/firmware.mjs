@@ -44,6 +44,7 @@ import {
   releaseLayout,
 } from '../lib/boards.mjs';
 import { change } from '../lib/audit.mjs';
+import { parseGoldenJobId } from '../lib/golden.mjs';
 import { ImageError, compareVersions, formatVersion, validateImage } from '../lib/mcuboot.mjs';
 import {
   MAX_NOTES,
@@ -210,10 +211,12 @@ function revokeIncomplete(version, steps, unconfirmed) {
     if (unconfirmed.length === 0) {
       open.push('its deployments could not be checked');
     } else {
+      // A golden image promotion is cancelled with the deployments; then they are jobs.
+      const kind = unconfirmed.some((id) => parseGoldenJobId(id) !== null) ? 'job' : 'deployment';
       const which =
         unconfirmed.length > 3
-          ? `${unconfirmed.length} deployments`
-          : `${unconfirmed.length === 1 ? 'deployment' : 'deployments'} ${unconfirmed.join(', ')}`;
+          ? `${unconfirmed.length} ${kind}s`
+          : `${unconfirmed.length === 1 ? kind : `${kind}s`} ${unconfirmed.join(', ')}`;
       open.push(`${which} could not be confirmed as stopped (a board may still be at work)`);
     }
   }
@@ -492,12 +495,15 @@ export function createFirmwareHandlers({ aws, config, now, log }, { deployments,
         failed('tag', error);
       }
 
-      // 3. The deployments: boards that have not installed it yet stop before they do.
+      // 3. The deployments: boards that have not installed it yet stop before they do. And its golden
+      // image promotions: a board that has not taken one yet never seals the revoked release as golden.
       let cancelled = [];
+      let promotions = [];
       let unconfirmed = [];
       try {
         const result = await deployments.cancelUnfinished(version.text, actor.sub);
         cancelled = result.cancelled;
+        promotions = result.promotions;
         unconfirmed = result.failed;
         if (unconfirmed.length > 0) incomplete.push('cancel');
       } catch (error) {
@@ -543,7 +549,7 @@ export function createFirmwareHandlers({ aws, config, now, log }, { deployments,
         }
       }
       release ??= { ...existing, status: 'revoked', revoked: { ...(existing.revoked ?? revoked), enforcedAt } };
-      return { body: { release, cancelled } };
+      return { body: { release, cancelled, promotions } };
     },
   };
 }

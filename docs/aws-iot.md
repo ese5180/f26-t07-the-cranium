@@ -336,7 +336,8 @@ function. `cloud/logs.sh signin` shows its invocations.
   that already started stop before installing.
 - **Revoke.** Marks a release as bad: no new deployments, running deployments of it are
   cancelled, and its file is tagged so that S3 refuses every download, including links
-  that were already issued.
+  that were already issued. Its golden image promotions that a board has not taken yet are
+  cancelled too (from console 2.31.3), so no board makes a revoked release its golden image.
 - **Activity.** Every upload, deployment, cancellation and revocation that reaches the API
   function, with the person it names and whether it was allowed, and every API token made or
   revoked. A change made with an API token names the token's owner and the token's ID. Entries

@@ -266,6 +266,24 @@ export function createGoldenHandlers({ aws, config, now, randomHex }, { devices,
       if (id === null) throw new Error('No free job id after three attempts');
       entry.target = id;
       change(entry, 'promotion', null, id);
+
+      // The release may have been revoked while this request was running. Revoking cancels the promotions
+      // it can see; this one may have appeared too late for that. Unlike a deployment's image, which the
+      // bucket refuses once revoked, nothing else stands between the record and a board, so a release that
+      // cannot be read again counts as revoked.
+      let current = null;
+      try {
+        current = releaseFromItem(await aws.getRelease(releaseKey(version.parts)));
+      } catch {
+        // Left null: treated as revoked, below.
+      }
+      if (current === null || current.status !== 'active') {
+        await aws.cancelJob({ jobId: id, force: true, reasonCode: 'RELEASE_REVOKED', comment: actor.sub });
+        if (current === null) {
+          throw new Error(`Release ${version.text} could not be read again; promotion ${id} was cancelled`);
+        }
+        throw conflict('release_revoked', `Release ${version.text} was revoked just now; the promotion was cancelled.`);
+      }
       return { status: 201, body: { promotion: await summaryOf(id) } };
     },
 
