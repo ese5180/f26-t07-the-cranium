@@ -76,6 +76,27 @@ function record({ version, size, hash, counter, key = goldenKey.privateKey }) {
   return out;
 }
 
+/**
+ * Runs `request` with the release 1.19.3+0 revoked by someone else just after its job is created: too
+ * late for that revocation's listing to see the job.
+ */
+async function revokedWhileMade(fake, request) {
+  const create = fake.createJob;
+  fake.createJob = async (input) => {
+    const result = await create(input);
+    await fake.markReleaseRevoked({
+      sk: releaseKey(parseVersion('1.19.3+0')),
+      revoked: { by: { sub: 'x', email: '' }, at: 'now', reason: 'r' },
+    });
+    return result;
+  };
+  try {
+    return await request();
+  } finally {
+    fake.createJob = create;
+  }
+}
+
 function setup({ golden = true } = {}) {
   const env = { SIGNING_PUBLIC_KEY_B64: imageKeyDer.toString('base64') };
   if (golden) env.GOLDEN_PUBLIC_KEY_B64 = goldenKeyDer.toString('base64');
@@ -322,18 +343,7 @@ test('a release revoked while its promotion is being created wins', async () => 
   const { release, uploadRecord, recordFor, promote, fake, manager } = setup();
   await release('1.19.3+0');
   await uploadRecord('1.19.3+0', recordFor('1.19.3+0', 1));
-  const original = fake.createJob;
-  // The release is revoked by someone else just after the job was created, too late for the revocation to see it.
-  fake.createJob = async (input) => {
-    const result = await original(input);
-    await fake.markReleaseRevoked({
-      sk: releaseKey(parseVersion('1.19.3+0')),
-      revoked: { by: { sub: 'x', email: '' }, at: 'now', reason: 'r' },
-    });
-    return result;
-  };
-  const response = await promote('1.19.3+0', [THING]);
-  fake.createJob = original;
+  const response = await revokedWhileMade(fake, () => promote('1.19.3+0', [THING]));
 
   assert.equal(response.status, 409, JSON.stringify(response.body));
   assert.equal(response.body.error.code, 'release_revoked');
@@ -346,6 +356,68 @@ test('a release revoked while its promotion is being created wins', async () => 
   assert.equal(fake.device(THING).nextJob(), null);
   const entry = fake.auditLog().at(-1);
   assert.deepEqual([entry.target, entry.outcome, entry.detail.code], [job.jobId, 'rejected', 'release_revoked']);
+});
+
+test('a promotion whose own cancel is throttled says so with its id, and revoking again stops it', async () => {
+  const { release, uploadRecord, recordFor, promote, call, fake, manager } = setup();
+  await release('1.19.3+0');
+  await uploadRecord('1.19.3+0', recordFor('1.19.3+0', 1));
+  const cancel = fake.cancelJob;
+  fake.cancelJob = async () => {
+    throw Object.assign(new Error('CancelJob: Rate exceeded'), { name: 'AwsError', code: 'throttled' });
+  };
+  const response = await revokedWhileMade(fake, () => promote('1.19.3+0', [THING]));
+  fake.cancelJob = cancel;
+
+  const [job] = [...fake.jobs.values()];
+  assert.equal(response.status, 500, JSON.stringify(response.body));
+  assert.equal(response.body.error.code, 'revoke_incomplete');
+  assert.match(response.body.error.message, new RegExp(`promotion ${job.jobId} could not be cancelled`));
+  assert.match(response.body.error.message, /Revoke it again to finish/);
+  // Still live: nothing else has cancelled it.
+  assert.equal(fake.device(THING).nextJob()?.jobId, job.jobId);
+
+  const again = await call('POST', `/api/firmware/${encodeURIComponent('1.19.3+0')}/revoke`, {
+    as: manager,
+    body: { reason: 'bad build' },
+  });
+  assert.equal(again.status, 200, JSON.stringify(again.body));
+  assert.equal(fake.jobs.get(job.jobId).status, 'CANCELED');
+  assert.equal(fake.device(THING).nextJob(), null);
+});
+
+test('a promotion whose own cancel is refused never says it was cancelled', async () => {
+  const { release, uploadRecord, recordFor, promote, fake } = setup();
+  await release('1.19.3+0');
+  await uploadRecord('1.19.3+0', recordFor('1.19.3+0', 1));
+  const cancel = fake.cancelJob;
+  fake.cancelJob = async () => ({ ok: false, reason: 'refused', detail: 'InvalidRequestException' });
+  const response = await revokedWhileMade(fake, () => promote('1.19.3+0', [THING]));
+  fake.cancelJob = cancel;
+
+  const [job] = [...fake.jobs.values()];
+  assert.equal(response.status, 500, JSON.stringify(response.body));
+  assert.equal(response.body.error.code, 'revoke_incomplete');
+  assert.doesNotMatch(response.body.error.message, /was cancelled/);
+  assert.match(response.body.error.message, new RegExp(job.jobId));
+  assert.equal(fake.device(THING).nextJob()?.jobId, job.jobId);
+});
+
+test('a promotion whose own cancel is refused because the revocation cancelled it first says cancelled', async () => {
+  const { release, uploadRecord, recordFor, promote, fake } = setup();
+  await release('1.19.3+0');
+  await uploadRecord('1.19.3+0', recordFor('1.19.3+0', 1));
+  const cancel = fake.cancelJob;
+  fake.cancelJob = async (input) => {
+    await cancel(input);
+    return { ok: false, reason: 'refused', detail: 'InvalidRequestException' };
+  };
+  const response = await revokedWhileMade(fake, () => promote('1.19.3+0', [THING]));
+  fake.cancelJob = cancel;
+
+  assert.equal(response.status, 409, JSON.stringify(response.body));
+  assert.equal(response.body.error.code, 'release_revoked');
+  assert.equal(fake.device(THING).nextJob(), null);
 });
 
 test("a board's golden image is on its page and in the list of boards", async () => {

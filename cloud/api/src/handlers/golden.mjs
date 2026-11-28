@@ -20,7 +20,7 @@
  * Each board's golden image is in its own report: Device.golden (lib/golden.mjs readGolden).
  */
 
-import { conflict, field, notFound, unprocessable } from '../http.mjs';
+import { HttpError, conflict, field, notFound, unprocessable } from '../http.mjs';
 import { change } from '../lib/audit.mjs';
 import {
   GOLDEN_FIRST_VERSION,
@@ -278,9 +278,32 @@ export function createGoldenHandlers({ aws, config, now, randomHex }, { devices,
         // Left null: treated as revoked, below.
       }
       if (current === null || current.status !== 'active') {
-        await aws.cancelJob({ jobId: id, force: true, reasonCode: 'RELEASE_REVOKED', comment: actor.sub });
+        // Nothing else cancels this job now: a revocation that listed the jobs before it existed missed it.
+        let stopped = false;
+        try {
+          const cancel = await aws.cancelJob({
+            jobId: id,
+            force: true,
+            reasonCode: 'RELEASE_REVOKED',
+            comment: actor.sub,
+          });
+          // Refused: the revocation cancelled it meanwhile, or it is over.
+          stopped = cancel.ok || cancel.reason === 'not_found' || (await aws.describeJob(id))?.status === 'CANCELED';
+        } catch {
+          // Left false: said below.
+        }
         if (current === null) {
-          throw new Error(`Release ${version.text} could not be read again; promotion ${id} was cancelled`);
+          throw new Error(
+            `Release ${version.text} could not be read again; promotion ${id} was ${stopped ? '' : 'not '}cancelled`
+          );
+        }
+        if (!stopped) {
+          throw new HttpError(
+            500,
+            'revoke_incomplete',
+            `Release ${version.text} was revoked just now, but promotion ${id} could not be cancelled. ` +
+              'Revoke it again to finish.'
+          );
         }
         throw conflict('release_revoked', `Release ${version.text} was revoked just now; the promotion was cancelled.`);
       }
