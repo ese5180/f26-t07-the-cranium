@@ -274,11 +274,11 @@ final class ShellRadio {
     private var relayLastSent = Date.distantPast
     private var relayLastState = ""
 
-    func relayStart(thing: String, endpoint: String) throws {
+    func relayStart(thing: String, bluetoothName: String, endpoint: String) throws {
         guard transport == nil else { throw BridgeError(.busy, "An update over Bluetooth has a board. Let it finish first.") }
         guard offline == nil else { throw BridgeError(.busy, "A board is connected in offline mode. Let it go first.") }
         guard relay == nil else { throw BridgeError(.busy, "A board is relayed already. Stop that first.") }
-        let link = radio.relayLink(thing: thing, endpoint: endpoint)
+        let link = radio.relayLink(thing: thing, bluetoothName: bluetoothName, endpoint: endpoint)
         relay = link
         relayLastState = ""
         link.onStatus = { [weak self, weak link] status in
