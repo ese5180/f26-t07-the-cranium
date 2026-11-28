@@ -4,6 +4,16 @@ One entry per version, newest first. The version is `MARKETING_VERSION` in `apps
 `CURRENT_PROJECT_VERSION` counts the versions); each is tagged `ios-v<version>` on its commit. The two phone apps keep the
 same numbers for the same features. The first paragraph of an entry is what the console's Apps page shows.
 
+## 0.9.7
+
+Bluetooth relay, not yet tried with a board: from the Offline page, this phone carries a board's own connection to the cloud while the board has no Wi-Fi (firmware 1.21.0's relay build). The board's connection stays encrypted from end to end; the app only passes the bytes on, and only to AWS IoT in the app's region. (build 46)
+
+`CraniumKit/Relay` (RelayProtocol: the frames, a streaming reader and the host check; RelayPump: the decisions and a
+bounded buffer), tested with a fake board and server against the firmware's sample frames. `CraniumBLE/RelayLink`:
+the relay service scan in BoardRadio, the PSM, `CBL2CAPChannel`, and TCP with `NWConnection`. The bridge's
+`bleRelay` (`ble.relay.start`, `ble.relay.stop`, `ble.relay.state`), never at the same time as an update or offline
+mode. Foreground only: the app has no Bluetooth background mode.
+
 ## 0.9.6
 
 One board type (console 2.31.2 and later): the nRF5340 DK is set aside, and the pages no longer mark a board as "Bluetooth only". The console's refusal for such a board is gone from the activity log's words. (build 45)

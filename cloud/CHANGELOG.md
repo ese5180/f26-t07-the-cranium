@@ -7,6 +7,14 @@ everything, the middle only for something big, never the first (docs/versions.md
 have been 1.11.0. The first paragraph of an entry is what the console shows under "What's new". Versions before 1.9.1
 were given later, from the history; each names its commit.
 
+## 2.31.3
+
+The Offline page in the iPhone and Android apps has a Bluetooth relay: type a board's name in the cloud and the phone carries that board's own connection to the cloud while the board has no Wi-Fi, with "Relaying for <board>" while it does. Needs firmware 1.21.0's relay build and app 0.9.7. Not yet tried with a board.
+
+`cloud/web/src/site/assets/offline.js` (createRelayFlow, relayWords, the relay panel), shown where the app's hello
+offers `bleRelay`; `bridge.js` knows the feature. The bridge's `ble.relay.start {thing}`, `ble.relay.stop` and
+`ble.relay.state` are in `apps/shared/bridge.json`. Design in `docs/ble-relay.md`.
+
 ## 2.31.2
 
 The console knows one board type again, the nRF7002 DK: the nRF5340 DK is set aside. An image built for the nRF5340 DK is refused when it is uploaded, as any type the console does not know, and every registration through the console needs the board's certificate signing request. The "Bluetooth only" board is gone from the pages: its badge, filter and count on Devices, its tile and count on the Overview, its reason on the Map, its row on Vitals and its line in the weekly report. No registered board and no release is of that type, so what the fleet shows does not change.
