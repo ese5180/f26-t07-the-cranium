@@ -26,10 +26,14 @@
  *   state                                    the board: power, version, update, LEDs, network, flash
  *   cloud     op:release|deploy|revoke|promote_golden|cancel|jobs|releases|shadow|rules ...
  *             see sim_cloud.c
+ *   bluetooth op:connect|pair|read_list|disconnect|state [passkey]
+ *             a phone, in the window that holding Button 1 opens (sim_bt.c): it connects, pairs with
+ *             a passkey of 6 digits, reads the image list, goes. The reply has the Bluetooth state.
  *   quit
  *
  * Events: {"ev":..., "t": <simulated ms>, ...}: ready, serial (a line of the UART), log (a line of the
- * firmware's log), boot, bootloader, power, led, cloud.
+ * firmware's log), boot, bootloader, power, led, cloud, bluetooth (what: open, connected, paired,
+ * pairing_failed, disconnected, closed).
  */
 
 #include <errno.h>
@@ -39,6 +43,7 @@
 
 #include "sim.h"
 #include "sim_board.h"
+#include "sim_bt.h"
 
 #define PROTOCOL_VERSION 1
 #define DAY_MS           (24LL * 3600 * 1000)
@@ -402,10 +407,24 @@ static void handle(const cJSON *command)
 		} else {
 			reply_ok(cmd, fields);
 		}
+	} else if (strcmp(cmd, "bluetooth") == 0) {
+		const char *error_class = "argument";
+		cJSON *fields;
+
+		if (!sim_board_running()) {
+			reply_error(cmd, "state", "the application does not run");
+			return;
+		}
+		fields = sim_board_bluetooth(command, &error_class, error, sizeof(error));
+		if (fields == NULL) {
+			reply_error(cmd, error_class, error);
+		} else {
+			reply_ok(cmd, fields);
+		}
 	} else if (strcmp(cmd, "quit") == 0) {
 		quit = true;
 		reply_ok(cmd, NULL);
-	} else if (strcmp(cmd, "bluetooth") == 0 || strcmp(cmd, "pi") == 0 || strcmp(cmd, "sd") == 0) {
+	} else if (strcmp(cmd, "pi") == 0 || strcmp(cmd, "sd") == 0) {
 		reply_error(cmd, "unsupported", "not simulated yet: docs/board-simulator.md");
 	} else {
 		(void)snprintf(error, sizeof(error), "no command \"%.40s\"", cmd);

@@ -35,6 +35,10 @@ void sim_emit(const char *ev, cJSON *fields);
 /* Text that the board's UART sends, as it comes: buffered into whole lines. */
 void sim_serial(const char *text, size_t length);
 
+/* A line of the firmware's log, as a log event (sim_board.c). */
+void sim_log(const char *module, const char *level, const char *format, ...)
+	__attribute__((format(printf, 3, 4)));
+
 /* ---- SHA-256 and test images (sim_image.c) ---------------------------------------------- */
 
 #define SIM_SHA256_SIZE 32
