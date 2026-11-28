@@ -1,8 +1,8 @@
 # docs
 
-One line for each document here. The course manual's own sections are in the [root README](../README.md);
-the firmware is described in [`firmware/README.md`](../firmware/README.md) and the scripts in
-[`scripts/README.md`](../scripts/README.md).
+One line for each document here. The course manual's own sections are in the [root README](../README.md), except the
+demonstrations (3.5 to 3.7), which are in [`demonstrations.md`](demonstrations.md); the firmware is described in
+[`firmware/README.md`](../firmware/README.md) and the scripts in [`scripts/README.md`](../scripts/README.md).
 
 ## Firmware updates and the cloud
 
@@ -68,6 +68,7 @@ Adam's `LICENSE` and `NOTICE.md`; Hapimatic (AGPL-3.0) is downloaded by `setup.s
 | [`desktop-app.md`](desktop-app.md) | The desktop app for Windows and Linux |
 | [`desktop-windows.md`](desktop-windows.md) | The desktop app on Windows |
 | [`desktop-linux.md`](desktop-linux.md) | The desktop app on Linux |
+| [`mac-app.md`](mac-app.md) | The Mac app: the console's own pages in a native macOS app, with the serial console and Board setup |
 
 ## The project
 
@@ -78,3 +79,4 @@ Adam's `LICENSE` and `NOTICE.md`; Hapimatic (AGPL-3.0) is downloaded by `setup.s
 | [`roadmap.md`](roadmap.md) | What was done lately, what is in progress, what is planned next, and what is on hold |
 | [`feature-catalog.md`](feature-catalog.md) | Every feature of the platform in one place, with where it lives and how to reuse it on another IoT device; updated as features merge |
 | [`versions.md`](versions.md) | Versions of the firmware, console and apps, and the rule for raising them |
+| [`demonstrations.md`](demonstrations.md) | The course manual's demonstrations: 3.5 wireless demo and secure firmware updates, 3.6 fleet management, 3.7 closing the loop |

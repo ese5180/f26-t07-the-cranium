@@ -6,12 +6,13 @@ came from are in the table below.
 **Which firmware.** The golden image, the one a person can always go back to, is firmware 1.5.0. It is
 frozen: [`firmware/golden.json`](../firmware/golden.json) names it, and the bootloader holds its digest.
 The first release with [what restarts a stuck board](../firmware/README.md#when-the-board-is-stuck) is
-1.7.0. From 1.7.2 an update starts with no button. The latest is 1.14.0, on the board since 2026-11-05, sent over
-Bluetooth from the iPhone app. Test images for the bench are numbered around them.
+1.7.0. From 1.7.2 an update starts with no button. The latest with results recorded here is 1.14.0, sent to the board
+over Bluetooth from the iPhone app on 2026-11-05. Test images for the bench are numbered around them.
 
 **Since then, as of 2026-11-20.** The results below are from 1.14.0 and earlier. Firmware 1.19.0 (offline Bluetooth mode) runs
-on an nRF7002 DK, according to its changelog. 1.19.1, 1.19.2 and 1.19.3 have not been tried on a board, and nor has the golden
-image promotion over the air that 1.19.3 adds; the golden image in external flash is still 1.5.0. The offline page has not been
+on an nRF7002 DK, according to its changelog. 1.19.1 and 1.19.2 have not been tried on a board. 1.19.3 has run on the owner's nRF7002 DK, with its
+new bootloader, since 2026-11-12; the golden image promotion over the air that it adds has not been tried, and the golden
+image in external flash is still 1.5.0. The offline page has not been
 used from a phone or a Mac against a board. The closed-loop bench has 29 host tests, which run in CI; it has not been run on
 hardware ([`closed-loop/VALIDATION.md`](../closed-loop/VALIDATION.md)).
 

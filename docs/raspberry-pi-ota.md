@@ -5,14 +5,18 @@ screen; the nRF board handles the rest. This page lists the ways to run Linux on
 that it can be updated over the air (OTA) as safely as the nRF board, checks each one
 against what Mixxx needs, and records the choice. **Status: decided.** The Pi runs
 Raspberry Pi OS and is updated with RAUC through the AWS IoT console that already updates
-the nRF board (option 7, see [Decision](#decision)). Nothing of it is built yet, and boot
-time still has to be measured (see [Open questions](#open-questions)).
+the nRF board (option 7, see [Decision](#decision)). That plan was not built as written: what
+was built instead is in the note below. Boot time still has to be measured (see
+[Open questions](#open-questions)).
 
-> **The Pi update path is not on main yet.** The Pi has no Wi-Fi and never talks to the console. The plan now in
-> progress is draft pull request #196, which sends the Pi its updates through the nRF board (firmware 1.20.0), not over
-> the Pi's own Wi-Fi. It is not tested on hardware and not merged. Where this page below says the Pi follows AWS IoT jobs
-> itself, over Wi-Fi, with its own identity, that is the earlier plan (P9, option 7 and the update agent). It is kept as the
-> record of the choice.
+> **The Pi update path is half on main.** The Pi has no Wi-Fi and never talks to the console: its updates go through
+> the nRF board, not over the Pi's own Wi-Fi. The console's side is merged: from console 2.30.0 (#288) the Firmware page
+> uploads a Pi image package and deploys it as a `pi_delta` job (`pi-*`) to the nRF7002 DK wired to the Pi
+> ([aws-iot.md](aws-iot.md#the-raspberry-pi)). The board's side is in review, not merged and not tested on hardware:
+> draft pull requests #321 (firmware 1.20.0, only the changed blocks, over the Pi message link) and #323 (Demetrius's
+> tryboot design, 1.20.2), on top of his Pi link over SPI (#58). The earlier draft, #196, is closed. Where this page below
+> says the Pi follows AWS IoT jobs itself, over Wi-Fi, with its own identity, that is the earlier plan (P9, option 7 and
+> the update agent). It is kept as the record of the choice.
 
 ## The problem
 
@@ -493,6 +497,11 @@ signed bundles.
 
 ### In `cloud/`
 
+This was the plan. What console 2.30.0 built (`cloud/api/src/lib/pi-images.mjs`) differs: the job goes to the nRF
+board's own thing, so the Pi has no thing group or release list of its own; its document is `pi_delta`, made in
+`lib/pi-images.mjs`, not a `pi_update` one in `lib/jobs.mjs`; its download URL lasts an hour (`PI_URL_EXPIRES_SEC`),
+and its time limit is 6 hours to 7 days. The package does go straight into S3, as planned.
+
 - **Upload.** A signed upload link puts the bundle straight into S3. A Lambda function
   then checks it there: its signature against our certificate, a compatible string such
   as `cranium-pi`, and a version newer than the last release.
@@ -510,8 +519,8 @@ stays: settings on the data partition, a clean quit before power-off, a health c
 sees Mixxx's audio open, the P10 rule, ready-made settings, and a settings backup before a
 Mixxx version change.
 
-A separate experiment, a Zephyr port of the Mixxx engine for the nRF7002 DK, is on the
-`feature/mixxx-zephyr` branch. It does not change this design.
+A separate experiment, a Zephyr port of the Mixxx engine for the nRF7002 DK, is archived as
+the tag `archive/mixxx-zephyr` (its branch is gone). It does not change this design.
 
 ## Open questions
 

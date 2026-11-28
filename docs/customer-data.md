@@ -43,7 +43,8 @@ The mixes come from the sessions the board sends, as soon as it has sent one (`G
 below). Until then they come from a made-up demo, or from session files the customer imports, kept only in their
 browser, and the page says which.
 
-From firmware 1.20.1 and console 2.29.0 a board sends **plays** instead (see [Plays](#plays-firmware-1201-and-console-2290)):
+From firmware 1.20.1 and console 2.29.0 a board sends **plays** instead (see [Plays](#plays-firmware-1201-and-console-2290);
+firmware 1.20.1 is still in review, draft PR #322, so main's firmware, 1.19.3, sends none):
 each track as Mixxx reports it on the board's Pi. The customer API makes them into sessions in the same shape: a pause of
 more than half an hour between one track's end and the next track's start begins a new one. Those sessions have each
 track's BPM, and its key once the Pi sends one; they have no deck and no title of their own ("A session").
@@ -122,6 +123,8 @@ days). The customer API serves them for the caller's own boards only, as session
 them when there are any.
 
 ## Plays (firmware 1.20.1 and console 2.29.0)
+
+Firmware 1.20.1 is still in review (draft PR #322); the console's side is on `main`.
 
 A play is one track the Pi's collector reported playing (its `np` message, `pi/cranium_collect.py`), which the board
 forwards whole on the same topic, at most one every 5 seconds (newest first when tracks change faster):

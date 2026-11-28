@@ -24,11 +24,11 @@ stack, `cranium-trail`, with a CloudTrail record of management events.
 | --- | --- |
 | IoT thing group `cranium-devices` | The fleet. The console lists and deploys to its members only. |
 | IoT policy `cranium-device` | What a board may do (below). Attached to each board's certificate. |
-| IoT jobs `cranium-…` | One job per deployment. AWS IoT is the only record of a deployment. The hardware bench also creates `cranium-bench-…` jobs, which the console's deployment list leaves out and a revocation does not cancel. |
+| IoT jobs `cranium-…`, `gold-…`, `pi-…` | One job per deployment of a firmware release (`cranium-*`), per golden image promotion (`gold-*`, console 2.27.7) and per Raspberry Pi image deployment (`pi-*`, console 2.30.0): the three prefixes the API's role allows from 2.30.4. AWS IoT is the only record of a deployment. The hardware bench also creates `cranium-bench-…` jobs, which the console's deployment list leaves out and a revocation does not cancel. |
 | S3 bucket | Firmware images, stored once under their SHA-256. Private, versioned, write-once. The bench also stores test images here, including damaged and wrongly signed ones. Boards refuse those. |
 | IAM role for signing links | Lets AWS IoT Jobs (and nothing else) create a download link for an image. |
 | DynamoDB tables | The list of releases, the audit log, and the boards' event log. The API's role may put and query audit entries, and nothing else; it may only query the event log. What that does and does not guarantee is under [Security decisions](#security-decisions). |
-| IoT rules and the recorder | Three AWS IoT rules hand each shadow report, each connection and each line a board prints on its console to a small Lambda function that writes the boards' events: [The event log](#the-event-log). |
+| IoT rules and the recorder | Four AWS IoT rules hand each shadow report, each connection, each line a board prints on its console and, from console 2.23.0, each session a board sends (`BoardSessionRule`, `cranium/+/session`) to a small Lambda function that writes the boards' events: [The event log](#the-event-log). |
 | Cognito user pool | Console accounts: created by an administrator, password plus authenticator app. A small Lambda function, the sign-in trigger, gives the console's own sign-in page its scope: [Sign-in](#sign-in). |
 | Cognito customer pool | The customer site's accounts, apart from the staff pool: invited from the console's Customers page, password of 10 characters, an authenticator app if the customer wants one: [docs/customer-site.md](customer-site.md). |
 | HTTP API and two Lambda functions | The console: one function serves the pages, one is the console's API. A third function, the recorder, has no route, and neither has the sign-in trigger, which only Cognito calls. The same page function serves the customer site, and a fifth function, the customer API, answers `GET /api/c/` behind the customer pool's own authorizer. The page function can also serve a public home page on a name of its own (`HomeDomainName`), which is not deployed now: craniumiot.com is the customer site. |
@@ -79,7 +79,7 @@ its own thing and its own topics. `T` stands for that thing name.
 | Action | Resource |
 | --- | --- |
 | Connect | client ID `T`, and only while the certificate is attached to thing `T` |
-| Publish | `$aws/things/T/shadow/update`, `$aws/things/T/jobs/$next/get`, `$aws/things/T/jobs/<job>/update`, `cranium/T/events`, `cranium/T/location`, `cranium/T/memfault` |
+| Publish | `$aws/things/T/shadow/update`, `$aws/things/T/jobs/$next/get`, `$aws/things/T/jobs/<job>/update`, `cranium/T/events`, `cranium/T/location`, `cranium/T/memfault`, `cranium/T/session` |
 | Subscribe, receive | `$aws/things/T/jobs/notify-next`, `$aws/things/T/jobs/$next/get/*`, `$aws/things/T/jobs/<job>/update/*`, `cranium/T/commands` |
 
 A board cannot read or write another board's shadow or jobs, cannot publish to any other
@@ -90,7 +90,9 @@ gets nothing back on it. From 1.13.0 ([The map, commands and alerts](#the-fleet-
 `cranium/T/commands`, subscribe (as a topic filter) and receive only, where the console's commands arrive. A board
 can neither send itself a command nor hear another board's or anyone's scans. From 1.14.0 (console 2.1.0):
 `cranium/T/memfault`, publish only, the Memfault SDK's chunks, which only the Memfault rule reads; the answers come
-on `cranium/T/commands` ([`memfault.md`](memfault.md)).
+on `cranium/T/commands` ([`memfault.md`](memfault.md)). From firmware 1.18.0 (console 2.23.0): `cranium/T/session`,
+publish only, the board's listening sessions, their tracks and what is on the decks now, which only
+`BoardSessionRule` reads ([`customer-data.md`](customer-data.md)).
 
 The policy has a fixed name, `cranium-device`, because provisioning attaches it by name. Changing its document is an
 update in place: CloudFormation's `AWS::IoT::Policy` says "Update requires: No interruption" for `PolicyDocument` and
@@ -470,6 +472,7 @@ Both read an event log that AWS IoT feeds as the boards report.
   board ── shadow report ──▶ AWS IoT ── rule: $aws/things/+/shadow/update/documents ──┐
         ── MQTT connect / disconnect ──▶ AWS IoT ── rule: $aws/events/presence/+/+ ───┤
         ── console line (1.12.0) ──▶ AWS IoT ── rule: cranium/+/events ──────────────┤
+        ── session (2.23.0) ──▶ AWS IoT ── rule: cranium/+/session ──────────────────┤
                                                                                       ▼
             console API ◀── Query ── DynamoDB events table ◀── PutItem ── recorder (Lambda)
 ```
@@ -481,7 +484,9 @@ topic rules (`ShadowEventsRule`, `PresenceEventsRule` in `cloud/infra/template.y
 `cranium-…` only, to the recorder (`EventsFn`, the API's code with the entry point `cloud/api/src/events.mjs`), which
 AWS IoT invokes without waiting. The recorder compares the two shadows and writes one item for each change
 (`cloud/api/src/lib/events.mjs`). Its role may write to its log group and put items in the events table, and nothing
-else. A message that cannot be written is tried once more and dropped after an hour.
+else. A message that cannot be written is tried once more and dropped after an hour. From console 2.23.0 a fourth
+rule, `BoardSessionRule`, hands the recorder what a board sends on `cranium/<thing>/session` the same way: its
+listening sessions, what is on the decks now and, from 2.29.0, its plays ([`customer-data.md`](customer-data.md)).
 
 **What is recorded.** Each event has a kind, a short sentence and a few typed fields:
 
@@ -663,7 +668,11 @@ breaking the signature, and the console refuses such an image (`unexpected_tlv`)
 whole number is refused (`unknown_board`, `invalid_board_tlv`, `invalid_layout_tlv`). The release shows what it is
 built for ("For nRF7002 DK · layout 1"). A board's type and layout are what it says in its diagnostics from 1.13.0
 (`diag.board`, `diag.layout`), else its thing's attributes `board` and `layout` (read with `DescribeThing` at most
-once a minute per board, and only for a board that has not said both), else `nrf7002dk` and 1. A board can only write its own shadow, so a board that lies about itself keeps
+once a minute per board, and only for a board that has not said both), else `nrf7002dk` and 1. A stored type the
+console no longer knows (for example `nrf5340dk`, on ice, in a thing's attribute, a board's report or a release) is kept
+and shown as "nrf5340dk (unknown type)", and it matches no board, so no deployment, rollout or Bluetooth send offers
+it (`unknownType` in `lib/boards.mjs`, 2.31.2). The board's own word, even an unknown type, comes before its thing's
+(2.31.3). A board can only write its own shadow, so a board that lies about itself keeps
 releases from itself and from nothing else, and the board checks an image's TLVs again before it installs it.
 
 **One version is one image.** Versions are one sequence across all board types and layouts: a new release of any
@@ -727,7 +736,7 @@ Release managers only, with no fresh sign-in asked of a phone (it changes no boa
 the last 7 days' update results: the ends of jobs as the boards reported them, and from console 2.1.1 the updates over
 Bluetooth and by USB or another tool from the [update history](#update-history); and the boards that need
 looking at: offline for more than an hour, restarted for being stuck, a last update that failed or rolled back,
-memory down below 15% free, a Wi-Fi signal below −75 dBm, and a board without Wi-Fi no phone has seen. From console
+memory down below 15% free, and a Wi-Fi signal below −75 dBm. From console
 2.15.0 it also has the fleet health score, its daily snapshots and its change since last week, and takes `?days=`
 (1 to 31): [fleet-health.md](fleet-health.md).
 
@@ -739,8 +748,9 @@ that release, and refuses by name any that are not (`golden_not_running`, `golde
 lists the latest, and `GET /api/firmware` says whether the stack has the key. Each board's report carries its golden image
 (`golden: {version, counter, state}`). How the board does it: [`firmware/README.md`](../firmware/README.md#golden-image).
 
-**Raspberry Pi images** (console 2.30.0; needs firmware 1.20.0 built with `--pi`, #279; not yet tried against AWS or a
-board). `POST /api/pi-images` takes a package's 512-byte header, checks it as the board does with the firmware signing key,
+**Raspberry Pi images** (console 2.30.0; needs firmware 1.20.0 built with `--pi`, which is still in review in draft
+PR #321, with the plays firmware in #322 and the tryboot design in #323; not yet tried against AWS or a board).
+`POST /api/pi-images` takes a package's 512-byte header, checks it as the board does with the firmware signing key,
 keeps the record (state table, `PIIMG`) and answers with a URL to PUT the package to under `firmware/`, presigned for its
 size and "only if new"; the bucket's CORS allows that PUT and the console's Content-Security-Policy its origin
 (`UPLOAD_ORIGIN`). `POST /api/pi-images/{version}/verify` checks what arrived (size, header, the block table's SHA-256).
@@ -956,18 +966,15 @@ route that SideStore reads them through, with no authorizer, and counts each key
 and the commit this deployment was built from, from the `versions.json` that `cloud/deploy.sh` writes beside the
 function's code ([`docs/versions.md`](versions.md)), `null` where it has none.
 
-## The Raspberry Pi (planned)
+## The Raspberry Pi
 
-Only the nRF boards are updated today. The Raspberry Pi is to use the same thing
-registry, device policy, jobs and bucket. It needs three additions:
-
-- a job document of its own (`pi_update`);
-- its own thing group and release list, so that the console never offers one board's
-  image to the other;
-- an upload that goes straight to S3, because a Pi bundle is hundreds of megabytes and the
-  console's API takes at most 1.4 MB.
-
-The design is in [raspberry-pi-ota.md](raspberry-pi-ota.md#decision).
+The Pi has no network of its own and no thing: from console 2.30.0 it is updated through the nRF7002 DK it is wired
+to. A Pi image deployment is a `pi_delta` job (`pi-*`) sent to that board's own thing, with no thing group, release
+list or thing registry of the Pi's own, and the package goes from the browser straight to S3, because a Pi image is
+hundreds of megabytes and the console's API takes at most 1.4 MB. The board fetches only the blocks that changed onto
+its SD card. What the console does is under "Raspberry Pi images" in
+[The fleet](#the-fleet-board-types-groups-and-staged-rollouts); the board's side is still in review (draft PR #321),
+and the design is in [raspberry-pi-ota.md](raspberry-pi-ota.md).
 
 ## Operating it
 
@@ -995,7 +1002,9 @@ Releasing an update:
 
 1. Raise the version in `firmware/app/VERSION` and build. The build signs the image with
    the key in `~/.cranium/` and stores it in `binaries/`.
-2. In the console, upload `binaries/latest.signed.bin`.
+2. The build uploads the signed image to the console's Firmware page by itself, with your API token
+   (`scripts/firmware/upload-to-console.sh`); `--no-upload` skips that, and then upload `binaries/latest.signed.bin`
+   in the console. No board gets it until a person deploys it.
 3. Deploy it. A board on 1.7.2 or newer installs it as soon as it sees it. A board on older firmware, the golden image
    among it, waits until someone presses Button 1 on it.
 
@@ -1007,7 +1016,7 @@ sign-in (see [Known limits](#known-limits)).
 After a new signing key, run `cloud/deploy.sh --replace-signing-key`, so that the console
 trusts its public half. `secrets/README.md` covers the rest.
 
-`cloud/logs.sh api|web|events|location|memfault|memfault-errors|signin|access|iot` follows the logs. `cloud/teardown.sh` removes the console and
+`cloud/logs.sh api|web|events|live|location|memfault|memfault-errors|signin|access|iot` follows the logs. `cloud/teardown.sh` removes the console and
 what it stored. It leaves the budget stack, the `cranium-trail` stack with its log files, and the
 log group `AWSIotLogsV2`.
 

@@ -2,12 +2,14 @@
 
 Two apps, one for iPhone (`ios/`, Swift) and one for Android (`android/`, Kotlin), with the same screens: sign in, the
 boards, firmware, deployments, the activity log, and updating a board over Bluetooth, for the team in admin mode; and a
-customer side, as on the customer website. The newest version of each is 0.9.1; the builds kept in git are in [`dist/`](dist/) (the phone apps' 0.8.16 so far), with
+customer side, as on the customer website. The newest version of each is 0.9.7 (iPhone build 46, Android versionCode 44); the builds kept in git are in [`dist/`](dist/) (the phone apps' 0.8.16 so far), with
 their SHA-256 in `dist/SHA256SUMS`, and the console's Apps page serves the newest published one. More detail: [`docs/mobile-apps.md`](../docs/mobile-apps.md),
 [`ios/README.md`](ios/README.md), [`android/README.md`](android/README.md).
 
 For a Windows PC or a Linux computer there is the desktop app, the same pages in a window of their own, with the USB
 console and Bluetooth: [`desktop/README.md`](desktop/README.md) and [`docs/desktop-app.md`](../docs/desktop-app.md).
+For a Mac there is the native Mac app (`macos/`, 0.4.1), the same pages in a WKWebView:
+[`docs/mac-app.md`](../docs/mac-app.md).
 
 ## What updates without a reinstall
 
@@ -16,7 +18,7 @@ brings up to date from the console by itself, on any network ([The app shell](..
 
 | Changes | Reaches the phones | How |
 | --- | --- | --- |
-| Anything on the screens: pages, words, the Bluetooth update flow, the sign-in pages | At the app's next start, anywhere, free | Deploy the console (Actions → Deploy console, or `cloud/deploy.sh` on the owner's laptop: [docs/ci.md](../docs/ci.md#deploying-the-console-from-github-actions)); each app checks every file against its SHA-256 before it uses it |
+| Anything on the screens: pages, words, the Bluetooth update flow, the sign-in pages | At the app's next start, anywhere, free | Deploy the console (`cloud/deploy.sh` on the owner's laptop: [cloud/README.md](../cloud/README.md#deploy); the Deploy console workflow is off with the rest of GitHub Actions); each app checks every file against its SHA-256 before it uses it |
 | The native shell: what the bridge can do (Bluetooth, Face ID and the fingerprint, the clipboard, sharing), the web view | Only with a new app | Android: the app updates itself, as below. iPhone: SideStore, or `renew.sh` from the Mac |
 
 When the console's pages need more than an app's bridge offers, that app keeps the pages it has and its settings say it

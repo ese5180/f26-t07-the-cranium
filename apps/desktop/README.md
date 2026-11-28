@@ -3,7 +3,7 @@
 The console and the customer site in a window of their own, on a Windows PC or a Linux computer: the console's own
 pages, kept on the computer and brought up to date from the console by themselves, as the phone apps keep them
 ([docs/desktop-app.md](../../docs/desktop-app.md)). From the app, a release manager can also use the board's USB console
-(Web Serial) and update a board over Bluetooth, with no browser. The Mac has a native app of its own, not this one. The app's version is 0.1.15 (see the changelogs); it does not offer the console's Offline page, whose pairing needs a passkey box the desktop's Web Bluetooth does not have.
+(Web Serial) and update a board over Bluetooth, with no browser. The Mac has a native app of its own, not this one. The app's version is 0.1.20 for Windows and Linux (see the changelogs); it does not offer the console's Offline page, whose pairing needs a passkey box the desktop's Web Bluetooth does not have.
 
 This folder is the part that is the same on both systems, written with [Electron](https://www.electronjs.org/) 44.9.3.
 Each system's installer is its own part: `electron-builder.windows.yml` and `electron-builder.linux.yml`, with their
@@ -42,9 +42,10 @@ electron-builder with that system's file over [`electron-builder.base.yml`](elec
 file says so: it comes with that system's packaging.
 
 CI (`scripts/ci/local-ci.sh` on Linux or Windows, since GitHub Actions is off) builds each system's installers with the example configuration only: this repository is public, and a configured
-build names the stack. For a build that signs in, build it after `apps/configure.sh`, or release it: a tag
-`desktop-<system>-v<version>` builds it with the configuration, and `apps/fetch-desktop-builds.sh` puts it into
-`apps/dist/` ([docs/desktop-app.md, "Releases"](../../docs/desktop-app.md#releases)).
+build names the stack. For a build that signs in, build it after `apps/configure.sh`. A release tag
+`desktop-<system>-v<version>` built it with the configuration, and `apps/fetch-desktop-builds.sh` put it into
+`apps/dist/`, but the release workflow is disabled with the rest of GitHub Actions, so a tag builds nothing now
+([docs/desktop-app.md, "Releases"](../../docs/desktop-app.md#releases)).
 
 ## What is where
 

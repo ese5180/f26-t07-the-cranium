@@ -5,27 +5,34 @@ web console, sees its version, deploys it to boards and watches each board updat
 console only verifies signatures: it holds the public half of the signing key and can
 never sign anything.
 
-Today it updates the nRF boards. Updating the Raspberry Pi through the same console is
-planned; [docs/raspberry-pi-ota.md](../docs/raspberry-pi-ota.md#decision) describes what
-that needs here.
+It updates the nRF boards. From console 2.30.0 its Firmware page also takes Raspberry Pi
+image packages and deploys them as `pi_delta` jobs (`pi-*`) to the nRF7002 DKs wired to a
+Pi, and the board passes on only the blocks that changed
+([docs/aws-iot.md](../docs/aws-iot.md#the-raspberry-pi)). The board side, firmware 1.20.0
+built with `--pi`, is still in review in draft PR #321
+([docs/raspberry-pi-ota.md](../docs/raspberry-pi-ota.md)).
 
-Console 2.1.0 is deployed (bcc5a19, `cloud/CHANGELOG.md`). The team's console is at
+Console 2.31.2 is the version deployed (tag `console-v2.31.2`); `cloud/VERSION` is 2.31.3,
+merged and not deployed yet. [docs/versions.md](../docs/versions.md) keeps which version is
+live, and `cloud/CHANGELOG.md` what each one changed. The team's console is at
 https://console.craniumiot.com. https://craniumiot.com is the customer site, whose Admin
 sign-in opens the same console at https://craniumiot.com/admin, and
 https://www.craniumiot.com sends the browser to the bare name. All four of the team are
 release managers.
 
-It is two CloudFormation stacks, deployed with the AWS CLI, by the Deploy console workflow of GitHub Actions or
-from the owner's laptop ([Deploy](#deploy)):
+It is two CloudFormation stacks, deployed with the AWS CLI by `cloud/deploy.sh` from the owner's laptop; the Deploy
+console workflow of GitHub Actions is off with the rest of Actions since 2026-11-24 ([Deploy](#deploy)):
 
 - `cranium-ota-bootstrap` (`infra/bootstrap.yaml`): the bucket that the Lambda code is
   uploaded to.
 - `cranium-ota` (`infra/template.yaml`): everything else.
   - An HTTP API with two Lambda functions: one serves the console's pages (and the
     customer site's, and a public home page when one is configured, which it is not now),
-    one is the console's API. A third, the recorder, has no route: three AWS IoT rules
-    hand it every shadow report, every connection and, from firmware 1.12.0, every console
-    line of a board, and it writes the boards' event log
+    one is the console's API. A third, the recorder, has no route: four AWS IoT rules
+    hand it every shadow report, every connection, from firmware 1.12.0 every console
+    line of a board and, from console 2.23.0, each session a board sends on
+    `cranium/<thing>/session` (`BoardSessionRule`: sessions, now playing and, from 2.29.0,
+    plays), and it writes the boards' event log
     ([docs/aws-iot.md](../docs/aws-iot.md#the-event-log)).
   - A Cognito user pool for sign-in. Accounts are created by an administrator, and
     the console asks for a password and a code from an authenticator app at every
@@ -40,6 +47,9 @@ from the owner's laptop ([Deploy](#deploy)):
   - A bucket for firmware images. An image is written once and never overwritten.
   - Three DynamoDB tables: the releases, the audit log, and the boards' event log (events
     kept 90 days, readings 7), which the Events and Diagnostics pages read.
+  - From 2.4.0, the live updates ([docs/live.md](../docs/live.md)): a WebSocket API
+    (`LiveApi`), its function (`LiveFn`) and a fourth table, `ConnectionsTable`, of the open
+    pages, which are told to read again when something changes.
   - In AWS IoT: the thing group `cranium-devices`, the device policy `cranium-device`,
     and the role AWS IoT Jobs uses to sign short-lived download links.
   - For the fleet ([docs/fleet.md](../docs/fleet.md)): the staged rollouts' schedule, the
@@ -286,8 +296,8 @@ the controls of the old role.
 cloud/smoke.sh          # the console answers, the API refuses anonymous calls and
                         # accounts that do not exist, the sign-in page loads, the API
                         # function can reach its data
-cloud/logs.sh api       # or: web, events, location, memfault, memfault-errors, signin,
-                        # access, iot
+cloud/logs.sh api       # or: web, events, live, location, memfault, memfault-errors,
+                        # signin, access, iot
 ```
 
 | What you see | Where to look |
@@ -303,7 +313,7 @@ cloud/logs.sh api       # or: web, events, location, memfault, memfault-errors, 
 | A board's events are missing from the Events page | `logs.sh events`: one `recorded` line per report of a board, or `message_ignored` with why. No line at all: the AWS IoT rules did not invoke the recorder |
 | A board's log is missing from the Events page | The board runs firmware 1.12.0 or later, and the device policy allows `cranium/<thing>/events` (else its serial console says `AWS IoT closed the connection right after an event`). `logs.sh events`: `recorded` with a `tag` per line, `line_withheld` for a line with a passkey or a password in it, `line_repeated` for one sent twice |
 | A sign-in is not in the activity log | It is recorded by the first request of it that reaches the API function; `logs.sh api` shows `sign_in_unrecorded` with why when it could not be written, and the next request tries again |
-| A revocation answers that it is not complete, or a release shows as not completely revoked | Revoke it again. The release is marked, so nothing new can start; blocking the image or cancelling a deployment did not go through, or a board is still at work that could not be stopped (see below). The answer says which |
+| A revocation answers that it is not complete, or a release shows as not completely revoked | Revoke it again. The release is marked, so nothing new can start; blocking the image, cancelling a deployment or cancelling one of its golden promotions (from 2.31.3) did not go through or could not be confirmed, or a board is still at work that could not be stopped (see below). The answer says which |
 
 Search the access log with text patterns, for example
 `cloud/logs.sh access --filter-pattern '"invalid_token"'`. API Gateway cannot escape
@@ -333,10 +343,15 @@ aws s3api put-object-tagging --bucket <FirmwareBucketName> \
   --key firmware/<sha256 of the image>.bin --tagging 'TagSet=[{Key=revoked,Value=true}]'
 # 2. Stop the boards that have started.
 aws iot cancel-job --job-id <deployment id> --force --reason-code RELEASE_REVOKED
+# 3. Cancel the release's golden promotions not yet taken (gold-<major>-<minor>-<revision>-b<build>-...).
+aws iot cancel-job --job-id <gold-... id> --force
 ```
 
-Then revoke the release in the console as soon as it answers again, so that it cannot
-be deployed any more. These two commands leave no entry in the activity log.
+Blocking the image does not stop a golden promotion, which downloads nothing, so step 3
+is needed for each open `gold-*` job of the release that `aws iot list-jobs` shows. Then
+revoke the release in the console as soon as it answers again, so that it cannot be
+deployed any more; from 2.31.3 the revocation cancels those promotions too. These
+commands leave no entry in the activity log.
 
 ### A board at work on a cancelled deployment
 
@@ -586,8 +601,9 @@ Its entries expire with its retention period.
 ## The fleet
 
 Board types, groups and staged rollouts ([docs/fleet.md](../docs/fleet.md); how the console does them is in
-[docs/aws-iot.md](../docs/aws-iot.md#the-fleet-board-types-groups-and-staged-rollouts)). All of it is on the **Fleet**
-page, and some of it on the others.
+[docs/aws-iot.md](../docs/aws-iot.md#the-fleet-board-types-groups-and-staged-rollouts)). The Fleet page is gone since
+2.28.0: board types and groups are on **Devices**, and staged rollouts, Update everything and Roll back to last good on
+**Deployments** (`#/fleet` leads there).
 
 - **Compatibility.** A release shows what its image is built for, "For nRF7002 DK · layout 1": the board type and the
   flash layout, read from its signed TLVs (`0xA1`, `0xA2`), which the build sets from `CONFIG_APP_BOARD_TYPE` and

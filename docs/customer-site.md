@@ -71,9 +71,12 @@ The photo's alt text is the person's name. Nothing else about a person is on the
 
 ### The mixes: the demo, and the customer's own journal
 
-The mockup is a DJ journal: sessions, transitions, a track library and saved moments, synced from the board. Cranium's
-boards do not report what is played yet: that needs the Raspberry Pi to record what Mixxx plays and the board to pass it
-on, and neither is built. So the mixes come from two places (`customer-mixes.js`, its pages in `customer-mix-views.js`):
+The mockup is a DJ journal: sessions, transitions, a track library and saved moments, synced from the board. The mixes
+come first from the board itself, once it has sent a session (`GET /api/c/sessions`, console 2.23.0, plays from 2.29.0:
+[customer-data.md](customer-data.md)). The page then says "From your board", with what is playing now, and has no demo
+or journal switch. No board sends plays from `main` yet: that needs firmware 1.20.1 (in review, draft PR #322) and the
+Pi's link to the board (#58). Until a board has sent something, the mixes come from two places (`customer-mixes.js`, its
+pages in `customer-mix-views.js`):
 
 - **Explore demo**: three made-up sessions of made-up tracks, dated from today so that the ranges show something. Every
   page that shows them says so ("Made-up sessions, to show what this will be"), and each card has a Demo tag.
@@ -84,7 +87,7 @@ on, and neither is built. So the mixes come from two places (`customer-mixes.js`
   checked and cut to size, and a session imported again replaces itself. The journal is empty until a file is imported,
   and says why. In the phone app the page's storage may not last: the journal is then kept while the page is open.
 
-What each page works out, the same for both:
+What each page works out, the same for all three:
 
 | Page | What |
 | --- | --- |
@@ -98,7 +101,7 @@ What each page works out, the same for both:
 Export (the top bar) backs the journal up as JSON, which Import brings back, or writes every track as a CSV, where a
 cell that starts like a formula starts with a quote instead. In the app, a file goes to the phone's share sheet.
 **Connect device** says what is built: the board's reports and its updates, and the Pi's tracks passed on by the board
-(Plays, console 2.29.0), which need firmware 1.20.1 on the board. It says what a board sends (each track's title,
+(Plays, console 2.29.0), which need firmware 1.20.1 on the board, still in review (draft PR #322). It says what a board sends (each track's title,
 artist, BPM, key and when it played), how many boards are online, and offers Import and a sample file meanwhile. Nothing rates a blend: an
 overlap is only how long two tracks played at once.
 

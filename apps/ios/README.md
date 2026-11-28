@@ -12,7 +12,7 @@ goes wrong.
 It compiles for iPhone (`scripts/phone.sh --check`) and runs in the Simulator with made-up data
 (below). On the owner's iPhone it has signed in to the real console (2026-11-04), and on 2026-11-05 it sent
 firmware 1.13.0 and then 1.14.0 to the board over Bluetooth, each confirmed
-([`docs/test-results.md`](../../docs/test-results.md)). The newest version is 0.9.1; installing it on a phone is in
+([`docs/test-results.md`](../../docs/test-results.md)). The newest version is 0.9.7 (build 46); installing it on a phone is in
 [`apps/README.md`](../README.md).
 
 From 0.6.0 that console is **admin mode**, and the app has a customer side too, as the customer
@@ -86,7 +86,7 @@ account signs in, nothing is changed in its name.
 
 | Path | What |
 | --- | --- |
-| `CraniumKit/` | Swift package with all the logic. `CraniumKit`: configuration, sign-in (PKCE, tokens in the Keychain, Face ID: `BiometricLock.swift`, `Biometrics.swift`), every route of the console API, the console's wording (`Words.swift`, `Telemetry.swift`, `OverviewWords.swift`, from the website's `core.js` and `telemetry.js`), the upload's checks, the fresh sign-in rule, image checks, the firmware cache, the update flow. `CraniumBLE`: scanning, pairing, and MCUmgr through Nordic's [iOSMcuManagerLibrary](https://github.com/NordicSemiconductor/IOS-nRF-Connect-Device-Manager) 1.15.0 |
+| `CraniumKit/` | Swift package with all the logic. `CraniumKit`: configuration, sign-in (PKCE, tokens in the Keychain, Face ID: `BiometricLock.swift`, `Biometrics.swift`), every route of the console API, the console's wording (`Words.swift`, `Telemetry.swift`, `OverviewWords.swift`, from the website's `core.js` and `telemetry.js`), the upload's checks, the fresh sign-in rule, image checks, the firmware cache, the update flow. `CraniumBLE`: scanning, pairing, and MCUmgr through Nordic's [iOSMcuManagerLibrary](https://github.com/NordicSemiconductor/IOS-nRF-Connect-Device-Manager) 1.15.1 |
 | `App/` | The SwiftUI app. `Theme.swift` names the console's colours; `Views/` has the classic app's screens |
 | `App/Shell/` | The shell (0.8.0): the root and the Classic app switch (`AppRoot.swift`), the web view and its scheme handler, the bridge's native side, the settings and the lock screen |
 | `CraniumKit/Sources/CraniumKit/Shell/` | The shell's logic, tested: the bundle's manifest and store, the bridge's contract and its checks, the policy and navigation rules, and the two sign-ins behind the bridge |
@@ -245,7 +245,7 @@ apps/ios/scripts/check.sh
 apps/ios/scripts/phone.sh --check
 ```
 
-`check.sh` builds the package, runs its tests (Swift Testing: 355 `@Test` functions, 346 in
+`check.sh` builds the package, runs its tests (Swift Testing: 414 `@Test` functions, 405 in
 CraniumKitTests and 9 in CraniumBLETests; the firmware cache's on real files in a temporary folder), type-checks the
 app's sources against the macOS SDK, and checks the scripts and `Info.plist`. On a Mac with only
 the Command Line Tools, plain `swift test` cannot find Swift Testing; the script passes the paths.

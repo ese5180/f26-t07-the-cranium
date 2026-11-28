@@ -15,9 +15,9 @@ every pull request.
 **It has run.** The first run with every job passing was on commit be91c50, on 2026-11-01, for the push and
 the pull request: the scan, the host tests, the Python tests, the cloud tests, and both firmware builds, on
 Linux, in about six minutes. The run before it failed only the Python job, on 24 tests that skipped because
-`console_sim_fault` was not built, which this job refuses. The job that checks a published release has not run,
-because no firmware release has been published on GitHub (none as of 2026-11-05), and `scripts/release/github-release.sh` has
-not been run for real. The phone apps' release workflow has run: [Releasing the apps](#releasing-the-apps).
+`console_sim_fault` was not built, which this job refuses. The job that checks a published release has run too:
+firmware 1.19.2+0 (`v1.19.2`) and 1.19.3+0 (`v1.19.3`) were published as GitHub Releases on 2026-11-16, and the check
+passed for both. The phone apps' release workflow has run: [Releasing the apps](#releasing-the-apps).
 
 **A cancelled run is usually not a failure.** Two things cancel jobs. A newer push to the same branch cancels the run
 before it (`concurrency` in `ci.yml`), which is meant: the newer run checks the newer commit. And GitHub's macOS
@@ -38,7 +38,7 @@ scripts/ci/local-ci.sh --doctor      # what this computer can run, and what to i
 scripts/ci/local-ci.sh --list        # which jobs the changes call for, and why; runs nothing
 scripts/ci/local-ci.sh               # those jobs
 scripts/ci/local-ci.sh --all         # every job
-scripts/ci/local-ci.sh --job lint    # one job (repeat --job for more; --job firmware is all four builds)
+scripts/ci/local-ci.sh --job lint    # one job (repeat --job for more; --job firmware is all three builds)
 scripts/ci/local-ci.sh --post        # run, then set the commit status local-ci on HEAD
 ```
 
@@ -60,7 +60,7 @@ copied as they are. A change to a workflow file calls for all of that workflow's
 | `android` | `ci.yml` | `apps/android/`, the pages* | `./gradlew testDebugUnitTest assembleDebug`, then `./gradlew --stop` | With JDK 17 and the Android SDK |
 | `ios` | `ci.yml` | `apps/ios/`, the pages* | `swift test`, then the XcodeGen project built for iPhone without signing; then `xcrun simctl shutdown all` | macOS |
 | `macos` | `ci.yml` (allowed to fail) | `apps/macos/`, the pages* | The project made `--ad-hoc`, and `xcodebuild test` | macOS |
-| `firmware-default`, `firmware-no-bt`, `firmware-pi` | `ci.yml`, the firmware matrix (`firmware-pi` only on a branch whose ci.yml or build.sh has the Pi delta updates configuration) | `firmware/app/`, `firmware/netcore/`, the keys, `tools/`, `scripts/firmware/build.sh` | `scripts/firmware/build.sh --keep --no-upload --without-key --build-dir .local-ci/build/<job>` (with `--cmake-arg -DSB_EXTRA_CONF_FILE=no_bt_sysbuild.conf`, `--pi`, or `--board nrf5340dk`) and a throwaway golden key, then `tools/memory_budget.py` and the configuration's checks from ci.yml | macOS, Linux, with nrfutil and the SDK |
+| `firmware-default`, `firmware-no-bt`, `firmware-pi` | `ci.yml`, the firmware matrix (`firmware-pi` only on a branch whose ci.yml or build.sh has the Pi delta updates configuration) | `firmware/app/`, `firmware/netcore/`, the keys, `tools/`, `scripts/firmware/build.sh` | `scripts/firmware/build.sh --keep --no-upload --without-key --build-dir .local-ci/build/<job>` (with `--cmake-arg -DSB_EXTRA_CONF_FILE=no_bt_sysbuild.conf`, or `--pi`; always `--board nrf7002dk`) and a throwaway golden key, then `tools/memory_budget.py` and the configuration's checks from ci.yml | macOS, Linux, with nrfutil and the SDK |
 | `cranium-mix` | `cranium-mix.yml` (comes with `pi/cranium-mix/`) | `pi/cranium-mix/` | `bash tools/test.sh` | Where `pi/cranium-mix/` exists |
 | `firmware-image` | `firmware-image.yml` | `tools/firmware-image/` | Nothing: skipped | Never locally |
 | `desktop-linux` | `desktop-linux.yml` | Its own paths | The AppImage, .deb and .rpm built and looked into; with `--install-packages`, the .deb installed, started and removed | Linux |
@@ -159,7 +159,7 @@ no second turn, which would wait for ever for the one it is inside.
 | --- | --- | --- | --- |
 | No private key in git | Each push to `main` or `feature/**`, each pull request, and by hand | `scripts/ci/scan-tracked-files.sh` | No tracked file of this commit holds a PEM private key, and no `wifi_secrets.h` is tracked, in any case of its name. It looks at this commit, not at older ones |
 | Host tests | The same | `make -C firmware/tests/host` with gcc, with the address and undefined-behaviour sanitizers on | The parsers, the console, the update code and the golden policy do what their tests say, on a fake of the hardware |
-| Python tests | The same | `test_board.py`, `test_recover.py`, `test_golden.py`, `test_build_report.py`, `test_memory_budget.py`, `test_check_image.py`, `test_flash_layout.py`, `test_memfault_upload.py`, `test_provision.py`, and `test_new_board.py` for `scripts/board/new-board.sh` | The tools do what their tests say, against stand-ins for a board and against the console's real code on a pseudo-terminal. `scripts/board/new-board.sh` runs against stand-ins for nrfutil, west, AWS and the tools, and has not run on a board |
+| Python tests | The same | `test_board.py`, `test_recover.py`, `test_golden.py`, `test_golden_promote.py`, `test_build_report.py`, `test_memory_budget.py`, `test_check_image.py`, `test_flash_layout.py`, `test_memfault_upload.py`, `test_provision.py`, and `test_new_board.py` for `scripts/board/new-board.sh` | The tools do what their tests say, against stand-ins for a board and against the console's real code on a pseudo-terminal. `scripts/board/new-board.sh` runs against stand-ins for nrfutil, west, AWS and the tools, and has not run on a board |
 | Closed-loop bench | The same | `./bench test` in `closed-loop/`, in its own Python 3.12 environment from `closed-loop/requirements.txt` | The bench's 29 host tests pass: its C protocol code compiled and loaded, its Saleae and PPK2 analysis on made-up data, its MCP adapter over stdio, and its refusal to flash or power anything without a verified rig. The job fails on any skip. No board, logic analyzer or PPK2 is used ([docs/README.md](README.md#closed-loop-bench)) |
 | Cloud tests | The same | `node --test` in `cloud/api`, `cloud/web` and `cloud/dev`, with Node 22 | The console's API and pages do what their tests say, with an in-memory stand-in for AWS |
 | Desktop app (core) | Ubuntu, Node 22 | `npm ci` and `npm test` in `apps/desktop`, then the app started once under a virtual display with the example configuration | The desktop app's core does what its tests say, with no Electron, and the app opens on Linux and draws the customer site's sign-in from its built-in pages ([docs/desktop-app.md](desktop-app.md)). It cannot sign in, and nothing is packaged |
@@ -220,7 +220,7 @@ Free tools that keep the repository itself in order, beside the builds and tests
 | actionlint | `lint.yml`, the hook | Checks the workflows, and the shell of each `run:` step with shellcheck |
 | shellcheck | `lint.yml`, the hook | Checks the shell scripts, warnings and errors (`build_image.sh` is zsh, so not it) |
 | gitleaks | `lint.yml` (the whole history), the hook (the staged changes) | Refuses secrets. `.gitleaks.toml` leaves out the tests' made-up tokens and SRP vectors, the public key's hash and storage key names: a scan of the whole history on 2026-11-06 found nothing else |
-| CodeQL | `codeql.yml` | GitHub's security analysis of the JavaScript, the Python and the workflows, on pushes to main, pull requests and every Monday; findings on the Security tab. Kotlin and Swift need full builds and are left out |
+| CodeQL | `codeql.yml` | GitHub's security analysis of the JavaScript, the Python and the workflows, on pushes to main, pull requests and every Monday, until Actions was turned off (its last run was on 2026-11-20); findings on the Security tab. Now it runs only as local CI's optional `codeql` job, on a computer with the CodeQL CLI (above). Kotlin and Swift need full builds and are left out |
 | Dependabot | `.github/dependabot.yml` | A weekly pull request, grouped, when an action, a Gradle or Swift package or a Python tool has a newer version |
 | EditorConfig | `.editorconfig` | UTF-8, LF, a final newline, two-space indents (four in C, Swift, Kotlin, Python; tabs in Kconfig and Makefiles) |
 
@@ -249,7 +249,9 @@ switched on in the repository's settings (Settings → Code security), by an adm
   reachable by its commit id. An admin of the repository can turn on GitHub's secret scanning and push
   protection, which look at pushes to every branch. What those recognize is GitHub's list, not this
   script's.
-- **Not every build.** Only the three configurations in the table are compiled. The build with the serial
+- **Not every build.** Only the two configurations in the table are compiled, and local CI adds the Pi one
+  (`firmware-pi`) only on a branch that has it; `ci.yml` still holds the nRF5340 DK's, which is on ice and which
+  local CI skips. The build with the serial
   console off, `-Dapp_CONFIG_APP_CONSOLE=n`, is not, so a commit that breaks it still shows green.
 - **The checks are advice for now.** Nothing stops a merge when one fails. See
   [Requiring these checks](#requiring-these-checks-on-main).
@@ -339,11 +341,13 @@ configuration has no floors at all (a new build job gets its floors when it is a
 every configuration of the matrix has them). An image with no floor is reported all the same.
 
 The floors start just below what the builds had when they were set (the `_measured` note of each
-configuration says what): for the nRF7002 DK's default build, the application keeps 1,000 bytes of RAM
-and 40 KiB of flash, MCUboot 14 KiB of flash and TF-M 500 bytes of flash. A change that needs less
+configuration says what): for the nRF7002 DK's default build, the application keeps 900 bytes of RAM
+and 37,888 bytes of flash, MCUboot 12,288 bytes of flash, and TF-M 500 bytes of flash and 12,288 bytes of RAM
+(the floors as 1.19.3 lowered them, #216). A change that needs less
 headroom lowers the floor in the same pull request and says why there; one that frees memory may raise
-it. The `Pi image updates` floors (the application keeps 20 KiB of RAM) are for the firmware job's
-configuration of that name, which comes with the Raspberry Pi work and is not on main yet: a key is the
+it. The `Pi image updates` floors (the application keeps 20 KiB of RAM) were for a firmware configuration of that
+name from the closed #165, so no job of that name is coming: the Pi configuration of local CI and of draft PR #321
+(in review) is named `Pi delta updates`, and #321 brings its floors under that key. A key is the
 configuration's name exactly as the matrix writes it, so a job on an open pull request has its floors
 before it lands, and the same test passes before and after it does. A key that is neither in the matrix
 nor listed as coming in `test_memory_budget.py` fails that test, so that a renamed job cannot leave its

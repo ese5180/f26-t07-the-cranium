@@ -105,8 +105,9 @@ That makes the three files in `dist/`, and `dist/linux-unpacked/` with `cranium`
 The install script is electron-builder's own, word for word, with the udev step after it. `test/linux.test.mjs` fails
 when an upgrade of electron-builder changes its template, so the copy is brought up to date.
 
-**In CI**, the [Desktop app for Linux](../.github/workflows/desktop-linux.yml) workflow runs on every push that touches
-the app, on Ubuntu 24.04:
+**In CI**, the [Desktop app for Linux](../.github/workflows/desktop-linux.yml) workflow ran on every push that touched
+the app, on Ubuntu 24.04, until GitHub Actions was turned off; it is disabled, and its checks now run only through
+`scripts/ci/local-ci.sh --job desktop-linux` on a Linux computer (below). The checks:
 
 - it runs the tests and starts the app once from the checkout, under a virtual display;
 - it builds the three files with the example configuration;
@@ -117,8 +118,8 @@ the app, on Ubuntu 24.04:
 - it keeps the three files and their `SHA256SUMS` as the run's artifact `cranium-desktop-linux-<version>-example`, for
   14 days.
 
-Those builds sign nobody in. A release is a tag `desktop-linux-v<version>`
-([docs/desktop-app.md](desktop-app.md#releases)).
+Those builds sign nobody in. A release was a tag `desktop-linux-v<version>`, which builds nothing while the release
+workflow is disabled with the rest of GitHub Actions ([docs/desktop-app.md](desktop-app.md#releases)).
 
 arm64 is not built: a Raspberry Pi or an Arm laptop would want it, but nothing here could try it.
 

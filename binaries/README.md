@@ -47,8 +47,9 @@ uploaded twice, so it is refused once it has been uploaded, or once anything hig
 
 A published release on [GitHub](https://github.com/ese5180/f26-t07-the-cranium/releases) holds a signed
 image, its `latest.json` and `SHA256SUMS`, made by whoever holds the signing key with
-`scripts/release/github-release.sh`. None has been published as of 2026-11-05: the firmware's releases are on the
-console, and its git tags (`firmware-v<version>`) mark their source. A board and the
+`scripts/release/github-release.sh`. Firmware 1.19.2 and 1.19.3 were published this way on 2026-11-16 (`v1.19.2`,
+`v1.19.3`), each with its signed image, `latest.json` and `SHA256SUMS`; the firmware's other releases are on the
+console only. Its git tags mark their source: `v<version>` from 1.19.2, `firmware-v<version>` up to 1.18.0. A board and the
 console take such an image like one from this folder. To fetch one, for example `v1.7.0`:
 
 ```sh

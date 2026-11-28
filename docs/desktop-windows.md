@@ -66,8 +66,9 @@ with `Cranium.exe` itself. The settings are
 - the installer's desktop shortcut question and its removal, in
   [`resources/installer.nsh`](../apps/desktop/resources/installer.nsh).
 
-**In CI**, the [Desktop app for Windows](../.github/workflows/desktop-windows.yml) workflow runs on every push that
-touches the app, on `windows-latest`:
+**In CI**, the [Desktop app for Windows](../.github/workflows/desktop-windows.yml) workflow ran on every push that
+touched the app, on `windows-latest`, until GitHub Actions was turned off; it is disabled, and its checks now run only
+through `scripts/ci/local-ci.sh --job desktop-windows` on a Windows computer (below). The checks:
 
 - it runs the tests and starts the app once from the checkout;
 - it builds both files with the example configuration;
@@ -76,8 +77,8 @@ touches the app, on `windows-latest`:
 - it keeps both files and their `SHA256SUMS` as the run's artifact `cranium-desktop-windows-<version>-example`, for
   14 days.
 
-Those builds sign nobody in. A release is a tag `desktop-windows-v<version>`
-([docs/desktop-app.md](desktop-app.md#releases)).
+Those builds sign nobody in. A release was a tag `desktop-windows-v<version>`, which builds nothing while the release
+workflow is disabled with the rest of GitHub Actions ([docs/desktop-app.md](desktop-app.md#releases)).
 
 arm64 is not built: one installer for both would be twice the size, over the 100 MB GitHub takes in git, and a second
 installer needs a second build. Windows 11 on Arm runs the x64 one.

@@ -100,7 +100,8 @@ for its coredump (`MFLT_COREDUMP`, `0x2006f040`), 64 left unused, and the 64 KiB
 
 Every CI build (`scripts/ci/local-ci.sh` since GitHub Actions is off, docs/ci.md) reports what each image (application, MCUboot, TF-M, network core) uses of its
 flash and RAM and what is left, and fails when an image keeps less than its floor in `tools/memory_budgets.json`:
-for the nRF7002 DK the application keeps at least 1,000 bytes of RAM and 40 KiB of flash. After a local build,
+for the nRF7002 DK the application keeps at least 900 bytes of RAM and 37,888 bytes of flash (the floors as 1.19.3
+lowered them). After a local build,
 `python3 -I tools/memory_budget.py --build build --configuration default` prints the same table
 ([docs/ci.md](../docs/ci.md#memory-headroom)).
 
@@ -152,11 +153,13 @@ all start with `[BOOT]`.
 | `MQTT_HOST\|<endpoint>` | | change the AWS IoT endpoint only, keep the download prefix, and reconnect if there is a connection |
 | `MQTT_RECONNECT` | | drop the MQTT connection and connect again now, with the back-off from the start |
 | `STATS` | | a box with state, ID, firmware, Wi-Fi, uptime, free heap and last reset reason |
-| `STATUS` or `STATUS\|<section>` | | the configuration: `device`, `wifi`, `cloud`, `certs` or `update`. `device` also has `stuck count` (see [When the board is stuck](#when-the-board-is-stuck)), and `cloud` has `mqtt`, the state that `MQTT` starts with |
+| `STATUS` or `STATUS\|<section>` | | the configuration: `device`, `wifi`, `cloud`, `certs`, `bluetooth` or `update`. `bluetooth`, in every default nRF7002 DK build (offline mode brings the board's own passkey), has `bt passkey` (`set`, `unset`, `locked` or `unreadable`, never the passkey), `bt failures` (`n of 3`), `bt name` and `bt window`. `device` also has `stuck count` (see [When the board is stuck](#when-the-board-is-stuck)), and `cloud` has `mqtt`, the state that `MQTT` starts with |
 | `STREAM_START\|<total_bytes>\|<chunk_count>\|<crc16_hex>\|<CA or CERT>` | | start loading a certificate, at most 1800 bytes of DER |
 | `STREAM_CHUNK\|<index>\|<base64>` | | the next piece of it |
 | `STREAM_STATUS`, `STREAM_CANCEL` | | how far it is; give up on it |
 | `BUTTON\|<1 or 2>` | | a short press of a button, by the path of the real one, for a test bench |
+| `BT_PASSKEY\|<6 digits>\|<4 hex digits>` | | in every default nRF7002 DK build (`CONFIG_APP_BT_STATIC_PASSKEY`, which offline mode selects): store the board's own Bluetooth passkey and the four hex digits of the name it advertises, drawn by whoever sets the board up; it is never shown again. Refused while a Bluetooth window is open, during an update, and for a passkey of one digit six times or of a run like 123456 |
+| `BT_PASSKEY\|CLEAR` | | erase the board's own passkey: each pairing then shows a new passkey on the console, as without one |
 | `BT_OFFLINE\|NEW` | | from 1.19.0, on a board built with `CONFIG_APP_BT_OFFLINE`: draw the board's own Bluetooth passkey and name for offline mode, store them, and show the passkey once in the reply (write it down; it is shown nowhere else). From then on the board pairs with that passkey and reports none to the console, so the console's Bluetooth page cannot show it: type it when the phone or Mac asks. Run it again for a new one. The Serial console page does not offer it; Board setup's command line does. See [docs/mobile-apps.md](../docs/mobile-apps.md#offline-mode) |
 | `TEST_WIFI_DEAD` | | only in a test image built with `APP_TEST_FAULT_WIFI_DEAD`, and every other image answers `ERR unknown command`: stops the Wi-Fi chip's power, once, until a restart. Refused during an update or a trial, and on an image with no trailer |
 
@@ -802,7 +805,8 @@ line that prints a value from outside, with what becomes of it.
   or name. Every rule below holds for both, as for any source.
 - The Bluetooth passkey: `[BT] passkey 012345` never goes, nor does any `[BT]` or `[bt_ota]` line with the
   word in it. A release manager's phone gets the passkey from the shadow, for 150 s, as
-  [firmware update over Bluetooth](#firmware-update-over-bluetooth) says.
+  [firmware update over Bluetooth](#firmware-update-over-bluetooth) says. A board with a passkey of its own
+  (`BT_OFFLINE|NEW` or `BT_PASSKEY`) prints it nowhere and puts it in no shadow.
 - A line with any of `passkey`, `passphrase`, `password=`, `password:`, `psk=`, `secret`, `-----BEGIN`,
   `PRIVATE KEY` or `X-Amz-` in it, in any case, from any source. No line of this firmware has one: this is for
   the line that someone adds. `[WIFI] failed reason=wrong password` does go.
@@ -1185,7 +1189,8 @@ image group as the only group, and Bluetooth as the only transport.
 1. Hold **Button 1** for five seconds and let go. Only a real press counts. `BUTTON|1` on the console
    does not, and neither does anything from the cloud. Bluetooth has not even been started until
    this first press. LED1 shows four short flashes, and the console says `[BT] open for 180 s`.
-2. The board advertises as `Cranium-` and four hexadecimal digits, drawn anew for each window, and on
+2. The board advertises as `Cranium-` and four hexadecimal digits, drawn anew for each window (a board with
+   a passkey of its own keeps the four stored with it: see step 3), and on
    the console as `[BT] advertising as Cranium-1A2B`. Its address is a resolvable private one that
    changes every 15 minutes (`CONFIG_BT_PRIVACY`), with a key drawn at each start that is never handed
    to anyone. Two windows within those 15 minutes do show the same address. Nothing that identifies the
@@ -1200,6 +1205,16 @@ image group as the only group, and Bluetooth as the only transport.
    attempt is over or the window closes. The console hands it only to a release manager, records each
    time it does, and not after 150 s, so the phone apps can show it to the person holding the phone.
    Nothing more goes on the air than before. An offline board has only the console.
+
+   **A board with a passkey of its own** (stored by `BT_OFFLINE|NEW` or `BT_PASSKEY`, which every default
+   nRF7002 DK build takes) is different. It advertises under the name stored with it, the same in every
+   window, so that a phone knows which board it found. It hands the Bluetooth host that passkey, prints
+   only `[BT] pairing with the board's own passkey: it is never shown here`, and puts nothing in its
+   shadow: the person types the passkey they were given. Each failed pairing with it counts, in storage and
+   across windows and restarts; after 3 (`CONFIG_APP_BT_PASSKEY_FAILURE_BUDGET`) it is locked, and the
+   board goes back to a new passkey for each attempt, on the console, until a new one is stored
+   (`STATUS|bluetooth` shows which). `src/bt/bt_passkey.h` says what a passkey that does not change
+   costs.
 4. The phone uploads a signed image to the secondary slot. The first piece has to show an image
    header with a version strictly newer than what runs, for image 0, no longer than what stops short
    of the trailer. Anything else is refused there, before anything is written. While this goes on,
@@ -1398,7 +1413,8 @@ measured how far apart two antennas this close really are.
 - A person at the board with the passkey, who can install any newer image ever signed with this key.
   It is the same person that serial recovery and the debug port already let in.
 - Someone who reads the serial port from afar, say on a logged bench, and has a phone in range during
-  a window that a person opened. The passkey is only good for one attempt.
+  a window that a person opened. A passkey the console shows is only good for one attempt; a board's own
+  passkey is never shown, and lasts until a new one is stored (`src/bt/bt_passkey.h`).
 - A denial of service during a window: an attacker can fail pairings and close it. A person presses
   again.
 - A leaked signing key: the bootloader's check is what decides what runs.
@@ -1440,7 +1456,10 @@ The network core's stacks are `hci_ipc`'s own, and nobody here has seen them run
 
 Host tests, with no board: `make -C firmware/tests/host` runs `test_bt_ota_policy.c`, every decision;
 `test_bt_ota.c`, `src/bt/bt_ota.c` against a fake of the Bluetooth host, MCUmgr and the bootloader that only
-reaches what has registered itself for that event; and `test_ota_bt.c`, what the option adds to `ota.c`.
+reaches what has registered itself for that event; `test_ota_bt.c`, what the option adds to `ota.c`; and the
+nRF7002 DK's own passkey as every default build has it: `test_bt_ota_passkey.c` (all of `test_bt_ota.c` again,
+then the passkey handed to the host and never shown, and its failures counted) and `test_console_bt_offline.c`
+(`BT_PASSKEY`, `BT_OFFLINE|NEW` and `STATUS|bluetooth` on the serial console).
 The rest of `ota.c` is compiled there but not exercised: a cloud update stays with `tests/hil/ota_bench.py`.
 It also runs the console's, the main loop's and the buttons' tests a second time with the option on.
 `test_golden.py` checks that `tools/store_binary.py` keeps such a build out of `binaries/`.

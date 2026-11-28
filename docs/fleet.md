@@ -18,7 +18,10 @@ for any board type added later.
   changed without the key), tag `0xA1`, whose value is the board type in ASCII, for example `nrf7002dk`. An image
   without it is a `nrf7002dk` image: every release up to 1.12.0.
 - **The board says what it is.** From 1.13.0 the diagnostics report carries `"board": "nrf7002dk"`. Otherwise its type
-  comes from its thing's attribute `board`, where one is set. Without either, a board is `nrf7002dk`.
+  comes from its thing's attribute `board`, where one is set. Without either, a board is `nrf7002dk`. The board's own
+  report wins over its thing's attribute, also when it names a type the console does not know (2.31.3). Such a type,
+  for example `nrf5340dk` (on ice), in a report, a thing's attribute or a release, shows as "nrf5340dk (unknown type)"
+  and is offered no release (2.31.2).
 - **The console refuses a mismatch.** A release is for one type. A deployment, a Bluetooth send or a group rollout never
   offers a release to a board of another type, and the API refuses it (`400 incompatible_board`).
 
@@ -59,7 +62,8 @@ image on a board checks it. The board's own check is the last word.
 | `0xA1` | `nrf7002dk` (1–16 lowercase letters and digits) | The board type it is built for | `nrf7002dk` |
 | `0xA2` | `1`, `2`, … (a positive integer) | The flash layout it is built for: partitions, slot sizes, the golden area. It goes up whenever the partitions change, so an image never lands on a board whose flash is divided differently | `1` |
 
-- **The build** sets both: `CONFIG_APP_BOARD_TYPE` and `CONFIG_APP_IMAGE_LAYOUT` (per board, in the board's conf). The
+- **The build** sets both: `CONFIG_APP_BOARD_TYPE` and `CONFIG_APP_IMAGE_LAYOUT`, per-board defaults in
+  `firmware/app/Kconfig` with no prompt, so no `.conf` can set them. The
   build stops if the image does not carry the values the board's configuration says.
 - **The board** reports both in its diagnostics (`"board"`, `"layout"`) and, before it installs anything, reads the
   new image's protected TLVs: over the internet after the download is verified, and over Bluetooth after an upload,
@@ -263,7 +267,7 @@ position. Only `nrf7002dk` boards can do this.
 - **The console** asks AWS IoT Core Device Location (`iotwireless:GetPositionEstimate`) for a position, at most once per
   board per 10 minutes, and not again while the set of access points has not changed. It keeps the position (latitude,
   longitude, accuracy in metres, when) and the last 20 of them, and not the access points.
-- **The map** (the console's Map page; the phone apps have none yet) shows each board at its position, with its name, state and
+- **The map** (the console's Map page, which the iPhone, Android and desktop apps host as well) shows each board at its position, with its name, state and
   how sure the position is. The tiles are OpenStreetMap's, with its attribution.
 - What leaves the board: the BSSIDs of nearby access points and their signal, to AWS, and from AWS to the location
   solver it uses. That is the price of a position from Wi-Fi.

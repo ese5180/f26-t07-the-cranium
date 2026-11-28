@@ -645,7 +645,8 @@ Updating a board over Bluetooth, as a release manager:
    before firmware 1.11.2).
 2. In the app, pick the release, then the board: `Cranium-` and four hex digits.
 3. Type the 6-digit passkey the app shows into the phone's pairing prompt. A board that is offline has it only on its
-   serial console, `[BT] passkey`.
+   serial console, `[BT] passkey`. A board with its own passkey (after `BT_OFFLINE|NEW`) reports none, so the app shows
+   none: type the board's own passkey.
 4. When the app has sent it, press **Button 1** on the board within 2 minutes to install it. **Button 2** throws it
    away.
 
@@ -663,8 +664,9 @@ scripts/board/flash-netcore.sh --serial-number <probe>
 It writes only the network core: the board's ID, Wi-Fi network, key, certificates and golden image stay.
 
 One update over Bluetooth has gone through end to end with a board: 1.11.3 to 1.11.4, from an iPhone with
-nRF Connect Device Manager ([test results](test-results.md#the-first-update-over-bluetooth-1113-to-1114)).
-Our own apps haven't been used for one yet. More in
+nRF Connect Device Manager ([test results](test-results.md#the-first-update-over-bluetooth-1113-to-1114)). Our own
+iPhone app then sent 1.13.0 and 1.14.0 on 2026-11-05, both confirmed with proof cloud
+([test results](test-results.md#firmware-1130-over-bluetooth-from-the-iphone-app)). More in
 [`firmware/README.md`](../firmware/README.md#firmware-update-over-bluetooth) and each app's README.
 
 More detail: [`firmware/README.md`](../firmware/README.md) for the firmware, the golden image and the serial console,
