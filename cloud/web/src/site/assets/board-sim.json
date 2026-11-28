@@ -5,6 +5,7 @@
     "firmware/app/src/boot_diary.h",
     "firmware/app/src/bt/bt_offline.h",
     "firmware/app/src/bt/bt_ota.h",
+    "firmware/app/src/bt/bt_passkey.c",
     "firmware/app/src/bt/bt_passkey.h",
     "firmware/app/src/bt/bt_status.h",
     "firmware/app/src/cloud/cloud.h",
@@ -46,8 +47,11 @@
     "firmware/app/src/ota/ota_outcome.c",
     "firmware/app/src/ota/version.c",
     "firmware/app/src/ota/version.h",
+    "firmware/app/src/policy/bt_offline_policy.c",
     "firmware/app/src/policy/bt_offline_policy.h",
+    "firmware/app/src/policy/bt_ota_policy.c",
     "firmware/app/src/policy/bt_ota_policy.h",
+    "firmware/app/src/policy/bt_passkey_policy.c",
     "firmware/app/src/policy/bt_passkey_policy.h",
     "firmware/app/src/policy/golden_job_policy.c",
     "firmware/app/src/policy/golden_job_policy.h",
@@ -66,10 +70,12 @@
     "firmware/tests/host/sim/sim.h",
     "firmware/tests/host/sim/sim_board.c",
     "firmware/tests/host/sim/sim_board.h",
+    "firmware/tests/host/sim/sim_bt.c",
+    "firmware/tests/host/sim/sim_bt.h",
     "firmware/tests/host/sim/sim_cloud.c",
     "firmware/tests/host/sim/sim_hal.c",
     "firmware/tests/host/sim/sim_image.c",
     "firmware/tests/host/sim/stubs/zephyr/drivers/flash.h"
   ],
-  "sha256": "e4a1cbdf03614c2bc4e0e7a821cb2078d906fdb2e6161c0d63fe2ac461f55f73"
+  "sha256": "bab282e6f4b730c86310c6893649126016ae197e6665a5b17c0e3cc905efc447"
 }
