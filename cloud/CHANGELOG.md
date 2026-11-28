@@ -7,6 +7,15 @@ everything, the middle only for something big, never the first (docs/versions.md
 have been 1.11.0. The first paragraph of an entry is what the console shows under "What's new". Versions before 1.9.1
 were given later, from the history; each names its commit.
 
+## 2.32.0
+
+Simulate, under Developer: the board simulator in a tab. The nRF7002 DK's own update, golden promotion, LED, button and serial console code runs as WebAssembly on a simulated board and cloud, so an update, a rollback, a power cut in the middle of a swap or a golden promotion can be tried in seconds with no board. The board's four LEDs light as the firmware sets them, its four buttons go down and up with the pointer, the serial console answers, and Wi-Fi and the power can be cut. The console's own releases can be loaded into the simulated cloud and deployed there: nothing is deployed for real, and the page writes nothing to the API.
+
+- The page: `simulate.js`, loaded when it is first opened, with `board-sim.js`, the simulator built by `make -C firmware/tests/host wasm` (emscripten, one file with the WebAssembly inside) and `board-sim.json`, what it was built from. Its time runs at 1, 10 or 60 times real time, or skips 30 s or 5 min at once.
+- The console's Content-Security-Policy allows WebAssembly (`'wasm-unsafe-eval'` in `script-src`), for this page; no `eval()` and no script from anywhere else.
+- In the apps, whose pages have their own policy, the page says that the simulator cannot start and is for a browser.
+- The simulator itself, its protocol and its limits: `docs/board-simulator.md`.
+
 ## 2.31.2
 
 The console knows one board type again, the nRF7002 DK: the nRF5340 DK is set aside. An image built for the nRF5340 DK is refused when it is uploaded, as any type the console does not know, and every registration through the console needs the board's certificate signing request. The "Bluetooth only" board is gone from the pages: its badge, filter and count on Devices, its tile and count on the Overview, its reason on the Map, its row on Vitals and its line in the weekly report. No registered board and no release is of that type, so what the fleet shows does not change.

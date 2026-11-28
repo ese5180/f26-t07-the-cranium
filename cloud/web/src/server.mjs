@@ -253,7 +253,9 @@ export const TILE_ORIGIN = 'https://tile.openstreetmap.org';
  * sign-in page), with live updates to the live API (docs/live.md) and, from console 2.30.0, to the
  * firmware bucket, where the Firmware page PUTs a Raspberry Pi image package with a presigned URL.
  * Nowhere else. It may show images from itself and from OpenStreetMap's tile server, for the map,
- * and from nowhere else.
+ * and from nowhere else. From console 2.32.0 it may compile WebAssembly ('wasm-unsafe-eval'), for the
+ * Simulate page's board simulator (assets/board-sim.js): that allows WebAssembly and nothing else, no
+ * eval() and no script from anywhere but itself.
  */
 function consolePolicy(loginOrigin, idpOrigin, liveOrigin = null, uploadOrigin = null) {
   const connect = [
@@ -267,7 +269,7 @@ function consolePolicy(loginOrigin, idpOrigin, liveOrigin = null, uploadOrigin =
   ].join(' ');
   return [
     "default-src 'none'",
-    "script-src 'self'",
+    "script-src 'self' 'wasm-unsafe-eval'",
     "style-src 'self'",
     `img-src 'self' data: ${TILE_ORIGIN}`,
     `connect-src ${connect}`,

@@ -27,7 +27,7 @@ const SETTINGS = {
 
 // Images also from OpenStreetMap's tile server, for the map (assets/map.js), and from nowhere else.
 const CSP =
-  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: https://tile.openstreetmap.org; " +
+  "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: https://tile.openstreetmap.org; " +
   `connect-src 'self' ${LOGIN} ${USER_POOL_API}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
 
 /** An event as API Gateway sends it. A value given as undefined stays undefined. */
