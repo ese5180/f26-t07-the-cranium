@@ -174,13 +174,15 @@ address. `CustomerSelfSignUp` stays `false`: customers are invited from the Cust
 
 Only a commit on the `prod` branch, and on `main`, is deployed: `main` holds reviewed work, and `prod` moves forward to
 it at a prod deploy ([docs/release-flow.md](../docs/release-flow.md)). `cloud/deploy.sh` refuses any other commit, so a
-merge to `main` deploys nothing, and neither does a tag on a commit that is not on `prod`.
+merge to `main` deploys nothing. A prod deploy happens only when the owner starts it, after approving its deploy
+package; nothing deploys on a merge, a tag, a schedule or overnight, and testing happens on `main`, never by deploying
+([docs/release-flow.md](../docs/release-flow.md#who-starts-a-prod-deploy)).
 
-**From GitHub Actions**, which needs no access to the AWS account, once the workflow is on again (docs/ci.md): push a tag
-`console-v<version>` on the `prod` commit, or Actions → **Deploy console** → **Run workflow** on that tag. Anyone with
-write access to the repository can run it, and there is no approval step. Run on `main` it stops at the prod check unless
-`main` and `prod` are the same commit, and any other branch, `prod` included, gets no AWS credentials. Turning the
-workflow on again, so that it runs on `prod`, needs the owner's approval of its `.github/` change
+**From GitHub Actions**, which needs no access to the AWS account: only once the workflow is on again in a form that
+follows that rule, with no start on a tag push and only a run on `prod` that the owner starts. As it stands, it starts on
+a `console-v*` tag, anyone with write access to the repository can run it, and there is no approval step. Run on `main`
+it stops at the prod check unless `main` and `prod` are the same commit, and any other branch, `prod` included, gets no
+AWS credentials. Those changes, to its `.github/` file and to the role's trust, need the owner's approval
 ([docs/release-flow.md](../docs/release-flow.md#open-for-the-owner-to-decide)).
 The workflow assumes the role of [`infra/github-deploy.yaml`](infra/github-deploy.yaml) over OIDC and runs
 `cloud/deploy.sh`, exactly as below. The owner's one-time steps (the role's stack, the repository variables

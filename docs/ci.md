@@ -598,22 +598,24 @@ runner, so a teammate can deploy without any access to the AWS account or its co
 owner runs on a laptop: it runs the `api` and `web` tests first and deploys nothing if one fails. **It has run:** the
 console went out this way from 2.12.0 on, by pushing a tag, until Actions was turned off.
 
-**Only from `prod`, if it is turned on again.** Since 2026-11-28 `main` holds reviewed work and `prod` what is live, and
-`cloud/deploy.sh` deploys only a commit that is on `prod` and on `main`, on the runner as on a laptop
-([`release-flow.md`](release-flow.md)). So the workflow must run on `prod`: a `console-v<version>` tag on the `prod`
-commit. Turning it on again, and the `.github/` change that goes with it, need the owner's approval
-([`release-flow.md`](release-flow.md#open-for-the-owner-to-decide)).
+**If it is turned on again: only from `prod`, and only when the owner starts it.** Since 2026-11-28 `main` holds
+reviewed work and `prod` what is live, and `cloud/deploy.sh` deploys only a commit that is on `prod` and on `main`, on
+the runner as on a laptop. A prod deploy happens only when the owner starts it, after approving its deploy package;
+nothing deploys on a merge, a tag, a schedule or overnight ([`release-flow.md`](release-flow.md#who-starts-a-prod-deploy)).
+As it stands, the workflow starts on a `console-v*` tag push, so that start has to go before it is turned on again,
+leaving a run on `prod` that the owner starts. That `.github/` change, `refs/heads/prod` in the role's trust (below) and
+turning it on all need the owner's approval ([`release-flow.md`](release-flow.md#open-for-the-owner-to-decide)).
 
-**With the workflow on, the way is a tag on `prod`.** Once a prod deploy has moved `prod` to the console change (its
-version in `cloud/VERSION` and its changelog entry), push `console-v<version>` on that `prod` commit
-(`git tag -a console-v2.13.4 -m "<first paragraph>"`, then `git push origin console-v2.13.4`) and Actions deploys it. The
-tag push is the deploy: push it instead of running `cloud/deploy.sh` on the laptop, or the same commit is deployed twice.
-A merge to `main` deploys nothing, and a tag on a commit that is not on `prod` stops at the prod check. Tags of older
-versions are not pushed, because that would redeploy them ([`versions.md`](versions.md)).
+**Until Actions was turned off, a tag was the deploy.** After a console change was merged, pushing `console-v<version>`
+on it (`git tag -a console-v2.13.4 -m "<first paragraph>"`, then `git push origin console-v2.13.4`) made Actions deploy
+it. That is what may no longer happen: a tag now only marks the `prod` commit that was deployed, with the deploy
+package's summary as its message, and a tag on a commit that is not on `prod` would stop at the prod check anyway. Tags
+of older versions are not pushed, because with the tag start still in the workflow that would redeploy them
+([`versions.md`](versions.md)).
 
-**Anyone with write access to the repository can push a `console-v*` tag or run Deploy console, and there is no approval
-step.** Run on `main`, it stops at the prod check unless `main` and `prod` are the same commit, so what reaches the
-console is what was reviewed and moved to `prod`.
+**As it stands, anyone with write access to the repository could push a `console-v*` tag or run Deploy console, and
+there is no approval step.** That is the other reason it stays off until it follows the rule. Run on `main`, it stops at
+the prod check unless `main` and `prod` are the same commit.
 
 **How it gets into AWS.** The job asks GitHub for an OIDC token and trades it for credentials of the role
 `cranium-github-deploy`, which lasts an hour at most. No AWS key is stored in GitHub. The role comes from
@@ -635,8 +637,9 @@ statement allows `*`.
 What it can still do, plainly: CloudFormation makes the console's roles with the policies that `template.yaml` writes,
 so a changed template could make a `cranium-ota-*` role with wider rights. That is why only `main` and `console-v*`
 tags get the role: a change to `cloud/infra/` deploys only once it is merged and `prod` has moved to it, so review it in
-its pull request. Whoever can push a `console-v*` tag can deploy that tag's commit: the run uses the tagged commit's own
-`cloud/deploy.sh`, so its prod check stops a mistake, not someone who changed the script in that commit.
+its pull request. While the workflow has its tag start, whoever can push a `console-v*` tag can deploy that tag's commit: the run
+uses the tagged commit's own `cloud/deploy.sh`, so its prod check stops a mistake, not someone who changed the script in
+that commit.
 
 ### The owner's one-time steps
 
@@ -690,12 +693,11 @@ the log, which is public.
 
 ### Deploying, for a teammate
 
-1. Once the workflow is on again and a prod deploy has moved `prod` ([`release-flow.md`](release-flow.md)): Actions →
-   **Deploy console** → **Run workflow**. Under "Use workflow from" choose the `console-v*` tag of the `prod` commit,
-   then **Run workflow**. Pushing that tag starts the same run.
-   It starts at once: there is no approval. On `main` it stops at the prod check unless `main` and `prod` are the same
-   commit, and on another branch, `prod` included, it fails at "Configure AWS credentials"; either way it changes
-   nothing.
+1. Only once the workflow is on again in the form above, and for a prod deploy the owner started and whose package
+   the owner approved ([`release-flow.md`](release-flow.md)): Actions → **Deploy console** → **Run workflow**, with
+   "Use workflow from" set to `prod`. It starts at once: GitHub asks for no approval of its own. On `main` it stops at
+   the prod check unless `main` and `prod` are the same commit, and on any other branch, or on `prod` until
+   `refs/heads/prod` is in the role's trust, it fails at "Configure AWS credentials"; either way it changes nothing.
 2. Read the log. The last step prints the console's address and the commit it was built from.
 
 Template parameters (`ConsoleDomainName=…`, `IotLogLevel=…` and the rest of `cloud/deploy.sh --help`) cannot be given
