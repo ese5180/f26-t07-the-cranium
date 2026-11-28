@@ -174,7 +174,9 @@ public enum ShellPolicy {
     }
 
     /// The headers of a file of the bundle: its type, no sniffing, and for a page its policy and no store.
+    /// Nil (a 404) for a policy that is not one, and for a page without a policy, which is never served (#333).
     public static func headers(type: String, policy: String?, config: CraniumConfig) -> [String: String]? {
+        if policy == nil, type.hasPrefix("text/html") { return nil }
         var headers = [
             "Content-Type": type,
             "X-Content-Type-Options": "nosniff",

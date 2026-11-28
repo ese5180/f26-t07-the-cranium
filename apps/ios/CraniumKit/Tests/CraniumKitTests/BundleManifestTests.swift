@@ -80,6 +80,8 @@ import Testing
         #expect(manifest.lookup("/assets/ba9876543210/../ba9876543210/app.js") == nil)
         #expect(manifest.lookup("/assets/ba9876543210/app%2Ejs") == nil)
         #expect(manifest.lookup("assets/ba9876543210/app.js") == nil)
-        #expect(manifest.lookup("/index.html")?.policy == nil)
+        // A page by its file's own path would come without its policy: it is not found (#333).
+        #expect(manifest.lookup("/index.html") == nil)
+        #expect(manifest.lookup("/admin/index.html") == nil)
     }
 }

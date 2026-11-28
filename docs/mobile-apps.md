@@ -185,7 +185,9 @@ page, "over Bluetooth from" whose phone it was, as on the website: the pages are
   built from its own configuration: scripts and styles from the bundle only; network to the console's API, the customer
   API, Cognito's user pool API and, from 0.8.1, the live API's WebSocket ([live.md](live.md#the-phone-apps)) only;
   images from the bundle, `data:` and, on the console, OpenStreetMap's tiles;
-  no form, no frame, no plugin, no base; and on the customer site, Trusted Types, as on the website.
+  no form, no frame, no plugin, no base; and on the customer site, Trusted Types, as on the website. A page is served
+  only through its route: an `.html` file asked for by its own path (`/admin/index.html`, `/index.html`) is not found,
+  so no page of the bundle arrives without its policy (Android from the start, the iPhone from 0.9.7, #333).
 - **What a page gets from the app.** An access token, which the page on the website holds anyway; never a refresh
   token after the sign-in that made it. Bluetooth that can only upload, never test, confirm or reset, and only after
   the console's yes; the board still takes only images signed with the project's key. Addresses opened only by the rule

@@ -11,6 +11,31 @@ import Testing
         mobileClientId: "client", userPool: pool,
         customer: CustomerConfig(apiURL: URL(string: "https://customer.test")!, clientId: "customer", pool: customerPool))
 
+    /// A page of the bundle never comes without its route's Content-Security-Policy, by whatever path it is
+    /// asked for (#333): /admin/index.html and /index.html served the console and the customer site whole
+    /// with none, so markup injected into either could run as script on the bundle's origin.
+    @Test func noPageOfTheBundleIsServedWithoutItsPolicy() throws {
+        let made = BundleStoreTests.make("A")
+        let manifest = try BundleManifest.read(made.text)
+        for path in ["/admin/index.html", "/index.html"] {
+            #expect(manifest.lookup(path) == nil, "\(path) is not found")
+        }
+        // Every path a request can name: each route, and each file by its own path.
+        let paths = Array(manifest.routes.keys) + manifest.files.map { "/" + $0.path }
+        var pages = 0
+        for path in paths {
+            guard let served = manifest.lookup(path), let type = BundleManifest.contentType(served.file.path),
+                  let headers = ShellPolicy.headers(type: type, policy: served.policy, config: Self.config) else { continue }
+            guard type.hasPrefix("text/html") else { continue }
+            pages += 1
+            let route = try #require(manifest.routes[path], "\(path) is a page outside a route")
+            #expect(served.policy == route.policy, "\(path) is served with policy \(String(describing: served.policy))")
+            #expect(headers["Content-Security-Policy"] != nil, "\(path) is served with no Content-Security-Policy")
+            #expect(headers["Cache-Control"] == "no-store")
+        }
+        #expect(pages == 2, "the two routes' pages are served")
+    }
+
     @Test func theConsolesPolicy() throws {
         let csp = try #require(ShellPolicy.contentSecurityPolicy("console", config: Self.config))
         #expect(csp == "default-src 'none'; script-src 'self' cranium-app://bundle; style-src 'self' cranium-app://bundle; "
@@ -184,5 +209,7 @@ import Testing
         #expect(file["Content-Security-Policy"] == nil)
         #expect(file["Content-Type"] == "text/javascript; charset=utf-8")
         #expect(ShellPolicy.headers(type: "text/html", policy: "other", config: Self.config) == nil)
+        #expect(ShellPolicy.headers(type: "text/html; charset=utf-8", policy: nil, config: Self.config) == nil,
+                "a page is never sent without its policy")
     }
 }

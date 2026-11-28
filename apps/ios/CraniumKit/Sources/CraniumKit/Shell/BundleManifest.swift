@@ -162,10 +162,13 @@ public struct BundleManifest: Equatable, Sendable {
 
     /// What the shell answers for a path of a request (its percent-encoded path, never decoded): a route's
     /// file with the route's policy, else the file of that path without its leading slash. Nil otherwise.
+    /// A page is only ever served through its route, so that it never arrives without its policy: an .html
+    /// file asked for by its own path (/admin/index.html, /index.html) is not found, as on Android (#333).
     public func lookup(_ requestPath: String) -> (file: File, policy: String?)? {
         let files = byPath
         if let route = routes[requestPath], let file = files[route.file] { return (file, route.policy) }
-        guard requestPath.hasPrefix("/"), let file = files[String(requestPath.dropFirst())] else { return nil }
+        guard requestPath.hasPrefix("/"), let file = files[String(requestPath.dropFirst())],
+              BundleManifest.contentType(file.path)?.hasPrefix("text/html") != true else { return nil }
         return (file, nil)
     }
 }
