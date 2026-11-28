@@ -12,6 +12,7 @@ Real: the code that decides, compiled from `firmware/app/src` unchanged.
 - `src/ota/golden_promote.c`, `src/policy/golden_job_policy.c`, and the bootloader's `golden_record.c` (`golden_promote_decide()`): golden image promotion, on both sides of the restart
 - `src/health.c` (the trial's deadline), `src/ui.c` (LED patterns, short and long presses)
 - the serial console: `console_cmd.c`, `console_parser.c`, `console_stream.c`, `device.c`, `factory.c`, `identity.c`, on the fake board of `firmware/tests/host/console_fakes.c`, as `console_sim.c` runs it
+- built as the nRF7002 DK ships (`sysbuild.conf`, `bt_ota.conf`): with `CONFIG_APP_BT_OTA`, offline mode (`CONFIG_APP_BT_OFFLINE`) and with it the board's own passkey (`CONFIG_APP_BT_STATIC_PASSKEY`), so HELP, STATUS, `BT_PASSKEY` and `BT_OFFLINE|NEW` are the board's. `src/bt/bt_passkey.c` and the policies `bt_ota_policy.c`, `bt_passkey_policy.c` and `bt_offline_policy.c` decide the window, the passkey and when it locks
 
 Simulated, in `firmware/tests/host/sim/`:
 
@@ -23,6 +24,7 @@ Simulated, in `firmware/tests/host/sim/`:
 | Test images | A real MCUboot header, body, protected TLVs (board type 0xa1, layout 0xa2), SHA-256 TLV (`sim_image.c`) |
 | Downloader | Copies the release's bytes into the secondary slot at a set rate, with progress, and fails when the link goes |
 | Wi-Fi and MQTT | Up or down, joined in a second. No `net.c` or `cloud.c`; what the console shows comes from the fake board |
+| Bluetooth | `sim_bt.c`: what `bt_ota.c` and `bt_offline.c` do around the real policy and `bt_passkey.c`. Holding Button 1 opens the window (or says why not), Button 2 or the time closes it, and the protocol's `bluetooth` command is a phone that connects, pairs with a passkey, reads the image list and goes. TF-M's protected storage is one record that a restart and a power cut keep and a factory reset erases. No radio, GATT or MCUmgr: no image comes over Bluetooth, so a window never offers one. |
 | Cloud | AWS IoT jobs for one thing (queued, in progress, terminal states, forced cancel, notify-next, update acks, signed URLs) and the shadow, plus the console's rules: deploy, revoke, promote golden (`sim_cloud.c`) |
 | Time | Simulated. It moves only when the driver says `run`, so a 300 s trial takes milliseconds. A browser pumps it in real time. |
 
@@ -54,15 +56,19 @@ JSON lines on standard input and output (`firmware/tests/host/sim/board_sim.c` l
 {"cmd":"power_cut","during":"swap","after_sectors":10}
 {"cmd":"state"}                                  slots, trailers, update state, LEDs, golden sectors
 {"cmd":"cloud","op":"shadow"}                    and "jobs", "revoke", "promote_golden", "rules"
+{"cmd":"button","n":1,"action":"hold"}           opens the Bluetooth window
+{"cmd":"bluetooth","op":"connect"}               a phone, then "pair" with "passkey", "read_list", "disconnect"
 ```
 
-Events: `serial` (the UART's lines), `log` (the firmware's log lines), `boot`, `bootloader`, `power`, `led` (with `watch`), `cloud`.
+Events: `serial` (the UART's lines), `log` (the firmware's log lines), `boot`, `bootloader`, `power`, `led` (with `watch`), `cloud`, `bluetooth` (`open`, `connected`, `paired`, `pairing_failed`, `disconnected`, `closed`).
 
 Error classes: `protocol` (not a JSON object, no or unknown `cmd`), `argument` (a field missing or wrong), `state` (not now: the board is off, a button that is not there), `cloud` (the simulated console refused: an unknown or revoked release), `unsupported` (not simulated).
 
 ## Scenarios
 
-`test_board_sim.py`: the update's happy path (download, swap, trial, confirm, SUCCEEDED), rollback when the trial is not confirmed, a power cut during the swap, an image for another board refused, Wi-Fi lost during a download and the update finishing after it, HELP and STATUS on the console, and a revoke during a golden promotion.
+`test_board_sim.py`: the update's happy path (download, swap, trial, confirm, SUCCEEDED), rollback when the trial is not confirmed, a power cut during the swap, an image for another board refused, Wi-Fi lost during a download and the update finishing after it, HELP and STATUS on the console, and a revoke during a golden promotion. Bluetooth: HELP names every section STATUS has (#327), the board's own passkey survives a restart and a power cut but not a factory reset, a phone pairs with it in the window and a wrong passkey counts, three wrong ones lock it (also after a restart) and close the window, a board with no passkey of its own shows a new one for each pairing, and the window closes by itself.
+
+A scenario of a bug that a firmware version fixes is an expected failure on firmware before that version, which the runner reads from the VERSION file of the firmware built in (`make sim` passes it, also with `SIM_SRC`). HELP's STATUS row is one: it names three of the six sections before 1.19.4 (#330).
 
 The last one is #328: the console of 2.31.2 cancels only `cranium-*` jobs when a release is revoked, and the simulated cloud does the same (`revoke_cancels_golden` off), so the board seals the revoked release. The test is an expected failure until console 2.31.3 (#329) is merged and the simulated cloud's default follows it. With the rule on, the same scenario passes.
 
@@ -76,12 +82,12 @@ make -C firmware/tests/host sim SIM_SRC=~/cranium-work/<worktree>
 
 builds `build/<worktree>/board_sim` from that checkout's `firmware/app` (its update manager, golden code, console and the rest), with this checkout's stubs, fakes and simulator, and runs the scenarios on it. `make -C firmware/tests/host SIM_SRC=<root>` runs the host tests on it the same way. A branch that adds a module the simulator does not compile, or calls something its fakes do not have, fails to build: the simulator gets it first.
 
-What such a run cannot show: the console is built without the nRF7002 DK's Bluetooth options (`CONFIG_APP_BT_OTA`, `CONFIG_APP_BT_OFFLINE`, the board's own passkey), so HELP and STATUS have no Bluetooth section here. #330 (HELP lists STATUS's six sections) passes every scenario on the simulator, but its own change shows only once the simulator's console has those options and the passkey and offline fakes.
+The console is built with the board's Bluetooth options, so a change to HELP, STATUS or the passkey commands shows here: #330's firmware (HELP lists STATUS's six sections) passes the HELP scenario, which fails on 1.19.3.
 
 ## Not simulated
 
-- **The radio.** No nRF7002 chip, Wi-Fi driver, `net.c`, TLS, MQTT or `cloud.c`: the link is up or down. Bluetooth (update, offline mode, passkey) is not in it yet.
-- **TF-M.** Protected storage is the fake board's records in memory; PSA crypto is only the SHA-256 that `ota.c` asks for. No key ever exists.
+- **The radio.** No nRF7002 chip, Wi-Fi driver, `net.c`, TLS, MQTT or `cloud.c`: the link is up or down. Bluetooth has the window, the pairing and the passkey, not the radio: no advertising data, GATT (offline mode's status and accept-update), MCUmgr or an update over Bluetooth.
+- **TF-M.** Internal trusted storage is the fake board's records in memory, and protected storage `sim_bt.c`'s one record for the passkey; PSA crypto is only the SHA-256 that `ota.c` asks for. No key ever exists. The passkeys that `BT_OFFLINE|NEW` and a pairing draw come from the simulator's own random numbers, the same in every run.
 - **Signatures.** MCUboot's ECDSA check and the golden key are not run. The hash TLV is.
 - **Real timing.** One thread, no preemption, no interrupts: what runs on the downloader's or MQTT's thread on the board is an event here. The watchdog does not bite.
 - **Memory limits.** The host has plenty. Stack, heap and flash budgets are `tools/memory_budget.py`'s check, on a real build.
