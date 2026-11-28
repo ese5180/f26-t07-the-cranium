@@ -108,6 +108,30 @@ class RelayTest {
         assertFalse(RelayProtocol.allowed("example.com", 8883, "us-east-1"))
         assertFalse(RelayProtocol.allowed("a1b2-ats.iot.us-east-1xamazonaws.com", 8883, "us-east-1"))
         assertFalse(RelayProtocol.allowed(host, 8883, "us-east-1|.*"))
+        // End of input only, as the iPhone app's \z.
+        assertFalse(RelayProtocol.allowed(host + "\n", 8883, "us-east-1"))
+        // The rule is for lower case; the pump lower-cases what the board says before it asks.
+        assertFalse(RelayProtocol.allowed(host.uppercase(), 8883, "us-east-1"))
+    }
+
+    @Test
+    fun `an upper-case host from the board is taken lower-cased`() {
+        val pump = RelayPump(thing, "us-east-1")
+        pump.fromBoard(helloFrame(thing))
+        assertEquals(listOf(RelayPump.Action.Connect(host.uppercase(), 8883)), pump.fromBoard(openFrame(host.uppercase())))
+    }
+
+    @Test
+    fun `a wrong board is left alone for a minute`() {
+        val rule = RelayCandidates()
+        val start = 1_000_000L
+        assertTrue(rule.mayTry("A", start))
+        rule.wrongBoard("A", start)
+        assertFalse(rule.mayTry("A", start))
+        assertFalse(rule.mayTry("A", start + RelayCandidates.WRONG_BOARD_MS - 1))
+        assertTrue(rule.mayTry("B", start))
+        assertTrue(rule.mayTry("A", start + RelayCandidates.WRONG_BOARD_MS))
+        assertEquals(60_000L, RelayCandidates.WRONG_BOARD_MS)
     }
 
     @Test
@@ -144,7 +168,16 @@ class RelayTest {
         val pump = RelayPump(thing, "us-east-1")
         assertEquals(listOf(RelayPump.Action.CloseChannel), pump.fromBoard(helloFrame("cranium-ffffffffffffffff")))
         assertEquals(RelayPump.State.Ended("That is another board."), pump.state)
+        assertTrue(pump.wrongBoard)
         assertTrue(pump.fromBoard(openFrame(host)).isEmpty())
+
+        // Only a name that is not the one asked for counts; the right board in capitals is the right board.
+        val right = RelayPump(thing, "us-east-1")
+        right.fromBoard(helloFrame(thing.uppercase()))
+        assertFalse(right.wrongBoard)
+        val gone = relaying()
+        gone.channelClosed()
+        assertFalse(gone.wrongBoard)
     }
 
     @Test
