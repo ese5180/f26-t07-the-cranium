@@ -327,6 +327,53 @@ class EndToEnd(Base):
                                                    reboot=False, log=lambda _: None), "b")
             self.assertTrue(self.result(client, "applied", info))
 
+    def test_the_next_update_waits_for_the_restart_after_a_kept_trial(self):
+        """His apply refuses in a boot that tryboot started, also once confirm has kept the slot, so
+        fetch takes no offer while status says trial (docs/pi-os-update.md, step 3): the file waits on
+        the board, with no result, and installs after the Pi's restart."""
+        self.download(self.make("1.1.0"), "1.1.0", "1.0.0")
+        with self.link() as (client, _, _):
+            info, data = self.read_all(client)
+            served = self.dir / "data" / "served.update"
+            served.write_bytes(data)
+            self.ota.apply_update(self.card, self.conf, str(served), reboot=False, log=lambda _: None)
+            self.assertTrue(self.result(client, "applied", info))
+        self.versions["b"] = "1.1.0"
+        self.boot_from("b", tryboot=True)
+        self.assertEqual(self.ota.confirm(self.card, self.conf, reboot=False, log=lambda _: None,
+                                          check=lambda conf, log: True), "confirmed")
+        with self.link() as (client, _, _):
+            self.assertTrue(self.result(client, "confirmed", info))
+
+        # The next release, a delta from 1.1.0, reaches the board in that same boot.
+        update = self.make("1.10.0", delta_from="1.1.0")
+        self.download(update, "1.10.0", "1.1.0")
+        s = self.ota.status(self.card)
+        self.assertEqual((s["slot"], s["default"], s["trial"], s["pending"]), ("b", "b", True, None))
+        with self.assertRaises(self.ota.UpdateError) as refused:
+            self.ota.apply_update(self.card, self.conf, str(update), reboot=False, log=lambda _: None)
+        self.assertIn("this boot is a trial", str(refused.exception))
+        # So fetch sends its status and nothing else: still offered, no result for it.
+        with self.link() as (client, _, _):
+            client.request(sim.OS_STATUS, self.status_frame())
+            info = client.file_info()
+            self.assertEqual((info["state"], info["version"], info["result"]), (sim.OFFERED, "1.10.0", 0))
+        self.assertEqual((self.board["os_slot"], self.board["os_trial"], self.board["os_version"]),
+                         ("b", "0", "1.1.0"))
+
+        # After the restart, slot B from [all]: the same offer installs into slot A.
+        self.boot_from("b", tryboot=False)
+        self.assertEqual(self.ota.confirm(self.card, self.conf, reboot=False, log=lambda _: None), "normal")
+        with self.link() as (client, _, _):
+            client.request(sim.OS_STATUS, self.status_frame())
+            info, data = self.read_all(client)
+            self.assertEqual(data, update.read_bytes())
+            served.write_bytes(data)
+            self.assertEqual(self.ota.apply_update(self.card, self.conf, str(served), reboot=False,
+                                                   log=lambda _: None), "a")
+            self.assertTrue(self.result(client, "applied", info))
+        self.assertEqual(self.board["result"], "applied")
+
     def refused(self, update: Path) -> str:
         """apply refuses what the board served: RESULT refused, with apply's own words."""
         self.download(update, "1.1.0", "1.0.0")
