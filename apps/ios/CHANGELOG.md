@@ -6,11 +6,11 @@ same numbers for the same features. The first paragraph of an entry is what the 
 
 ## 0.9.11
 
-Bluetooth relay, not yet tried with a board: from the Offline page, this phone carries a board's own connection to the cloud while the board has no Wi-Fi (firmware 1.21.0's relay build). The phone pairs with the board's own passkey first, as for offline mode, and a wrong or missing passkey ends the relay with a note instead of trying again. The board's connection stays encrypted from end to end; the app only passes the bytes on, and only to the fleet's own AWS IoT endpoint (`iotEndpoint` in the app's configuration, console 2.31.4): an app built without it does not relay. (build 50)
+Bluetooth relay, not yet tried with a board: from the Offline page, this phone carries a board's own connection to the cloud while the board has no Wi-Fi (firmware 1.21.0's relay build). The phone pairs with the board's own passkey first, as for offline mode, and only with the board named by its Bluetooth name (Cranium- and four letters and digits, as offline mode lists it), so a passkey never goes into another board's box; a wrong or missing passkey ends the relay with a note instead of trying again. The board's connection stays encrypted from end to end; the app only passes the bytes on, and only to the fleet's own AWS IoT endpoint (`iotEndpoint` in the app's configuration, console 2.31.4): an app built without it does not relay. (build 50)
 
 `CraniumKit/Relay` (RelayProtocol: the frames, a streaming reader and the host check; RelayPump: the decisions and a
 bounded buffer), tested with a fake board and server against the firmware's sample frames. `CraniumBLE/RelayLink`:
-the relay service scan in BoardRadio, the PSM (whose read pairs the link; state "pairing", 60 s for the passkey,
+the relay service scan in BoardRadio, which hands over the advertised name (`RelayCandidates.isNamed`: only the board named), the PSM (whose read pairs the link; state "pairing", 60 s for the passkey,
 `OfflineLink`'s words for a refusal), `CBL2CAPChannel`, and TCP with `NWConnection`. `RelayProtocol.allowed` takes
 exactly `CraniumConfig.iotEndpoint`, which `Config.swift` reads and checks. The bridge's
 `bleRelay` (`ble.relay.start`, `ble.relay.stop`, `ble.relay.state`), never at the same time as an update or offline
