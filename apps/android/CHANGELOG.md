@@ -4,6 +4,16 @@ One entry per version, newest first. The version is `craniumVersionName` in `app
 `craniumVersionCode` counts the versions); each is tagged `android-v<version>` on its commit. The two phone apps keep the
 same numbers for the same features. The first paragraph of an entry is what the console's Apps page shows.
 
+## 0.9.8
+
+Bluetooth relay, not yet tried with a board: from the Offline page, this phone carries a board's own connection to the cloud while the board has no Wi-Fi (firmware 1.21.0's relay build). The board's connection stays encrypted from end to end; the app only passes the bytes on, and only to AWS IoT in the app's region. (versionCode 45)
+
+`core/Relay.kt` (RelayProtocol, RelayReader, RelayPump), tested with a fake board and server against the firmware's
+sample frames, as the iPhone app is. `ble/RelayLink.kt`: the relay service scan, the PSM over GATT,
+`createInsecureL2capChannel` (Android 10 and later; the feature is offered only there) and a plain `Socket`. The
+bridge's `bleRelay`, never at the same time as an update or offline mode. While the app runs; a foreground service
+for the screen off is left.
+
 ## 0.9.7
 
 A page of the console or the customer site always comes with its security policy. Android already answered a page's file by its own address (`/admin/index.html`, `/index.html`) with not found, so its pages never came without their Content-Security-Policy; the iPhone app now does the same. (versionCode 44)

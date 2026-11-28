@@ -4,6 +4,16 @@ One entry per version, newest first. The version is `MARKETING_VERSION` in `apps
 `CURRENT_PROJECT_VERSION` counts the versions); each is tagged `ios-v<version>` on its commit. The two phone apps keep the
 same numbers for the same features. The first paragraph of an entry is what the console's Apps page shows.
 
+## 0.9.8
+
+Bluetooth relay, not yet tried with a board: from the Offline page, this phone carries a board's own connection to the cloud while the board has no Wi-Fi (firmware 1.21.0's relay build). The board's connection stays encrypted from end to end; the app only passes the bytes on, and only to AWS IoT in the app's region. (build 47)
+
+`CraniumKit/Relay` (RelayProtocol: the frames, a streaming reader and the host check; RelayPump: the decisions and a
+bounded buffer), tested with a fake board and server against the firmware's sample frames. `CraniumBLE/RelayLink`:
+the relay service scan in BoardRadio, the PSM, `CBL2CAPChannel`, and TCP with `NWConnection`. The bridge's
+`bleRelay` (`ble.relay.start`, `ble.relay.stop`, `ble.relay.state`), never at the same time as an update or offline
+mode. Foreground only: the app has no Bluetooth background mode.
+
 ## 0.9.7
 
 A page of the console or the customer site always comes with its security policy. Asked for by its file's own address (`/admin/index.html`, `/index.html`) instead of its route (`/admin`, `/`), a page came whole with no Content-Security-Policy, so markup that slipped into what a page shows could have run as script with the app's sign-in. Those addresses are now not found, as on Android. (build 46)
