@@ -92,8 +92,10 @@ check_tools() {
   command -v base64 > /dev/null || die "base64 is not installed"
 }
 
-# The full id of the commit that is checked out, or "unknown" outside a git checkout.
+# The full id of the commit that is checked out, or "unknown" outside a git checkout. A copy with no .git of
+# its own is "unknown" too, even inside another checkout, whose commit is not the one deployed.
 source_commit() {
+  [ -e "$REPO_DIR/.git" ] || { printf 'unknown\n'; return 0; }
   git -C "$REPO_DIR" rev-parse --verify --quiet HEAD 2> /dev/null || printf 'unknown\n'
 }
 
@@ -531,6 +533,8 @@ write_outputs() {
 # commit of prod (a roll back), and on main as well, with cloud/ and firmware/keys/ as committed: a changed or
 # untracked file there counts, an ignored one (.deploy/, the generated JSON) does not. Both branches are
 # fetched into their own refs, so nothing else that fetches in this checkout can change what is compared.
+# Only a folder with no .git of its own (an unpacked copy, even one inside another checkout) deploys
+# unchecked, with a warning; a .git that git cannot read (a worktree whose main clone moved) stops it.
 # CRANIUM_DEPLOY_ANY_COMMIT=1 skips the check, for an emergency the owner asked for.
 check_prod() {
   local repo head
@@ -538,13 +542,15 @@ check_prod() {
     echo "Note: CRANIUM_DEPLOY_ANY_COMMIT=1, so this deploys without checking that the commit is on prod."
     return 0
   fi
-  if ! repo="$(git -C "$REPO_DIR" rev-parse --show-toplevel 2>/dev/null)" ||
-    [ "$(cd "$repo" && pwd -P)" != "$(cd "$REPO_DIR" && pwd -P)" ]; then
+  if [ ! -e "$REPO_DIR/.git" ]; then
     printf 'warning: %s\n         %s\n' "this copy is not a git checkout, so nothing shows that it is on prod." \
       "It deploys unchecked; deploy a checkout of prod instead (docs/release-flow.md)." >&2
     return 0
   fi
-  head="$(git -C "$repo" rev-parse HEAD)"
+  repo="$REPO_DIR"
+  head="$(git -C "$repo" rev-parse --verify HEAD)" ||
+    die "git cannot read this checkout, so nothing was deployed" \
+      "A worktree whose main clone moved needs git worktree repair; or deploy another checkout of prod."
   git -C "$repo" fetch -q origin +refs/heads/prod:refs/remotes/origin/prod +refs/heads/main:refs/remotes/origin/main ||
     die "could not fetch prod and main, so nothing was deployed" "Only a commit on prod is deployed (docs/release-flow.md)."
   git -C "$repo" merge-base --is-ancestor "$head" refs/remotes/origin/prod ||
