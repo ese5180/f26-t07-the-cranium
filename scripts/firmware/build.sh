@@ -376,6 +376,12 @@ case "$commit" in
   *+uncommitted) notes="$notes: firmware/ had changes that are in no commit" ;;
 esac
 set +e
+# Boards get releases built from prod (docs/release-flow.md); a build from anything else still uploads, with a note.
+if git -C "$REPO_DIR" fetch -q origin prod 2>/dev/null &&
+  ! git -C "$REPO_DIR" merge-base --is-ancestor HEAD FETCH_HEAD; then
+  echo "Note: $(git -C "$REPO_DIR" rev-parse --short HEAD) is not on prod. Deploy this release to a board only for a test;"
+  echo "      releases for the fleet are built from a checkout of prod (docs/release-flow.md)."
+fi
 "$REPO_DIR/scripts/firmware/upload-to-console.sh" "$file" "$notes"
 uploaded=$?
 set -e

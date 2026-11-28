@@ -88,9 +88,10 @@ it: replay its commits onto a new branch from `main` and open a new pull request
 
 1. Change the code, and bump the version in its file. Firmware: `scripts/firmware/build.sh` takes the next unused one by itself.
 2. Add the entry at the top of its changelog. The first paragraph is what people see, at most 440 characters.
-3. Commit both with the change, and tag that commit: `git tag -a console-v2.1.1 -m "<the first paragraph>"`, then
-   `git push origin main console-v2.1.1`. Tags are only ever added, never moved or deleted. For the console the tag
-   push is also the deploy: Actions runs `cloud/deploy.sh` for it.
+3. Commit both with the change, in a pull request to `main`. Merging does not deploy: the console goes live at the next
+   prod deploy, when `prod` moves to that commit ([`docs/release-flow.md`](release-flow.md)). The tag then goes on the
+   deployed `prod` commit: `git tag -a console-v2.1.1 -m "<the first paragraph>"`, then `git push origin console-v2.1.1`.
+   Tags are only ever added, never moved or deleted. Where Actions is on, the tag push is also the deploy.
 4. For a GitHub Release, `scripts/release/notes.sh <from> <to> <area>` writes the notes from the commits between two tags.
 
 Every version listed in a changelog with a commit should have its tag; most of the apps' 0.8.9 to 0.8.22 and the desktop
@@ -134,7 +135,7 @@ first, each its version and first paragraph (and its commit and date where the e
 A checkout that was never deployed has no `versions.json`: the foot says the version is not known, and What's new
 points to `cloud/CHANGELOG.md`. The local preview (`cloud/dev/preview.mjs`) makes it from the checkout.
 
-So a new console version shows once it is deployed: bump `cloud/VERSION`, add its entry, commit, merge, and push the tag `console-v<version>`; Actions deploys it. `cloud/deploy.sh` on a laptop is the fallback.
+So a new console version shows once it is deployed: bump `cloud/VERSION`, add its entry, commit, merge to `main`, then do a prod deploy ([`docs/release-flow.md`](release-flow.md)) and push the tag `console-v<version>` on that `prod` commit. `cloud/deploy.sh` on a laptop is the fallback.
 
 ## Publishing an Android version
 

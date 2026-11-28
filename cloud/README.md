@@ -172,6 +172,9 @@ address. `CustomerSelfSignUp` stays `false`: customers are invited from the Cust
 
 ## Deploy
 
+Only a commit on the `prod` branch is deployed: `main` holds reviewed work, and `prod` moves forward to it at a prod
+deploy ([docs/release-flow.md](../docs/release-flow.md)). `cloud/deploy.sh` refuses any other commit.
+
 **From GitHub Actions**, which needs no access to the AWS account: Actions → **Deploy console** → **Run
 workflow** on `main`. Anyone with write access to the repository can run it, and there is no approval step. Pushing a
 tag `console-v<version>` starts it too; any other branch gets no AWS credentials.
