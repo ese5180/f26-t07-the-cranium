@@ -253,12 +253,15 @@ static const char *help_arguments_of(const char *name)
 			while (stop > args_at && at[stop - 1] == ' ') {
 				stop--;
 			}
-			if (stop > args_at) {
+			if (stop > args_at && used + 1 < sizeof(cell)) {
+				int wrote;
+
 				if (used > 0 && cell[used - 1] != '|') {
 					cell[used++] = ' ';
 				}
-				used += (size_t)snprintf(cell + used, sizeof(cell) - used, "%.*s",
-							 (int)(stop - args_at), at + args_at);
+				wrote = snprintf(cell + used, sizeof(cell) - used, "%.*s",
+						 (int)(stop - args_at), at + args_at);
+				used = MIN(used + (size_t)wrote, sizeof(cell) - 1);
 			}
 		}
 
