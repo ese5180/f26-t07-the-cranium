@@ -334,8 +334,8 @@ without `--pi`), read with `tools/memory_budget.py`.
 | --- | --- | --- | --- | --- |
 | Default (Bluetooth, the message link, no Pi updates), this branch | 33,226 | 1,860 | 12,484 | 552 / 12,532 |
 | Default, #279, for comparison | 33,226 | 1,860 | 12,484 | 552 / 12,532 |
-| `--pi` (delta and OS updates, no Bluetooth), this branch | 91,930 | 18,448 | 12,484 | 552 / 12,532 |
-| `--pi`, #279 (delta updates only), for comparison | 98,370 | 18,880 | 12,484 | 552 / 12,532 |
+| `--pi` (delta and OS updates, no Bluetooth), this branch | 91,850 | 18,448 | 12,484 | 552 / 12,532 |
+| `--pi`, #279 (delta updates only), for comparison | 98,338 | 18,880 | 12,484 | 552 / 12,532 |
 
 **The default build pays nothing:** its figures are #279's to the byte. Everything here is behind
 `CONFIG_APP_PI_DELTA`; the job record's `pi_from` is only in a Pi build.
