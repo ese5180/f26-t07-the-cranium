@@ -58,6 +58,48 @@ enum crash_reason crash_reason_of(unsigned int zephyr_reason, uint32_t vector, u
 	}
 }
 
+uint32_t crash_frame_at(uint32_t exc_return, uint32_t psp, uint32_t msp, uint32_t ram_start,
+			uint32_t ram_end)
+{
+	uint32_t at = (exc_return & CRASH_EXC_RETURN_SPSEL) ? psp : msp;
+
+	/* Written so that no sum can wrap: a stack pointer near the top of the address space is no frame. */
+	if (ram_end < ram_start || ram_end - ram_start < CRASH_FRAME_WORDS * 4 || at < ram_start ||
+	    at > ram_end - CRASH_FRAME_WORDS * 4 || (at & 3u) != 0) {
+		return 0;
+	}
+	return at;
+}
+
+void crash_input_frame(struct crash_input *input, const struct crash_esf *esf, uint32_t at,
+		       const uint32_t *frame, uint32_t ram_end)
+{
+	uint32_t sp;
+
+	input->pc = esf->pc;
+	input->lr = esf->lr;
+	input->psr = esf->xpsr;
+	/* r0, r1, r2, r3, r12, lr, pc, xpsr: the frame Zephyr copied, or not the frame. */
+	if (at == 0 || frame == NULL || frame[5] != esf->lr || frame[6] != esf->pc) {
+		return;
+	}
+	input->psr = frame[7];
+	/* The stack pointer before the exception, as the Memfault SDK works it out. */
+	sp = at + CRASH_FRAME_WORDS * 4;
+	if ((esf->exc_return & CRASH_EXC_RETURN_FTYPE) == 0) {
+		sp += CRASH_FRAME_FP_BYTES;
+	}
+	if (frame[7] & CRASH_XPSR_ALIGNED) {
+		sp += 4;
+	}
+	input->sp = sp;
+	/* At most CRASH_RECORD_SCAN_WORDS of it, from sp up (crash_record_fill()). */
+	if (sp < ram_end) {
+		input->stack = frame + (sp - at) / 4;
+		input->stack_words = (ram_end - sp) / 4;
+	}
+}
+
 static bool is_return_address(const struct crash_input *input, uint32_t word)
 {
 	uint32_t address = word & ~1u;
@@ -83,6 +125,10 @@ void crash_record_fill(struct crash_record *record, const struct crash_input *in
 	record->version = input->version;
 	record->boot = input->boot;
 	record->pc = input->pc;
+	/* An assert's own pc is the same for every one: where it was called from says which it was. */
+	if (input->reason == CRASH_ASSERT && input->assert_site != 0) {
+		record->pc = input->assert_site & ~1u;
+	}
 	record->lr = input->lr;
 	record->sp = input->sp;
 	record->psr = input->psr;
@@ -123,6 +169,16 @@ bool crash_record_valid(const struct crash_record *record)
 {
 	return record->magic == CRASH_RECORD_MAGIC && record->format == CRASH_RECORD_FORMAT &&
 	       record->reason < CRASH_REASONS && record->check == crash_record_check(record);
+}
+
+bool crash_record_number(struct crash_record *record, uint32_t boot)
+{
+	if (boot == 0 || !crash_record_valid(record) || record->boot != 0) {
+		return false;
+	}
+	record->boot = boot;
+	record->check = crash_record_check(record);
+	return true;
 }
 
 int crash_record_json(const struct crash_record *record, char *buf, size_t len)

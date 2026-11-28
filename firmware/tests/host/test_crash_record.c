@@ -62,7 +62,8 @@ static int asked;
 static uint32_t code_before(uint32_t address)
 {
 	asked++;
-	CHECK(address >= CODE_START && address < CODE_END);
+	/* Never below the code's first call: the handler would read below the image to get it. */
+	CHECK(address >= CODE_START + 4 && address < CODE_END);
 	for (size_t i = 0; i < ARRAY_SIZE(code); i++) {
 		if (code[i].address == address) {
 			return code[i].before;
@@ -177,6 +178,8 @@ static void test_return_addresses_from_the_stack(void)
 		0x2003f200u, /* a stack address */
 		0x1a2a0u,    /* into the code, but no Thumb bit: data */
 		0xf0001u,    /* odd, just past the code */
+		0x10001u,    /* odd, the code's first halfword: nothing can be before it */
+		0x10003u,    /* odd, its second: no room for a call before it either */
 		0x1f041u,    /* into the code after a push, not a call */
 		0x1b001u,    /* after a BLX: the first frame */
 		0x1b001u,    /* the same again, right after: a frame saved twice */
@@ -245,6 +248,10 @@ static void test_calls(void)
 	CHECK(!crash_is_call(0x0000u | (0x4770u << 16)));
 	CHECK(!crash_is_call(0xf000u | (0x9000u << 16)));
 	CHECK(!crash_is_call(0xf000u | (0xb800u << 16)));
+	/* BLX of an immediate (11 J1 0 J2) goes to Arm state, which a Cortex-M never runs: not a call. */
+	CHECK(!crash_is_call(0xf000u | (0xc000u << 16)));
+	CHECK(!crash_is_call(0xf7ffu | (0xefffu << 16)));
+	CHECK(!crash_is_call(0xf000u | (0xe800u << 16)));
 	CHECK(!crash_is_call(BEFORE_NONE));
 	CHECK(!crash_is_call(0));
 	CHECK(!crash_is_call(0xffffffffu));
@@ -280,6 +287,15 @@ static void test_what_an_older_image_left_is_no_record(void)
 	memset(&record, 0x5a, sizeof(record));
 	CHECK(!crash_record_valid(&record));
 
+	/* A whole record, its check right, under another magic: not one. */
+	crash_record_fill(&record, &(struct crash_input){ .reason = CRASH_PANIC, .boot = 3 });
+	record.magic = CRASH_RECORD_MAGIC ^ 1u;
+	record.check = crash_record_check(&record);
+	CHECK(!crash_record_valid(&record));
+	record.magic = 0;
+	record.check = crash_record_check(&record);
+	CHECK(!crash_record_valid(&record));
+
 	/* The magic alone is not enough: the check must hold too. */
 	memset(&record, 0, sizeof(record));
 	record.magic = CRASH_RECORD_MAGIC;
@@ -303,11 +319,17 @@ static void test_the_reasons_keep_their_numbers(void)
 	CHECK(CRASH_USAGEFAULT == 4);
 	CHECK(CRASH_ASSERT == 5);
 	CHECK(CRASH_PANIC == 6);
-	CHECK(CRASH_WATCHDOG == 7);
+	/* 7 and 10 are never used, and nothing gives them out. */
 	CHECK(CRASH_STACK_OVERFLOW == 8);
 	CHECK(CRASH_NMI == 9);
-	CHECK(CRASH_OUT_OF_MEMORY == 10);
 	CHECK(CRASH_REASONS == 11);
+	for (unsigned int zephyr = 0; zephyr < 64; zephyr++) {
+		for (uint32_t vector = 0; vector < 32; vector++) {
+			enum crash_reason why = crash_reason_of(zephyr, vector, vector * 0x111111u, vector & 1);
+
+			CHECK(why != 7 && why != 10);
+		}
+	}
 	/* The JSON's ten words are the record's last ten, pc first. */
 	CHECK(offsetof(struct crash_record, pc) + CRASH_RECORD_WORDS * sizeof(uint32_t) ==
 	      sizeof(struct crash_record));
@@ -400,6 +422,211 @@ static void test_why_it_crashed(void)
 	}
 }
 
+
+static void test_an_assert_is_where_it_failed(void)
+{
+	struct crash_record record;
+	struct crash_input input = an_input(NULL, 0);
+
+	/* The exception is at the svc in assert_post_action(), the same for every assert. */
+	input.reason = CRASH_ASSERT;
+	input.pc = 0x3bb42u;
+	input.lr = 0x2c4f7u;
+	input.assert_site = 0x2c4f7u;
+	crash_record_fill(&record, &input);
+	CHECK(record.pc == 0x2c4f6u);
+	CHECK(record.lr == 0x2c4f7u);
+	CHECK(crash_record_valid(&record));
+
+	/* Two asserts in two places are two pcs. */
+	input.assert_site = 0x41a03u;
+	crash_record_fill(&record, &input);
+	CHECK(record.pc == 0x41a02u);
+
+	/* No site known: the exception's pc. */
+	input.assert_site = 0;
+	crash_record_fill(&record, &input);
+	CHECK(record.pc == 0x3bb42u);
+
+	/* Only an assert: a site left from an assert of no consequence does not move a fault. */
+	input.reason = CRASH_STACK_OVERFLOW;
+	input.assert_site = 0x41a03u;
+	crash_record_fill(&record, &input);
+	CHECK(record.pc == 0x3bb42u);
+	input.reason = CRASH_PANIC;
+	crash_record_fill(&record, &input);
+	CHECK(record.pc == 0x3bb42u);
+}
+
+static void test_a_crash_before_the_diary_gets_its_boot_later(void)
+{
+	struct crash_record record;
+	struct crash_input input = an_input(NULL, 0);
+
+	/* A crash in a driver's start, before main() began the diary. */
+	input.boot = 0;
+	crash_record_fill(&record, &input);
+	CHECK(record.boot == 0);
+	CHECK(crash_record_number(&record, 13));
+	CHECK(record.boot == 13);
+	CHECK(crash_record_valid(&record));
+	/* It has its number now: the next boots leave it alone. */
+	CHECK(!crash_record_number(&record, 14));
+	CHECK(record.boot == 13);
+
+	/* A crash with a boot already, none to give, and no record: nothing changes. */
+	input.boot = 12;
+	crash_record_fill(&record, &input);
+	CHECK(!crash_record_number(&record, 13));
+	CHECK(record.boot == 12);
+	input.boot = 0;
+	crash_record_fill(&record, &input);
+	CHECK(!crash_record_number(&record, 0));
+	CHECK(record.boot == 0);
+	memset(&record, 0, sizeof(record));
+	CHECK(!crash_record_number(&record, 13));
+	CHECK(!crash_record_valid(&record));
+}
+
+/* The application's RAM, for the frame: 64 words of it at RAM_BASE. */
+#define RAM_BASE 0x20001000u
+#define RAM_WORDS 64
+#define RAM_END  (RAM_BASE + RAM_WORDS * 4)
+#define EXC_RETURN_THREAD    0xffffffbcu /* SPSEL, standard frame */
+#define EXC_RETURN_ISR       0xffffffb8u /* main stack, standard frame */
+#define EXC_RETURN_THREAD_FP 0xffffffacu /* SPSEL, with the FP registers */
+
+static void test_the_frame_is_on_the_stack_exc_return_names(void)
+{
+	/* A thread's on the process stack, an interrupt's on the main stack. */
+	CHECK(crash_frame_at(EXC_RETURN_THREAD, RAM_BASE + 0x40, RAM_BASE + 0x80, RAM_BASE, RAM_END) ==
+	      RAM_BASE + 0x40);
+	CHECK(crash_frame_at(EXC_RETURN_ISR, RAM_BASE + 0x40, RAM_BASE + 0x80, RAM_BASE, RAM_END) ==
+	      RAM_BASE + 0x80);
+	/* The whole frame in the RAM: its first word at the start, its last at the end. */
+	CHECK(crash_frame_at(EXC_RETURN_THREAD, RAM_BASE, 0, RAM_BASE, RAM_END) == RAM_BASE);
+	CHECK(crash_frame_at(EXC_RETURN_THREAD, RAM_END - 32, 0, RAM_BASE, RAM_END) == RAM_END - 32);
+	CHECK(crash_frame_at(EXC_RETURN_THREAD, RAM_END - 28, 0, RAM_BASE, RAM_END) == 0);
+	CHECK(crash_frame_at(EXC_RETURN_THREAD, RAM_BASE - 4, 0, RAM_BASE, RAM_END) == 0);
+	CHECK(crash_frame_at(EXC_RETURN_THREAD, RAM_END, 0, RAM_BASE, RAM_END) == 0);
+	CHECK(crash_frame_at(EXC_RETURN_THREAD, 0, 0, RAM_BASE, RAM_END) == 0);
+	/* A stack pointer that is no stack pointer: unaligned, or so high that adding the frame wraps. */
+	CHECK(crash_frame_at(EXC_RETURN_THREAD, RAM_BASE + 0x42, 0, RAM_BASE, RAM_END) == 0);
+	CHECK(crash_frame_at(EXC_RETURN_THREAD, 0xfffffff0u, 0, RAM_BASE, RAM_END) == 0);
+	CHECK(crash_frame_at(EXC_RETURN_THREAD, 0xfffffff0u, 0, RAM_BASE, 0xfffffffcu) == 0);
+	/* The oops path of Zephyr leaves msp 0: an interrupt's panic then has no frame. */
+	CHECK(crash_frame_at(EXC_RETURN_ISR, RAM_BASE + 0x40, 0, RAM_BASE, RAM_END) == 0);
+	/* RAM too small for a frame, or none. */
+	CHECK(crash_frame_at(EXC_RETURN_THREAD, RAM_BASE, 0, RAM_BASE, RAM_BASE + 28) == 0);
+	CHECK(crash_frame_at(EXC_RETURN_THREAD, RAM_BASE, 0, RAM_END, RAM_BASE) == 0);
+}
+
+static void test_the_stack_pointer_before_the_exception(void)
+{
+	static uint32_t ram[RAM_WORDS];
+	const uint32_t at = RAM_BASE + 0x40;
+	uint32_t *frame = &ram[(at - RAM_BASE) / 4];
+	const struct crash_esf esf = {
+		.pc = 0x1a2b4u,
+		.lr = 0x1a2a1u,
+		/* Zephyr's copy: its IPSR bits cleared for a return to the thread. */
+		.xpsr = 0x61000000u,
+		.exc_return = EXC_RETURN_THREAD,
+	};
+	struct crash_input input;
+
+	memset(ram, 0, sizeof(ram));
+	/* r0, r1, r2, r3, r12, lr, pc, and the xPSR as stacked: the exception's number in it. */
+	frame[5] = 0x1a2a1u;
+	frame[6] = 0x1a2b4u;
+	frame[7] = 0x61000006u;
+	input = an_input(NULL, 0);
+	input.sp = 0;
+	crash_input_frame(&input, &esf, at, frame, RAM_END);
+	CHECK(input.pc == 0x1a2b4u);
+	CHECK(input.lr == 0x1a2a1u);
+	CHECK(input.psr == 0x61000006u);
+	CHECK(input.sp == at + 32);
+	CHECK(input.stack == frame + 8);
+	CHECK(input.stack_words == (RAM_END - (at + 32)) / 4);
+
+	/* A word added to align the stack (xPSR bit 9). */
+	frame[7] = 0x61000206u;
+	crash_input_frame(&input, &esf, at, frame, RAM_END);
+	CHECK(input.sp == at + 36);
+	CHECK(input.stack == frame + 9);
+
+	/* The FP registers after the frame, and both. */
+	const struct crash_esf fp = {
+		.pc = esf.pc,
+		.lr = esf.lr,
+		.xpsr = esf.xpsr,
+		.exc_return = EXC_RETURN_THREAD_FP,
+	};
+
+	frame[7] = 0x61000006u;
+	crash_input_frame(&input, &fp, at, frame, RAM_END);
+	CHECK(input.sp == at + 32 + 0x48);
+	CHECK(input.stack == frame + 8 + 18);
+	frame[7] = 0x61000206u;
+	crash_input_frame(&input, &fp, at, frame, RAM_END);
+	CHECK(input.sp == at + 32 + 0x48 + 4);
+	CHECK(input.stack_words == (RAM_END - (at + 32 + 0x48 + 4)) / 4);
+
+	/* A stack pointer before the exception at the very end of the RAM: nothing of it to read. */
+	const uint32_t last = RAM_END - 32;
+	uint32_t *top = &ram[(last - RAM_BASE) / 4];
+
+	top[5] = esf.lr;
+	top[6] = esf.pc;
+	top[7] = 0x61000006u;
+	input = an_input(NULL, 0);
+	crash_input_frame(&input, &esf, last, top, RAM_END);
+	CHECK(input.sp == RAM_END);
+	CHECK(input.stack == NULL);
+	CHECK(input.stack_words == 0);
+}
+
+static void test_a_frame_that_is_not_the_copy_is_not_read(void)
+{
+	static uint32_t ram[RAM_WORDS];
+	const uint32_t at = RAM_BASE + 0x40;
+	uint32_t *frame = &ram[(at - RAM_BASE) / 4];
+	const struct crash_esf esf = {
+		.pc = 0x1a2b4u,
+		.lr = 0x1a2a1u,
+		.xpsr = 0x61000000u,
+		.exc_return = EXC_RETURN_THREAD,
+	};
+	struct crash_input input;
+
+	memset(ram, 0, sizeof(ram));
+	frame[5] = 0x1a2a1u;
+	frame[6] = 0x1a2b5u; /* another pc */
+	frame[7] = 0x61000006u;
+	input = an_input(NULL, 0);
+	input.sp = 0;
+	crash_input_frame(&input, &esf, at, frame, RAM_END);
+	/* The registers of Zephyr's copy, its xPSR as it is, and no stack. */
+	CHECK(input.pc == 0x1a2b4u);
+	CHECK(input.lr == 0x1a2a1u);
+	CHECK(input.psr == 0x61000000u);
+	CHECK(input.sp == 0);
+	CHECK(input.stack == NULL);
+
+	frame[6] = 0x1a2b4u;
+	frame[5] = 0x1a2a3u; /* another lr */
+	crash_input_frame(&input, &esf, at, frame, RAM_END);
+	CHECK(input.sp == 0);
+	CHECK(input.stack == NULL);
+
+	/* No frame found at all. */
+	crash_input_frame(&input, &esf, 0, NULL, RAM_END);
+	CHECK(input.pc == 0x1a2b4u);
+	CHECK(input.sp == 0);
+	CHECK(input.stack == NULL);
+}
+
 int main(void)
 {
 	test_the_layout_is_the_same_in_every_image();
@@ -416,6 +643,11 @@ int main(void)
 	test_the_json();
 	test_the_longest_json_fits();
 	test_why_it_crashed();
+	test_an_assert_is_where_it_failed();
+	test_a_crash_before_the_diary_gets_its_boot_later();
+	test_the_frame_is_on_the_stack_exc_return_names();
+	test_the_stack_pointer_before_the_exception();
+	test_a_frame_that_is_not_the_copy_is_not_read();
 
 	printf("crash_record_tests: %d checks, %d failures\n", checks, failures);
 	return failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;

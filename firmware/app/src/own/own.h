@@ -11,7 +11,9 @@
 #ifndef OWN_H_
 #define OWN_H_
 
+#include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 
 #if defined(CONFIG_APP_OWN_CRASH_RECORD)
 /*
@@ -19,6 +21,13 @@
  * length, 0 when there is none, or -1 if buf is too short.
  */
 int own_crash_json(char *buf, size_t len);
+
+/*
+ * A crash before main() began the boot diary has no boot number (crash_record_number()). The diary,
+ * when the next boot begins: whether the record is such a one, and then its number.
+ */
+bool own_crash_unnumbered(void);
+bool own_crash_number(uint32_t boot);
 #endif
 
 #endif /* OWN_H_ */

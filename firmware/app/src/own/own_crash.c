@@ -34,8 +34,8 @@ BUILD_ASSERT(CRASH_ZEPHYR_STACK_CHK_FAIL == K_ERR_STACK_CHK_FAIL &&
 
 /*
  * The record of the last crash, in the RAM after the application's that nothing initialises:
- * CRASH_RECORD in the board's overlay, at the same address in every image from 1.22.0. The newest
- * crash takes its place.
+ * CRASH_RECORD in the board's overlay, at the same address in every image from 1.22.0. Each boot's
+ * first crash takes its place; a fault while that one is handled does not.
  */
 static struct crash_record crash Z_GENERIC_SECTION(CRASH_RECORD);
 BUILD_ASSERT(sizeof(struct crash_record) == DT_REG_SIZE(DT_NODELABEL(sram0_ns_crash_record)),
@@ -45,16 +45,16 @@ BUILD_ASSERT(sizeof(struct crash_record) == DT_REG_SIZE(DT_NODELABEL(sram0_ns_cr
 #define CRASH_RAM_START DT_REG_ADDR(DT_CHOSEN(zephyr_sram))
 #define CRASH_RAM_END   (CRASH_RAM_START + DT_REG_SIZE(DT_CHOSEN(zephyr_sram)))
 
-/* EXC_RETURN: the frame is on the process stack, and it is a standard one (no FP registers). */
-#define EXC_RETURN_SPSEL BIT(2)
-#define EXC_RETURN_FTYPE BIT(4)
-/* xPSR bit 9: the exception added a word to align the stack. */
-#define XPSR_ALIGNED BIT(9)
-#define FRAME_WORDS      8
-#define FRAME_FP_EXTRA   0x48u
-
-/* A failed __ASSERT() goes through here into k_panic(): the record says assert, not panic. */
+/* A failed __ASSERT() goes through here into k_panic(): the record says assert, at the assert. */
 static bool asserted;
+static uint32_t assert_site;
+
+/*
+ * Set by the first fatal error of this boot. A fault in what comes after the record (the log's flush,
+ * the restart through TF-M) comes back into the hook as a hard fault: it keeps the first record and
+ * goes straight to the restart.
+ */
+static bool handling;
 
 #if defined(CONFIG_ASSERT)
 #if defined(CONFIG_ASSERT_NO_FILE_INFO)
@@ -68,6 +68,8 @@ void assert_post_action(const char *file, unsigned int line)
 	ARG_UNUSED(line);
 #endif
 	asserted = true;
+	/* The exception's pc is the svc of k_panic() in here, the same for every assert. */
+	assert_site = (uint32_t)(uintptr_t)__builtin_return_address(0);
 	k_panic();
 }
 #endif
@@ -79,34 +81,15 @@ static uint32_t code_before(uint32_t address)
 	return code[0] | ((uint32_t)code[1] << 16);
 }
 
-/*
- * Where the frame of the exception is: on the process stack (a thread), or on the main stack (an
- * interrupt). Zephyr hands the hook a copy of it, so the frame is taken only where its pc and lr are
- * the copy's. 0 when it is not found.
- */
-static uint32_t stacked_frame(const struct arch_esf *esf)
-{
-	uint32_t exc_return = esf->extra_info.exc_return;
-	uint32_t at = (exc_return & EXC_RETURN_SPSEL) ? __get_PSP() : esf->extra_info.msp;
-	const uint32_t *frame = (const uint32_t *)(uintptr_t)at;
-
-	if (at < CRASH_RAM_START || at + FRAME_WORDS * 4 > CRASH_RAM_END || (at & 3u) != 0) {
-		return 0;
-	}
-	/* r0, r1, r2, r3, r12, lr, pc, xpsr. */
-	if (frame[5] != esf->basic.lr || frame[6] != esf->basic.pc) {
-		return 0;
-	}
-	return at;
-}
-
-void k_sys_fatal_error_handler(unsigned int reason, const struct arch_esf *esf)
+static void record(unsigned int reason, const struct arch_esf *esf)
 {
 	struct crash_input input = {
-		.reason = crash_reason_of(reason, __get_IPSR() & IPSR_ISR_Msk, SCB->CFSR, asserted),
+		.reason = crash_reason_of(reason, __get_IPSR() & CRASH_IPSR_VECTOR, SCB->CFSR, asserted),
 		.version = ((uint32_t)APP_VERSION_MAJOR << 24) | ((uint32_t)APP_VERSION_MINOR << 16) |
 			   ((uint32_t)APP_PATCHLEVEL << 8) | (uint32_t)APP_TWEAK,
+		/* 0 before main() began the diary: the next boot's diary gives it its number. */
 		.boot = boot_diary_boots(),
+		.assert_site = assert_site,
 		.cfsr = SCB->CFSR,
 		.mmfar = SCB->MMFAR,
 		.bfar = SCB->BFAR,
@@ -116,36 +99,43 @@ void k_sys_fatal_error_handler(unsigned int reason, const struct arch_esf *esf)
 	};
 
 	if (esf != NULL) {
-		uint32_t frame = stacked_frame(esf);
+		const struct crash_esf regs = {
+			.pc = esf->basic.pc,
+			.lr = esf->basic.lr,
+			.xpsr = esf->basic.xpsr,
+			.exc_return = esf->extra_info.exc_return,
+		};
+		/* A thread's frame is on the process stack, which the handler leaves as it was. */
+		uint32_t at = crash_frame_at(regs.exc_return, __get_PSP(), esf->extra_info.msp,
+					     CRASH_RAM_START, CRASH_RAM_END);
 
-		input.pc = esf->basic.pc;
-		input.lr = esf->basic.lr;
-		input.psr = esf->basic.xpsr;
-		if (frame != 0) {
-			/* The stack pointer before the exception, as the SDK worked it out. */
-			uint32_t sp = frame + FRAME_WORDS * 4;
-
-			if ((esf->extra_info.exc_return & EXC_RETURN_FTYPE) == 0) {
-				sp += FRAME_FP_EXTRA;
-			}
-			if (((const uint32_t *)(uintptr_t)frame)[7] & XPSR_ALIGNED) {
-				sp += 4;
-			}
-			input.sp = sp;
-			/* At most CRASH_RECORD_SCAN_WORDS of it, from sp up. */
-			if (sp < CRASH_RAM_END) {
-				input.stack = (const uint32_t *)(uintptr_t)sp;
-				input.stack_words = (CRASH_RAM_END - sp) / 4;
-			}
-		}
+		crash_input_frame(&input, &regs, at, at == 0 ? NULL : (const uint32_t *)(uintptr_t)at,
+				  CRASH_RAM_END);
 	}
 	crash_record_fill(&crash, &input);
+}
 
-	LOG_PANIC();
+void k_sys_fatal_error_handler(unsigned int reason, const struct arch_esf *esf)
+{
+	if (!handling) {
+		handling = true;
+		record(reason, esf);
+		LOG_PANIC();
+	}
 	sys_reboot(SYS_REBOOT_COLD);
 }
 
 int own_crash_json(char *buf, size_t len)
 {
 	return crash_record_valid(&crash) ? crash_record_json(&crash, buf, len) : 0;
+}
+
+bool own_crash_number(uint32_t boot)
+{
+	return crash_record_number(&crash, boot);
+}
+
+bool own_crash_unnumbered(void)
+{
+	return crash_record_valid(&crash) && crash.boot == 0;
 }

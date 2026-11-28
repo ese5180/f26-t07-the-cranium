@@ -6,8 +6,8 @@
  * On a fault, src/own/own_crash.c, from Zephyr's fatal error hook (k_sys_fatal_error_handler()), fills
  * one of these in the 56 bytes of RAM that outlive the reset (CRASH_RECORD in the board's overlay) and
  * restarts the board. After the restart the diary's report sends it to the shadow as "crash", on every
- * connection: the cloud makes one event of a crash it has not seen, by its boot number. Nothing here
- * reads a register or any memory; the caller hands it what it read, so all of it runs on the build
+ * connection: the cloud makes one event of a crash it has not seen, by its boot, version and pc. Nothing
+ * here reads a register or any memory; the caller hands it what it read, so all of it runs on the build
  * machine too (tests/host/test_crash_record.c).
  */
 
@@ -42,11 +42,13 @@ enum crash_reason {
 	CRASH_USAGEFAULT = 4,
 	CRASH_ASSERT = 5,
 	CRASH_PANIC = 6,
-	CRASH_WATCHDOG = 7,
+	/*
+	 * 7 and 10 are not used: a watchdog reset and running out of memory reach no fault handler of
+	 * this firmware's (the diary's reset cause shows a watchdog). Never give them another meaning.
+	 */
 	CRASH_STACK_OVERFLOW = 8,
 	CRASH_NMI = 9,
-	CRASH_OUT_OF_MEMORY = 10,
-	CRASH_REASONS,
+	CRASH_REASONS = 11,
 };
 
 /* 56 bytes, the size of its region: every image from 1.22.0 has the same layout there. */
@@ -78,6 +80,12 @@ struct crash_input {
 	uint32_t boot;
 	uint32_t pc;
 	uint32_t lr;
+	/*
+	 * A failed __ASSERT(): where it called assert_post_action() from (its return address), which the
+	 * record keeps as its pc. The pc of the exception is inside assert_post_action(), the same for
+	 * every assert. 0 when there is none.
+	 */
+	uint32_t assert_site;
 	/* The stack pointer before the exception, and the words from there up that may be read. */
 	uint32_t sp;
 	const uint32_t *stack;
@@ -111,7 +119,8 @@ struct crash_input {
 #define CRASH_ZEPHYR_KERNEL_OOPS    3
 #define CRASH_ZEPHYR_KERNEL_PANIC   4
 
-/* The exceptions, by their number in IPSR while the fault is handled. */
+/* The exceptions, by their number in IPSR (its low 9 bits) while the fault is handled. */
+#define CRASH_IPSR_VECTOR       0x1ffu
 #define CRASH_VECTOR_NMI        2
 #define CRASH_VECTOR_HARDFAULT  3
 #define CRASH_VECTOR_MEMMANAGE  4
@@ -127,14 +136,61 @@ enum crash_reason crash_reason_of(unsigned int zephyr_reason, uint32_t vector, u
 				  bool asserted);
 
 /*
+ * The frame an exception stacks: r0, r1, r2, r3, r12, lr, pc, xPSR. EXC_RETURN says whether it is on
+ * the process stack (SPSEL, a thread) or the main stack (an interrupt), and whether the FP registers
+ * follow it (FType 0: s0 to s15, FPSCR and a reserved word). xPSR bit 9 says the exception added a
+ * word to align the stack.
+ */
+#define CRASH_FRAME_WORDS      8
+#define CRASH_EXC_RETURN_SPSEL (1u << 2)
+#define CRASH_EXC_RETURN_FTYPE (1u << 4)
+#define CRASH_FRAME_FP_BYTES   0x48u
+#define CRASH_XPSR_ALIGNED     (1u << 9)
+
+/* The registers Zephyr hands the fatal error hook a copy of (its struct arch_esf), and EXC_RETURN. */
+struct crash_esf {
+	uint32_t pc;
+	uint32_t lr;
+	uint32_t xpsr;
+	uint32_t exc_return;
+};
+
+/*
+ * Where the frame of the exception is, on the stack EXC_RETURN names: psp or msp, when the whole
+ * frame lies aligned in the RAM [ram_start, ram_end) a stack can be in. 0 when it does not.
+ */
+uint32_t crash_frame_at(uint32_t exc_return, uint32_t psp, uint32_t msp, uint32_t ram_start,
+			uint32_t ram_end);
+
+/*
+ * The registers into input: pc and lr from Zephyr's copy, and, when the frame at `at` (found by
+ * crash_frame_at(); `frame` points at its words, readable up to ram_end) has the copy's lr and pc,
+ * the stack pointer before the exception, the xPSR as stacked, and the stack from there for
+ * crash_record_fill() to look through. Zephyr's copy rewrites the IPSR bits of its xPSR, so its
+ * xPSR is taken only when the frame is not found.
+ */
+void crash_input_frame(struct crash_input *input, const struct crash_esf *esf, uint32_t at,
+		       const uint32_t *frame, uint32_t ram_end);
+
+/*
  * Whether the halfwords before a return address (crash_input.code_before()) end in a call: a BL, or
  * a BLX of a register. A word on the stack that points just after a call is taken as a return
  * address; any other word that happens to point into the code is not.
  */
 bool crash_is_call(uint32_t before);
 
-/* Fill in a record, its check last. Return addresses equal to lr are left out: lr has it. */
+/*
+ * Fill in a record, its check last. Return addresses equal to lr are left out: lr has it. An assert's
+ * pc is where it was called from (crash_input.assert_site).
+ */
 void crash_record_fill(struct crash_record *record, const struct crash_input *input);
+
+/*
+ * A crash before main() began the boot diary has boot 0: that boot was never counted. The next boot's
+ * diary counts it and gives the record its number with this. Returns whether the record was one
+ * with no number and now has `boot`; a record with a number, or none, is left alone.
+ */
+bool crash_record_number(struct crash_record *record, uint32_t boot);
 
 /* The check of a record, over all of it but the check itself. */
 uint16_t crash_record_check(const struct crash_record *record);

@@ -41,7 +41,7 @@ test: $(BUILD)/host_tests $(BUILD)/console_tests $(BUILD)/console_output_tests $
 		$(BUILD)/command_mflt_tests $(BUILD)/mflt_link_tests $(BUILD)/reset_cause_tests \
 		$(BUILD)/bt_passkey_policy_tests $(BUILD)/bt_passkey_tests $(BUILD)/bt_ota_passkey_tests \
 		$(BUILD)/console_bt_offline_tests $(BUILD)/sessions_tests $(BUILD)/bt_offline_tests $(BUILD)/golden_record_tests \
-		$(BUILD)/crash_record_tests $(BUILD)/heartbeat_line_tests $(BUILD)/own_heartbeat_tests
+		$(BUILD)/crash_record_tests $(BUILD)/own_crash_tests $(BUILD)/heartbeat_line_tests $(BUILD)/own_heartbeat_tests
 	./$(BUILD)/host_tests
 	./$(BUILD)/console_tests
 	./$(BUILD)/console_output_tests
@@ -50,6 +50,7 @@ test: $(BUILD)/host_tests $(BUILD)/console_tests $(BUILD)/console_output_tests $
 	./$(BUILD)/golden_policy_tests
 	./$(BUILD)/golden_record_tests
 	./$(BUILD)/crash_record_tests
+	./$(BUILD)/own_crash_tests
 	./$(BUILD)/heartbeat_line_tests
 	./$(BUILD)/own_heartbeat_tests
 	./$(BUILD)/bt_ota_policy_tests
@@ -174,6 +175,13 @@ $(BUILD)/reset_cause_tests: test_reset_cause.c $(SRC)/reset_cause.c $(SRC)/reset
 $(BUILD)/crash_record_tests: test_crash_record.c $(SRC)/own/crash_record.c $(SRC)/own/crash_record.h
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARNINGS) -o $@ test_crash_record.c
+
+# The fatal error hook itself (src/own/own_crash.c), included by its test with crash_record.c, against fakes
+# of Zephyr and the CPU: stubs/own_crash/ comes first on the include path, with empty headers.
+$(BUILD)/own_crash_tests: test_own_crash.c $(SRC)/own/own_crash.c $(SRC)/own/crash_record.c $(SRC)/own/crash_record.h \
+		$(SRC)/own/own.h $(SRC)/boot_diary.h
+	@mkdir -p $(BUILD)
+	$(CC) -Istubs/own_crash $(CFLAGS) $(WARNINGS) -o $@ test_own_crash.c
 
 $(BUILD)/heartbeat_line_tests: test_heartbeat_line.c $(SRC)/own/heartbeat_line.c $(SRC)/own/heartbeat_line.h
 	@mkdir -p $(BUILD)
