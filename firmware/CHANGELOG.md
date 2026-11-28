@@ -7,6 +7,18 @@ choosing a release, in at most 440 characters. Anything after it is detail for t
 
 A version without an entry here still gets a note: the subjects of the firmware commits since the previous version.
 
+## 1.19.4
+
+HELP on the nRF7002 DK lists every section STATUS can show: device, wifi, cloud, certs, bluetooth and update. It listed only device, bluetooth and update, the nRF5340 DK's list, since offline mode brings the board's own passkey with it. Nothing else changes; not yet tried on a board.
+
+`src/console_cmd.c`: STATUS's usage under `CONFIG_APP_BT_STATIC_PASSKEY` gives the sections in the order of
+`status_sections` (#327, from the review of #314). Test: `console_bt_offline_tests` reads HELP, built the way the
+nRF7002 DK ships, and checks that `BT_PASSKEY` and `BT_OFFLINE` are listed and that STATUS's arguments name `certs`
+and `bluetooth`; without the fix it fails.
+
+Memory (nRF7002 DK, default): application 38,146 bytes of flash and 932 of RAM free (38,178 and 932 in 1.19.3, so the
+longer usage costs 32 bytes of flash), against floors of 37,888 and 900; TF-M, the network core and MCUboot unchanged.
+
 ## 1.19.3
 
 Golden image promotion, not yet tried on a board: the golden image can be replaced over the air with a record signed by the offline golden key, from the console's Make golden. The board seals only a release it runs and has confirmed, and never an older golden image. Needs this version's bootloader, which takes one debug-port flash; the gesture works as before.
