@@ -24,7 +24,7 @@ Our own crashes and hourly metrics, read by the console from the Memfault data t
   - the forwarder's role may get, put and delete the boards' own items of the events table and read `symbols/*`;
   - its function gets `EVENTS_TABLE` and `FIRMWARE_BUCKET`;
   - the API may put `symbols/*`.
-- Apps 0.9.9 (iPhone build 48, Android versionCode 46) carry the web bundle; no page is new.
+- Apps 0.9.9 (iPhone build 48, Android versionCode 46) and desktop 0.1.22 carry the web bundle; no page is new.
 
 ## 2.31.2
 
