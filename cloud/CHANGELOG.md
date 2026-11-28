@@ -1,8 +1,8 @@
 # Console changes
 
 The console is the website at console.craniumiot.com (and the customer site at craniumiot.com), its API and its AWS
-stack: everything in `cloud/`. One entry per version, newest first; the version is in `cloud/VERSION`, and each version
-is tagged `console-v<version>` on the commit it was built from. The version goes up by the last number for almost
+stack: everything in `cloud/`. One entry per version, newest first; the version is in `cloud/VERSION`, and a deployed
+version is tagged `console-v<version>` on the commit it was built from (docs/versions.md lists the ones without a tag). The version goes up by the last number for almost
 everything, the middle only for something big, never the first (docs/versions.md, "Which number goes up"); 2.0.0 should
 have been 1.11.0. The first paragraph of an entry is what the console shows under "What's new". Versions before 1.9.1
 were given later, from the history; each names its commit.
