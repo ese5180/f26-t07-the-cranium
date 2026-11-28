@@ -130,4 +130,38 @@ import Testing
         object["liveUrl"] = "wss://abc123def4.execute-api.us-east-1.amazonaws.com/live"
         #expect(throws: ConfigError.self) { try CraniumConfig.parse(json(object)) }
     }
+
+    // The AWS IoT endpoint (console 2.31.4): optional, and when it is there an ATS data endpoint in the user
+    // pool's Region, since the Bluetooth relay opens TCP to it alone.
+
+    @Test func theIoTEndpointIsTakenWhenItIsThereAndLeftOutWhenNot() throws {
+        var object = staff
+        #expect(try CraniumConfig.parse(json(object)).iotEndpoint == nil)
+        object["iotEndpoint"] = "a1b2c3d4e5f6g7-ats.iot.us-east-1.amazonaws.com"
+        #expect(try CraniumConfig.parse(json(object)).iotEndpoint == "a1b2c3d4e5f6g7-ats.iot.us-east-1.amazonaws.com")
+        let example = try CraniumConfig.load(deployed: nil, example: Self.configDir.appendingPathComponent("cranium.example.json"))
+        #expect(example.config.iotEndpoint != nil)
+    }
+
+    @Test(arguments: [
+        "secret-value.example.com",
+        "a1b2c3d4e5f6g7-ats.iot.eu-west-1.amazonaws.com",
+        "a1b2c3d4e5f6g7.iot.us-east-1.amazonaws.com",
+        "A1B2C3D4E5F6G7-ats.iot.us-east-1.amazonaws.com",
+        "-ats.iot.us-east-1.amazonaws.com",
+        "a1b2c3d4e5f6g7-ats.iot.us-east-1.amazonaws.com.secret-value.test",
+        "x.a1b2c3d4e5f6g7-ats.iot.us-east-1.amazonaws.com",
+        "https://a1b2c3d4e5f6g7-ats.iot.us-east-1.amazonaws.com",
+    ])
+    func anyOtherIoTEndpointIsAnErrorNamedButNeverRepeated(value: String) throws {
+        var object = staff
+        object["iotEndpoint"] = value
+        do {
+            _ = try CraniumConfig.parse(json(object))
+            Issue.record("\(value) was accepted")
+        } catch let error as ConfigError {
+            #expect(error == .invalid(key: "iotEndpoint", reason: "is not an AWS IoT data endpoint (<prefix>-ats.iot.<region>.amazonaws.com)"))
+            #expect(!(error.errorDescription ?? "").contains("secret-value"))
+        }
+    }
 }

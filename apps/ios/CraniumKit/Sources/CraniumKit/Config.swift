@@ -27,6 +27,10 @@ public struct CraniumConfig: Equatable, Sendable {
     /// board's change shows at once. Nil for a `cranium.json` written before console 2.4.0 had it: then
     /// the pages poll, as they always did.
     public let liveURL: URL?
+    /// The fleet's AWS IoT data endpoint, `<prefix>-ats.iot.<region>.amazonaws.com`: the only host the
+    /// Bluetooth relay opens TCP to for a board (docs/ble-relay.md). Nil for a `cranium.json` written before
+    /// console 2.31.4 had it: then the app does not relay.
+    public let iotEndpoint: String?
 
     /// The only redirect URI the mobile app client allows.
     public static let expectedRedirectURI = "cranium://signin"
@@ -36,7 +40,7 @@ public struct CraniumConfig: Equatable, Sendable {
 
     public init(consoleURL: URL, loginDomain: URL, mobileClientId: String,
                 redirectURI: String = CraniumConfig.expectedRedirectURI, userPool: CognitoUserPool? = nil,
-                customer: CustomerConfig? = nil, liveURL: URL? = nil) {
+                customer: CustomerConfig? = nil, liveURL: URL? = nil, iotEndpoint: String? = nil) {
         self.consoleURL = consoleURL
         self.loginDomain = loginDomain
         self.mobileClientId = mobileClientId
@@ -44,6 +48,7 @@ public struct CraniumConfig: Equatable, Sendable {
         self.userPool = userPool
         self.customer = customer
         self.liveURL = liveURL
+        self.iotEndpoint = iotEndpoint
     }
 }
 
@@ -188,6 +193,7 @@ extension CraniumConfig {
         let customerRegion: String?
         let customerUserPoolId: String?
         let liveUrl: String?
+        let iotEndpoint: String?
     }
 
     /// Parses and checks the JSON that `apps/configure.sh` writes.
@@ -210,7 +216,31 @@ extension CraniumConfig {
         let pool = try userPool(id: raw.userPoolId, region: raw.region)
         return CraniumConfig(consoleURL: console, loginDomain: login, mobileClientId: clientId,
                              redirectURI: raw.redirectUri, userPool: pool,
-                             customer: try customer(raw), liveURL: try live(raw.liveUrl, region: pool?.region))
+                             customer: try customer(raw), liveURL: try live(raw.liveUrl, region: pool?.region),
+                             iotEndpoint: try endpoint(raw.iotEndpoint, region: pool?.region))
+    }
+
+    /// The AWS IoT endpoint, or nil when the file has none. The relay opens TCP to it alone, so it is held to
+    /// what `DescribeEndpoint` gives for `iot:Data-ATS` in the user pool's Region (`endpointAddress`). Anything
+    /// else is an error, as for the other keys.
+    static func endpoint(_ text: String?, region: String?) throws -> String? {
+        guard let text else { return nil }
+        guard let region, let address = endpointAddress(text, region: region) else {
+            throw ConfigError.invalid(key: "iotEndpoint", reason: "is not an AWS IoT data endpoint (<prefix>-ats.iot.<region>.amazonaws.com)")
+        }
+        return address
+    }
+
+    /// `text` if it is an AWS IoT data endpoint in `region`: 1 to 64 lower-case letters and digits, then
+    /// `-ats.iot.<region>.amazonaws.com`. Nil otherwise.
+    public static func endpointAddress(_ text: String, region: String) -> String? {
+        guard CognitoUserPool.isRegion(region) else { return nil }
+        let suffix = "-ats.iot.\(region).amazonaws.com"
+        guard text.hasSuffix(suffix) else { return nil }
+        let prefix = text.dropLast(suffix.count)
+        let lowerOrDigit = { (scalar: Unicode.Scalar) in ("a"..."z").contains(scalar) || ("0"..."9").contains(scalar) }
+        guard (1...64).contains(prefix.unicodeScalars.count), prefix.unicodeScalars.allSatisfy(lowerOrDigit) else { return nil }
+        return text
     }
 
     /// The live API's address, or nil when the file has none. It goes into the pages' policy, so it is

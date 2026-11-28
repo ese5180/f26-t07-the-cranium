@@ -6,11 +6,13 @@ same numbers for the same features. The first paragraph of an entry is what the 
 
 ## 0.9.8
 
-Bluetooth relay, not yet tried with a board: from the Offline page, this phone carries a board's own connection to the cloud while the board has no Wi-Fi (firmware 1.21.0's relay build). The board's connection stays encrypted from end to end; the app only passes the bytes on, and only to AWS IoT in the app's region. (build 47)
+Bluetooth relay, not yet tried with a board: from the Offline page, this phone carries a board's own connection to the cloud while the board has no Wi-Fi (firmware 1.21.0's relay build). The phone pairs with the board's own passkey first, as for offline mode, and a wrong or missing passkey ends the relay with a note instead of trying again. The board's connection stays encrypted from end to end; the app only passes the bytes on, and only to the fleet's own AWS IoT endpoint (`iotEndpoint` in the app's configuration, console 2.31.4): an app built without it does not relay. (build 47)
 
 `CraniumKit/Relay` (RelayProtocol: the frames, a streaming reader and the host check; RelayPump: the decisions and a
 bounded buffer), tested with a fake board and server against the firmware's sample frames. `CraniumBLE/RelayLink`:
-the relay service scan in BoardRadio, the PSM, `CBL2CAPChannel`, and TCP with `NWConnection`. The bridge's
+the relay service scan in BoardRadio, the PSM (whose read pairs the link; state "pairing", 60 s for the passkey,
+`OfflineLink`'s words for a refusal), `CBL2CAPChannel`, and TCP with `NWConnection`. `RelayProtocol.allowed` takes
+exactly `CraniumConfig.iotEndpoint`, which `Config.swift` reads and checks. The bridge's
 `bleRelay` (`ble.relay.start`, `ble.relay.stop`, `ble.relay.state`), never at the same time as an update or offline
 mode. The relay stops when the app goes to the background and lets the board's link go (the app has no
 Bluetooth background mode), and a board whose HELLO names another board is left alone for a minute instead of

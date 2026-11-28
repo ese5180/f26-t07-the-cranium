@@ -185,7 +185,10 @@ class ShellViewModel(application: Application) : AndroidViewModel(application) {
         register("ble.offline.status") { ble.offlineStatus() }
         register("ble.offline.accept") { params -> ble.offlineAccept(params) }
         register("ble.offline.disconnect") { ble.offlineDisconnect() }
-        register("ble.relay.start") { params -> ble.relayStart(params, config.region) }
+        register("ble.relay.start") { params ->
+            // The build checks it already; anything else is kept out all the same, as for liveUrl.
+            ble.relayStart(params, config.iotEndpoint.takeIf { CraniumConfig.isIotEndpoint(it, config.region) } ?: "")
+        }
         register("ble.relay.stop") { ble.relayStop() }
         register("usb.open") { params -> usb.open(params) }
         register("usb.write") { params -> usb.write(params) }

@@ -9,7 +9,8 @@
 # The customer side of the apps (docs/mobile-apps.md, "Customers") needs the customer pool and the
 # phone apps' client of it, from console 2.0.1 on. A stack without them gets a file without the
 # four customer keys: the apps then sign in admins only, and say so. Likewise liveUrl, the live API
-# (console 2.4.0): without it the apps' pages poll.
+# (console 2.4.0): without it the apps' pages poll; and iotEndpoint (console 2.31.4): without it the apps do not
+# relay over Bluetooth.
 
 set -euo pipefail
 
@@ -46,6 +47,17 @@ if len(customer) == 2:
 else:
     print("note: the stack has no CustomerMobileClientId yet (console 2.0.1): the apps will sign in admins only."
           " Deploy the current cloud/infra/template.yaml, then run this again.", file=sys.stderr)
+# The account's AWS IoT data endpoint (console 2.31.4, docs/ble-relay.md), which cloud/deploy.sh adds to the
+# outputs: the only host the apps' Bluetooth relay opens TCP to for a board. Without it the apps do not relay.
+endpoint = outputs.get("IotEndpoint") or ""
+if endpoint:
+    import re
+    if not re.fullmatch(r"[a-z0-9]{1,64}-ats\.iot\." + re.escape(outputs["Region"]) + r"\.amazonaws\.com", endpoint):
+        sys.exit("error: the stack's IotEndpoint is not an AWS IoT data endpoint in " + outputs["Region"])
+    config["iotEndpoint"] = endpoint
+else:
+    print("note: cloud/.deploy/outputs.json has no IotEndpoint: the apps will not offer the Bluetooth relay."
+          " Run cloud/deploy.sh (it adds it), then run this again.", file=sys.stderr)
 # The live API's WebSocket (docs/live.md, console 2.4.0): the apps' pages keep it open, so that a board's
 # change shows at once. It goes into the pages' policy, so it must be exactly what LiveUrl is.
 live = (outputs.get("LiveUrl") or "").rstrip("/")

@@ -274,16 +274,22 @@ final class ShellRadio {
     private var relayLastSent = Date.distantPast
     private var relayLastState = ""
 
-    func relayStart(thing: String, region: String) throws {
+    func relayStart(thing: String, endpoint: String) throws {
         guard transport == nil else { throw BridgeError(.busy, "An update over Bluetooth has a board. Let it finish first.") }
         guard offline == nil else { throw BridgeError(.busy, "A board is connected in offline mode. Let it go first.") }
         guard relay == nil else { throw BridgeError(.busy, "A board is relayed already. Stop that first.") }
-        let link = radio.relayLink(thing: thing, region: region)
+        let link = radio.relayLink(thing: thing, endpoint: endpoint)
         relay = link
         relayLastState = ""
         link.onStatus = { [weak self, weak link] status in
             guard let self, let link, self.relay === link else { return }
-            self.sendRelay(status)
+            // A relay that ended by itself (a failed pairing) is gone: the next start makes a new one.
+            let ended = status.state == "stopped"
+            if ended {
+                self.relay = nil
+                link.onStatus = nil
+            }
+            self.sendRelay(status, force: ended)
         }
         link.start()
     }

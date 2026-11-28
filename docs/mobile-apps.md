@@ -369,6 +369,7 @@ into `apps/config/cranium.json`, which git ignores, and each app reads that file
   "customerClientId": "yyyyyyyyyyyyyyyyyyyyyyyyyy",
   "customerRegion": "us-east-1",
   "customerUserPoolId": "us-east-1_yyyyyyyyy",
+  "iotEndpoint": "wwwwwwwwwwwwww-ats.iot.us-east-1.amazonaws.com",
   "liveUrl": "wss://zzzzzzzzzz.execute-api.us-east-1.amazonaws.com/live",
   "loginDomain": "https://login.example.com",
   "mobileClientId": "xxxxxxxxxxxxxxxxxxxxxxxxxx",
@@ -392,6 +393,13 @@ A stack from before 2.4.0 gets a file without it (`configure.sh` says so), and a
 not exactly `wss://<API id>.execute-api.<region>.amazonaws.com/<stage>`, in the user pool's Region, stops the build.
 The release workflow takes the configuration from the `CRANIUM_CONFIG_JSON` secret, so the secret needs the new key
 too: run `apps/configure.sh` after deploying 2.4.0 or later, then set the secret from the file again.
+
+`iotEndpoint` is the account's AWS IoT data endpoint, `IotEndpoint` in `cloud/.deploy/outputs.json` (`cloud/deploy.sh`
+asks AWS IoT for it) and in `GET /api/apps/config` from console 2.31.4. It is the only host the Bluetooth relay
+([ble-relay.md](ble-relay.md)) opens TCP to for a board, exactly: apps from 0.9.8 relay only with it, and refuse
+any other host a board names, another endpoint in the same region included. A file without it builds an app
+that does not relay (`configure.sh` says so). One that is not `<prefix>-ats.iot.<region>.amazonaws.com` in the user
+pool's Region stops the build. The `CRANIUM_CONFIG_JSON` secret needs it too, as for `liveUrl`.
 
 `apps/config/cranium.example.json` has this shape with made-up values, for building without a stack.
 
