@@ -162,6 +162,17 @@ class RelayTest {
         assertEquals(60_000L, RelayCandidates.WRONG_BOARD_MS)
     }
 
+    /** Only the board named, by the name it advertises, before any pairing, as on the iPhone. */
+    @Test
+    fun `only the board named is connected to`() {
+        assertTrue(RelayCandidates.isNamed("Cranium-1A2B", "Cranium-1A2B"))
+        assertFalse(RelayCandidates.isNamed("Cranium-3C4D", "Cranium-1A2B"))
+        assertFalse(RelayCandidates.isNamed("Cranium-1a2b", "Cranium-1A2B"))
+        assertFalse(RelayCandidates.isNamed("Cranium-1A2B ", "Cranium-1A2B"))
+        assertFalse(RelayCandidates.isNamed(null, "Cranium-1A2B"))
+        assertTrue(RelayCandidates.isNamed("Cranium-3C4D", null))
+    }
+
     @Test
     fun `a stream from HELLO to CLOSE`() {
         val pump = RelayPump(thing, host)

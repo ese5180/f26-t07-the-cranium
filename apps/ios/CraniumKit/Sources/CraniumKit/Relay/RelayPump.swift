@@ -189,6 +189,14 @@ public struct RelayCandidates: Sendable {
         guard let until = leftAlone[id] else { return true }
         return until <= now
     }
+
+    /// Whether a board advertising as `advertised` is the one the person named (`Cranium-` and four hex digits),
+    /// exactly; nil takes any board. Asked before connecting: the pairing comes before HELLO, and a passkey typed
+    /// for one board counts as a wrong one on another's lock.
+    public static func isNamed(_ advertised: String?, wanted: String?) -> Bool {
+        guard let wanted else { return true }
+        return advertised == wanted
+    }
 }
 
 /// What waits to go out on one side of the relay, bounded: past `high` bytes the other side stops being
