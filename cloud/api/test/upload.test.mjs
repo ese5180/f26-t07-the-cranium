@@ -128,6 +128,33 @@ test('the same image again counts as uploaded', { skip }, async (t) => {
   assert.match(again.out, /already on the console, with these same bytes/);
 });
 
+test('a board simulator given third goes up after the image, and never fails the upload', { skip }, async (t) => {
+  const { console_, seen, url, managerToken } = await consoleServer(t);
+  const home = mkdtempSync(join(work, 'home-'));
+  const env = { HOME: home, CRANIUM_TOKEN: managerToken, CRANIUM_CONSOLE_URL: url };
+  const simulator = join(work, 'cranium-1.2.3-4.sim.js');
+  writeFileSync(simulator, 'Module._board_sim_start;Module._board_sim_command;Module._board_sim_quit;');
+  const first = await run([IMAGE, 'notes', simulator], env);
+  assert.equal(first.status, 0, `${first.out}\n${first.err}`);
+  assert.match(first.out, /Uploaded its board simulator/);
+  assert.deepEqual(seen, ['POST /api/t/firmware', 'POST /api/t/firmware/1.2.3%2B4/simulator']);
+  assert.equal([...console_.fake.objects.keys()].filter((key) => key.endsWith('.sim.js')).length, 1);
+  // Again: the release and its simulator are both there with the same bytes.
+  const again = await run([IMAGE, 'notes', simulator], env);
+  assert.equal(again.status, 0, again.err);
+  assert.match(again.out, /board simulator is on the console already/);
+  // A simulator the console refuses is a warning; the release's upload stands.
+  const other = join(work, 'other.sim.js');
+  writeFileSync(other, 'export default 1;');
+  const refused = await run([IMAGE, 'notes', other], env);
+  assert.equal(refused.status, 0, refused.err);
+  assert.match(refused.err, /board simulator was not uploaded \(400\)/);
+  // One that is not there stops before anything is sent.
+  const missing = await run([IMAGE, 'notes', join(work, 'nothing.sim.js')], env);
+  assert.equal(missing.status, 1);
+  assert.match(missing.err, /no board simulator at/);
+});
+
 test('no token: nothing is tried, and the build is told how to make one', { skip }, async () => {
   const home = mkdtempSync(join(work, 'home-'));
   const { status, err } = await run([IMAGE], { HOME: home, CRANIUM_CONSOLE_URL: 'http://127.0.0.1:9' });

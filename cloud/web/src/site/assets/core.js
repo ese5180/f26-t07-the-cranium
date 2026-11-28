@@ -365,7 +365,7 @@ export const ACTIVITY_KINDS = Object.freeze([
     label: 'Deployments and rollouts',
     starts: ['deployment.', 'rollout.', 'group.', 'fleet.', 'schedule.', 'golden.'],
   },
-  { id: 'boards', label: 'Boards', starts: ['board.', 'serial.', 'device.', 'setup.'] },
+  { id: 'boards', label: 'Boards', starts: ['board.', 'serial.', 'device.', 'setup.', 'sim.'] },
   { id: 'people', label: 'Sign-ins, tokens and alerts', starts: ['account.', 'token.', 'alert.'] },
   { id: 'apps', label: 'Phone apps', starts: ['app.'] },
   { id: 'customers', label: 'Customers', starts: ['customer.', 'customer_action.'] },
@@ -5036,6 +5036,13 @@ const AUDIT_ACTIONS = {
     triedAlone: 'tried to change the note of a release',
     icon: 'file',
   },
+  // A release's board simulator, uploaded by scripts/firmware/build.sh (docs/board-simulator.md).
+  'firmware.simulator': {
+    done: 'uploaded the simulator of',
+    tried: 'tried to upload the simulator of',
+    triedAlone: 'tried to upload the simulator of a release',
+    icon: 'file',
+  },
   // The phone apps (the Apps page): the URL a build sends an APK to S3 with, the APK published once the
   // console has checked what arrived, and a download link handed out, for a person or a phone's QR code.
   'app.upload': {
@@ -5539,6 +5546,9 @@ export const REFUSAL_WORDS = {
   certificate_mismatch: 'AWS IoT issued a certificate for another key',
   // Simulated boards (cloud/api/src/handlers/sim.mjs).
   too_many_simulated: 'That person already had as many simulated boards as one may have',
+  invalid_simulator: 'That was not the board simulator, built as one file of at most 1 MiB',
+  simulator_exists: 'The release already had a simulator, with other bytes',
+  no_simulator: 'The release has no simulator',
   simulated_exists: 'A simulated board of that name was there already',
   unknown_simulated: 'There was no simulated board of that name',
   // Board setup's Wi-Fi defaults (cloud/api/src/handlers/setup.mjs).
