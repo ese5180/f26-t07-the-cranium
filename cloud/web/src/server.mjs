@@ -42,6 +42,8 @@ const SITE = new URL('./site/', import.meta.url);
 const CUSTOMER = new URL('./customer/', import.meta.url);
 // Where the customer site serves the console, for admins.
 const ADMIN_PATH = '/admin';
+// The Simulate page (assets/simulate.js), the console's page with a policy of its own: see consolePolicy().
+export const SIMULATE_PATH = '/simulate';
 const BUILD_ID_LENGTH = 12;
 const BUILD_MARK = '%BUILD%';
 const CONFIG_MARK = '%CONFIG%';
@@ -253,11 +255,13 @@ export const TILE_ORIGIN = 'https://tile.openstreetmap.org';
  * sign-in page), with live updates to the live API (docs/live.md) and, from console 2.30.0, to the
  * firmware bucket, where the Firmware page PUTs a Raspberry Pi image package with a presigned URL.
  * Nowhere else. It may show images from itself and from OpenStreetMap's tile server, for the map,
- * and from nowhere else. From console 2.32.0 it may compile WebAssembly ('wasm-unsafe-eval'), for the
- * Simulate page's board simulator (assets/board-sim.js): that allows WebAssembly and nothing else, no
- * eval() and no script from anywhere but itself.
+ * and from nowhere else.
+ *
+ * At /simulate (console 2.32.0), and only there, it may also compile WebAssembly ('wasm-unsafe-eval'),
+ * for the board simulator (assets/board-sim.js, docs/board-simulator.md): that allows WebAssembly and
+ * nothing more, no eval() and no script from anywhere but itself. The console at / keeps its policy.
  */
-function consolePolicy(loginOrigin, idpOrigin, liveOrigin = null, uploadOrigin = null) {
+function consolePolicy(loginOrigin, idpOrigin, liveOrigin = null, uploadOrigin = null, { wasm = false } = {}) {
   const connect = [
     ...new Set([
       "'self'",
@@ -269,7 +273,7 @@ function consolePolicy(loginOrigin, idpOrigin, liveOrigin = null, uploadOrigin =
   ].join(' ');
   return [
     "default-src 'none'",
-    "script-src 'self' 'wasm-unsafe-eval'",
+    wasm ? "script-src 'self' 'wasm-unsafe-eval'" : "script-src 'self'",
     "style-src 'self'",
     `img-src 'self' data: ${TILE_ORIGIN}`,
     `connect-src ${connect}`,
@@ -387,6 +391,10 @@ export function createWebHandler({
     consolePolicy(loginOrigin, userPoolApi, liveOrigin, uploadOrigin ?? null),
     '(self)'
   );
+  const simulateHeaders = securityHeaders(
+    consolePolicy(loginOrigin, userPoolApi, liveOrigin, uploadOrigin ?? null, { wasm: true }),
+    '(self)'
+  );
   const homeHeaders = securityHeaders(HOME_POLICY, '()');
 
   // The customer site. Its pool is in the Region of the staff pool, so both talk to one user pool API.
@@ -454,13 +462,16 @@ export function createWebHandler({
     return respond(headers, 204, PLAIN, CACHE_NEVER, '', { allow: 'GET, POST, PUT' });
   }
 
-  /** The console's page; with `admin`, as admin mode of the customer site, at /admin. */
-  function page(event, admin = false) {
+  /**
+   * The console's page; with `admin`, as admin mode of the customer site, at /admin. With the Simulate
+   * page's headers at /simulate, where app.js shows that page alone.
+   */
+  function page(event, admin = false, headers = consoleHeaders) {
     let returnTo = redirectUri;
     if (returnTo === undefined) {
       const host = event?.requestContext?.domainName;
       if (typeof host !== 'string' || !HOST.test(host)) {
-        return respond(consoleHeaders, 400, PLAIN, CACHE_NEVER, 'Bad request\n');
+        return respond(headers, 400, PLAIN, CACHE_NEVER, 'Bad request\n');
       }
       returnTo = `https://${host}/`;
     }
@@ -481,7 +492,7 @@ export function createWebHandler({
       ...live,
     });
     const { pageHead, pageTail } = site.console;
-    return respond(consoleHeaders, 200, HTML, CACHE_PAGE, pageHead + escapeAttribute(config) + pageTail);
+    return respond(headers, 200, HTML, CACHE_PAGE, pageHead + escapeAttribute(config) + pageTail);
   }
 
   /** The customer site's page, with both pools' public sign-in settings. */
@@ -539,6 +550,7 @@ export function createWebHandler({
     }
     const path = event.rawPath;
     if (path === '/') return home ? respond(headers, 200, HTML, CACHE_PAGE, site.home.page) : page(event);
+    if (!home && path === SIMULATE_PATH) return page(event, false, simulateHeaders);
     const bundled = home ? null : (bundleAnswer(headers, path) ?? goldenAnswer(headers, path));
     if (bundled) return bundled;
     const { assets } = home ? site.home : site.console;
