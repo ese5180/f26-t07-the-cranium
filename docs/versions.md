@@ -63,7 +63,7 @@ what the apps show without a new app version, and the app's settings say which c
 | 2026-11-26 | 2.31.0 | 0.9.5 | 0.1.19 | Vitals under Monitoring, stage 2 of our own Memfault (#236): crash-free boards, connected time, the newest release, by day, board and version |
 | 2026-11-26 | 2.31.1 | | | The customer site redesigned: boards before mixes, health in plain words, a floating tab bar for the iPhone 17 Pro (#122) |
 | 2026-11-27 | 2.31.2 | 0.9.6 | 0.1.20 | The nRF5340 DK on ice: the console and the apps know the nRF7002 DK alone, and the "Bluetooth only" board is gone from the pages (#314) |
-| 2026-11-28 | 2.32.0 | 0.9.9 | 0.1.22 | Our own copy of the Memfault data: coredumps into Issues with the function and callers, hourly heartbeats on a board's Vitals, symbols per release; no firmware change (stage 3 of our own Memfault, #236, #342) |
+| 2026-11-28 | 2.32.0 | 0.9.9 | 0.1.22 | Our own crashes and hourly metrics from the board into Issues and a board's Vitals (boards need firmware 1.22.0, whose default build has no Memfault; stage 3 of our own Memfault, #236, #342) |
 
 The console's 2.18.0 to 2.28.0 are tagged `console-v<version>`, except 2.25.7 and 2.27.4, which have no tag (2.27.1 to 2.27.3 have no entry). The apps' 0.8.17 to 0.8.20 and
 the desktop app's 0.1.1 to 0.1.15 have no tags (the app tags are `ios-v0.8.21`, `ios-v0.9.0`, `ios-v0.9.1` and the same for
