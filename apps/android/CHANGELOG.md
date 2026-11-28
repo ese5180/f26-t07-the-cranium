@@ -11,8 +11,9 @@ Bluetooth relay, not yet tried with a board: from the Offline page, this phone c
 `core/Relay.kt` (RelayProtocol, RelayReader, RelayPump), tested with a fake board and server against the firmware's
 sample frames, as the iPhone app is. `ble/RelayLink.kt`: the relay service scan, the PSM over GATT,
 `createInsecureL2capChannel` (Android 10 and later; the feature is offered only there) and a plain `Socket`. The
-bridge's `bleRelay`, never at the same time as an update or offline mode. While the app runs; a foreground service
-for the screen off is left.
+bridge's `bleRelay`, never at the same time as an update or offline mode. The relay stops when the app goes to the
+background (a foreground service would keep it going), a board whose HELLO names another board is left alone for a
+minute (`RelayCandidates`), and Stop closes the channel and the socket at once, also during a connect.
 
 ## 0.9.5
 
