@@ -1,10 +1,11 @@
 import AppKit
 
-/// The question the page's requestPort comes down to: which USB device is the board. A sheet on the app's
-/// window (or a dialog when there is none) with the devices by product name and serial number.
+/// The question the page's requestPort comes down to: which USB device is the board. A sheet on the window
+/// whose page asked (or a dialog when it is not on screen), never on another window, with the devices by
+/// product name and serial number.
 @MainActor
 enum MacSerialPicker {
-    static func choose(from boards: [SerialBoard]) async -> SerialBoard? {
+    static func choose(from boards: [SerialBoard], on window: NSWindow?) async -> SerialBoard? {
         guard !boards.isEmpty else { return nil }
         let alert = NSAlert()
         alert.messageText = "Choose the board's USB port"
@@ -18,7 +19,7 @@ enum MacSerialPicker {
         }
         alert.accessoryView = popup
         let response: NSApplication.ModalResponse
-        if let window = NSApp.keyWindow ?? NSApp.windows.first(where: \.isVisible) {
+        if let window, window.isVisible {
             response = await alert.beginSheetModal(for: window)
         } else {
             response = alert.runModal()

@@ -8,11 +8,12 @@ import Foundation
 ///
 /// One of these serves the whole app: every window's bridge asks it, each port belongs to the window that
 /// opened it (its `owner`, a window's stable id, which gets that port's usb.data and usb.closed), and a port open in one window is
-/// busy in the others. A usb.open asks the person which SEGGER J-Link to use (`choose`, a sheet) unless the
-/// same window still has a port of the J-Link it chose open: then the next free port of that device opens,
-/// the console's (the last) first, as Board setup's second open (the log port) needs. Once a window's last
-/// port closes, its choice is gone, so with two DKs plugged in a later Board setup is never sent to the
-/// board an earlier one chose (#332).
+/// busy in the others. Every usb.open asks the person which SEGGER J-Link to use (`choose`, a sheet on the
+/// window that asked), as Chrome's chooser does on the website, Board setup's second open (the log port)
+/// included; the next free port of that device opens, the console's (the last) first. A port the window
+/// holds is no sign of which board a new flow means (the Serial console and Board setup live in one page),
+/// so with two DKs plugged in Board setup never reaches a board without the person choosing it, and a window
+/// holding a port of one board is refused another (#332).
 @MainActor
 final class MacSerial {
     typealias Emit = (String, [String: JSONValue]) -> Void
@@ -38,16 +39,15 @@ final class MacSerial {
     }
 
     private let lister: SerialPortLister
-    private let choose: ([SerialBoard]) async -> SerialBoard?
-    /// The J-Link each window chose, kept only while that window has one of its ports open.
-    private var chosen: [String: String] = [:]
+    /// The question: which of these boards, for the window (`owner`) that asked.
+    private let choose: ([SerialBoard], String) async -> SerialBoard?
     private var open: [Key: Open] = [:]
     private var asking = false
     /// Goes up when a window's page is left; an open that began before is not finished.
     private var generations: [String: Int] = [:]
     private let feed: AsyncStream<Event>.Continuation
 
-    init(lister: SerialPortLister = IOKitSerialLister(), choose: @escaping ([SerialBoard]) async -> SerialBoard?) {
+    init(lister: SerialPortLister = IOKitSerialLister(), chooseFor choose: @escaping ([SerialBoard], String) async -> SerialBoard?) {
         self.lister = lister
         self.choose = choose
         var continuation: AsyncStream<Event>.Continuation!
@@ -62,14 +62,18 @@ final class MacSerial {
         }
     }
 
+    /// The question without the window that asked, for the tests.
+    convenience init(lister: SerialPortLister = IOKitSerialLister(), choose: @escaping ([SerialBoard]) async -> SerialBoard?) {
+        self.init(lister: lister, chooseFor: { boards, _ in await choose(boards) })
+    }
+
     deinit {
         feed.finish()
     }
 
     // MARK: usb.*
 
-    /// The next free port of the device `owner` chose, for `owner`; `{port, ports}`. The person is asked
-    /// which device unless `owner` has one of its ports open still.
+    /// The next free port of the device the person chooses, for `owner`; `{port, ports}`.
     func open(baudRate: Int, owner: String, emit: @escaping Emit) async throws -> [String: JSONValue] {
         let who = owner
         // The sheet is waiting for the person; a second request meanwhile would stack another.
@@ -81,24 +85,20 @@ final class MacSerial {
         if boards.isEmpty {
             throw BridgeError.failed("No SEGGER J-Link found on the USB cable. Connect the DK's J-Link USB port to the Mac, switch the DK on, and try again.")
         }
-        let board: SerialBoard
-        if let key = chosen[who], holds(who, key), let again = boards.first(where: { $0.key == key }) {
-            board = again
-        } else {
-            let picked = await choose(boards)
-            // The page was reloaded or closed while the sheet was up: nothing opens for it.
-            guard generations[who, default: 0] == generation else {
-                throw BridgeError(.cancelled, "The page was left before a board was chosen.")
-            }
-            guard let picked else {
-                throw BridgeError(.cancelled, "No board was chosen. Choose the board's USB port when the app asks.")
-            }
-            // A window holds one board at a time: one it has a port of open still stays its board.
-            if let key = chosen[who], holds(who, key), key != picked.key {
-                throw BridgeError(.busy, "This page has another board's port open already. Close it first, then connect this board.")
-            }
-            board = picked
+        // Every usb.open asks (#332): a port the window holds is no sign that a new flow means the same board.
+        let picked = await choose(boards, who)
+        // The page was reloaded or closed while the sheet was up: nothing opens for it.
+        guard generations[who, default: 0] == generation else {
+            throw BridgeError(.cancelled, "The page was left before a board was chosen.")
         }
+        guard let picked else {
+            throw BridgeError(.cancelled, "No board was chosen. Choose the board's USB port when the app asks.")
+        }
+        // A window holds one board at a time: while it has a port of one open, another is refused.
+        if open.contains(where: { $0.key.owner == who && $0.value.board != picked.key }) {
+            throw BridgeError(.busy, "This page has another board's port open already. Close it first, then connect this board.")
+        }
+        let board = picked
         // The console (VCOM1, the last) first, then the other one; a port open in any window is busy.
         let busy = Set(open.values.map(\.path))
         guard let index = stride(from: board.ports.count - 1, through: 0, by: -1).first(where: {
@@ -118,7 +118,6 @@ final class MacSerial {
             throw BridgeError.failed("The port could not be opened. Another app may have it: close that app, unplug the board and plug it in again.")
         }
         open[key] = Open(line: line, token: token, emit: emit, board: board.key, path: board.ports[index].path)
-        chosen[who] = board.key
         return ["port": .int(index), "ports": .int(board.ports.count)]
     }
 
@@ -138,11 +137,9 @@ final class MacSerial {
         let key = Key(owner: owner, port: port)
         guard let entry = open.removeValue(forKey: key) else { return }
         entry.line.close()
-        forgetChoice(owner)
     }
 
-    /// The owner's page went away: its ports are closed, its choice of board is gone, and an open still
-    /// waiting for the person is dropped.
+    /// The owner's page went away: its ports are closed, and an open still waiting for the person is dropped.
     func closeAll(owner: String) {
         let who = owner
         generations[who, default: 0] += 1
@@ -150,21 +147,10 @@ final class MacSerial {
             entry.line.close()
             open.removeValue(forKey: key)
         }
-        chosen[who] = nil
     }
 
     /// The numbers of the ports open, in every window.
     var openPorts: [Int] { open.keys.map(\.port).sorted() }
-
-    /// Whether `owner` has a port of the J-Link `board` open.
-    private func holds(_ owner: String, _ board: String) -> Bool {
-        open.contains { $0.key.owner == owner && $0.value.board == board }
-    }
-
-    /// Once `owner` has no port open, its next usb.open asks again.
-    private func forgetChoice(_ owner: String) {
-        if !open.keys.contains(where: { $0.owner == owner }) { chosen[owner] = nil }
-    }
 
     private func handle(_ event: Event) {
         switch event {
@@ -175,7 +161,6 @@ final class MacSerial {
             guard let entry = open[key], entry.token == token else { return }
             open.removeValue(forKey: key)
             entry.line.close()
-            forgetChoice(key.owner)
             entry.emit("usb.closed", ["port": .int(key.port), "reason": .string(reason.rawValue)])
         }
     }

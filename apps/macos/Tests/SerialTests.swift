@@ -358,7 +358,7 @@ final class MacSerialTests: XCTestCase {
         XCTAssertTrue(condition(), what)
     }
 
-    func testTheFirstOpenAsksAndTheConsolePortOpensFirst() async throws {
+    func testEveryOpenAsksAndTheConsolePortOpensFirst() async throws {
         let first = try Pty(), second = try Pty()
         defer { [first, second].forEach { $0.closeMaster(); $0.closeSlave() } }
         // Sorted by path, the second is the last: the console.
@@ -376,7 +376,7 @@ final class MacSerialTests: XCTestCase {
         XCTAssertEqual(one["ports"], .int(2))
         let two = try await open(serial, 115_200)
         XCTAssertEqual(two["port"], .int(0))
-        XCTAssertEqual(asked, 1, "the person is asked the first time only")
+        XCTAssertEqual(asked, 2, "every open asks, the second port's (Board setup's log port) too (#332)")
         do {
             _ = try await open(serial, 115_200)
             XCTFail("a third open of two ports")
@@ -418,8 +418,7 @@ final class MacSerialTests: XCTestCase {
         XCTAssertEqual(a.receive(count: 1, within: 0.3), [], "board A gets nothing")
     }
 
-    /// Board setup's second open (the log port) while its console port is open stays on the same board, and
-    /// another window holding a port of it does not make the second window's open skip the question.
+    /// Another window holding a port of a board does not make the second window's open skip the question.
     func testAnotherWindowIsAskedWhileTheFirstHoldsItsBoard() async throws {
         let a = try Pty(), b = try Pty()
         defer { [a, b].forEach { $0.closeMaster(); $0.closeSlave() } }
@@ -447,8 +446,8 @@ final class MacSerialTests: XCTestCase {
         XCTAssertEqual(serial.openPorts, [0, 0])
     }
 
-    /// Unplugging the board, or leaving the page, also forgets the choice: the next open asks.
-    func testAnUnplugOrALeftPageForgetsTheChoice() async throws {
+    /// After an unplug or a reload, the next open asks too.
+    func testAnOpenAfterAnUnplugOrAReloadAsksToo() async throws {
         let a = try Pty(), b = try Pty()
         defer { b.closeMaster(); b.closeSlave(); a.closeSlave() }
         var asked = 0
@@ -467,6 +466,89 @@ final class MacSerialTests: XCTestCase {
         XCTAssertEqual(serial.openPorts, [])
         _ = try await open(serial)
         XCTAssertEqual(asked, 3, "after the board went away the next open asks again")
+    }
+
+    /// Two DKs, one window: the Serial console holds board A's console port, then Board setup's Connect, meant for
+    /// board B, is asked which board. Picking B while the page holds a port of A is refused, so nothing reaches
+    /// either board; picking A gives A's other port, the log port Board setup's seal watches. Up to the first
+    /// fix of #332 this open was not asked and got A's other port, and Board setup's STATUS reached board A.
+    func testASecondFlowInTheSameWindowIsAskedWhichBoard() async throws {
+        let a0 = try Pty(), a1 = try Pty(), b0 = try Pty(), b1 = try Pty()
+        defer { [a0, a1, b0, b1].forEach { $0.closeMaster(); $0.closeSlave() } }
+        let aPaths = [a0.slavePath, a1.slavePath].sorted()
+        let aBy = [a0.slavePath: a0, a1.slavePath: a1]
+        var asked = 0
+        var pick = "A1"
+        let serial = MacSerial(lister: FakeLister(ports: aPaths.map { info($0, serial: "A1") } + [b0, b1].map { info($0.slavePath, serial: "B2") }),
+                               choose: { boards in
+                                   asked += 1
+                                   return boards.first { $0.title.contains(pick) }
+                               })
+        defer { serial.closeAll(owner: owner) }
+        _ = try await open(serial) // the Serial console, on board A
+        pick = "B2"
+        do {
+            _ = try await open(serial) // Board setup's Connect, meant for board B
+            XCTFail("board B opened while the page holds a port of board A")
+        } catch let error as BridgeError {
+            XCTAssertEqual(error.code, .busy)
+        }
+        XCTAssertEqual(asked, 2, "Board setup's Connect is asked which board")
+        XCTAssertEqual(serial.openPorts, [1], "nothing more opened")
+        // Board setup's seal on the same board: the person picks A again and gets its other port.
+        pick = "A1"
+        let log = try await open(serial)
+        XCTAssertEqual(asked, 3)
+        XCTAssertEqual(log["port"], .int(0))
+        try await serial.write(port: 0, base64: Data("S".utf8).base64EncodedString(), owner: owner)
+        XCTAssertEqual(try XCTUnwrap(aBy[aPaths[0]]).receive(count: 1), Array("S".utf8))
+        XCTAssertEqual(b0.receive(count: 1, within: 0.3) + b1.receive(count: 1, within: 0.3), [], "board B gets nothing")
+    }
+
+    /// Two windows: window 2 holds A's console port, window 1 watches A's log port. Window 2 lets A go; window 1's
+    /// Board setup, meant for board B, is asked, and picking B while it holds A's log port is refused, so A's
+    /// console port gets nothing. Up to the first fix of #332 it got A's console port without a question.
+    func testBoardSetupInAWindowWatchingALogPortIsAsked() async throws {
+        let a0 = try Pty(), a1 = try Pty(), b0 = try Pty(), b1 = try Pty()
+        defer { [a0, a1, b0, b1].forEach { $0.closeMaster(); $0.closeSlave() } }
+        let aPaths = [a0.slavePath, a1.slavePath].sorted()
+        let aBy = [a0.slavePath: a0, a1.slavePath: a1]
+        var asked = 0
+        var pick = "A1"
+        let serial = MacSerial(lister: FakeLister(ports: aPaths.map { info($0, serial: "A1") } + [b0, b1].map { info($0.slavePath, serial: "B2") }),
+                               choose: { boards in
+                                   asked += 1
+                                   return boards.first { $0.title.contains(pick) }
+                               })
+        let other = "window-2"
+        defer { serial.closeAll(owner: owner); serial.closeAll(owner: other) }
+        let theirs = try await open(serial, as: other) // window 2: Board setup of A, A's console port
+        _ = try await open(serial) // window 1: the Serial console on A, which gets A's log port
+        serial.close(port: try XCTUnwrap(theirs["port"]?.integerValue), owner: other) // window 2 is done with A
+        pick = "B2"
+        do {
+            _ = try await open(serial) // window 1: Board setup's Connect, meant for board B
+            XCTFail("board B opened while the window holds a port of board A")
+        } catch let error as BridgeError {
+            XCTAssertEqual(error.code, .busy)
+        }
+        XCTAssertEqual(asked, 3, "window 1's Board setup is asked which board")
+        XCTAssertEqual(try XCTUnwrap(aBy[aPaths[1]]).receive(count: 1, within: 0.3), [], "nothing reached board A's console port")
+    }
+
+    /// The question names the window that asked, so the sheet goes on that window and not on the one in front.
+    func testTheQuestionNamesTheWindowThatAsked() async throws {
+        let pty = try Pty()
+        defer { pty.closeMaster(); pty.closeSlave() }
+        var askedBy: [String] = []
+        let serial = MacSerial(lister: FakeLister(ports: [info(pty.slavePath)]), chooseFor: { boards, who in
+            askedBy.append(who)
+            return boards.first
+        })
+        let other = "window-2"
+        defer { serial.closeAll(owner: other) }
+        _ = try await open(serial, as: other)
+        XCTAssertEqual(askedBy, [other])
     }
 
     func testWritesGoToThePortAndBadOnesAreRefused() async throws {
