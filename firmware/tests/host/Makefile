@@ -12,6 +12,14 @@ ZEPHYR_BASE ?= $(error ZEPHYR_BASE is not set: run this from an nRF Connect SDK 
 CJSON_DIR ?= $(ZEPHYR_BASE)/../modules/lib/cjson
 SRC := ../../app/src
 BUILD := build
+# Another checkout's firmware (SIM_SRC=<its root>, a worktree of a firmware pull request): its firmware/app in
+# place of this one's, with this checkout's stubs, fakes and board simulator, built into build/<its folder>.
+# `make -C firmware/tests/host sim SIM_SRC=<root>` runs the simulator's scenarios on that firmware, and
+# `make -C firmware/tests/host SIM_SRC=<root>` these tests (docs/board-simulator.md, "Another branch's firmware").
+ifdef SIM_SRC
+SRC := $(abspath $(SIM_SRC))/firmware/app/src
+BUILD := build/$(notdir $(abspath $(SIM_SRC)))
+endif
 
 CC ?= cc
 SANITIZE := -fsanitize=address,undefined -fno-sanitize-recover=undefined
@@ -197,7 +205,7 @@ $(BUILD)/ui_tests: test_ui.c $(SRC)/ui.c $(SRC)/ui.h $(SRC)/app_events.h
 
 # What the golden image's code in the bootloader decides, and the bootloader's check on serial
 # recovery's image number. They need nothing but the C library and a stub of one MCUboot header.
-GOLDEN_SRC := ../../app/sysbuild/mcuboot/golden/src
+GOLDEN_SRC := $(SRC)/../sysbuild/mcuboot/golden/src
 $(BUILD)/golden_policy_tests: test_golden_policy.c $(GOLDEN_SRC)/golden_policy.c $(GOLDEN_SRC)/golden_policy.h \
 		$(GOLDEN_SRC)/image_number_guard.c stubs/bootutil/boot_hooks.h
 	@mkdir -p $(BUILD)
@@ -399,7 +407,9 @@ $(BUILD)/board_sim: $(BOARD_SIM_SOURCES) $(BOARD_SIM_INCLUDED) $(CONSOLE_HEADERS
 .PHONY: sim
 sim: $(BUILD)/board_sim
 	BOARD_SIM=$(BUILD)/board_sim python3 $(SIM_DIR)/test_board_sim.py
+ifndef SIM_SRC
 	-@python3 $(SIM_DIR)/wasm_stamp.py check $(WASM_STAMP)
+endif
 
 # The same simulator as WebAssembly, for the console's Simulate page: one ES module with the WebAssembly
 # inside (SINGLE_FILE), which the console serves as a script, and beside it what it was built from. It
