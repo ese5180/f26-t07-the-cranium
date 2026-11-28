@@ -6,9 +6,12 @@
  * SDK keeps across a reset: the reason of the reboot and the coredump of a crash. They are their own
  * memory regions, at these same addresses in every image with Memfault, so a coredump or a reason
  * outlives a revert to another such image. Nothing initialises them: the linker gives them NOLOAD
- * sections, and the SDK checks what it finds there for its own magic. The 64 bytes after them are
- * the board overlay's CRASH_RECORD, which this build leaves alone.
+ * sections, and the SDK checks what it finds there for its own magic. The coredump's region covers
+ * the board overlay's CRASH_RECORD, so this build has no crash record (CONFIG_APP_OWN_CRASH_RECORD
+ * depends on the node): the Memfault SDK has its own.
  */
+/delete-node/ &sram0_ns_crash_record;
+
 &sram0_ns_app {
 	reg = <0x0 0x63000>;
 };

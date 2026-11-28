@@ -129,30 +129,34 @@
 };
 
 /*
- * The application has the first 400 KiB of it but the last 64 bytes. From 1.22.0 those hold our own
- * record of a crash (src/own/crash_record.h): 56 bytes in their own memory region, at the same address
- * in every image from 1.22.0, so that it outlives the restart and a revert to another such image.
- * Nothing initialises it: the linker gives it a NOLOAD section, and the record carries a magic
- * number and a check, so what an older image left there is never taken for one. The last 8 bytes
- * stay unused: MCUboot, and the application before 1.14.0, set up a C library heap that runs to the
- * end of the 400 KiB and writes its end marker there at every boot; the heap's allocations start
- * at its other end. MCUboot's own RAM ends below 0x20006000.
+ * The application has the first 400 KiB of it but the last 128 bytes. From 1.22.0, 56 of those hold our
+ * own record of a crash (src/own/crash_record.h), in their own memory region at the same address in
+ * every image from 1.22.0, so that it outlives the restart and a revert to another such image.
+ * Nothing initialises it: the linker gives it a NOLOAD section, and the record carries a magic number
+ * and a check, so what an older image left there is never taken for one.
+ *
+ * MCUboot runs over this RAM before the application starts. Its C library heap, and the application's
+ * before 1.14.0, runs to the end of the 400 KiB: it writes its end marker into the last 8 bytes at
+ * every boot, and its allocations start at the other end. The 64 bytes between the record and that
+ * marker are a margin. The bootloader's build checks that it leaves the record alone
+ * (sysbuild/mcuboot/golden/CMakeLists.txt, with crash_record_region.cmake), and the application's that
+ * the record is here (CMakeLists.txt). MCUboot's own data ends below 0x20006000.
  *
  * From 1.14.0 to 1.21.x the application had 396 KiB, and the next 4 KiB held what Memfault keeps
  * across a reset, its reboot reason and its coredump. A build with Memfault still has them at those
- * addresses (firmware/app/memfault.overlay, docs/memfault.md); the default build gives them back to
- * the application. This is RAM only: the flash layout, which firmware/app/flash_layout.py checks, is
- * unchanged, so either goes over the air.
+ * addresses, and no crash record (firmware/app/memfault.overlay, docs/memfault.md); the default build
+ * gives them back to the application. This is RAM only: the flash layout, which
+ * firmware/app/flash_layout.py checks, is unchanged, so either goes over the air.
  */
 &sram0_ns_app {
-	reg = <0x0 0x63fc0>;
+	reg = <0x0 0x63f80>;
 };
 
 &sram0_ns {
-	/* 0x2006ffc0 to 0x2006fff8, from 1.22.0 */
-	sram0_ns_crash_record: sram@63fc0 {
+	/* 0x2006ff80 to 0x2006ffb8, from 1.22.0: crash_record_region.cmake has the same */
+	sram0_ns_crash_record: sram@63f80 {
 		compatible = "zephyr,memory-region", "mmio-sram";
-		reg = <0x63fc0 0x38>;
+		reg = <0x63f80 0x38>;
 		zephyr,memory-region = "CRASH_RECORD";
 	};
 };

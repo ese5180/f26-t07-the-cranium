@@ -138,6 +138,28 @@ target_sources_ifdef(CONFIG_APP_OWN_HEARTBEAT app PRIVATE
 if(CONFIG_APP_MEMFAULT OR CONFIG_APP_OWN_HEARTBEAT)
   target_sources(app PRIVATE src/own/supply.c)
 endif()
+# Each of the two depends on other options (the boot diary, the board log, the record's region in the
+# overlay, the fatal error path), so a change to one of those would leave it out of the image with the
+# build still passing. An image without the Memfault SDK has both, or this stops it.
+if(NOT CONFIG_MEMFAULT AND (NOT CONFIG_APP_OWN_CRASH_RECORD OR NOT CONFIG_APP_OWN_HEARTBEAT))
+  message(FATAL_ERROR "An image without Memfault must have our own crash record and heartbeat line "
+                      "(CONFIG_APP_OWN_CRASH_RECORD, CONFIG_APP_OWN_HEARTBEAT): one of the options they "
+                      "depend on is off. See firmware/app/Kconfig and docs/memfault.md.")
+endif()
+# The record's region is where crash_record_region.cmake says, which the bootloader's build checks.
+if(CONFIG_APP_OWN_CRASH_RECORD)
+  include(${CMAKE_CURRENT_LIST_DIR}/crash_record_region.cmake)
+  dt_nodelabel(crash_record_node NODELABEL sram0_ns_crash_record REQUIRED)
+  dt_reg_addr(crash_record_address PATH ${crash_record_node})
+  dt_reg_size(crash_record_bytes PATH ${crash_record_node})
+  math(EXPR crash_record_address "${crash_record_address}")
+  math(EXPR crash_record_want "${CRASH_RECORD_START}")
+  if(NOT crash_record_address EQUAL crash_record_want OR NOT crash_record_bytes EQUAL CRASH_RECORD_SIZE)
+    message(FATAL_ERROR "The crash record's region (sram0_ns_crash_record) must be the "
+                        "${CRASH_RECORD_SIZE} bytes at ${CRASH_RECORD_START} of crash_record_region.cmake, "
+                        "which the bootloader's build checks")
+  endif()
+endif()
 if(CONFIG_APP_MEMFAULT AND
    (NOT CONFIG_MEMFAULT_RAM_BACKED_COREDUMP OR
     NOT CONFIG_MEMFAULT_RAM_BACKED_COREDUMP_REGION STREQUAL "MFLT_COREDUMP" OR
