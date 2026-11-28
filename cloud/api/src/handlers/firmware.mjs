@@ -505,6 +505,10 @@ export function createFirmwareHandlers({ aws, config, now, log }, { deployments,
         cancelled = result.cancelled;
         promotions = result.promotions;
         unconfirmed = result.failed;
+        // On the job of each, as CANCELED, and here; the answer and the activity log count the deployments.
+        if (promotions.length > 0) {
+          log({ level: 'info', event: 'revoke_promotions_cancelled', version: version.text, promotions });
+        }
         if (unconfirmed.length > 0) incomplete.push('cancel');
       } catch (error) {
         failed('cancel', error);
@@ -549,7 +553,7 @@ export function createFirmwareHandlers({ aws, config, now, log }, { deployments,
         }
       }
       release ??= { ...existing, status: 'revoked', revoked: { ...(existing.revoked ?? revoked), enforcedAt } };
-      return { body: { release, cancelled, promotions } };
+      return { body: { release, cancelled } };
     },
   };
 }

@@ -307,11 +307,15 @@ test('revoking a release also stops its golden promotion that a board has not ta
   const next = fake.device(THING).nextJob();
   assert.equal(next, null, `the board is still offered ${next?.jobId}: it would seal the revoked release as golden`);
 
-  assert.deepEqual(revoked.body.promotions, [id]);
-  // The deployments it cancelled are still those alone.
-  assert.deepEqual(revoked.body.cancelled, []);
   const job = fake.jobs.get(id);
   assert.deepEqual([job.status, job.forceCanceled, job.reasonCode], ['CANCELED', true, 'RELEASE_REVOKED']);
+  // The answer's deployments are still those alone; the promotion is cancelled on its own job, as its list shows.
+  assert.deepEqual(revoked.body.cancelled, []);
+  const listed = await call('GET', '/api/golden/promotions', { as: manager });
+  assert.deepEqual(
+    listed.body.promotions.map((promotion) => [promotion.id, promotion.status]),
+    [[id, 'CANCELED']]
+  );
 });
 
 test('a release revoked while its promotion is being created wins', async () => {
