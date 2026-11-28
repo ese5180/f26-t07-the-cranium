@@ -40,7 +40,8 @@ test: $(BUILD)/host_tests $(BUILD)/console_tests $(BUILD)/console_output_tests $
 		$(BUILD)/command_tests $(BUILD)/location_tests $(BUILD)/location_bt_tests $(BUILD)/image_compat_tests \
 		$(BUILD)/command_mflt_tests $(BUILD)/mflt_link_tests $(BUILD)/reset_cause_tests \
 		$(BUILD)/bt_passkey_policy_tests $(BUILD)/bt_passkey_tests $(BUILD)/bt_ota_passkey_tests \
-		$(BUILD)/console_bt_offline_tests $(BUILD)/sessions_tests $(BUILD)/bt_offline_tests $(BUILD)/golden_record_tests
+		$(BUILD)/console_bt_offline_tests $(BUILD)/sessions_tests $(BUILD)/bt_offline_tests $(BUILD)/golden_record_tests \
+		$(BUILD)/board_sim
 	./$(BUILD)/host_tests
 	./$(BUILD)/console_tests
 	./$(BUILD)/console_output_tests
@@ -351,6 +352,47 @@ $(BUILD)/console_sim: console_sim.c $(CONSOLE_SOURCES) $(ZEPHYR_BASE)/lib/utils/
 
 $(BUILD)/console_sim_fault: console_sim.c $(CONSOLE_SOURCES) $(ZEPHYR_BASE)/lib/utils/base64.c $(CONSOLE_HEADERS)
 	$(CC) -std=c11 -O1 -g $(addprefix -I,$(SRC_DIRS)) -Istubs $(WARNINGS) $(CONSOLE_DEFINES) $(FAULT_DEFINES) -o $@ $(filter %.c,$^)
+
+# The board simulator (sim/, docs/board-simulator.md): the real update manager, golden promotion, LED
+# patterns, buttons and console on a simulated board (slots, MCUboot, golden sectors, downloader,
+# Wi-Fi) and a simulated cloud, driven by JSON lines on standard input and output. `make sim` runs its
+# scenarios (sim/test_board_sim.py); `make test` only builds it.
+SIM_DIR := sim
+BOARD_SIM_SOURCES := $(SIM_DIR)/board_sim.c $(SIM_DIR)/sim_board.c $(SIM_DIR)/sim_hal.c $(SIM_DIR)/sim_cloud.c \
+	$(SIM_DIR)/sim_image.c $(filter-out $(SRC)/ota/version.c,$(CONSOLE_SOURCES)) $(SRC)/ota/ota_job.c \
+	$(SRC)/ota/ota_outcome.c $(SRC)/ota/image_compat.c $(SRC)/ota/image_compat_slot.c \
+	$(SRC)/policy/golden_job_policy.c $(GOLDEN_SRC)/golden_record.c
+# What sim_board.c includes, which a change to has to rebuild it.
+BOARD_SIM_INCLUDED := $(SRC)/ota/ota.c $(SRC)/ota/golden_promote.c $(SRC)/ui.c $(SRC)/health.c $(SRC)/ota/version.c \
+	$(wildcard $(SIM_DIR)/*.h) $(SIM_DIR)/stubs/zephyr/drivers/flash.h
+BOARD_SIM_FLAGS := $(WARNINGS) $(CONSOLE_DEFINES) -DBOARD_SIM=1 -I. -I$(SIM_DIR) -I$(SIM_DIR)/stubs \
+	-I$(GOLDEN_SRC)
+
+$(BUILD)/board_sim: $(BOARD_SIM_SOURCES) $(BOARD_SIM_INCLUDED) $(CONSOLE_HEADERS) $(BUILD)/cJSON.o $(BUILD)/base64.o
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(BOARD_SIM_FLAGS) -o $@ $(BOARD_SIM_SOURCES) $(BUILD)/cJSON.o $(BUILD)/base64.o -lm
+
+.PHONY: sim
+sim: $(BUILD)/board_sim
+	BOARD_SIM=$(BUILD)/board_sim python3 $(SIM_DIR)/test_board_sim.py
+	-@python3 $(SIM_DIR)/wasm_stamp.py check $(WASM_STAMP)
+
+# The same simulator as WebAssembly, for the console's Simulate page: one ES module with the WebAssembly
+# inside (SINGLE_FILE), which the console serves as a script, and beside it what it was built from. It
+# needs emscripten's emcc; without it, this says so and builds nothing.
+EMCC ?= emcc
+WASM_OUT := ../../../cloud/web/src/site/assets/board-sim.js
+WASM_STAMP := ../../../cloud/web/src/site/assets/board-sim.json
+WASM_FLAGS := -sMODULARIZE=1 -sEXPORT_ES6=1 -sSINGLE_FILE=1 -sENVIRONMENT=web,node -sALLOW_MEMORY_GROWTH=1 \
+	-sSTACK_SIZE=262144 -sFILESYSTEM=0 -sEXPORTED_RUNTIME_METHODS=ccall \
+	-sEXPORTED_FUNCTIONS=_board_sim_start,_board_sim_command,_board_sim_quit
+.PHONY: wasm
+wasm:
+	@command -v $(EMCC) > /dev/null 2>&1 || { echo "wasm: emcc (emscripten) is not installed, so nothing was built" >&2; exit 1; }
+	$(EMCC) -std=c11 -O2 $(addprefix -I,$(SRC_DIRS)) -Istubs -I$(CJSON_DIR) $(BOARD_SIM_FLAGS) $(WASM_FLAGS) \
+		-o $(WASM_OUT) $(BOARD_SIM_SOURCES) $(CJSON_DIR)/cJSON.c $(ZEPHYR_BASE)/lib/utils/base64.c -lm
+	python3 $(SIM_DIR)/wasm_stamp.py write $(WASM_STAMP) "$$($(EMCC) --version | head -n 1)" $(BOARD_SIM_SOURCES) \
+		$(BOARD_SIM_INCLUDED) $(CONSOLE_HEADERS) Makefile
 
 clean:
 	rm -rf $(BUILD)

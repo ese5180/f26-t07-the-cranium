@@ -95,6 +95,17 @@ const char *sim_version_text(const struct fw_version *version);
 
 /* ---- flash, bootloader, downloader (sim_hal.c) -------------------------------------------- */
 
+/*
+ * The flash areas' IDs. The host stubs give every partition the ID 1; sim_board.c maps
+ * PARTITION_ID(slot0_partition) and PARTITION_ID(slot1_partition) onto these.
+ */
+#define SIM_AREA_slot0_partition 1
+#define SIM_AREA_slot1_partition 2
+
+/* The marker that the simulated cloud signs golden records with, and the bootloader takes. */
+#define SIM_GOLDEN_SIGNATURE "\x30\x06\x02\x01\x01\x02\x01\x01"
+#define SIM_GOLDEN_SIGNATURE_LEN 8
+
 /* A blank board: everything erased, nothing in the slots. */
 void sim_hal_reset(void);
 
@@ -127,6 +138,11 @@ void sim_hal_download_link_lost(void);
 bool sim_hal_download_active(void);
 /* Bytes per simulated second, 0 for the default. */
 void sim_hal_download_rate(uint32_t bytes_per_second);
+
+/* ---- what the HAL asks of the board (sim_board.c) -------------------------------------------- */
+
+/* The Wi-Fi link is up: a download can go. */
+bool sim_board_link_up(void);
 
 /* ---- the cloud (sim_cloud.c) ---------------------------------------------------------------- */
 
