@@ -140,6 +140,9 @@ final class MacSerial {
     }
 
     /// The owner's page went away: its ports are closed, and an open still waiting for the person is dropped.
+    /// A page that Back brings out of WebKit's back-forward cache still holds its old port objects, with numbers a
+    /// later open of this window reuses (no usb.closed reaches a page that is gone): app.js reloads such a page on
+    /// `pageshow` (persisted), so they never write to a port opened since (#332).
     func closeAll(owner: String) {
         let who = owner
         generations[who, default: 0] += 1
