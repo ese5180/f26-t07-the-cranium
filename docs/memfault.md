@@ -327,6 +327,56 @@ The checkoff, step by step, with what to show on each screen: [`fleet-demo.md`](
   taken, so a board that restarts after that and before the answer loses that one message.
 - A coredump that does not fit 3,968 bytes is cut short at the end: some threads that did not crash are left out.
 
+## Our own crash record and heartbeat
+
+From firmware 1.22.0 (nRF7002 DK; draft, not yet on a board), stage 3 of our own Memfault
+([`own-observability.md`](own-observability.md)): the board also sends, in formats of its own, what the console's
+own Issues and Vitals need from a crash and from the hourly heartbeat. Memfault's coredump, heartbeat and chunks are
+unchanged and still go to Memfault.
+
+**Why not read Memfault's chunks in our cloud.** They already reach our function, but the SDK's licence (clause 3 of
+`modules/lib/memfault-firmware-sdk/LICENSE`) allows the SDK only "with the Memfault services", so a cloud built on
+its formats could not outlive Memfault. A heartbeat in those chunks also carries no names, only values in the order of
+the build's key list. So the board sends its own, small enough to fit what is left of its flash and none of its RAM.
+
+| | Crash record | Heartbeat line |
+| --- | --- | --- |
+| What | Why (a number: hard, MemManage, bus or usage fault, assert, kernel panic, software watchdog, stack overflow, NMI, out of memory), the version and the boot diary's boot that crashed, `pc`, `lr`, `sp`, `psr`, CFSR, the fault address when CFSR says one is kept (MMFAR or BFAR), and up to four return addresses: words of the stack, from `sp` up (64 at most), that point just after a BL or BLX in the image's code | 17 of the SDK's metrics of the hour: its length, the time on AWS IoT and on Wi-Fi, Wi-Fi drops, MQTT reconnects, shadow reports sent and not, the signal, CPU in hundredths of a percent, the timer thread's least free stack, supply mV, USB power, updates tried, failed and refused, stuck restarts, Memfault chunk retries |
+| Kept | 56 bytes of RAM that nothing initialises, `CRASH_RECORD` at 0x2006ffc0, after Memfault's coredump region and below the 8 bytes MCUboot's heap marks at every boot; a magic number, a format and a check, so what an older image left there is never taken for one. The newest crash takes its place | Nothing: read from the SDK when it takes its heartbeat, through its own iterator, on the system work queue |
+| Written | In `memfault_platform_fault_handler()`, which Memfault's fault handler calls first, before its coredump: it only reads registers, the stack and the code | |
+| Sent | In the shadow as `crash`, with the boot diary, at every connection (`boot_diary.c`), so a crash whose report was lost goes again; the cloud makes one event of each crash by its boot, version and pc | Once an hour, with the SDK's heartbeat, and when the `memfault` command takes one: one board-log line with the tag `metrics` on `cranium/<thing>/events`, which waits in the board log's ring while the board is offline |
+| Format | `{"crash":{"f":1,"boot":12,"v":18219008,"why":4,"r":[pc,lr,sp,psr,cfsr,far,f0,f1,f2,f3]}}`, numbers in decimal (`v` is major << 24 \| minor << 16 \| revision << 8 \| build: 1.22.0+0), a frame not found as 0 | `1 3600000,3598012,3600000,0,0,120,0,-58,1234,1024,5012,1,0,0,0,0,0`: the format and the values by position, empty where the SDK has none this hour |
+| Size | About 110 bytes, 178 at most, per connection | About 70 characters, 160 at most (the board log's longest line; a longer one is not sent) |
+| Where | `src/mflt/crash_record.c`, `src/mflt/mflt.c`, `boards/nrf7002dk_nrf5340_cpuapp_ns.overlay` | `src/mflt/heartbeat_line.c`, `src/mflt/mflt.c`, `src/cloud/cloud_events.c` (the `metrics` source) |
+| Kconfig | `CONFIG_APP_OWN_CRASH_RECORD` (default y) | `CONFIG_APP_OWN_HEARTBEAT` (default y) |
+| Tests | `tests/host/test_crash_record.c`: the layout, the check against every one-bit change and an older image's leftovers, the return addresses, the JSON | `tests/host/test_heartbeat_line.c`: the order, empty values, signed and unsigned, the longest line; `test_cloud_events.c`: the line goes out as it is |
+
+No new topic, rule or device policy: the shadow and the board log already go to AWS IoT, and a cloud before console
+2.32.0 keeps the crash in the shadow and drops the line (`unknown_tag`). Console 2.32.0 turns the crash into an issue
+and the line into the board's hourly metrics (`cloud/api/src/lib/crash.mjs`, `lib/metrics.mjs`).
+
+**Flash and RAM**, from `tools/memory_budget.py` on the default build (`scripts/firmware/build.sh --keep --no-upload
+--without-key`), the same sources built three ways (`--cmake-arg -Dapp_CONFIG_APP_OWN_...=n`):
+
+| Build | Application flash free | Application RAM free |
+| --- | ---: | ---: |
+| Neither (as 1.19.3) | 38,178 | 932 |
+| Crash record only | 37,306: the record costs 872 bytes | 932: its 56 bytes are outside the application's RAM, and its JSON uses the diary's buffer |
+| Both, the 1.22.0 default | 36,986: the heartbeat line costs 320 bytes more | 932: its values and line (about 300 bytes) are on the system work queue's stack, of 4 KiB |
+
+Both together cost 1,192 bytes of flash and no RAM. The application's flash floor in `tools/memory_budgets.json` is
+37,888, so the default build is 902 bytes under it, and so is the firmware job of local CI. The floor is not changed
+here: that is the owner's call. The ways out: lower the floor to 36,864 (two 512-byte steps, 122 bytes to spare); or
+turn the heartbeat line off by default (`CONFIG_APP_OWN_HEARTBEAT`), which still leaves the crash record 582 bytes under
+the floor; or find the bytes elsewhere in the image. The RAM floor, 900, holds in every case.
+
+**Not yet**: the function names (the release's symbols in our cloud, stage 4), the stacks of a whole coredump (stage
+6, in Memfault's region once Memfault is disconnected), and a log ring buffer with a crash. **On a board** (not run
+yet): the crash demonstration image (`CONFIG_APP_CRASH_DEMO`) shows the record in the shadow after its `k_oops()` and
+an issue under Crashes with `pc` in `crash_demo_on_tick()`; a heartbeat line comes an hour after a start, or at once
+with "Send Memfault data now". To check: that MCUboot and the golden image leave the 56 bytes alone, that the
+fault handler's extra reads never fault, and the system work queue's stack at the heartbeat.
+
 ## Flash and RAM
 
 The application image of the nRF7002 DK, from `west build` of the same sources before and after Memfault, and the

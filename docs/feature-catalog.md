@@ -34,6 +34,7 @@ The firmware is one Zephyr application (`firmware/app`) behind MCUboot, document
 | Remote commands | A release manager sends a board commands from the console | 1.13.0 | README "Commands" | Signed, role-checked commands |
 | Location by Wi-Fi | Reports the access points it hears, for a map position | 1.13.0 | README "Location by Wi-Fi" | No GPS needed |
 | Memfault | Reboot reasons, coredumps, hourly metrics and update events over the board's own AWS link | 1.14.0 | `src/mflt/`, README "Memfault" | Crash reporting without a second cloud link |
+| Own crash record and heartbeat | After a crash, why, where and up to four return addresses (56 bytes kept across the reset) go to the shadow with the boot diary; every hour 17 metrics go to the board log as one `metrics` line, for the console's own Issues and Vitals | 1.22.0 | `src/mflt/crash_record.c`, `src/mflt/heartbeat_line.c`, `docs/memfault.md` "Our own crash record and heartbeat" | In formats of our own, not the Memfault SDK's (its licence ties it to Memfault); no RAM, no new topic; not yet on a board |
 | Bluetooth update | A phone or laptop uploads a signed image over BLE (SMP) in a window opened by Button 1; Button 2 closes it | 1.x | `src/bt/bt_ota.c`, README "Firmware update over Bluetooth" | Passkey pairing, no bonds kept, three failed pairings close the window |
 | Board's own passkey | A 6-digit passkey kept in protected storage, for boards with no cloud | 1.x | `src/bt/bt_passkey.c` | Locks after 3 wrong tries |
 | Offline mode | With no Wi-Fi or cloud, a paired phone reads the board's status and accepts a waiting update | 1.19.0 | `src/bt/bt_offline.c` | Own GATT service, authenticated link only |
@@ -186,6 +187,7 @@ Each feature as it lands, newest first. Earlier features are in the sections abo
 
 | Date | Feature | Version | PR |
 | --- | --- | --- | --- |
+| 2026-11-28 | Our own crash record and hourly heartbeat line from the board (stage 3 of our own Memfault; draft, not yet on a board) | firmware 1.22.0 | #336 |
 | 2026-11-27 | The nRF5340 DK put on ice: its board files, Bluetooth-only mode, tools, tests, board type and words leave `main`; the open draft PR "Bring back the nRF5340 DK" and the tag `archive/nrf5340dk` keep them | console 2.31.2, apps 0.9.6, desktop 0.1.20 | #314 |
 | 2026-11-26 | Local CI: `scripts/ci/local-ci.sh` runs the workflows' checks on a teammate's computer, picked by the changed files, and sets the `local-ci` commit status (GitHub Actions off) | — | #312 |
 | 2026-11-26 | Customer site redesign: boards before mixes, health in plain words, label first, floating tab bar for the iPhone 17 Pro | console 2.31.1 | #309 |
