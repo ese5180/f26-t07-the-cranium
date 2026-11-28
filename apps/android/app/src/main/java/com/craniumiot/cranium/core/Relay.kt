@@ -55,14 +55,12 @@ object RelayProtocol {
     }
 
     /**
-     * Whether the app may open TCP to this host and port for a board: AWS IoT's ATS data endpoint, in the region
-     * this app is configured for, on 8883. No endpoint is written into the app; a board, or anything that says it
-     * is one, cannot use the phone to reach anywhere else.
+     * Whether the app may open TCP to this host and port for a board: exactly the fleet's AWS IoT endpoint from the
+     * app's configuration ([com.craniumiot.cranium.CraniumConfig.iotEndpoint]), on 8883. No endpoint is written into
+     * the app; a board, or anything that says it is one, cannot use the phone to reach anywhere else, another AWS IoT
+     * endpoint in the same region included.
      */
-    fun allowed(host: String, port: Int, region: String): Boolean {
-        if (port != PORT || !Regex("^[a-z0-9-]{1,32}$").matches(region)) return false
-        return Regex("^[a-z0-9]{1,64}-ats\\.iot\\.${Regex.escape(region)}\\.amazonaws\\.com$").matches(host)
-    }
+    fun allowed(host: String, port: Int, endpoint: String): Boolean = port == PORT && endpoint.isNotEmpty() && host == endpoint
 }
 
 sealed class RelayMessage {
@@ -132,10 +130,10 @@ class RelayReader {
  * is, and TCP's bytes go back as DATA. It opens TCP only to the host the board names, only if
  * [RelayProtocol.allowed] says so, and only for the board the person picked.
  *
- * [expectedThing]: the board the person turned the relay on for, or null for whichever answers. [region]: the
- * app's configured AWS region.
+ * [expectedThing]: the board the person turned the relay on for, or null for whichever answers. [endpoint]: the
+ * fleet's AWS IoT endpoint, the only host it connects to.
  */
-class RelayPump(private val expectedThing: String?, private val region: String) {
+class RelayPump(private val expectedThing: String?, private val endpoint: String) {
     sealed class State {
         data object WaitingHello : State()
         data class Ready(val thing: String) : State()
@@ -209,7 +207,7 @@ class RelayPump(private val expectedThing: String?, private val region: String) 
                 }
             }
             message is RelayMessage.Open && now is State.Ready ->
-                if (!RelayProtocol.allowed(message.host.lowercase(), message.port, region)) {
+                if (!RelayProtocol.allowed(message.host.lowercase(), message.port, endpoint)) {
                     listOf(Action.ToBoard(RelayProtocol.close(RelayProtocol.REFUSED)))
                 } else {
                     state = State.Connecting(now.thing, message.host)

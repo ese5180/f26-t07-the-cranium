@@ -1,5 +1,6 @@
 package com.craniumiot.cranium.core
 
+import com.craniumiot.cranium.CraniumConfig
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -30,7 +31,7 @@ class RelayTest {
         RelayProtocol.frame(RelayProtocol.OPEN, byteArrayOf((port and 0xff).toByte(), (port shr 8).toByte()) + name.encodeToByteArray())
 
     private fun relaying(): RelayPump {
-        val pump = RelayPump(thing, "us-east-1")
+        val pump = RelayPump(thing, host)
         pump.fromBoard(helloFrame(thing))
         pump.fromBoard(openFrame(host))
         pump.serverConnected()
@@ -98,25 +99,41 @@ class RelayTest {
     }
 
     @Test
-    fun `only AWS IoT in the app's region on 8883`() {
-        assertTrue(RelayProtocol.allowed(host, 8883, "us-east-1"))
-        assertFalse(RelayProtocol.allowed(host, 443, "us-east-1"))
-        assertFalse(RelayProtocol.allowed(host, 8883, "eu-west-1"))
+    fun `the configured endpoint is an AWS IoT data endpoint in the user pool's region`() {
+        assertTrue(CraniumConfig.isIotEndpoint(host, "us-east-1"))
+        assertFalse(CraniumConfig.isIotEndpoint(host, "eu-west-1"))
+        assertFalse(CraniumConfig.isIotEndpoint("", "us-east-1"))
+        assertFalse(CraniumConfig.isIotEndpoint("-ats.iot.us-east-1.amazonaws.com", "us-east-1"))
+        assertFalse(CraniumConfig.isIotEndpoint(host.uppercase(), "us-east-1"))
+        assertFalse(CraniumConfig.isIotEndpoint("x.$host", "us-east-1"))
+        assertFalse(CraniumConfig.isIotEndpoint("$host.example.net", "us-east-1"))
+        assertFalse(CraniumConfig.isIotEndpoint("a1b2c3d4e5f6g7.iot.us-east-1.amazonaws.com", "us-east-1"))
+        assertFalse(CraniumConfig.isIotEndpoint(host, "us-east-1|.*"))
+    }
+
+    @Test
+    fun `only the fleet's own endpoint on 8883`() {
+        assertTrue(RelayProtocol.allowed(host, 8883, host))
+        assertFalse(RelayProtocol.allowed(host, 443, host))
+        // Another AWS IoT endpoint in the same region, which the old rule of the region's form let through.
+        assertFalse(RelayProtocol.allowed("z9y8x7w6v5u4t3-ats.iot.us-east-1.amazonaws.com", 8883, host))
+        assertFalse(RelayProtocol.allowed("a1b2c3d4e5f6g7-ats.iot.eu-west-1.amazonaws.com", 8883, host))
+        assertFalse(RelayProtocol.allowed("a1b2c3d4e5f6g7.iot.us-east-1.amazonaws.com", 8883, host))
+        assertFalse(RelayProtocol.allowed("$host.example.net", 8883, host))
+        assertFalse(RelayProtocol.allowed("x.$host", 8883, host))
+        assertFalse(RelayProtocol.allowed("$host.", 8883, host))
+        assertFalse(RelayProtocol.allowed(host + "\n", 8883, host))
+        assertFalse(RelayProtocol.allowed("example.com", 8883, host))
+        // No endpoint configured: nowhere.
         assertFalse(RelayProtocol.allowed(host, 8883, ""))
-        assertFalse(RelayProtocol.allowed("a1b2-ats.iot.us-east-1.amazonaws.com.example.net", 8883, "us-east-1"))
-        assertFalse(RelayProtocol.allowed("a1b2.iot.us-east-1.amazonaws.com", 8883, "us-east-1"))
-        assertFalse(RelayProtocol.allowed("example.com", 8883, "us-east-1"))
-        assertFalse(RelayProtocol.allowed("a1b2-ats.iot.us-east-1xamazonaws.com", 8883, "us-east-1"))
-        assertFalse(RelayProtocol.allowed(host, 8883, "us-east-1|.*"))
-        // End of input only, as the iPhone app's \z.
-        assertFalse(RelayProtocol.allowed(host + "\n", 8883, "us-east-1"))
-        // The rule is for lower case; the pump lower-cases what the board says before it asks.
-        assertFalse(RelayProtocol.allowed(host.uppercase(), 8883, "us-east-1"))
+        assertFalse(RelayProtocol.allowed("", 8883, ""))
+        // Exact; the pump lower-cases what the board says before it asks.
+        assertFalse(RelayProtocol.allowed(host.uppercase(), 8883, host))
     }
 
     @Test
     fun `an upper-case host from the board is taken lower-cased`() {
-        val pump = RelayPump(thing, "us-east-1")
+        val pump = RelayPump(thing, host)
         pump.fromBoard(helloFrame(thing))
         assertEquals(listOf(RelayPump.Action.Connect(host.uppercase(), 8883)), pump.fromBoard(openFrame(host.uppercase())))
     }
@@ -136,7 +153,7 @@ class RelayTest {
 
     @Test
     fun `a stream from HELLO to CLOSE`() {
-        val pump = RelayPump(thing, "us-east-1")
+        val pump = RelayPump(thing, host)
         assertTrue(pump.fromBoard(helloFrame(thing)).isEmpty())
         assertEquals(RelayPump.State.Ready(thing), pump.state)
         assertEquals(listOf(RelayPump.Action.Connect(host, 8883)), pump.fromBoard(openFrame(host)))
@@ -165,14 +182,14 @@ class RelayTest {
 
     @Test
     fun `another board is let go`() {
-        val pump = RelayPump(thing, "us-east-1")
+        val pump = RelayPump(thing, host)
         assertEquals(listOf(RelayPump.Action.CloseChannel), pump.fromBoard(helloFrame("cranium-ffffffffffffffff")))
         assertEquals(RelayPump.State.Ended("That is another board."), pump.state)
         assertTrue(pump.wrongBoard)
         assertTrue(pump.fromBoard(openFrame(host)).isEmpty())
 
         // Only a name that is not the one asked for counts; the right board in capitals is the right board.
-        val right = RelayPump(thing, "us-east-1")
+        val right = RelayPump(thing, host)
         right.fromBoard(helloFrame(thing.uppercase()))
         assertFalse(right.wrongBoard)
         val gone = relaying()
@@ -182,10 +199,12 @@ class RelayTest {
 
     @Test
     fun `a host outside the rule is refused, and a failed connection is said`() {
-        val pump = RelayPump(null, "us-east-1")
+        val pump = RelayPump(null, host)
         pump.fromBoard(helloFrame(thing))
         val refused = listOf(RelayPump.Action.ToBoard(RelayProtocol.close(RelayProtocol.REFUSED)))
         assertEquals(refused, pump.fromBoard(openFrame("example.com")))
+        // Another endpoint in the same region: refused, and the pump stays ready for the right one.
+        assertEquals(refused, pump.fromBoard(openFrame("z9y8x7w6v5u4t3-ats.iot.us-east-1.amazonaws.com")))
         assertEquals(refused, pump.fromBoard(openFrame(host, 443)))
         assertEquals(RelayPump.State.Ready(thing), pump.state)
 
@@ -199,14 +218,14 @@ class RelayTest {
         val both = listOf(RelayPump.Action.CloseServer, RelayPump.Action.CloseChannel)
         assertEquals(both, relaying().fromBoard(helloFrame(thing)))
 
-        val early = RelayPump(thing, "us-east-1")
+        val early = RelayPump(thing, host)
         early.fromBoard(helloFrame(thing))
         early.fromBoard(openFrame(host))
         // DATA before OPENED.
         assertEquals(both, early.fromBoard(RelayProtocol.data(byteArrayOf(1))))
 
         assertEquals(both, relaying().fromBoard(byteArrayOf(0x04, 0xff.toByte(), 0xff.toByte())))
-        assertEquals(listOf(RelayPump.Action.CloseChannel), RelayPump(thing, "us-east-1").fromBoard(helloFrame(thing, version = 2)))
+        assertEquals(listOf(RelayPump.Action.CloseChannel), RelayPump(thing, host).fromBoard(helloFrame(thing, version = 2)))
     }
 
     @Test
