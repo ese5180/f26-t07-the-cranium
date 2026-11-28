@@ -2,15 +2,18 @@
  * Host-side tests of the serial console as every nRF7002 DK has it: offline mode (CONFIG_APP_BT_OFFLINE)
  * and with it the board's own passkey (CONFIG_APP_BT_STATIC_PASSKEY). BT_PASSKEY stores a passkey and
  * never shows it, BT_OFFLINE|NEW draws one on the board and shows it once, STATUS|bluetooth says what
- * the board has, every change is an event for the cloud without the passkey, and a factory reset takes
- * the passkey with everything else. The console's code runs as it is, against the fake board in
- * console_fakes.c and a fake of src/bt/bt_passkey.c and bt_offline.c.
+ * the board has, HELP lists all of it with every STATUS section, every change is an event for the
+ * cloud without the passkey, and a factory reset takes the passkey with everything else. The console's
+ * code runs as it is, against the fake board in console_fakes.c and a fake of src/bt/bt_passkey.c and
+ * bt_offline.c.
  */
 
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#include <zephyr/sys/util.h>
 
 #include "bt_ota.h"
 #include "bt_passkey.h"
@@ -212,6 +215,59 @@ static void operating_board(void)
 	fake_clear_log();
 }
 
+/*
+ * The ARGUMENTS cell of HELP's row for a command, put back together from the lines it is wrapped
+ * over, or "" when HELP has no such row. The header says where the column starts and ends.
+ */
+static const char *help_arguments_of(const char *name)
+{
+	static char cell[256];
+	const char *at = fake.output;
+	size_t args_at = 0;
+	size_t words_at = 0;
+	size_t used = 0;
+	bool in_row = false;
+
+	cell[0] = '\0';
+
+	while (*at != '\0') {
+		const char *end = strchr(at, '\n');
+		size_t length = end != NULL ? (size_t)(end - at) : strlen(at);
+		size_t name_length = strlen(name);
+
+		if (strncmp(at, "  COMMAND ", 10) == 0) {
+			args_at = (size_t)(strstr(at, "ARGUMENTS") - at);
+			words_at = (size_t)(strstr(at, "WHAT IT DOES") - at);
+		} else if (args_at > 0 && !in_row && length > name_length + 2 &&
+			   (at[0] == ' ' || at[0] == '*') && at[1] == ' ' &&
+			   strncmp(at + 2, name, name_length) == 0 && at[2 + name_length] == ' ') {
+			in_row = true;
+		} else if (in_row && (length < 3 || at[0] != ' ' || at[2] != ' ')) {
+			/* The next row, or the rule under the last one. */
+			break;
+		}
+
+		if (in_row && length > args_at) {
+			size_t stop = MIN(length, words_at);
+
+			while (stop > args_at && at[stop - 1] == ' ') {
+				stop--;
+			}
+			if (stop > args_at) {
+				if (used > 0 && cell[used - 1] != '|') {
+					cell[used++] = ' ';
+				}
+				used += (size_t)snprintf(cell + used, sizeof(cell) - used, "%.*s",
+							 (int)(stop - args_at), at + args_at);
+			}
+		}
+
+		at = end != NULL ? end + 1 : at + length;
+	}
+
+	return cell;
+}
+
 /* ---- tests ----------------------------------------------------------------------------- */
 
 static void test_status_bluetooth_says_what_the_board_has(void)
@@ -251,6 +307,23 @@ static void test_status_bluetooth_says_what_the_board_has(void)
 	command("STATUS|nonsense");
 	CHECK(strncmp(final_line(), "ERR unknown section, use one of:", 32) == 0);
 	CHECK(strstr(final_line(), " bluetooth") != NULL);
+}
+
+static void test_help_lists_what_this_board_has(void)
+{
+	operating_board();
+	command("HELP");
+	CHECK_TEXT(final_line(), "OK");
+
+	/* The board's own passkey and offline mode. */
+	CHECK_TEXT(help_arguments_of("BT_PASSKEY"), "<6 digits>|<4 hex digits>");
+	CHECK_TEXT(help_arguments_of("BT_OFFLINE"), "NEW");
+
+	/* Every section STATUS has here, Wi-Fi, cloud and certificates beside Bluetooth, in its order. */
+	CHECK_TEXT(help_arguments_of("STATUS"),
+		   "[<device or wifi or cloud or certs or bluetooth or update>]");
+	CHECK(strstr(help_arguments_of("STATUS"), "certs") != NULL);
+	CHECK(strstr(help_arguments_of("STATUS"), "bluetooth") != NULL);
 }
 
 static void test_bt_passkey_stores_it_and_never_shows_it(void)
@@ -410,6 +483,7 @@ static void test_a_factory_reset_takes_the_passkey_with_the_rest(void)
 int main(void)
 {
 	test_status_bluetooth_says_what_the_board_has();
+	test_help_lists_what_this_board_has();
 	test_bt_passkey_stores_it_and_never_shows_it();
 	test_bt_passkey_refuses_what_is_not_a_passkey();
 	test_bt_passkey_waits_for_a_quiet_board();
