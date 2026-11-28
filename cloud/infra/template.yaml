@@ -2037,6 +2037,17 @@ Resources:
                   - iot:CreateCertificateFromCsr
                   - iot:DescribeEndpoint
                 Resource: '*'
+              # Simulated boards (handlers/sim.mjs, docs/board-simulator.md): things named cranium-sim-*, made
+              # with RegisterBoards' CreateThing and no certificate. They are found by their attribute, which
+              # ListThings cannot limit to a resource, and deleted, those so named and no other thing.
+              - Sid: ListSimulatedBoards
+                Effect: Allow
+                Action: iot:ListThings
+                Resource: '*'
+              - Sid: DeleteSimulatedBoards
+                Effect: Allow
+                Action: iot:DeleteThing
+                Resource: !Sub 'arn:${AWS::Partition}:iot:${AWS::Region}:${AWS::AccountId}:thing/cranium-sim-*'
 
   ApiFn:
     Type: AWS::Lambda::Function

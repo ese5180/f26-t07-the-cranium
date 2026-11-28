@@ -4,10 +4,11 @@
  * (board-sim.js, `make -C firmware/tests/host wasm`), runs here on a simulated board and a simulated
  * cloud. Its time is pumped in real time, or faster.
  *
- * Everything stays in this tab. Nothing here writes to the API: the one thing read from it is the
- * console's own firmware list, which the page already has, so that a real release can be put into the
- * simulated cloud as a test image with its version, size, board type and layout. Deploying it there
- * never creates a deployment, and nothing reaches a board or AWS.
+ * The simulated cloud stays in this tab: the console's own firmware list, which the page already has, puts
+ * a real release into it as a test image with its version, size, board type and layout, and deploying it
+ * there creates no deployment. The one thing written to the API is a simulated board on the console
+ * (cloud/api/src/handlers/sim.mjs): made, listed and deleted here, it is a board on Devices, marked
+ * Simulated (docs/board-simulator.md, "Phase 3").
  *
  * The engine speaks the simulator's JSON lines (board_sim.c): createSimSession() takes anything with
  * start() and command(line), which the tests give a stand-in for.
@@ -92,7 +93,7 @@ const BOOTLOADER_WORDS = {
  * A simulated board and cloud, driven through an engine. onChange is called after anything that changes
  * what the page shows; timers has setInterval and clearInterval (the tests' own clock).
  */
-export function createSimSession({ loadEngine: load, onChange = () => {}, timers = globalThis }) {
+export function createSimSession({ loadEngine: load, onChange = () => {}, timers = globalThis, api = null }) {
   const session = {
     phase: 'idle',
     problem: null,
@@ -108,6 +109,9 @@ export function createSimSession({ loadEngine: load, onChange = () => {}, timers
     speed: 1,
     time: 0,
     imported: 0,
+    // The simulated boards on the console (phase 3): null until read, and what went wrong with them.
+    consoleBoards: null,
+    consoleProblem: null,
   };
   let engine = null;
   let pump = null;
@@ -295,6 +299,39 @@ export function createSimSession({ loadEngine: load, onChange = () => {}, timers
       refresh();
       onChange();
       return added;
+    },
+    /** The simulated boards the console knows (GET /api/sim/boards). */
+    async loadConsoleBoards() {
+      if (!api) return;
+      try {
+        session.consoleBoards = await api.simulatedBoards();
+        session.consoleProblem = null;
+      } catch (error) {
+        session.consoleProblem = error?.message ?? String(error);
+      }
+      onChange();
+    },
+    /** A new simulated board on the console: a thing of its own, on Devices, marked Simulated. */
+    async makeConsoleBoard() {
+      if (!api) return null;
+      try {
+        const made = await api.makeSimulatedBoard();
+        await session.loadConsoleBoards();
+        return made;
+      } catch (error) {
+        session.consoleProblem = error?.message ?? String(error);
+        onChange();
+        return null;
+      }
+    },
+    async deleteConsoleBoard(thing) {
+      if (!api) return;
+      try {
+        await api.deleteSimulatedBoard(thing);
+      } catch (error) {
+        session.consoleProblem = error?.message ?? String(error);
+      }
+      await session.loadConsoleBoards();
     },
     /** The protocol itself, for what the page has no control for. */
     send: (cmd, fields) => act(cmd, fields),
@@ -516,6 +553,45 @@ function releaseForm(session) {
   );
 }
 
+function consolePanel(ctx, session) {
+  const boards = session.consoleBoards;
+  const canWrite = ctx.state.me?.canWrite !== false;
+  return h(
+    'section',
+    { class: 'panel sim-console', key: 'console', 'aria-label': 'Simulated boards on the console' },
+    h('h2', { class: 'section-title' }, 'On the console'),
+    h(
+      'p',
+      { class: 'quiet' },
+      'A simulated board the console knows is a board on Devices, marked Simulated, and lives three days. ' +
+        'This tab\u2019s firmware connects to it in the next step of the simulator.'
+    ),
+    session.consoleProblem ? notice('warn', 'alert', session.consoleProblem) : null,
+    boards === null
+      ? h('p', { class: 'quiet' }, 'Reading the simulated boards\u2026')
+      : boards.length
+        ? h(
+            'ul',
+            { class: 'sim-console-boards' },
+            boards.map((board) =>
+              h(
+                'li',
+                { key: board.thing },
+                h('a', { href: `/#/devices/${board.thing}` }, mono(board.thing)),
+                board.expiresAt
+                  ? h('span', { class: 'quiet' }, ` until ${board.expiresAt.slice(0, 16).replace('T', ' ')} UTC`)
+                  : null,
+                board.mine && canWrite
+                  ? button('is-small', () => session.deleteConsoleBoard(board.thing), 'Delete')
+                  : null
+              )
+            )
+          )
+        : h('p', { class: 'quiet' }, 'No simulated board on the console yet.'),
+    canWrite ? button('', () => session.makeConsoleBoard(), 'Make a simulated board') : null
+  );
+}
+
 function cloudPanel(ctx, session) {
   const consoleReleases = ctx.state.firmware?.value?.releases ?? [];
   return h(
@@ -629,7 +705,8 @@ export function simulateView(ctx, session) {
       h('div', { class: 'sim-left', key: 'left' }, boardDrawing(session), facts(session)),
       terminal(session)
     ),
-    cloudPanel(ctx, session)
+    cloudPanel(ctx, session),
+    consolePanel(ctx, session)
   );
 }
 

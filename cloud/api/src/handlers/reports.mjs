@@ -93,7 +93,8 @@ export function createReportHandlers(
 
   /** The boards' update and restart events of the week, each board read on its own. */
   async function weekEvents(span) {
-    const things = await devices.groupThings();
+    // Without the simulated boards (lib/simulated.mjs): the report is the fleet's.
+    const things = await devices.fleetThings();
     const range = eventRange(span.fromMs, span.toMs - 1);
     const lists = await mapLimit(things, MAX_IN_FLIGHT, async (thing) => {
       try {

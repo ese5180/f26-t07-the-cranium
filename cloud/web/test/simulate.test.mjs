@@ -352,3 +352,42 @@ test(
     assert.equal(session.shadow.firmware, '1.20.0+0');
   }
 );
+
+test('simulated boards on the console: listed, made and deleted through the API, and shown with a way to Devices', async () => {
+  const boards = [];
+  const asked = [];
+  const api = {
+    simulatedBoards: async () => {
+      asked.push('list');
+      return boards.map((thing) => ({ thing, expiresAt: '2026-12-01T12:00:00.000Z', mine: true }));
+    },
+    makeSimulatedBoard: async () => {
+      asked.push('make');
+      boards.push(`cranium-sim-0000000${boards.length}`);
+      return { thing: boards.at(-1) };
+    },
+    deleteSimulatedBoard: async (thing) => {
+      asked.push(`delete ${thing}`);
+      boards.splice(boards.indexOf(thing), 1);
+      return true;
+    },
+  };
+  const engine = fakeEngine();
+  const session = sim.createSimSession({ loadEngine: async () => engine, timers: fakeTimers(), api });
+  await session.start();
+  await session.loadConsoleBoards();
+  assert.deepEqual(session.consoleBoards, []);
+  const made = await session.makeConsoleBoard();
+  assert.equal(made.thing, 'cranium-sim-00000000');
+  const page = sim.simulateView({ state: { me: { canWrite: true } } }, session);
+  const link = find(page, (n) => n.tag === 'a' && n.props?.href === '/#/devices/cranium-sim-00000000');
+  assert.equal(link.length, 1);
+  buttonNamed(page, 'Delete').props.onClick();
+  await new Promise(setImmediate);
+  await new Promise(setImmediate);
+  assert.deepEqual(asked, ['list', 'make', 'list', 'delete cranium-sim-00000000', 'list']);
+  assert.deepEqual(session.consoleBoards, []);
+  // A viewer sees them and no button.
+  const viewer = sim.simulateView({ state: { me: { canWrite: false } } }, session);
+  assert.equal(buttonNamed(viewer, 'Make a simulated board'), undefined);
+});

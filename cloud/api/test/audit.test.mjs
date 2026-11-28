@@ -173,6 +173,8 @@ test('an audit item carries who, what, when and how it ended', () => {
     'account.remove',
     'device.register',
     'device.rename',
+    'sim.create',
+    'sim.delete',
     'setup.wifi_defaults',
     'db.export',
     'customer_action.rename',
