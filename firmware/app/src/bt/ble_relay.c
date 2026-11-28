@@ -433,8 +433,8 @@ static ssize_t relay_recvfrom(void *obj, void *buf, size_t max_len, int flags,
 static ssize_t relay_sendto(void *obj, const void *data, size_t len, int flags,
 			    const struct net_sockaddr *dest_addr, net_socklen_t addrlen)
 {
-	/* As much as one SDU takes: ours, or the phone's MTU if that is less. */
-	size_t chunk = MIN(len, MIN(TX_SDU, relay_chan.tx.mtu) - BLE_RELAY_HEADER_LEN);
+	/* As much as one SDU takes: ours, or the phone's MTU if that is less, never below OPEN's minimum. */
+	size_t chunk = ble_relay_data_chunk(len, relay_chan.tx.mtu, TX_SDU, TX_MTU_MIN);
 	struct net_buf *buf;
 	k_spinlock_key_t key;
 	bool nonblock;
