@@ -121,6 +121,9 @@ export const BLUETOOTH = scriptAddress('bluetooth.js', {
 });
 // Offline mode in the apps: a board's status over Bluetooth with no network (docs/mobile-apps.md).
 export const OFFLINE = scriptAddress('offline.js', { 'core.js': CORE, 'views.js': VIEWS });
+// The Simulate page, with the board simulator's WebAssembly as it is committed (simulate.test.mjs).
+export const BOARD_SIM_FILE = new URL('board-sim.js', ASSETS);
+export const SIMULATE = scriptAddress('simulate.js', { 'views.js': VIEWS, 'board-sim.js': BOARD_SIM_FILE.href });
 export const APPS = scriptAddress('apps.js', {
   'core.js': CORE,
   'history.js': HISTORY,

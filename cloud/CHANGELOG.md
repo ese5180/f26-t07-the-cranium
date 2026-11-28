@@ -7,6 +7,14 @@ everything, the middle only for something big, never the first (docs/versions.md
 have been 1.11.0. The first paragraph of an entry is what the console shows under "What's new". Versions before 1.9.1
 were given later, from the history; each names its commit.
 
+## 2.32.0
+
+Simulate, under Developer: the board simulator in a tab. The nRF7002 DK's own update, golden promotion, LED, button and serial console code runs as WebAssembly on a simulated board and cloud, so an update, a rollback, a power cut in the middle of a swap or a golden promotion can be tried in seconds with no board. The board's four LEDs light as the firmware sets them, its four buttons go down and up with the pointer, the serial console answers, and Wi-Fi and the power can be cut. The console's own releases can be loaded into the simulated cloud and deployed there: nothing is deployed for real, and the page writes nothing to the API.
+
+- The page: `simulate.js`, loaded when it is first opened, with `board-sim.js`, the simulator built by `make -C firmware/tests/host wasm` (emscripten, one file with the WebAssembly inside) and `board-sim.json`, what it was built from. Its time runs at 1, 10 or 60 times real time, or skips 30 s or 5 min at once.
+- The console's Content-Security-Policy allows WebAssembly (`'wasm-unsafe-eval'` in `script-src`), for this page; no `eval()` and no script from anywhere else.
+- In the apps, whose pages have their own policy, the page says that the simulator cannot start and is for a browser.
+- The simulator itself, its protocol and its limits: `docs/board-simulator.md`.
 ## 2.31.10
 
 When the rollout tick cancels a golden image promotion of a revoked release, its log now names a board that has already made that release its golden image as an error, and a board that had only taken the promotion as a warning: from firmware 1.19.5 such a board may still not seal it, though one on 1.19.4 or earlier seals it anyway.
