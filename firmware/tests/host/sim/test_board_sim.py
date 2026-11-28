@@ -45,6 +45,7 @@ class Sim:
             self.process.stdin.write('{"cmd":"quit"}\n')
             self.process.stdin.close()
             self.process.wait(timeout=10)
+        self.process.stdout.close()
 
     def send(self, cmd, **fields):
         """The command's reply; its events are added to self.events."""
