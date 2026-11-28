@@ -41,6 +41,9 @@ int sim_board_console(const char *line);
 /* The bluetooth command: a phone in the window (sim_bt.c). NULL with *error_class and error. */
 cJSON *sim_board_bluetooth(const cJSON *command, const char **error_class, char *error, size_t error_len);
 
+/* The pi command: a stand-in Pi on the board's SPI link (sim_pi.c). NULL with *error_class and error. */
+cJSON *sim_board_pi(const cJSON *command, const char **error_class, char *error, size_t error_len);
+
 /* LED changes as events. */
 void sim_board_watch_leds(bool on);
 

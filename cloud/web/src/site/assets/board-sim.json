@@ -75,7 +75,9 @@
     "firmware/tests/host/sim/sim_cloud.c",
     "firmware/tests/host/sim/sim_hal.c",
     "firmware/tests/host/sim/sim_image.c",
+    "firmware/tests/host/sim/sim_pi.c",
+    "firmware/tests/host/sim/sim_pi.h",
     "firmware/tests/host/sim/stubs/zephyr/drivers/flash.h"
   ],
-  "sha256": "bab282e6f4b730c86310c6893649126016ae197e6665a5b17c0e3cc905efc447"
+  "sha256": "e0f2b17fb09330aef923228911e309c430b7e6590162cea527a723f34ea59463"
 }

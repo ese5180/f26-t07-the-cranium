@@ -26,6 +26,10 @@
  *   state                                    the board: power, version, update, LEDs, network, flash
  *   cloud     op:release|deploy|revoke|promote_golden|cancel|jobs|releases|shadow|rules ...
  *             see sim_cloud.c
+ *   pi        op:transfer hex | state | card present
+ *             a stand-in Raspberry Pi on the board's SPI link, in a simulator built with it (make
+ *             sim-pi): one transfer of 512 bytes, what the Pi clocks out in hex, and what the board
+ *             clocked out; the link's state; the SD card out or in (sim_pi.c). Unsupported otherwise.
  *   bluetooth op:connect|pair|read_list|disconnect|state [passkey]
  *             a phone, in the window that holding Button 1 opens (sim_bt.c): it connects, pairs with
  *             a passkey of 6 digits, reads the image list, goes. The reply has the Bluetooth state.
@@ -44,6 +48,7 @@
 #include "sim.h"
 #include "sim_board.h"
 #include "sim_bt.h"
+#include "sim_pi.h"
 
 #define PROTOCOL_VERSION 1
 #define DAY_MS           (24LL * 3600 * 1000)
@@ -269,6 +274,11 @@ static void handle(const cJSON *command)
 		cJSON_AddNumberToObject(fields, "protocol", PROTOCOL_VERSION);
 		cJSON_AddStringToObject(fields, "board", "nrf7002dk");
 		cJSON_AddNumberToObject(fields, "step_ms", sim_board_step_ms());
+		if (sim_pi_level() != NULL) {
+			cJSON_AddStringToObject(fields, "pi", sim_pi_level());
+		} else {
+			cJSON_AddNullToObject(fields, "pi");
+		}
 		reply_ok(cmd, fields);
 	} else if (strcmp(cmd, "power_on") == 0) {
 		int err = power_on(command, error, sizeof(error));
@@ -424,7 +434,26 @@ static void handle(const cJSON *command)
 	} else if (strcmp(cmd, "quit") == 0) {
 		quit = true;
 		reply_ok(cmd, NULL);
-	} else if (strcmp(cmd, "pi") == 0 || strcmp(cmd, "sd") == 0) {
+	} else if (strcmp(cmd, "pi") == 0) {
+		const char *error_class = "argument";
+		cJSON *fields;
+
+		if (sim_pi_level() == NULL) {
+			(void)sim_pi_command(command, &error_class, error, sizeof(error));
+			reply_error(cmd, error_class, error);
+			return;
+		}
+		if (!sim_board_running()) {
+			reply_error(cmd, "state", "the application does not run");
+			return;
+		}
+		fields = sim_board_pi(command, &error_class, error, sizeof(error));
+		if (fields == NULL) {
+			reply_error(cmd, error_class, error);
+		} else {
+			reply_ok(cmd, fields);
+		}
+	} else if (strcmp(cmd, "sd") == 0) {
 		reply_error(cmd, "unsupported", "not simulated yet: docs/board-simulator.md");
 	} else {
 		(void)snprintf(error, sizeof(error), "no command \"%.40s\"", cmd);
