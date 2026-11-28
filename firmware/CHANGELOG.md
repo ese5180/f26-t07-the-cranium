@@ -9,17 +9,20 @@ A version without an entry here still gets a note: the subjects of the firmware 
 
 ## 1.21.0
 
-Bluetooth relay, not yet tried on a board, and only in its own build (ble_relay_sysbuild.conf): after a minute with no Wi-Fi the board advertises the relay, and a phone running the Cranium app carries its connection to AWS IoT. The board keeps its own TLS session and certificate; the phone only passes the bytes on. Back on Wi-Fi after 30 s. No update downloads over the relay.
+Bluetooth relay, not yet tried on a board, and only in its own build (ble_relay_sysbuild.conf): after a minute with no Wi-Fi, a board with a Bluetooth passkey of its own advertises the relay, and a phone running the Cranium app pairs with that passkey and carries its connection to AWS IoT, to the board's own endpoint only. The board keeps its own TLS session and certificate; the phone only passes the bytes on. Back on Wi-Fi after 30 s. No update downloads over the relay.
 
 nRF7002 DK only, behind `CONFIG_APP_BLE_RELAY` (`docs/ble-relay.md`). `src/bt/ble_relay.c` registers an L2CAP
-server (dynamic PSM, security level 1, credits given by the board with `seg_recv`), a GATT service with the PSM,
+server (dynamic PSM, security level 4, credits given by the board with `seg_recv`), a GATT service with the PSM
+(readable at level 4 only),
 a socket family between the TLS layer and the native sockets, and a DNS hook for the one endpoint name; both are on
 only while `cloud.c` makes a relayed connection, so the TLS socket, `mqtt_helper` and `aws_iot` are unchanged.
 `src/policy/ble_relay_proto.c` has the frames (HELLO, OPEN, OPENED, DATA, CLOSE) and
 `src/policy/ble_relay_policy.c` the decisions: offer after 60 s without Wi-Fi, Wi-Fi first for every connection,
 hand back after 30 s of Wi-Fi, OPENED within 15 s, credits only for room in the 768-byte ring. `bt_ota.c` gets a
-relay gate next to the status one: the relay link never pairs, and a window or the post-update status takes the
-radio from it. A job offer that comes over the relay stays queued in AWS IoT until the board is on Wi-Fi.
+relay gate next to the status one: the relay link pairs with the board's own passkey (LE Secure Connections, as a
+window's; wrong passkeys count towards its lock, three failures end the offer), gets nothing of SMP or offline
+mode, and a window or the post-update status takes the radio from it. A channel on a link that has not paired is
+let go with no HELLO. The DNS hook resolves only the board's own endpoint, exactly (`ble_relay_host_is_own()`). A job offer that comes over the relay stays queued in AWS IoT until the board is on Wi-Fi.
 
 An image on trial is not confirmed by a relayed connection, which takes no update: the trial passes on Wi-Fi, or
 times out and the bootloader goes back. A phone whose L2CAP MTU cannot take OPEN is let go; frames never exceed it.
