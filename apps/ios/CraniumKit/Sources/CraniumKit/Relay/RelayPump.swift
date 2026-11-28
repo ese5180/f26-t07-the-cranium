@@ -32,6 +32,8 @@ public final class RelayPump {
     }
 
     public private(set) var state: State = .waitingHello
+    /// The relay ended because HELLO named another board: `RelayCandidates` leaves that board alone a while.
+    public private(set) var wrongBoard = false
     public private(set) var bytesUp = 0
     public private(set) var bytesDown = 0
 
@@ -73,6 +75,7 @@ public final class RelayPump {
                 return end("The board speaks another version of the relay (\(hello.version)). Update the app.")
             }
             if let expectedThing, expectedThing.caseInsensitiveCompare(hello.thing) != .orderedSame {
+                wrongBoard = true
                 return end("That is another board.")
             }
             dataMax = max(1, min(hello.dataMax, RelayProtocol.payloadMax))
@@ -159,6 +162,29 @@ public final class RelayPump {
         let wasStreaming = isStreaming
         state = .ended(words)
         return earlier + (wasStreaming ? [.closeServer] : []) + [.closeChannel]
+    }
+}
+
+/// Which boards offering the relay `RelayLink` may try now. One whose HELLO named another board is left alone for
+/// `wrongBoardSeconds`: the scan finds it again within moments, and trying it in a loop would hold that board's
+/// only Bluetooth link from the phone that should relay for it. One that only went out of reach may be tried again
+/// at once.
+public struct RelayCandidates: Sendable {
+    public static let wrongBoardSeconds: TimeInterval = 60
+
+    private var leftAlone: [String: Date] = [:]
+
+    public init() {}
+
+    /// The board with this identifier named another board in its HELLO. What has expired is forgotten here.
+    public mutating func wrongBoard(_ id: String, at now: Date) {
+        leftAlone = leftAlone.filter { $0.value > now }
+        leftAlone[id] = now.addingTimeInterval(Self.wrongBoardSeconds)
+    }
+
+    public func mayTry(_ id: String, at now: Date) -> Bool {
+        guard let until = leftAlone[id] else { return true }
+        return until <= now
     }
 }
 
