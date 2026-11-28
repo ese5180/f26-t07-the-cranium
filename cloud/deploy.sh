@@ -93,20 +93,23 @@ check_tools() {
 }
 
 # The full id of the commit that is checked out, or "unknown" outside a git checkout. A copy with no .git of
-# its own is "unknown" too, even inside another checkout, whose commit is not the one deployed.
+# its own, or with a .git that is no checkout, is "unknown" too, even inside another checkout, whose commit is
+# not the one deployed.
 source_commit() {
-  [ -e "$REPO_DIR/.git" ] || { printf 'unknown\n'; return 0; }
+  [ -e "$REPO_DIR/.git" ] && [ -z "$(git -C "$REPO_DIR" rev-parse --show-prefix 2> /dev/null)" ] ||
+    { printf 'unknown\n'; return 0; }
   git -C "$REPO_DIR" rev-parse --verify --quiet HEAD 2> /dev/null || printf 'unknown\n'
 }
 
 # The files that end up in the stack and differ from that commit, one per line. Ignored
-# files count, because the package contains them. Only what is deployed is looked at: the
+# files count, because the package contains them, and new files even with git set to hide
+# untracked files (status.showUntrackedFiles=no). Only what is deployed is looked at: the
 # firmware and the tools change all the time and are no part of the console. The history
 # file, the two versions files and the release notes are the exception, because this script
 # writes them from the commits and the changelogs themselves.
 # --no-optional-locks: somebody else may be working in this checkout.
 source_changes() {
-  git --no-optional-locks -C "$REPO_DIR" status --porcelain --ignored -- \
+  git --no-optional-locks -C "$REPO_DIR" status --porcelain --ignored --untracked-files=all -- \
     cloud/api/src cloud/web/src cloud/infra firmware/keys/fw_signing_pub.pem \
     ':(exclude)cloud/web/src/site/assets/history.json' \
     ':(exclude)cloud/web/src/site/assets/versions.json' ':(exclude)cloud/api/src/versions.json' \
@@ -531,13 +534,15 @@ write_outputs() {
 # Only a commit on the prod branch goes live (docs/release-flow.md): main holds reviewed work, prod what is
 # deployed, and prod moves only to a commit of main. The commit checked out must be prod's tip or an older
 # commit of prod (a roll back), and on main as well, with cloud/ and firmware/keys/ as committed: a changed or
-# untracked file there counts, an ignored one (.deploy/, the generated JSON) does not. Both branches are
+# untracked file there counts, even with git set to hide untracked files, and so does an ignored one that the
+# package holds (source_changes); other ignored files (.deploy/, the generated JSON) do not. Both branches are
 # fetched into their own refs, so nothing else that fetches in this checkout can change what is compared.
 # Only a folder with no .git of its own (an unpacked copy, even one inside another checkout) deploys
-# unchecked, with a warning; a .git that git cannot read (a worktree whose main clone moved) stops it.
+# unchecked, with a warning. A .git that git cannot read (a worktree whose main clone moved) stops it, and so
+# does one that is no checkout (an empty folder, say), which git would read as part of the checkout around it.
 # CRANIUM_DEPLOY_ANY_COMMIT=1 skips the check, for an emergency the owner asked for.
 check_prod() {
-  local repo head
+  local repo head prefix
   if [ "${CRANIUM_DEPLOY_ANY_COMMIT:-}" = 1 ]; then
     echo "Note: CRANIUM_DEPLOY_ANY_COMMIT=1, so this deploys without checking that the commit is on prod."
     return 0
@@ -551,18 +556,22 @@ check_prod() {
   head="$(git -C "$repo" rev-parse --verify HEAD)" ||
     die "git cannot read this checkout, so nothing was deployed" \
       "A worktree whose main clone moved needs git worktree repair; or deploy another checkout of prod."
+  prefix="$(git -C "$repo" rev-parse --show-prefix)"
+  [ -z "$prefix" ] ||
+    die "git reads this copy as $prefix of another checkout, so nothing was deployed" \
+      "Its .git is not a checkout of its own. Deploy a checkout of prod."
   git -C "$repo" fetch -q origin +refs/heads/prod:refs/remotes/origin/prod +refs/heads/main:refs/remotes/origin/main ||
     die "could not fetch prod and main, so nothing was deployed" "Only a commit on prod is deployed (docs/release-flow.md)."
   git -C "$repo" merge-base --is-ancestor "$head" refs/remotes/origin/prod ||
     die "${head:0:8} is not on the prod branch, so nothing was deployed" \
-      "Deploy from a checkout of prod. To put reviewed work from main live, move prod first:" \
-      "git push origin <commit of main>:prod (docs/release-flow.md)."
+      "Deploy from a checkout of prod. prod moves only in a prod deploy the owner approved," \
+      "in step 3 of docs/release-flow.md."
   git -C "$repo" merge-base --is-ancestor "$head" refs/remotes/origin/main ||
     die "${head:0:8} is on prod but not on main, so nothing was deployed" \
       "prod moves only to a commit of main (docs/release-flow.md)."
-  [ -z "$(git --no-optional-locks -C "$repo" status --porcelain -- cloud firmware/keys)" ] ||
-    die "cloud/ or firmware/keys/ has changes that are not committed, so nothing was deployed" \
-      "Deploy a clean checkout of prod."
+  [ -z "$(git --no-optional-locks -C "$repo" status --porcelain --untracked-files=all -- cloud firmware/keys)$(source_changes)" ] ||
+    die "cloud/ or firmware/keys/ has files that are not committed, so nothing was deployed" \
+      "Changed, new, or ignored but packaged: git status --ignored -- cloud firmware/keys. Deploy a clean checkout of prod."
   echo "Deploying ${head:0:8}, which is on prod and main."
 }
 
