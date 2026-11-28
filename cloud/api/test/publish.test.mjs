@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -250,9 +250,7 @@ test('build-release.sh publishes at the end unless told not to, and never an APK
     fileURLToPath(new URL('../../../apps/android/build-release.sh', import.meta.url)),
   ]);
   assert.equal(script.status, 0, String(script.stderr));
-  const text = spawnSync('cat', [
-    fileURLToPath(new URL('../../../apps/android/build-release.sh', import.meta.url)),
-  ]).stdout.toString();
+  const text = readFileSync(fileURLToPath(new URL('../../../apps/android/build-release.sh', import.meta.url)), 'utf8');
   assert.match(text, /--no-publish\) publish=false ;;/);
   assert.match(text, /"\$ANDROID_DIR\/publish\.sh" "\$OUT"/);
   // The example configuration is checked before the publish.
