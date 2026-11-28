@@ -235,7 +235,7 @@ async function openTab(t, options = {}) {
 
   async function fetch(address, init = {}) {
     // In the app the API is at the console's address; the table of replies goes by path.
-    const url = app && address.startsWith(APP_API) ? address.slice(APP_API.length) : address;
+    const url = app && address.startsWith(`${APP_API}/`) ? address.slice(APP_API.length) : address;
     const method = init.method ?? 'GET';
     const json = typeof init.body === 'string' && init.body.startsWith('{');
     const body = json ? JSON.parse(init.body) : init.body;
@@ -243,7 +243,7 @@ async function openTab(t, options = {}) {
     headersSent.push(init.headers ?? {});
     const special = answer(method, url, body);
     if (special) return special;
-    if (url.startsWith(IDP)) return cognito.fetch(IDP, url, init);
+    if (url.startsWith(`${IDP}/`)) return cognito.fetch(IDP, url, init);
     if (url === `${LOGIN}/oauth2/revoke`) return new Response(null, { status: 200 });
     if (method === 'GET' && replies.has(url)) return Response.json(replies.get(url));
     return refusal(404, 'not_found', `There is nothing at ${url}.`);
@@ -2544,7 +2544,7 @@ test("in the phone app the console takes its settings and its session from the a
   assert.ok(
     tab.requests
       .filter((request) => request.url.startsWith('/api/'))
-      .every((request) => request.address.startsWith(APP_API))
+      .every((request) => request.address.startsWith(`${APP_API}/`))
   );
   // Nothing of the session in the tab's storage: the app holds it.
   assert.equal(tab.storage.size, 0);

@@ -412,7 +412,7 @@ test('in the app the refresh token goes to the app, is never revoked, and the pa
     phone.cognito.calls.some(({ operation }) => operation === 'RevokeToken'),
     false
   );
-  assert.ok(phone.fetches.every((url) => url.startsWith(IDP)));
+  assert.ok(phone.fetches.every((url) => url.startsWith(`${IDP}/`)));
   // The page's own storage holds the access token, never the refresh token.
   const held = JSON.stringify([
     ...['cranium.session', 'cranium.signin', 'cranium.signedout'].map((key) => phone.storage.getItem(key)),
