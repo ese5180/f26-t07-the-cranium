@@ -88,8 +88,8 @@ Every app is a thin native shell around the same web bundle, so a console change
 
 | App | Platform | Where | What the shell adds |
 | --- | --- | --- | --- |
-| iPhone | iOS, Swift, WKWebView | `apps/ios` | Bluetooth update and offline mode, Face ID sign-in, camera for QR, safe areas for the iPhone 17 Pro |
-| Android | Kotlin, WebView | `apps/android` | Bluetooth, USB serial to the board, camera, app updates from what is published on the console |
+| iPhone | iOS, Swift, WKWebView | `apps/ios` | Bluetooth update, offline mode and the Bluetooth relay (0.9.8, `docs/ble-relay.md`), Face ID sign-in, camera for QR, safe areas for the iPhone 17 Pro |
+| Android | Kotlin, WebView | `apps/android` | Bluetooth (update, offline mode, the relay from 0.9.8), USB serial to the board, camera, app updates from what is published on the console |
 | Desktop | Electron, Windows and Linux | `apps/desktop` | USB serial (Web Serial), Bluetooth, keep-awake during long jobs; it does not replace itself, but says when a newer build is out and opens its download |
 | Mac | macOS 13+, WKWebView | `apps/macos` | Native serial (IOKit, J-Link only), menus, file picker, radio sharing between windows |
 
