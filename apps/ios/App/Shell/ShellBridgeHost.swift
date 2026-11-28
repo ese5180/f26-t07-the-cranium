@@ -63,6 +63,9 @@ final class ShellBridgeHost {
     /// Leaving the foreground: the screen may sleep again.
     func leaveBackgroundState() {
         UIApplication.shared.isIdleTimerDisabled = false
+        // The app has no Bluetooth background mode: suspended, it would keep the board's only link and relay
+        // nothing. The relay stops, and the board can take another phone (docs/ble-relay.md).
+        radio.relayStop()
     }
 
     // MARK: app.*
