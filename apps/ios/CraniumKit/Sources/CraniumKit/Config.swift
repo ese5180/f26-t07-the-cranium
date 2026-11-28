@@ -29,7 +29,7 @@ public struct CraniumConfig: Equatable, Sendable {
     public let liveURL: URL?
     /// The fleet's AWS IoT data endpoint, `<prefix>-ats.iot.<region>.amazonaws.com`: the only host the
     /// Bluetooth relay opens TCP to for a board (docs/ble-relay.md). Nil for a `cranium.json` written before
-    /// console 2.31.4 had it: then the app does not relay.
+    /// console 2.31.6 had it: then the app does not relay.
     public let iotEndpoint: String?
 
     /// The only redirect URI the mobile app client allows.
