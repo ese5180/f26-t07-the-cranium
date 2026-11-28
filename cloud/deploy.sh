@@ -527,25 +527,37 @@ write_outputs() {
 }
 
 # Only a commit on the prod branch goes live (docs/release-flow.md): main holds reviewed work, prod what is
-# deployed. The commit checked out must be prod's tip or an older commit of prod (a roll back), with cloud/
-# as committed. CRANIUM_DEPLOY_ANY_COMMIT=1 skips the check, for an emergency the owner asked for.
+# deployed, and prod moves only to a commit of main. The commit checked out must be prod's tip or an older
+# commit of prod (a roll back), and on main as well, with cloud/ and firmware/keys/ as committed: a changed or
+# untracked file there counts, an ignored one (.deploy/, the generated JSON) does not. Both branches are
+# fetched into their own refs, so nothing else that fetches in this checkout can change what is compared.
+# CRANIUM_DEPLOY_ANY_COMMIT=1 skips the check, for an emergency the owner asked for.
 check_prod() {
   local repo head
   if [ "${CRANIUM_DEPLOY_ANY_COMMIT:-}" = 1 ]; then
     echo "Note: CRANIUM_DEPLOY_ANY_COMMIT=1, so this deploys without checking that the commit is on prod."
     return 0
   fi
-  repo="$(git -C "$CLOUD_DIR" rev-parse --show-toplevel 2>/dev/null)" || return 0  # an unpacked copy: no git to ask
+  if ! repo="$(git -C "$REPO_DIR" rev-parse --show-toplevel 2>/dev/null)" ||
+    [ "$(cd "$repo" && pwd -P)" != "$(cd "$REPO_DIR" && pwd -P)" ]; then
+    printf 'warning: %s\n         %s\n' "this copy is not a git checkout, so nothing shows that it is on prod." \
+      "It deploys unchecked; deploy a checkout of prod instead (docs/release-flow.md)." >&2
+    return 0
+  fi
   head="$(git -C "$repo" rev-parse HEAD)"
-  git -C "$repo" fetch -q origin prod ||
-    die "could not fetch the prod branch, so nothing was deployed" "Only a commit on prod is deployed (docs/release-flow.md)."
-  git -C "$repo" merge-base --is-ancestor "$head" FETCH_HEAD ||
+  git -C "$repo" fetch -q origin +refs/heads/prod:refs/remotes/origin/prod +refs/heads/main:refs/remotes/origin/main ||
+    die "could not fetch prod and main, so nothing was deployed" "Only a commit on prod is deployed (docs/release-flow.md)."
+  git -C "$repo" merge-base --is-ancestor "$head" refs/remotes/origin/prod ||
     die "${head:0:8} is not on the prod branch, so nothing was deployed" \
       "Deploy from a checkout of prod. To put reviewed work from main live, move prod first:" \
       "git push origin <commit of main>:prod (docs/release-flow.md)."
-  [ -z "$(git -C "$repo" status --porcelain --untracked-files=no -- cloud)" ] ||
-    die "cloud/ has changes that are not committed, so nothing was deployed" "Deploy a clean checkout of prod."
-  echo "Deploying ${head:0:8}, which is on prod."
+  git -C "$repo" merge-base --is-ancestor "$head" refs/remotes/origin/main ||
+    die "${head:0:8} is on prod but not on main, so nothing was deployed" \
+      "prod moves only to a commit of main (docs/release-flow.md)."
+  [ -z "$(git --no-optional-locks -C "$repo" status --porcelain -- cloud firmware/keys)" ] ||
+    die "cloud/ or firmware/keys/ has changes that are not committed, so nothing was deployed" \
+      "Deploy a clean checkout of prod."
+  echo "Deploying ${head:0:8}, which is on prod and main."
 }
 
 main() {
