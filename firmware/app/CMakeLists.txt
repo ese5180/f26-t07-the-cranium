@@ -125,8 +125,6 @@ if(CONFIG_MEMFAULT)
   zephyr_include_directories(config)
 endif()
 target_sources_ifdef(CONFIG_APP_MEMFAULT app PRIVATE src/mflt/mflt.c src/mflt/mflt_link.c)
-target_sources_ifdef(CONFIG_APP_OWN_CRASH_RECORD app PRIVATE src/mflt/crash_record.c)
-target_sources_ifdef(CONFIG_APP_OWN_HEARTBEAT app PRIVATE src/mflt/heartbeat_line.c)
 if(CONFIG_APP_MEMFAULT AND
    (NOT CONFIG_MEMFAULT_RAM_BACKED_COREDUMP OR
     NOT CONFIG_MEMFAULT_RAM_BACKED_COREDUMP_REGION STREQUAL "MFLT_COREDUMP" OR

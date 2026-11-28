@@ -10,7 +10,6 @@
 #define MFLT_H_
 
 #include <stdbool.h>
-#include <stddef.h>
 #include <stdint.h>
 
 /* Why this firmware is about to restart the board itself. */
@@ -56,14 +55,6 @@ void mflt_heartbeat_now(void);
 
 /* The cloud's answer for chunk seq, from the MQTT library's thread (command.c). */
 void mflt_on_answer(uint16_t seq);
-
-#if defined(CONFIG_APP_OWN_CRASH_RECORD)
-/*
- * From 1.22.0: our own record of the last crash as {"crash":{...}} (src/mflt/crash_record.h), for the
- * diary's report. Returns its length, 0 when there is none, or -1 if buf is too short.
- */
-int mflt_crash_json(char *buf, size_t len);
-#endif
 
 /* Right before the board restarts itself, from any thread. */
 void mflt_reboot_mark(enum mflt_reboot why);

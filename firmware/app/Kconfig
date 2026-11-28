@@ -282,30 +282,6 @@ config APP_MEMFAULT_ACK_SECONDS
 	  Then the same chunk goes again, after 30 s, and the wait doubles after every chunk that
 	  gets no answer, up to an hour. A chunk that the cloud answers resets it.
 
-config APP_OWN_CRASH_RECORD
-	bool "Our own record of a crash, sent with the boot diary"
-	depends on APP_BOOT_DIARY
-	# NCS's ETB trace capture has its own memfault_platform_fault_handler().
-	depends on !MEMFAULT_NCS_ETB_CAPTURE
-	depends on $(dt_nodelabel_enabled,sram0_ns_crash_record)
-	default y
-	help
-	  From 1.22.0, stage 3 of our own Memfault (docs/memfault.md, "Our own crash record and
-	  heartbeat"). Memfault's fault handler first calls memfault_platform_fault_handler(), which
-	  writes 56 bytes into RAM that outlives the reset (CRASH_RECORD in the board's overlay):
-	  why, the version and the boot that crashed, pc, lr, sp, psr, CFSR, the fault address and up
-	  to four return addresses from the stack. The diary's report sends it to the shadow as
-	  "crash" on every connection. Memfault's own coredump is unchanged.
-
-config APP_OWN_HEARTBEAT
-	bool "Our own hourly heartbeat line, from Memfault's metrics"
-	depends on APP_CLOUD_EVENTS
-	default y
-	help
-	  From 1.22.0. When the SDK takes its hourly heartbeat, 17 of its metrics go to the board
-	  log as one line with the tag "metrics" (src/mflt/heartbeat_line.h), which the cloud keeps
-	  as the board's own time series. Memfault's own heartbeat is unchanged.
-
 endif # APP_MEMFAULT
 
 config APP_CRASH_DEMO
