@@ -1693,7 +1693,7 @@ static const struct console_command commands[] = {
 	{ "STATS", NULL, "STATS", "show state, id, firmware, wifi, uptime, memory, last reset",
 	  SECTION_STATUS, false, 0, 0, cmd_stats },
 #if defined(CONFIG_APP_BT_STATIC_PASSKEY)
-	{ "STATUS", NULL, "STATUS[|<device or bluetooth or update>]",
+	{ "STATUS", NULL, "STATUS[|<device or wifi or cloud or certs or bluetooth or update>]",
 	  "print the configuration, or one section of it", SECTION_STATUS, false, 0, 1, cmd_status },
 #else
 	{ "STATUS", NULL, "STATUS[|<device or wifi or cloud or certs or update>]",
