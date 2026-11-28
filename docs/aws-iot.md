@@ -338,6 +338,10 @@ function. `cloud/logs.sh signin` shows its invocations.
   cancelled, and its file is tagged so that S3 refuses every download, including links
   that were already issued. Its golden image promotions that a board has not taken yet are
   cancelled too (from console 2.31.3), so no board makes a revoked release its golden image.
+  From console 2.31.5 the rollout tick also cancels, once a minute, any promotion of a revoked
+  release that is still open (one made in the same seconds as the revocation, or not yet in
+  its listing), and revoking again answers 200, not `already_revoked`, when it still
+  cancelled something.
 - **Activity.** Every upload, deployment, cancellation and revocation that reaches the API
   function, with the person it names and whether it was allowed, and every API token made or
   revoked. A change made with an API token names the token's owner and the token's ID. Entries
@@ -358,7 +362,7 @@ USB", "… signed in on the phone app".
 | Action | What it is | Details |
 | --- | --- | --- |
 | `firmware.upload` | An image uploaded, or refused | file, size, SHA-256 |
-| `firmware.revoke` | A release revoked | reason, deployments cancelled |
+| `firmware.revoke` | A release revoked | reason, deployments cancelled, golden promotions cancelled (`promotions`, from console 2.31.5, when any) |
 | `deployment.create` | A deployment started | version, `things` (how many boards), `boards` (their thing names, up to eight), `from: phone` |
 | `deployment.cancel` | A deployment cancelled | force |
 | `firmware.download` | An image downloaded to a phone | |
