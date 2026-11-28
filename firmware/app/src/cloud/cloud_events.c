@@ -63,6 +63,8 @@ static const struct source sources[] = {
 	{ "CONSOLE", RULE_AS_IS, NULL },
 	/* command.c's answers to the console's commands, from 1.13.0. */
 	{ "CMD", RULE_AS_IS, NULL },
+	/* From 1.22.0, the hourly heartbeat line of src/mflt/heartbeat_line.h: digits and commas. */
+	{ "metrics", RULE_AS_IS, NULL },
 	/* LOG_*() of this application's modules, by the name each one registers. */
 	{ "app", RULE_AS_IS, NULL },
 	{ "boot_diary", RULE_AS_IS, NULL },
