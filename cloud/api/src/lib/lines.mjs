@@ -54,7 +54,6 @@
  */
 
 import { EVENT_DAYS, stamped } from './events.mjs';
-import { METRICS_TAG, metricsItem, parseHeartbeatLine } from './metrics.mjs';
 import { isThing } from './validate.mjs';
 
 export const TAGS = Object.freeze([
@@ -210,21 +209,6 @@ export function recordsFromLine(message, { nowMs }) {
   if (!whole(t, 0, MAX_UPTIME) || !whole(up, 0, MAX_UPTIME) || t > up) return { ignored: 'bad_time' };
   if (!whole(seq, 1, MAX_COUNT) || !whole(boot, 0, MAX_COUNT) || !whole(dropped, 0, MAX_COUNT)) {
     return { ignored: 'bad_count' };
-  }
-  // From firmware 1.22.0, the hourly heartbeat line (lib/metrics.mjs): kept as the board's metrics, under M#,
-  // and never as a log line. It has its claim like a line, so a line sent again is kept once.
-  if (tag === METRICS_TAG) {
-    const parsed = parseHeartbeatLine(own(message, 'text'));
-    if (parsed === null) return { ignored: 'bad_metrics' };
-    const atMs = stamped(own(message, 'received'), nowMs) - (up - t);
-    if (!(atMs > 0)) return { ignored: 'bad_time' };
-    const item = metricsItem(thing, atMs, { boot, seq }, parsed);
-    return {
-      thing,
-      metrics: true,
-      items: [item],
-      claim: { pk: thing, sk: claimKey(boot, seq), at: atMs, ttl: item.ttl },
-    };
   }
   if (typeof tag !== 'string' || !TAGS.includes(tag)) return { ignored: 'unknown_tag' };
   if (typeof raw !== 'string' || raw.length > MAX_RAW_TEXT) return { ignored: 'bad_text' };

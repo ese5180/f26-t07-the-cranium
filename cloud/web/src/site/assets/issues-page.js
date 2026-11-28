@@ -70,32 +70,46 @@ function instant(value) {
   return typeof value === 'string' && Number.isFinite(Date.parse(value)) ? value : null;
 }
 
-// From firmware 1.22.0, a fault's registers and return addresses, from the board's own crash record.
+// From console 2.32.0, a fault's registers, return addresses and functions, from our own copy of the board's
+// Memfault coredump.
 const ADDRESS = /^0x[0-9a-f]{1,8}$/;
+const FUNCTION = /^[A-Za-z_][A-Za-z0-9_.$]{0,63}$/;
 const address = (value) => (typeof value === 'string' && ADDRESS.test(value) ? value : null);
+const functionName = (value) => (typeof value === 'string' && FUNCTION.test(value) ? value : null);
 
-/** A fault's registers, or null: { pc, lr, sp, cfsr, far, frames }, null where not sent. */
+/** A fault's registers, or null: { pc, lr, sp, cfsr, far, frame, frames, calls }, null where not sent. */
 export function readFault(raw) {
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const fault = {};
   for (const name of ['pc', 'lr', 'sp', 'cfsr', 'far']) fault[name] = address(raw[name]);
-  fault.frames = list(raw.frames).map(address).filter(Boolean).slice(0, 4);
+  fault.frame = functionName(raw.frame);
+  const frames = list(raw.frames).slice(0, 4);
+  const calls = list(raw.calls);
+  fault.frames = [];
+  fault.calls = [];
+  frames.forEach((one, i) => {
+    if (address(one) === null) return;
+    fault.frames.push(one);
+    fault.calls.push(functionName(calls[i]));
+  });
   return fault.pc === null && fault.lr === null && fault.frames.length === 0 ? null : fault;
 }
 
 /**
- * A fault's addresses, to look up with the release's symbols: "pc 0x1a2b4 · lr 0x1a2a1 · called from 0x1b001,
- * 0x1c011". The function names need the build's zephyr.elf (arm-zephyr-eabi-addr2line -f -e zephyr.elf ...).
+ * A fault's place and addresses: "in crash_demo_on_tick · pc 0x1a2b4 · lr 0x1a2a1 · called from mflt_on_tick
+ * (0x1b001)". The function names come from the release's symbols, uploaded with it.
  */
 export function faultLine(fault) {
   if (fault === null || fault === undefined) return null;
   const parts = [];
+  if (fault.frame) parts.push(h('span', { key: 'frame' }, 'in ', mono(fault.frame)));
   for (const name of ['pc', 'lr', 'sp'])
     if (fault[name]) parts.push(h('span', { key: name }, `${name} `, mono(fault[name])));
   if (fault.cfsr && fault.cfsr !== '0x0') parts.push(h('span', { key: 'cfsr' }, 'CFSR ', mono(fault.cfsr)));
   if (fault.far && fault.far !== '0x0') parts.push(h('span', { key: 'far' }, 'address ', mono(fault.far)));
   if (fault.frames.length) {
-    parts.push(h('span', { key: 'frames' }, 'called from ', mono(fault.frames.join(', '))));
+    const named = fault.frames.map((one, i) => (fault.calls[i] ? `${fault.calls[i]} (${one})` : one));
+    parts.push(h('span', { key: 'frames' }, 'called from ', mono(named.join(', '))));
   }
   return parts.length ? h('span', { class: 'row-note dotted own-issue-fault', key: 'fault' }, parts) : null;
 }

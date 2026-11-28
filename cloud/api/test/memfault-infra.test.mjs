@@ -128,7 +128,7 @@ test('the project key is a secret the stack makes empty, and no key is ever in t
   assert.equal(/SecretString/.test(template), false);
 });
 
-test('the forwarder has its own log and role, is not retried, and is told the secret and the host only', () => {
+test('the forwarder has its own log and role, is not retried, and is told the secret, the host and where our copy goes', () => {
   const fn = block(template, 'MemfaultFn');
   for (const line of [
     'Type: AWS::Lambda::Function',
@@ -145,8 +145,11 @@ test('the forwarder has its own log and role, is not retried, and is told the se
     assert.ok(fn.includes(line), line);
   assert.deepEqual(
     [...block(fn, 'Variables', 8).matchAll(/^ {10}(\w+):/gm)].map((match) => match[1]),
-    ['MEMFAULT_KEY_SECRET_ARN', 'MEMFAULT_CHUNKS_HOST']
+    ['MEMFAULT_KEY_SECRET_ARN', 'MEMFAULT_CHUNKS_HOST', 'EVENTS_TABLE', 'FIRMWARE_BUCKET']
   );
+  // From console 2.32.0, our own copy of what it forwards (lib/own-memfault.mjs).
+  assert.ok(fn.includes('EVENTS_TABLE: !Ref EventsTable'));
+  assert.ok(fn.includes('FIRMWARE_BUCKET: !Ref FirmwareBucket'));
   assert.ok(fn.includes('MEMFAULT_KEY_SECRET_ARN: !Ref MemfaultProjectKey'));
   assert.ok(fn.includes('MEMFAULT_CHUNKS_HOST: !Ref MemfaultChunksHost'));
   assert.ok(block(template, 'MemfaultLogGroup').includes('RetentionInDays: 90'));
@@ -157,19 +160,28 @@ test('the forwarder has its own log and role, is not retried, and is told the se
   assert.ok(block(block(template, 'Outputs', 0), 'MemfaultFunctionName').includes('Value: !Ref MemfaultFn'));
 });
 
-test("the forwarder's role: its log, the key, and the boards' commands topics, and nothing else", () => {
+test("the forwarder's role: its log, the key, the boards' commands topics, the boards' own items and the symbols, and nothing else", () => {
   const role = block(template, 'MemfaultRole');
   assert.ok(role.includes('Service: lambda.amazonaws.com'));
   assert.deepEqual(
     [...role.matchAll(/- Sid: (\w+)/g)].map((match) => match[1]),
-    ['WriteOwnLog', 'ReadProjectKey', 'AnswerBoards']
+    ['WriteOwnLog', 'ReadProjectKey', 'AnswerBoards', 'KeepOwnCopy', 'ReadSymbols']
   );
   assert.deepEqual(allowed(role), [
     'logs:CreateLogStream',
     'logs:PutLogEvents',
     'secretsmanager:GetSecretValue',
     'iot:Publish',
+    'dynamodb:GetItem',
+    'dynamodb:PutItem',
+    'dynamodb:DeleteItem',
+    's3:GetObject',
   ]);
+  // Our own copy: the boards' own partitions of the events table, and the builds' symbols, nothing more.
+  const keep = statement(role, 'KeepOwnCopy');
+  assert.ok(keep.includes('Resource: !GetAtt EventsTable.Arn'));
+  assert.ok(keep.includes("- 'cranium-*'"));
+  assert.ok(statement(role, 'ReadSymbols').includes("Resource: !Sub '${FirmwareBucket.Arn}/symbols/*'"));
   assert.ok(statement(role, 'WriteOwnLog').includes('Resource: !GetAtt MemfaultLogGroup.Arn'));
   assert.ok(statement(role, 'ReadProjectKey').includes('Resource: !Ref MemfaultProjectKey'));
   assert.ok(statement(role, 'AnswerBoards').includes(`Resource: !Sub '${ARN}:topic/cranium/cranium-*/commands'`));

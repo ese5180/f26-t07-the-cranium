@@ -1,92 +1,69 @@
 /**
- * The boards' own hourly heartbeat (docs/own-observability.md, stage 3; firmware 1.22.0): when the
- * Memfault SDK on a board takes its hourly heartbeat, the board also sends the same metrics to its
- * board log as one line with the tag `metrics` (firmware/app/src/mflt/heartbeat_line.h):
+ * The boards' hourly heartbeats, from our own copy of what they send Memfault (docs/own-observability.md,
+ * stage 3). Every hour the Memfault SDK on a board takes a heartbeat of its metrics and sends it as an event in
+ * its chunks; the forwarder keeps a copy (lib/own-memfault.mjs), lib/mflt-decode.mjs reads its values, and the
+ * build's symbols (lib/symbols.mjs) name them, in the order of the build's heartbeat keys. What the Vitals page
+ * shows is kept, under our own names, as one item of the events table:
  *
- *   1 3600000,3598012,3600000,0,0,120,0,-58,1234,1024,5012,1,0,0,0,0,0
- *
- * A format number, a space, then the values by position, comma-separated, each empty when the board
- * had none that hour. The recorder keeps each as one item of the events table instead of a log line:
- *
- *   pk = <thing>, sk = "M#<ISO time>"   { boot, seq, format, <name>: number, ... }, kept 90 days
- *
- * A format is never changed once a board sends it: a new metric goes at the end of the list (a board
- * with fewer values sends fewer), and a metric whose meaning changes takes a new format number.
+ *   pk = <thing>, sk = "M#<ISO time>"   { version, <name>: number, ... }, kept 90 days
  *
  * No AWS here, and no clock.
  */
 
 export const METRIC_DAYS = 90;
-export const METRICS_TAG = 'metrics';
-
-/** What each value of a format is, in order: its name, and the most it can be. */
-export const METRIC_FORMATS = Object.freeze({
-  1: Object.freeze([
-    // The heartbeat's length, and the time on AWS IoT and on Wi-Fi in it, in ms. A timer that never ran
-    // that hour is empty: no time.
-    { name: 'intervalMs', min: 0, max: 2 ** 32 - 1 },
-    { name: 'cloudMs', min: 0, max: 2 ** 32 - 1, count: true },
-    { name: 'wifiMs', min: 0, max: 2 ** 32 - 1, count: true },
-    // Counts in the hour.
-    { name: 'wifiDrops', min: 0, max: 2 ** 32 - 1, count: true },
-    { name: 'mqttReconnects', min: 0, max: 2 ** 32 - 1, count: true },
-    { name: 'reportsSent', min: 0, max: 2 ** 32 - 1, count: true },
-    { name: 'reportsFailed', min: 0, max: 2 ** 32 - 1, count: true },
-    // The Wi-Fi signal at its last reading, dBm.
-    { name: 'rssi', min: -127, max: 0 },
-    // CPU in use, in hundredths of a percent.
-    { name: 'cpuX100', min: 0, max: 10_000 },
-    // The least free stack of the timer thread, bytes.
-    { name: 'timerStackFree', min: 0, max: 2 ** 32 - 1 },
-    // Supply voltage in mV, and USB power (0 or 1).
-    { name: 'supplyMv', min: 0, max: 10_000 },
-    { name: 'usb', min: 0, max: 1 },
-    { name: 'updates', min: 0, max: 2 ** 32 - 1, count: true },
-    { name: 'updatesFailed', min: 0, max: 2 ** 32 - 1, count: true },
-    { name: 'updatesRefused', min: 0, max: 2 ** 32 - 1, count: true },
-    { name: 'stuckRestarts', min: 0, max: 2 ** 32 - 1 },
-    { name: 'chunkRetries', min: 0, max: 2 ** 32 - 1, count: true },
-  ]),
-});
-
-/** Every name any format has, for reading items back. */
-export const METRIC_NAMES = Object.freeze([
-  ...new Set(Object.values(METRIC_FORMATS).flatMap((list) => list.map((metric) => metric.name))),
-]);
-
-const LINE = /^([1-9][0-9]{0,2}) ([-0-9,]{0,200})$/;
-const VALUE = /^-?[0-9]{1,10}$/;
-const KEY = /^M#(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z)$/;
+const U32 = 2 ** 32 - 1;
 
 /**
- * The values of one heartbeat line: { format, values: { name: number } }, or null for a line that is
- * not one of a format this cloud knows. A counter the board left empty is 0 (it did not move that
- * hour, or a timer never ran); any other empty value is left out (unknown).
+ * Our name for each metric we keep, and the Memfault metric it is (firmware/app/config/
+ * memfault_metrics_heartbeat_config.def and the SDK's own). A counter or timer the SDK did not set that hour
+ * is 0 (it did not move); any other is left out (unknown).
  */
-export function parseHeartbeatLine(text) {
-  if (typeof text !== 'string') return null;
-  const match = LINE.exec(text);
-  if (match === null) return null;
-  const format = Number(match[1]);
-  const list = METRIC_FORMATS[format];
-  if (list === undefined) return null;
-  const fields = match[2].split(',');
-  // At most the format's values; fewer from an older board of that format are fine.
-  if (fields.length > list.length) return null;
-  const values = {};
-  for (let i = 0; i < list.length; i++) {
-    const metric = list[i];
-    const field = fields[i];
-    if (field === undefined || field === '') {
-      if (metric.count && field !== undefined) values[metric.name] = 0;
-      continue;
+export const METRIC_FIELDS = Object.freeze([
+  { name: 'intervalMs', from: 'MemfaultSdkMetric_IntervalMs', min: 0, max: U32 },
+  { name: 'cloudMs', from: 'connectivity_connected_time_ms', min: 0, max: U32, count: true },
+  { name: 'wifiMs', from: 'wifi_connected_time_ms', min: 0, max: U32, count: true },
+  { name: 'wifiDrops', from: 'wifi_disconnect_count', min: 0, max: U32, count: true },
+  { name: 'mqttReconnects', from: 'mqtt_reconnect_count', min: 0, max: U32, count: true },
+  { name: 'reportsSent', from: 'sync_successful', min: 0, max: U32, count: true },
+  { name: 'reportsFailed', from: 'sync_failure', min: 0, max: U32, count: true },
+  { name: 'rssi', from: 'wifi_sta_rssi', min: -127, max: 0 },
+  { name: 'cpuX100', from: 'cpu_usage_pct', min: 0, max: 10_000 },
+  { name: 'timerStackFree', from: 'TimerTaskFreeStack', min: 0, max: U32 },
+  { name: 'heapFree', from: 'Heap_BytesFree', min: 0, max: U32 },
+  { name: 'supplyMv', from: 'supply_mv', min: 0, max: 10_000 },
+  { name: 'usb', from: 'power_usb_present', min: 0, max: 1 },
+  { name: 'updates', from: 'ota_attempt_count', min: 0, max: U32, count: true },
+  { name: 'updatesFailed', from: 'ota_failure_count', min: 0, max: U32, count: true },
+  { name: 'updatesRefused', from: 'ota_refusal_count', min: 0, max: U32, count: true },
+  { name: 'stuckRestarts', from: 'stuck_restart_count', min: 0, max: U32 },
+  { name: 'chunkRetries', from: 'memfault_chunk_retry_count', min: 0, max: U32, count: true },
+]);
+export const METRIC_NAMES = Object.freeze(METRIC_FIELDS.map((field) => field.name));
+const BY_MEMFAULT_NAME = new Map(METRIC_FIELDS.map((field) => [field.from, field]));
+const VERSION = /^\d{1,3}\.\d{1,3}\.\d{1,5}\+\d{1,10}$/;
+const KEY = /^M#(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z)$/;
+
+const fits = (field, value) => Number.isSafeInteger(value) && value >= field.min && value <= field.max;
+
+/**
+ * Our fields of one heartbeat: its values (in the build's order, null where not set) named by the build's
+ * heartbeat keys. Returns { fields, named }: `named` is how many of our fields the build has.
+ */
+export function metricsOfHeartbeat(names, values) {
+  const fields = {};
+  let named = 0;
+  for (let i = 0; i < names.length && i < values.length; i++) {
+    const field = BY_MEMFAULT_NAME.get(names[i]);
+    if (field === undefined) continue;
+    named += 1;
+    const value = values[i];
+    if (value === null || value === undefined) {
+      if (field.count) fields[field.name] = 0;
+    } else if (fits(field, value)) {
+      fields[field.name] = value;
     }
-    if (!VALUE.test(field)) return null;
-    const value = Number(field);
-    if (!Number.isSafeInteger(value) || value < metric.min || value > metric.max) return null;
-    values[metric.name] = value;
   }
-  return { format, values };
+  return { fields, named };
 }
 
 export function metricsKey(atMs) {
@@ -98,34 +75,24 @@ export function metricsRange(fromMs, toMs) {
   return { low: `M#${new Date(fromMs).toISOString()}`, high: `M#${new Date(toMs).toISOString()}~` };
 }
 
-/** The item a heartbeat line becomes, at the time the board took it. */
-export function metricsItem(thing, atMs, { boot, seq }, parsed) {
-  return {
-    pk: thing,
-    sk: metricsKey(atMs),
-    boot,
-    seq,
-    format: parsed.format,
-    ...parsed.values,
-    ttl: Math.floor(atMs / 1000) + METRIC_DAYS * 86_400,
-  };
+/** The item of one heartbeat, at the time it was taken. */
+export function metricsItem(thing, atMs, { version = null } = {}, fields) {
+  const item = { pk: thing, sk: metricsKey(atMs), ttl: Math.floor(atMs / 1000) + METRIC_DAYS * 86_400 };
+  if (typeof version === 'string' && VERSION.test(version)) item.version = version;
+  for (const field of METRIC_FIELDS) if (fits(field, fields[field.name])) item[field.name] = fields[field.name];
+  return item;
 }
 
 /**
- * A heartbeat as the API returns it, or null for an item that is not one: { at, boot, <name>... }.
+ * A heartbeat as the API returns it, or null for an item that is not one: { at, version?, <name>... }.
  * Items are checked again on the way out: the table is not trusted either.
  */
 export function metricsFromItem(item) {
   const match = typeof item?.sk === 'string' ? KEY.exec(item.sk) : null;
   if (match === null) return null;
-  const list = METRIC_FORMATS[item.format];
-  if (list === undefined) return null;
-  const point = { at: match[1], format: item.format };
-  if (Number.isSafeInteger(item.boot) && item.boot >= 0) point.boot = item.boot;
-  for (const metric of list) {
-    const value = item[metric.name];
-    if (Number.isSafeInteger(value) && value >= metric.min && value <= metric.max) point[metric.name] = value;
-  }
+  const point = { at: match[1] };
+  if (typeof item.version === 'string' && VERSION.test(item.version)) point.version = item.version;
+  for (const field of METRIC_FIELDS) if (fits(field, item[field.name])) point[field.name] = item[field.name];
   return point;
 }
 

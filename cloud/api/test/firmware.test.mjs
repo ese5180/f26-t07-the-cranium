@@ -219,7 +219,7 @@ test('an image that fills the slot fits in one request', async () => {
   const largest = builtImage('3.0.0+1', { payloadSize: SLOT_SIZE - IMAGE_OVERHEAD });
   assert.ok(largest.length <= SLOT_SIZE && largest.length >= SLOT_SIZE - 4, String(largest.length));
   const body = JSON.stringify(bodyFor(largest, { notes: 'n'.repeat(500) }));
-  assert.ok(body.length < 1_400_000, String(body.length));
+  assert.ok(body.length < 2_000_000, String(body.length));
 
   const response = await upload(largest, { notes: 'n'.repeat(500) });
   assert.equal(response.status, 201);
@@ -283,22 +283,22 @@ test('the request size is limited before the body is parsed', async () => {
   };
 
   // Not even JSON: refused for its size alone.
-  let response = await call('POST', '/api/firmware', { as: manager, body: 'x'.repeat(1_400_001) });
+  let response = await call('POST', '/api/firmware', { as: manager, body: 'x'.repeat(2_000_001) });
   assert.equal(response.status, 413);
   assert.equal(response.body.error.code, 'payload_too_large');
 
-  response = await call('POST', '/api/firmware', { as: manager, body: padding(1_400_001) });
+  response = await call('POST', '/api/firmware', { as: manager, body: padding(2_000_001) });
   assert.equal(response.status, 413);
 
   // At the limit the body is read, and then refused for what is in it.
-  const atLimit = padding(1_400_000);
-  assert.equal(atLimit.length, 1_400_000);
+  const atLimit = padding(2_000_000);
+  assert.equal(atLimit.length, 2_000_000);
   response = await call('POST', '/api/firmware', { as: manager, body: atLimit });
   assert.equal(response.status, 400);
   assert.equal(response.body.error.code, 'invalid_notes');
 
   // The same limit when the gateway hands the body over base64 encoded.
-  response = await call('POST', '/api/firmware', { as: manager, body: 'x'.repeat(1_400_001), base64: true });
+  response = await call('POST', '/api/firmware', { as: manager, body: 'x'.repeat(2_000_001), base64: true });
   assert.equal(response.status, 413);
   const image = fixture('valid-1.2.3+4.signed.bin');
   response = await call('POST', '/api/firmware', { as: manager, body: bodyFor(image), base64: true });
@@ -1198,4 +1198,36 @@ test('nothing is revoked when the record cannot be written', async () => {
   assert.equal(fake.releases.get(RELEASE_KEY).status, 'active');
   assert.equal(fake.jobs.get(jobId).status, 'IN_PROGRESS');
   assert.ok(!fake.methodsCalled().includes('tagFirmwareRevoked'));
+});
+
+test("a release's symbols go with its upload, and the same image again brings them to one uploaded before", async () => {
+  const { fake, upload } = setup();
+  const image = fixture('valid-1.2.3+4.signed.bin');
+  const symbols = {
+    format: 1,
+    version: '1.2.3+4',
+    functions: [[0x1000, 16, 'main']],
+    metrics: ['MemfaultSdkMetric_IntervalMs'],
+  };
+  // Of another version: refused, and nothing is kept.
+  let response = await upload(image, { symbols: { ...symbols, version: '1.2.3+5' } });
+  assert.equal(response.status, 422);
+  assert.equal(response.body.error.code, 'symbols_version');
+  response = await upload(image, { symbols: { ...symbols, functions: 'none' } });
+  assert.equal(response.status, 422);
+  assert.equal(response.body.error.code, 'invalid_symbols');
+  // Without them, as before.
+  response = await upload(image);
+  assert.equal(response.status, 201);
+  assert.equal(fake.objects.has('symbols/1.2.3+4.json'), false);
+  // The same bytes again, now with the symbols: the release is as it was, and they are kept.
+  response = await upload(image, { symbols });
+  assert.equal(response.status, 200);
+  assert.equal(response.body.symbols, 'stored');
+  assert.deepEqual(JSON.parse(fake.objects.get('symbols/1.2.3+4.json').body.toString()).functions, [
+    [0x1000, 16, 'main'],
+  ]);
+  // Without symbols, the same bytes are a version that exists, as before.
+  response = await upload(image);
+  assert.equal(response.status, 409);
 });
