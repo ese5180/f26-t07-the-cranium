@@ -297,6 +297,28 @@ class FetchTests(Base):
         self.assertEqual((outcome, board["result"], board["reason"]),
                          ("handled already", "refused", "kept from before"))
 
+    def test_a_reason_longer_than_n_can_say(self):
+        """RESULT's n is one byte: a reason's first 255 bytes go, cut on a character boundary."""
+        self.download(update_file(self.key, "1.1.0", "1.0.0"), "1.1.0", "1.0.0")
+        pi = sim.Pi(self.dir / "pi", "1.0.0")
+        reason = "x" * 254 + "é" * 30            # 314 bytes; byte 255 is inside the first é
+        pi.state["pending"] = {"code": sim.REFUSED, "generation": 1, "version": "1.1.0", "reason": reason}
+        pi.save()
+        sent, request = [], sim.OsClient.request
+
+        def spy(client, kind, payload=b""):
+            if kind == sim.RESULT:
+                sent.append(payload[40:])          # after code, n, 0, generation and version
+            return request(client, kind, payload)
+
+        sim.OsClient.request = spy
+        try:
+            outcome, _, board, _ = self.fetch(pi)
+        finally:
+            sim.OsClient.request = request
+        self.assertEqual(sent, [b"x" * 254])
+        self.assertEqual((outcome, board["result"], board["reason"]), ("handled already", "refused", "x" * 32))
+
     def test_malformed_requests(self):
         data = update_file(self.key, "1.1.0", "1.0.0", size=5000)
         self.download(data, "1.1.0", "1.0.0")
