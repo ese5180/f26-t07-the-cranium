@@ -12,7 +12,10 @@ Bluetooth relay, not yet tried with a board: from the Offline page, this phone c
 bounded buffer), tested with a fake board and server against the firmware's sample frames. `CraniumBLE/RelayLink`:
 the relay service scan in BoardRadio, the PSM, `CBL2CAPChannel`, and TCP with `NWConnection`. The bridge's
 `bleRelay` (`ble.relay.start`, `ble.relay.stop`, `ble.relay.state`), never at the same time as an update or offline
-mode. Foreground only: the app has no Bluetooth background mode.
+mode. The relay stops when the app goes to the background and lets the board's link go (the app has no
+Bluetooth background mode), and a board whose HELLO names another board is left alone for a minute instead of
+tried again in a loop (`RelayCandidates`). The stream is scheduled in the common run-loop mode, so it keeps going
+while the page scrolls.
 
 ## 0.9.10
 
