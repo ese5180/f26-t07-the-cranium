@@ -303,5 +303,6 @@ test("a fault from the board's own crash record (firmware 1.22.0) shows its regi
     textOf(faults[0]).replace(/\s+/g, ' ').trim(),
     'pc 0x1a2b4 lr 0x1a2a1 sp 0x2003f1c0 CFSR 0x10000 called from 0x1b001, 0x1c011'
   );
-  assert.doesNotMatch(textOf(root), /object Object|undefined/);
+  // "an undefined instruction" is the fault's own words; nothing else may be undefined.
+  assert.doesNotMatch(textOf(root).replace('an undefined instruction', ''), /object Object|undefined|NaN/);
 });

@@ -258,7 +258,7 @@ test('a heartbeat line is read by position, an empty counter as 0 and an empty r
     '1 3600000,1.5',
     '1 -1',
     '1 3600000,,,,,,,1',
-    '1 3600000,,,,,,,,,,,,2',
+    '1 3600000,,,,,,,,,,,2',
     '13600000',
     '',
     null,

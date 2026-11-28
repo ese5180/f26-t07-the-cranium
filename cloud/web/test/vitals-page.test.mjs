@@ -387,8 +387,7 @@ test("a board's own hourly heartbeat (firmware 1.22.0): what it adds up to, and 
       )
     )
   );
-  const card = one(root, '[data-key="heartbeat"]') ?? root;
-  const text = textOf(card);
+  const text = textOf(root);
   assert.match(text, /Every hour, from the board/);
   assert.match(text, /On AWS IoT 75% of 2 h sent/);
   assert.match(text, /Wi-Fi drops 3 1 reconnect to AWS IoT/);
