@@ -6,6 +6,7 @@
 #define SIM_BOARD_H_
 
 #include <stdbool.h>
+#include <stddef.h>
 
 #include "cJSON.h"
 
@@ -36,6 +37,9 @@ int sim_board_button(int n, bool pressed);
 
 /* A line typed on the serial console. -EAGAIN while the application does not run. */
 int sim_board_console(const char *line);
+
+/* The bluetooth command: a phone in the window (sim_bt.c). NULL with *error_class and error. */
+cJSON *sim_board_bluetooth(const cJSON *command, const char **error_class, char *error, size_t error_len);
 
 /* LED changes as events. */
 void sim_board_watch_leds(bool on);

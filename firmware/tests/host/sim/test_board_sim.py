@@ -8,16 +8,42 @@ or, with the simulator built, BOARD_SIM=firmware/tests/host/build/board_sim pyth
 The scenario of #328 (a revoke during a golden promotion) is an expected failure while the simulated
 cloud follows console 2.31.2, whose revoke leaves gold-* jobs queued. When console 2.31.3 (#329) is
 merged, sim_cloud.c's default follows it and the decorator goes.
+
+A scenario of a bug that a firmware version fixes is an expected failure on the firmware before it
+(expected_failure_before()). BOARD_SIM_VERSION names the VERSION file of the firmware built into the
+simulator, which `make sim` sets, also for SIM_SRC=<another checkout>.
 """
 
 import json
 import os
+import re
 import subprocess
 import sys
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BOARD_SIM = os.environ.get("BOARD_SIM", os.path.join(HERE, "..", "build", "board_sim"))
+VERSION_FILE = os.environ.get("BOARD_SIM_VERSION", os.path.join(HERE, "..", "..", "..", "app", "VERSION"))
+
+
+def built_version():
+    """The firmware's version as (major, minor, patch), from its VERSION file."""
+    fields = {}
+    with open(VERSION_FILE, encoding="utf-8") as handle:
+        for line in handle:
+            name, _, value = line.partition("=")
+            fields[name.strip()] = value.strip()
+    return tuple(int(fields[name]) for name in ("VERSION_MAJOR", "VERSION_MINOR", "PATCHLEVEL"))
+
+
+def expected_failure_before(version, why):
+    """An expected failure on a firmware older than version, which fixes what the scenario checks."""
+    def decorate(test):
+        if built_version() < version:
+            test = unittest.expectedFailure(test)
+        test.__doc__ = f"{why} (fixed in {'.'.join(map(str, version))})"
+        return test
+    return decorate
 
 START = "1.19.3+0"
 NEXT = "1.20.0+0"
@@ -105,6 +131,22 @@ class Sim:
 
     def serial(self):
         return [e["text"] for e in self.events if e["ev"] == "serial"]
+
+    def console(self, line):
+        """What the board answered to one console line: the lines after its echo, up to OK or ERR."""
+        self.clear()
+        self.ok("console", line=line)
+        lines = self.serial()
+        start = lines.index(line) + 1 if line in lines else 0
+        reply = []
+        for text in lines[start:]:
+            reply.append(text)
+            if text == "OK" or text.startswith(("OK ", "ERR")):
+                break
+        return reply
+
+    def bluetooth(self, op, **fields):
+        return self.ok("bluetooth", op=op, **fields)["bluetooth"]
 
     def logs(self):
         return [e["text"] for e in self.events if e["ev"] == "log"]
@@ -331,6 +373,131 @@ class TestBoard(Scenario):
         self.assertFalse(sim.state()["factory"])
 
 
+def help_rows(lines):
+    """HELP's table as {command: arguments}, each row's wrapped ARGUMENTS cell put back together."""
+    rows = {}
+    command = None
+    for text in lines:
+        match = re.match(r"^[* ] (\S+)?\s+(.*)$", text)
+        if text.startswith("+") or match is None:
+            command = None
+            continue
+        name = text[2:20].strip()
+        cell = text[20:45].strip()
+        if name:
+            command = name
+            rows[command] = cell
+        elif command is not None and cell:
+            rows[command] = f"{rows[command]} {cell}".strip()
+    return rows
+
+
+class TestBluetooth(Scenario):
+    """The simulated Bluetooth of the nRF7002 DK as it ships: offline mode and the board's own passkey."""
+
+    def new_passkey(self):
+        reply = self.sim.console("BT_OFFLINE|NEW")
+        match = re.match(r"OK passkey (\d{6}), advertising as (Cranium-[0-9A-F]{4})", reply[-1])
+        self.assertIsNotNone(match, reply)
+        return match.group(1), match.group(2)
+
+    def open_window(self):
+        self.sim.ok("button", n=1, action="hold")
+        self.sim.run_until(lambda e: e["ev"] == "bluetooth" and e["what"] == "open", 1)
+
+    @expected_failure_before((1, 19, 4), "#327: HELP names every section that STATUS has")
+    def test_help_names_every_status_section(self):
+        sim = self.sim
+        sim.online()
+        rows = help_rows(sim.console("HELP"))
+        self.assertIn("BT_PASSKEY", rows)
+        self.assertIn("BT_OFFLINE", rows)
+        known = sim.console("STATUS|nothing")[-1]
+        self.assertTrue(known.startswith("ERR unknown section, use one of: "), known)
+        sections = known.split(": ", 1)[1].split()
+        self.assertEqual(sections, ["device", "wifi", "cloud", "certs", "bluetooth", "update"])
+        self.assertEqual(rows["STATUS"], "[<" + " or ".join(sections) + ">]")
+        for section in sections:
+            self.assertEqual(sim.console(f"STATUS|{section}")[-1], "OK", section)
+
+    def test_the_boards_own_passkey_survives_a_restart_not_a_factory_reset(self):
+        sim = self.sim
+        sim.online()
+        _, name = self.new_passkey()
+        status = sim.console("STATUS|bluetooth")
+        self.assertIn("bt passkey     set", status)
+        self.assertIn(f"bt name        {name}", status)
+        sim.ok("console", line="REBOOT")
+        sim.run_until(is_boot(START), 5)
+        self.assertIn("bt passkey     set", sim.console("STATUS|bluetooth"))
+        sim.ok("power_off")
+        sim.ok("power_on")
+        sim.run(1)
+        self.assertIn("bt passkey     set", sim.console("STATUS|bluetooth"))
+        sim.ok("button", n=2, action="hold", ms=5500)
+        sim.run_until(is_boot(START), 2)
+        # The factory reset erased it with everything else (STATUS waits for INIT in factory mode).
+        self.assertTrue(sim.state()["factory"])
+        self.assertFalse(sim.state()["bluetooth"]["stored"])
+
+    def test_a_phone_pairs_with_the_boards_own_passkey_in_the_window(self):
+        sim = self.sim
+        sim.online()
+        passkey, _ = self.new_passkey()
+        sim.clear()
+        self.open_window()
+        self.assertEqual(sim.state()["ota"]["state"], "bluetooth")
+        self.assertIn("bt window      open", sim.console("STATUS|bluetooth"))
+        sim.clear()
+        sim.bluetooth("connect")
+        self.assertIn("[BT] pairing with the board's own passkey: it is never shown here", sim.serial())
+        self.assertFalse(any(passkey in text for text in sim.serial()))
+        wrong = "000000" if passkey != "000000" else "000001"
+        sim.bluetooth("pair", passkey=wrong)
+        sim.run(1)
+        self.assertIn("bt failures    1 of 3", sim.console("STATUS|bluetooth"))
+        self.assertTrue(sim.bluetooth("pair", passkey=passkey)["paired"])
+        sim.bluetooth("disconnect")
+        # Button 2 closes the window, and the board is back where it was.
+        sim.ok("button", n=2, action="click")
+        sim.run_until(lambda e: e["ev"] == "bluetooth" and e["what"] == "closed", 2)
+        self.assertEqual(sim.state()["ota"]["state"], "idle")
+        self.assertIn("bt window      closed", sim.console("STATUS|bluetooth"))
+
+    def test_three_wrong_passkeys_lock_it_and_close_the_window(self):
+        sim = self.sim
+        sim.online()
+        passkey, _ = self.new_passkey()
+        wrong = "000000" if passkey != "000000" else "000001"
+        self.open_window()
+        sim.bluetooth("connect")
+        for _ in range(3):
+            sim.bluetooth("pair", passkey=wrong)
+        sim.run_until(lambda e: e["ev"] == "bluetooth" and e["what"] == "closed", 3)
+        self.assertIn("bt passkey     locked", sim.console("STATUS|bluetooth"))
+        # Locked is stored: a restart does not give the passkey another three tries.
+        sim.ok("reset")
+        self.assertIn("bt passkey     locked", sim.console("STATUS|bluetooth"))
+
+    def test_a_board_without_its_own_passkey_shows_a_new_one_for_each_pairing(self):
+        sim = self.sim
+        sim.online()
+        self.open_window()
+        sim.clear()
+        sim.bluetooth("connect")
+        shown = [t for t in sim.serial() if re.match(r"^\[BT\] passkey \d{6}$", t)]
+        self.assertEqual(len(shown), 1, sim.serial())
+        self.assertTrue(sim.bluetooth("pair", passkey=shown[0][-6:])["paired"])
+
+    def test_the_window_closes_by_itself(self):
+        sim = self.sim
+        sim.online()
+        self.open_window()
+        sim.run_until(lambda e: e["ev"] == "bluetooth" and e["what"] == "closed", 200, step=5)
+        self.assertEqual(sim.state()["bluetooth"]["window"], "closed")
+        self.assertEqual(sim.state()["ota"]["state"], "idle")
+
+
 class TestProtocol(Scenario):
     def error(self, line):
         self.sim.process.stdin.write(line + "\n")
@@ -346,7 +513,8 @@ class TestProtocol(Scenario):
         self.assertEqual(self.error('{"cmd":"fly"}'), "protocol")
         self.assertEqual(self.error('{"cmd":"button","n":7}'), "argument")
         self.assertEqual(self.error('{"cmd":"console","line":"STATUS"}'), "state")
-        self.assertEqual(self.error('{"cmd":"bluetooth"}'), "unsupported")
+        self.assertEqual(self.error('{"cmd":"bluetooth","op":"state"}'), "state")
+        self.assertEqual(self.error('{"cmd":"pi"}'), "unsupported")
         self.assertEqual(self.error('{"cmd":"cloud","op":"deploy","version":"9.9.9+0"}'), "cloud")
         self.assertEqual(self.error('{"cmd":"run","seconds":-1}'), "argument")
 

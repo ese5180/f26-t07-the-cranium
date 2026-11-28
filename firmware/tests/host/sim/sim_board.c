@@ -2,7 +2,8 @@
  * The firmware of the simulated board: the real src/ota/ota.c, src/ota/golden_promote.c, src/ui.c,
  * src/health.c and src/ota/version.c, included here as the host tests include them, to clear their
  * RAM at a restart. The console's code is linked as it is (console_cmd.c and the rest), on the fake
- * board of console_fakes.c.
+ * board of console_fakes.c. The board is built as the nRF7002 DK ships, with Bluetooth and offline
+ * mode (the Makefile's BOARD_SIM_BT_DEFINES), on the simulated Bluetooth of sim_bt.c.
  *
  * What main.c does around them is done here, in the same order and with the same decisions, and
  * says where in main.c it comes from: the boot sequence, the 1 s tick, the event queue, the UI's
@@ -26,9 +27,6 @@
 #include "sim.h"
 
 /* ---- the firmware's log, to the protocol ------------------------------------------------------ */
-
-static void sim_log(const char *module, const char *level, const char *format, ...)
-	__attribute__((format(printf, 3, 4)));
 
 #undef LOG_ERR
 #undef LOG_WRN
@@ -83,6 +81,8 @@ const char *fw_version_running_string(void);
 
 #define SIM_MODULE "main"
 
+#include "bt_offline.h"
+#include "bt_ota.h"
 #include "console.h"
 #include "console_cmd.h"
 #include "console_fakes.h"
@@ -93,6 +93,7 @@ const char *fw_version_running_string(void);
 #include "net.h"
 #include "ota_job.h"
 #include "sim_board.h"
+#include "sim_bt.h"
 
 /* ---- the board ---------------------------------------------------------------------------------- */
 
@@ -153,7 +154,7 @@ static jmp_buf *reboot_target;
 		reboot_target = outer;                                                         \
 	} while (0)
 
-static void sim_log(const char *module, const char *level, const char *format, ...)
+void sim_log(const char *module, const char *level, const char *format, ...)
 {
 	char text[512];
 	va_list args;
@@ -291,9 +292,14 @@ static bool provisioned(void)
 	return identity_settings_get() != NULL && net_has_credentials();
 }
 
-/* main.c's update_ui(), without Bluetooth. */
+/* main.c's update_ui(). */
 static void update_ui(void)
 {
+	if (bt_ota_is_open()) {
+		ui_set_state(bt_ota_ui_state());
+		return;
+	}
+
 	switch (ota_state()) {
 	case OTA_AWAITING_USER:
 		ui_set_state(UI_UPDATE_OFFERED);
@@ -327,9 +333,13 @@ static void update_ui(void)
 	}
 }
 
-/* main.c's on_button(), without Bluetooth: holding Button 2 is a factory reset. */
+/* main.c's on_button(): Bluetooth first, then holding Button 2 is a factory reset. */
 static void on_button(const struct app_event *event)
 {
+	if (bt_ota_on_button(event->button.id, event->button.long_press, event->button.physical)) {
+		return;
+	}
+
 	if (event->button.id == APP_BUTTON_2 && event->button.long_press) {
 		if (ota_state() != OTA_IDLE) {
 			LOG_WRN("Factory reset ignored while an update is in progress");
@@ -480,6 +490,8 @@ static void on_tick(void)
 	}
 
 	ota_on_tick();
+	bt_ota_on_tick();
+	bt_offline_on_tick();
 	update_ui();
 	console_cmd_tick();
 
@@ -541,6 +553,7 @@ static void clear_ram(void)
 	trial_deadline = 0;
 	watchdog_channel = -1;
 	memset(host_gpio_value, 0, sizeof(host_gpio_value));
+	sim_bt_clear_ram();
 
 	board.queue_count = 0;
 	board.queue_head = 0;
@@ -594,6 +607,7 @@ static void boot(void)
 		if (device_boot() == DEVICE_BOOT_MIGRATED) {
 			console_event("CONSOLE", "migrated: device id set to %s", device_id());
 		}
+		sim_bt_boot();
 		console_cmd_init();
 		console_event("app", "Cranium firmware %s", fw_version_running_string());
 		console_cmd_boot_box();
@@ -625,6 +639,7 @@ void sim_board_reset(void)
 	board.join_at = -1;
 	board.connect_at = -1;
 	fake_reset();
+	sim_bt_reset();
 }
 
 int sim_board_provision(const char *device)
@@ -846,6 +861,21 @@ int sim_board_console(const char *line)
 	return 0;
 }
 
+cJSON *sim_board_bluetooth(const cJSON *command, const char **error_class, char *error, size_t error_len)
+{
+	cJSON *volatile fields = NULL;
+
+	FIRMWARE(fields = sim_bt_command(command, error_class, error, error_len));
+	FIRMWARE(update_ui());
+	if (board.restart) {
+		restart();
+	}
+	if (board.running) {
+		send_output();
+	}
+	return fields;
+}
+
 void sim_board_watch_leds(bool on)
 {
 	board.watch_leds = on;
@@ -890,6 +920,7 @@ cJSON *sim_board_state(void)
 		cJSON_AddStringToObject(ota_object, "last_error", ota_last_error());
 		cJSON_AddBoolToObject(ota_object, "trial", health_trial_active());
 	}
+	cJSON_AddItemToObject(state, "bluetooth", sim_bt_state(board.running));
 	cJSON_AddItemToObject(state, "flash", sim_hal_state());
 	return state;
 }

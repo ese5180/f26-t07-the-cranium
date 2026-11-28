@@ -367,14 +367,19 @@ $(BUILD)/console_sim_fault: console_sim.c $(CONSOLE_SOURCES) $(ZEPHYR_BASE)/lib/
 # scenarios (sim/test_board_sim.py); `make test` only builds it.
 SIM_DIR := sim
 BOARD_SIM_SOURCES := $(SIM_DIR)/board_sim.c $(SIM_DIR)/sim_board.c $(SIM_DIR)/sim_hal.c $(SIM_DIR)/sim_cloud.c \
-	$(SIM_DIR)/sim_image.c $(filter-out $(SRC)/ota/version.c,$(CONSOLE_SOURCES)) $(SRC)/ota/ota_job.c \
-	$(SRC)/ota/ota_outcome.c $(SRC)/ota/image_compat.c $(SRC)/ota/image_compat_slot.c \
-	$(SRC)/policy/golden_job_policy.c $(GOLDEN_SRC)/golden_record.c
-# What sim_board.c includes, which a change to has to rebuild it.
+	$(SIM_DIR)/sim_image.c $(SIM_DIR)/sim_bt.c $(filter-out $(SRC)/ota/version.c,$(CONSOLE_SOURCES)) \
+	$(SRC)/ota/ota_job.c $(SRC)/ota/ota_outcome.c $(SRC)/ota/image_compat.c $(SRC)/ota/image_compat_slot.c \
+	$(SRC)/policy/golden_job_policy.c $(GOLDEN_SRC)/golden_record.c $(SRC)/policy/bt_ota_policy.c \
+	$(SRC)/policy/bt_passkey_policy.c $(SRC)/policy/bt_offline_policy.c
+# What sim_board.c and sim_bt.c include, which a change to has to rebuild them.
 BOARD_SIM_INCLUDED := $(SRC)/ota/ota.c $(SRC)/ota/golden_promote.c $(SRC)/ui.c $(SRC)/health.c $(SRC)/ota/version.c \
-	$(wildcard $(SIM_DIR)/*.h) $(SIM_DIR)/stubs/zephyr/drivers/flash.h
-BOARD_SIM_FLAGS := $(WARNINGS) $(CONSOLE_DEFINES) -DBOARD_SIM=1 -I. -I$(SIM_DIR) -I$(SIM_DIR)/stubs \
-	-I$(GOLDEN_SRC)
+	$(SRC)/bt/bt_passkey.c $(wildcard $(SIM_DIR)/*.h) $(SIM_DIR)/stubs/zephyr/drivers/flash.h
+# The nRF7002 DK as it ships (sysbuild.conf, bt_ota.conf): updates over Bluetooth, offline mode and with
+# it the board's own passkey, on the simulated Bluetooth of sim/sim_bt.c.
+BOARD_SIM_BT_DEFINES := $(PASSKEY_DEFINES) -DCONFIG_APP_BT_OFFLINE=1 -DCONFIG_APP_BT_OTA_WINDOW_SECONDS=180 \
+	-DCONFIG_APP_BT_OTA_TRIAL_MIN_SECONDS=60
+BOARD_SIM_FLAGS := $(WARNINGS) $(CONSOLE_DEFINES) $(BOARD_SIM_BT_DEFINES) -DBOARD_SIM=1 -I. -I$(SIM_DIR) \
+	-I$(SIM_DIR)/stubs -I$(GOLDEN_SRC)
 
 $(BUILD)/board_sim: $(BOARD_SIM_SOURCES) $(BOARD_SIM_INCLUDED) $(CONSOLE_HEADERS) $(BUILD)/cJSON.o $(BUILD)/base64.o
 	@mkdir -p $(BUILD)
@@ -382,7 +387,7 @@ $(BUILD)/board_sim: $(BOARD_SIM_SOURCES) $(BOARD_SIM_INCLUDED) $(CONSOLE_HEADERS
 
 .PHONY: sim
 sim: $(BUILD)/board_sim
-	BOARD_SIM=$(BUILD)/board_sim python3 $(SIM_DIR)/test_board_sim.py
+	BOARD_SIM=$(BUILD)/board_sim BOARD_SIM_VERSION=$(SRC)/../VERSION python3 $(SIM_DIR)/test_board_sim.py
 ifndef SIM_SRC
 	-@python3 $(SIM_DIR)/wasm_stamp.py check $(WASM_STAMP)
 endif
