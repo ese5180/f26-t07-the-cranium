@@ -44,12 +44,13 @@ repository.
 ```sh
 git fetch origin &&
   commit=$(git rev-parse --verify "origin/main^{commit}") &&
-  git merge-base --is-ancestor origin/prod "$commit" && echo "prod can move to $commit" &&
+  git merge-base --is-ancestor "$commit" origin/main && git merge-base --is-ancestor origin/prod "$commit" &&
+  echo "$commit is on main, and prod can move to it" &&
   git worktree prune &&
   { git worktree add --detach ../cranium-prod "$commit" 2>/dev/null ||
     { git -C ../cranium-prod fetch -q origin && git -C ../cranium-prod switch --detach "$commit"; }; } &&
   cd ../cranium-prod && [ "$(git rev-parse HEAD)" = "$commit" ] && echo "../cranium-prod is at it" &&
-  [ -z "$(git status --porcelain -- cloud firmware/keys)" ] && echo "cloud/ and firmware/keys/ are clean" &&
+  [ -z "$(git status --porcelain --untracked-files=all -- cloud firmware/keys)" ] && echo "cloud/ and firmware/keys/ are clean" &&
   echo "console $(cat cloud/VERSION); newest tag $(git ls-remote --tags --refs --sort=-v:refname origin 'console-v*' | head -1 | sed 's#.*/##')" &&
   (cd cloud/api && node --test) && (cd cloud/web && node --test) && echo "the tests pass" &&
   AWS_PROFILE=cranium aws sts get-caller-identity > /dev/null && echo "signed in"
@@ -60,10 +61,15 @@ of it has to pass, and the console's version has to be newer than the newest tag
 pastes the same into bash and into any zsh, which takes a `#` after a command for a word unless `interactivecomments`
 is set.
 
-- To stop short of the newest commit of `main`, put an older reviewed commit of `main` in place of `origin/main`.
+- To stop short of the newest commit of `main`, put an older commit of `main` in place of `origin/main`: its id on
+  `main`, not a pull request's head, since a rebase-merge gives the commits new ids. The block stops when it is not
+  on `main`.
 - `git worktree prune` forgets a `../cranium-prod` that was deleted by hand. The two lines after it make the worktree the
   first time and move it after that. `../cranium-prod` can also be a separate clone instead of a worktree: the same two
-  lines move it. Any other checkout works too, detached at `$commit` and clean.
+  lines move it. Any other checkout works too, detached at `$commit` and clean, as long as its `origin` is the
+  repository on GitHub. In a clone of your main clone, step 3 would push `prod` and the tag to that main clone (once it
+  has a `prod` branch, which `git switch prod` makes), `cloud/deploy.sh` would check against it, and GitHub's `prod`
+  would stay behind what is live.
 - The tests are the ones `cloud/deploy.sh` runs first.
 - The results go into the deploy package, with `$commit`.
 
@@ -74,6 +80,7 @@ is set.
 ```sh
 commit=$(git rev-parse --verify "${commit:?set commit to the commit in the package first}^{commit}") &&
   [ "$(git rev-parse HEAD)" = "$commit" ] &&
+  git fetch -q origin && git merge-base --is-ancestor "$commit" origin/main &&
   git push origin "$commit:prod" &&
   AWS_PROFILE=cranium AWS_REGION=us-east-1 cloud/deploy.sh &&
   AWS_PROFILE=cranium AWS_REGION=us-east-1 cloud/smoke.sh &&
@@ -82,20 +89,24 @@ commit=$(git rev-parse --verify "${commit:?set commit to the commit in the packa
 ```
 
 In a new shell, set `commit` to the package's commit first (`commit=<the commit in the package>`). The block stops
-before `prod` moves when `commit` is not set, does not name a commit, or is not what is checked out: an empty `commit`
-would otherwise make the push `git push origin :prod`, which deletes `prod`. The lines are joined, so the tag is made
-only after a good deploy and smoke test. When `cloud/deploy.sh` or `cloud/smoke.sh` fails, nothing is tagged and `prod`
-has already moved: see [Rolling back](#rolling-back).
+before `prod` moves when `commit` is not set, does not name a commit, is not what is checked out, or is not on `main`:
+an empty `commit` would otherwise make the push `git push origin :prod`, which deletes `prod`, and a commit that is not
+on `main` would leave `prod` where only a force push takes it back. The lines are joined, so the tag is made only after
+a good deploy and smoke test. When `cloud/deploy.sh` or `cloud/smoke.sh` fails, nothing is tagged and `prod` has
+already moved: see [Rolling back](#rolling-back).
 
 - `prod` moves after the approval and after every check that can be made on the commit before it, and right before
   `cloud/deploy.sh`, which needs the commit to be on `prod` already.
 - The push to `prod` is refused unless it is a fast-forward. A fast-forward could still bring a commit that is not on
-  `main` (a branch made from `prod`'s tip), so `cloud/deploy.sh` also checks that the commit is on `main`.
+  `main` (a branch made from `prod`'s tip), so the block checks that the commit is on `main` before it pushes, and
+  `cloud/deploy.sh` checks it again.
 - `cloud/deploy.sh` checks that the commit checked out is on `prod` (its tip, or an older commit of it to roll back)
-  and on `main`, with `cloud/` and `firmware/keys/` as committed: a changed or an untracked file there stops it, an
-  ignored one (`cloud/.deploy/`, the generated JSON) does not. It deploys nothing otherwise. A copy with no git (an
-  unpacked archive) cannot be checked and deploys with a warning. `CRANIUM_DEPLOY_ANY_COMMIT=1` skips the check, for an
-  emergency the owner asked for.
+  and on `main`, with `cloud/` and `firmware/keys/` as committed: a changed or an untracked file there stops it, even
+  with git set to hide untracked files, and so does an ignored one in what is packaged (`cloud/api/src/`,
+  `cloud/web/src/`, `cloud/infra/`), apart from the JSON it writes itself; `cloud/.deploy/` does not. It deploys
+  nothing otherwise. A copy with no git (an unpacked archive) cannot be checked and deploys with a warning; a `.git`
+  that is not a checkout of its own stops it. `CRANIUM_DEPLOY_ANY_COMMIT=1` skips the check, for an emergency the owner
+  asked for. A commit from before this check (a branch older than it) runs its own `cloud/deploy.sh`, which has none.
 - The `console-v<version>` tag goes on the `prod` commit that was deployed, with the package's summary as its message.
   Tags are only added, never moved. Only tag a version that is newer than the last deployed one.
 - A tag deploys nothing while GitHub Actions stays off ([`docs/ci.md`](ci.md)). The Deploy console workflow, which as it
@@ -124,12 +135,19 @@ commit of `prod` (`git switch --detach <older prod commit>`, then `cloud/deploy.
 prod deploy. `prod` itself is not moved back, so until the fix goes out its tip is newer than what is live. The same
 holds when a deploy fails after `prod` was moved: fix forward.
 
+## Outside the flow
+
+`cloud/trail.sh` deploys the `cranium-trail` stack, the account's record of what is done in it
+([cloud/README.md](../cloud/README.md#an-account-record)), from any checkout, with no `prod` check. It holds no console
+code and nothing a board or a customer sees, so it is not part of a prod deploy; the owner runs it to set up or change
+the record.
+
 ## Open, for the owner to decide
 
 - **Protecting `prod` on GitHub.** The fast-forward rule is git's, on the client: `prod` has no branch protection or
   ruleset on GitHub, so a force push or a delete would go through. A ruleset on `prod` that blocks force pushes and
   deletion (free on a public repository) would hold it on the server as well. It is a repository setting, so the owner
-  decides it; until then, `cloud/deploy.sh`'s check is what refuses a commit that is not on `main`.
+  decides it; until then, the checks in step 3 and in `cloud/deploy.sh` are what refuse a commit that is not on `main`.
 - **The Deploy console workflow.** GitHub Actions is off ([`docs/ci.md`](ci.md)). If the workflow is ever turned on
   again, it has to follow the rules above: no start on a tag push or a merge, only a run on `prod` that the owner starts
   after approving the package. That means removing its tag start under `.github/`, and adding `refs/heads/prod` to its
