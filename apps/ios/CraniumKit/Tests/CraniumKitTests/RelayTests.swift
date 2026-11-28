@@ -170,7 +170,16 @@ private func hex(_ text: String) -> Data {
     @Test func anUpperCaseHostFromTheBoardIsTakenLowerCased() {
         let pump = RelayPump(expectedThing: thing, endpoint: host)
         _ = pump.fromBoard(helloFrame(thing))
-        #expect(pump.fromBoard(openFrame(host.uppercased())) == [.connect(host: host.uppercased(), port: 8883)])
+        // TCP goes to the configured endpoint itself, not to the board's spelling of it.
+        #expect(pump.fromBoard(openFrame(host.uppercased())) == [.connect(host: host, port: 8883)])
+        #expect(pump.state == .connecting(thing: thing, host: host))
+
+        // A KELVIN SIGN lower-cases to "k": the name checked, and the one connected to, is the endpoint's.
+        let withK = "k1b2c3d4e5f6g7-ats.iot.us-east-1.amazonaws.com"
+        let kelvin = RelayPump(expectedThing: thing, endpoint: withK)
+        _ = kelvin.fromBoard(helloFrame(thing))
+        #expect(kelvin.fromBoard(openFrame("\u{212A}1b2c3d4e5f6g7-ats.iot.us-east-1.amazonaws.com")) ==
+                [.connect(host: withK, port: 8883)])
     }
 
     /// A board whose HELLO named another one is left alone for a minute; any other board, at once.
