@@ -188,10 +188,11 @@ export function resolveBoard({ shadow = null, attributes = null } = {}) {
   const said = boardFromShadow(shadow);
   const registered = boardFromAttributes(attributes);
   if (said !== null) return { type: said, from: 'board', said, registered };
-  if (registered !== null) return { type: registered, from: 'thing', said, registered };
-  // A type this console does not know matches nothing, rather than passing for the default.
+  // A type this console does not know matches nothing, rather than passing for the default. What the
+  // board says still comes before its thing, as in handlers/fleet.mjs.
   const saidUnknown = unknownType(own(own(own(own(shadow, 'state'), 'reported'), 'diag'), 'board'));
   if (saidUnknown !== null) return { type: saidUnknown, from: 'board', said, registered };
+  if (registered !== null) return { type: registered, from: 'thing', said, registered };
   const registeredUnknown = unknownType(own(attributes, 'board'));
   if (registeredUnknown !== null) return { type: registeredUnknown, from: 'thing', said, registered };
   return { type: DEFAULT_BOARD, from: 'default', said, registered };
