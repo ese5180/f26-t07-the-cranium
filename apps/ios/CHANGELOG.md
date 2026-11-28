@@ -4,6 +4,12 @@ One entry per version, newest first. The version is `MARKETING_VERSION` in `apps
 `CURRENT_PROJECT_VERSION` counts the versions); each is tagged `ios-v<version>` on its commit. The two phone apps keep the
 same numbers for the same features. The first paragraph of an entry is what the console's Apps page shows.
 
+## 0.9.8
+
+Crashes and hourly metrics from the board itself (console 2.32.0 and later, boards on firmware 1.22.0): an issue's timeline shows a crash's registers and the addresses it was called from, and a board's Vitals show what the board counts every hour (time on AWS IoT and Wi-Fi, Wi-Fi drops, reconnects, reports not sent, CPU and supply voltage), with a chart of each hour of the last 7 days. (build 47)
+
+Nothing of the app changed but its version and the web bundle it carries: the pages are the console's.
+
 ## 0.9.6
 
 One board type (console 2.31.2 and later): the nRF5340 DK is set aside, and the pages no longer mark a board as "Bluetooth only". The console's refusal for such a board is gone from the activity log's words. (build 45)

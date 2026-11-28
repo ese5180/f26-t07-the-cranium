@@ -70,6 +70,7 @@ The cloud is one AWS SAM stack (`cloud/infra/template.yaml`): an HTTP API, AWS I
 | Memfault page | Crashes and metrics from Memfault inside the console | 2.x | `memfault`, `docs/memfault.md` | Nav label: Crashes |
 | Issues (our own) | Crashes, faults and stuck restarts grouped by signature from the boards' own events: counts, boards, versions, fixed and regressed | 2.30.3 | `cloud/api/src/lib/issues.mjs`, `handlers/issues.mjs`, `issues-page.js`, `docs/own-observability.md` | Needs only restart events with a reason; a fault's function or address joins the signature when the firmware sends it |
 | Vitals (our own) | Crash-free boards, connected time and the share on the newest release over 7, 30 or 90 days, by day, board and version (cohorts); a board's days with its signal, lowest free heap and longest uptime | 2.31.0 | `cloud/api/src/lib/vitals.mjs`, `handlers/vitals.mjs`, `vitals-page.js`, `docs/own-observability.md` | From the events and samples boards already send; samples are kept 7 days, so signal and memory reach back a week |
+| Crashes and hourly metrics from the board (our own) | A board's own crash record becomes one fault event per crash, grouped by reason and address on the version that crashed, with its registers and return addresses on the issue; its hourly heartbeat line is kept 90 days and a board's Vitals sum and chart it | 2.32.0 | `cloud/api/src/lib/crash.mjs`, `lib/metrics.mjs`, `handlers/vitals.mjs`, `issues-page.js`, `vitals-page.js`, `docs/own-observability.md` | Boards need firmware 1.22.0; no new topic or rule, the shadow and the board log carry both; function names need the release's symbols (stage 4) |
 | Diagnostics and serial console | Read a board's diagnostics; talk to it over USB from the browser | 2.x | `diagnostics`, `serial` | Web Serial in Chrome, native serial in apps |
 | Board setup | First-time setup of an nRF7002 DK over USB | 2.x | `setup`, `docs/new-board-setup.md` | Guided, step by step |
 | Bluetooth update | Send a release to a board from a phone or laptop over BLE | 2.x | `bluetooth` | Passkey relayed through the console |
@@ -187,6 +188,7 @@ Each feature as it lands, newest first. Earlier features are in the sections abo
 
 | Date | Feature | Version | PR |
 | --- | --- | --- | --- |
+| 2026-11-28 | Our own crashes and hourly metrics from the board: fault events into Issues with their registers, the hourly heartbeat on a board's Vitals | console 2.32.0, apps 0.9.8, desktop 0.1.21 | #342 |
 | 2026-11-28 | Our own crash record and hourly heartbeat line from the board (stage 3 of our own Memfault; draft, not yet on a board) | firmware 1.22.0 | #342 |
 | 2026-11-27 | The nRF5340 DK put on ice: its board files, Bluetooth-only mode, tools, tests, board type and words leave `main`; the open draft PR "Bring back the nRF5340 DK" and the tag `archive/nrf5340dk` keep them | console 2.31.2, apps 0.9.6, desktop 0.1.20 | #314 |
 | 2026-11-26 | Local CI: `scripts/ci/local-ci.sh` runs the workflows' checks on a teammate's computer, picked by the changed files, and sets the `local-ci` commit status (GitHub Actions off) | — | #312 |

@@ -7,6 +7,17 @@ everything, the middle only for something big, never the first (docs/versions.md
 have been 1.11.0. The first paragraph of an entry is what the console shows under "What's new". Versions before 1.9.1
 were given later, from the history; each names its commit.
 
+## 2.32.0
+
+Our own crashes and hourly metrics, from the board itself: stage 3 of our own Memfault. A board on firmware 1.22.0 keeps a small record of its last crash and sends it with its boot diary; each new crash becomes an issue under Crashes, grouped by its reason and address on the version that crashed, and its timeline shows the registers and the addresses it was called from. Every hour the board also sends what it counted itself, and a board's Vitals show it: time on AWS IoT and on Wi-Fi, Wi-Fi drops, reconnects, reports not sent, CPU and supply voltage, with a chart of each hour of the last 7 days.
+
+- The crash (`lib/crash.mjs`): the shadow's `crash`, `{ f, boot, v, why, r }` in numbers, read into its version, reason and registers in hex. A crash is new when its boot, version or pc differ from the shadow's before: then one `restart` event, what `fault`, with `reason`, `pc`, `lr`, `sp`, `cfsr`, `far`, `frames`, `boot` and `version` (`lib/events.mjs`). The text says the fault in words from the CFSR ("a usage fault (an undefined instruction) at 0x1a2b4 on 1.22.0+0, boot 12").
+- Issues (`lib/issues.mjs`): a fault takes the version its record names, also when it is reported after an update or by an older image the bootloader put back. Its signature is `fault:<reason>@<pc>/<version>` until the console has the release's symbols. An occurrence carries `fault` with the registers; `issues-page.js` draws them under the line.
+- The heartbeat (`lib/metrics.mjs`): the board log's `metrics` line, `1 <17 values>`, is read by position and kept as `M#<time>` in the events table for 90 days, never as a log line; it has its claim like a line. An empty counter is 0, an empty reading unknown. The Database page lists it as Hourly metrics.
+- `GET /api/vitals/{thing}` adds `heartbeat` (the window's heartbeats in sum: hours, the shares on AWS IoT and Wi-Fi, drops, reconnects, reports, highest CPU, least timer stack, supply), `heartbeats` (each hour of the last 7 days) and `heartbeatsUnread`: one more Query of the board's `M#` items.
+- `vitals-page.js`: a board's page has the card "Every hour, from the board", with its tiles and four charts by the hour; without heartbeats it names the firmware that sends them.
+- Nothing in `cloud/infra`: the line comes on the board log's topic and the crash in the shadow, which the rules already take. Apps 0.9.8 (iPhone build 47, Android versionCode 45) and desktop 0.1.21 carry the web bundle; no page is new.
+
 ## 2.31.2
 
 The console knows one board type again, the nRF7002 DK: the nRF5340 DK is set aside. An image built for the nRF5340 DK is refused when it is uploaded, as any type the console does not know, and every registration through the console needs the board's certificate signing request. The "Bluetooth only" board is gone from the pages: its badge, filter and count on Devices, its tile and count on the Overview, its reason on the Map, its row on Vitals and its line in the weekly report. No registered board and no release is of that type, so what the fleet shows does not change.
