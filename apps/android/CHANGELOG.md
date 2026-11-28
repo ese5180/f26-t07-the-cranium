@@ -4,6 +4,12 @@ One entry per version, newest first. The version is `craniumVersionName` in `app
 `craniumVersionCode` counts the versions); each is tagged `android-v<version>` on its commit. The two phone apps keep the
 same numbers for the same features. The first paragraph of an entry is what the console's Apps page shows.
 
+## 0.9.8
+
+Board setup and the Serial console with two DKs on the phone's USB cable (a hub): the app now asks which board on every connect, listing the J-Links by product name and serial number, Board setup's second port included. Before, it always took the J-Link Android numbered first, so setting up board B could write the golden image, seal or firmware to board A, and after a replug the next connect could go to the other board. While the page has a port of one board open, another board is refused as busy. With one board, nothing changed: Android asks once if the app may use it. (versionCode 45)
+
+`shell/ShellUsb.kt`: every `usb.open` with more than one J-Link asks (`UsbChooser`, the dialog in `ShellScreen`) after Android's permission question for each, so the serial numbers show; a refused or cancelled choice is `cancelled`, a page left while asking opens nothing, and bytes from a line closed before never reach a port opened again under its number. `shell/AndroidUsbPorts.kt`: lists every J-Link and opens only the chosen one (its address and serial number), and a J-Link that comes off the cable closes only its own ports. Tests: `ShellUsbTest`, two fake J-Links (#348).
+
 ## 0.9.7
 
 A page of the console or the customer site always comes with its security policy. Android already answered a page's file by its own address (`/admin/index.html`, `/index.html`) with not found, so its pages never came without their Content-Security-Policy; the iPhone app now does the same. (versionCode 44)

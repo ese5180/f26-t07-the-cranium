@@ -4,6 +4,10 @@ One entry per version, newest first. The version is `MARKETING_VERSION` in `apps
 `CURRENT_PROJECT_VERSION` counts the versions); each is tagged `ios-v<version>` on its commit. The two phone apps keep the
 same numbers for the same features. The first paragraph of an entry is what the console's Apps page shows.
 
+## 0.9.8
+
+Nothing of the iPhone app changed but its version, which keeps the same number as the Android app: Android 0.9.8 asks which board on every connect when two DKs are on its USB cable (#348). An iPhone has no USB serial port for the pages. (build 47)
+
 ## 0.9.7
 
 A page of the console or the customer site always comes with its security policy. Asked for by its file's own address (`/admin/index.html`, `/index.html`) instead of its route (`/admin`, `/`), a page came whole with no Content-Security-Policy, so markup that slipped into what a page shows could have run as script with the app's sign-in. Those addresses are now not found, as on Android. (build 46)
