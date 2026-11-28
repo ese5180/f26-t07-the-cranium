@@ -402,9 +402,9 @@ test('a board that is not in the group does not exist for the console', async ()
     assert.equal(response.status, 404, thing);
     assert.equal(response.body.error.code, 'unknown_device');
   }
-  // Membership is checked before anything about the thing is read.
+  // Membership is checked before anything about the thing is read: the group's boards and the simulated ones.
   const asked = fake.methodsCalled().filter((method) => !['getUser', 'listUserGroups'].includes(method));
-  assert.deepEqual([...new Set(asked)], ['listGroupThings']);
+  assert.deepEqual([...new Set(asked)], ['listSimulatedThings', 'listGroupThings']);
 
   for (const text of [
     'cranium-00',

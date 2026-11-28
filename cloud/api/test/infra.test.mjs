@@ -1313,16 +1313,17 @@ test('provisioning through the console: the IoT actions it needs, on the boards,
   // Only the two that IAM cannot limit to a resource are on '*'.
   assert.deepEqual(actions('IssueBoardCertificates'), ['iot:CreateCertificateFromCsr', 'iot:DescribeEndpoint']);
   assert.ok(statement(role, 'IssueBoardCertificates').includes("Resource: '*'"));
-  // Nothing that makes a policy, a CA, a key pair, or deletes a thing.
-  for (const never of [
-    'iot:CreatePolicy',
-    'iot:CreateKeysAndCertificate',
-    'iot:RegisterCACertificate',
-    'iot:DeleteThing',
-    'iot:*',
-  ]) {
+  // Nothing that makes a policy, a CA or a key pair.
+  for (const never of ['iot:CreatePolicy', 'iot:CreateKeysAndCertificate', 'iot:RegisterCACertificate', 'iot:*']) {
     assert.equal(role.includes(never), false, never);
   }
+  // Simulated boards (handlers/sim.mjs): listed by attribute, and deleted, a cranium-sim-* thing and no other.
+  assert.deepEqual(actions('ListSimulatedBoards'), ['iot:ListThings']);
+  assert.ok(statement(role, 'ListSimulatedBoards').includes("Resource: '*'"));
+  assert.deepEqual(actions('DeleteSimulatedBoards'), ['iot:DeleteThing']);
+  const simulated = "'arn:${AWS::Partition}:iot:${AWS::Region}:${AWS::AccountId}:thing/cranium-sim-*'";
+  assert.ok(statement(role, 'DeleteSimulatedBoards').includes(`Resource: !Sub ${simulated}`));
+  assert.equal(role.split('iot:DeleteThing').length - 1, 1, 'iot:DeleteThing once, for simulated boards');
   const variables = block(block(template, 'ApiFn'), 'Variables', 8);
   assert.ok(variables.includes('DEVICE_POLICY: !Ref DevicePolicy'));
   const prefix = "!Sub 'https://${FirmwareBucket}.s3.${AWS::Region}.amazonaws.com/firmware/'";

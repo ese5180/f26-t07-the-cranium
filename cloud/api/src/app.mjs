@@ -103,6 +103,7 @@ import { createMemfaultHandlers } from './handlers/memfault.mjs';
 import { createMeHandlers } from './handlers/me.mjs';
 import { createPairingHandlers } from './handlers/pairing.mjs';
 import { createProvisionHandlers } from './handlers/provision.mjs';
+import { createSimulatedHandlers } from './handlers/sim.mjs';
 import { createReportHandlers } from './handlers/reports.mjs';
 import { createSetupHandlers } from './handlers/setup.mjs';
 import { createRolloutHandlers } from './handlers/rollouts.mjs';
@@ -372,6 +373,8 @@ export function createApp({
   const pairing = createPairingHandlers(context);
   // Provisioning through the console (docs/new-board-setup.md): a board registered by a release manager.
   const provision = createProvisionHandlers(context);
+  // Simulated boards (handlers/sim.mjs, docs/board-simulator.md): made and deleted from the Simulate page.
+  const simulated = createSimulatedHandlers({ ...context, devices });
   // Board setup's Wi-Fi defaults, from the stack's secret (handlers/setup.mjs).
   const setup = createSetupHandlers(context);
   const serial = createSerialHandlers(context);
@@ -434,6 +437,24 @@ export function createApp({
       maxBody: SMALL_BODY_LIMIT,
       unrecordedCodes: ['rate_limited'],
     }),
+    // Simulated boards (handlers/sim.mjs, docs/board-simulator.md): a board whose firmware runs in a tab of the
+    // Simulate page, with no certificate and outside the thing group. Anyone signed in sees them; release managers
+    // make and delete them, on record, from the website only, at most 3 each.
+    route('GET', '/api/sim/boards', simulated.list),
+    route(
+      'POST',
+      '/api/sim/boards',
+      simulated.create,
+      { action: 'sim.create', maxBody: SMALL_BODY_LIMIT, unrecordedCodes: ['too_many_simulated'] },
+      { token: false, phone: false }
+    ),
+    route(
+      'POST',
+      '/api/sim/boards/{thing}/delete',
+      simulated.remove,
+      { action: 'sim.delete', maxBody: SMALL_BODY_LIMIT },
+      { token: false, phone: false }
+    ),
     // The Wi-Fi network Board setup fills in by default (handlers/setup.mjs): a read for release managers only,
     // on record, never with an API token, never cached.
     route(

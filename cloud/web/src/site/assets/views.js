@@ -1183,6 +1183,13 @@ function card({ key, title, more, className = '' }, ...body) {
   );
 }
 
+/** A simulated board (docs/board-simulator.md) says so beside its presence: its firmware runs in a browser tab. */
+function simulatedMark(device) {
+  return device.simulated === true
+    ? badge('info', 'chip', 'Simulated', 'Its firmware runs in a browser tab, on the Simulate page')
+    : null;
+}
+
 function presence(device, now) {
   // A board that is restarting is off for the moment, whatever its last connection says.
   if (isRestarting(device)) return badge('idle', 'restart', 'Restarting');
@@ -4231,6 +4238,7 @@ export function devicesView(ctx) {
                 device.lastSeen || device.online ? null : h('p', { class: 'device-help' }, NEVER_REPORTED_HELP)
               ),
               presence(device, state.now),
+              simulatedMark(device),
               identifyButton(device, ctx, { compact: true })
             ),
             deviceFacts(device, ctx)
@@ -4453,7 +4461,7 @@ export function deviceView(ctx) {
       { class: 'split', key: 'split' },
       card(
         { key: 'state', title: 'State', className: 'device' },
-        h('div', { class: 'device-presence' }, presence(device, state.now)),
+        h('div', { class: 'device-presence' }, presence(device, state.now), simulatedMark(device)),
         deviceFacts(device, ctx, { offer, withScale: true, withHeartbeat: true })
       ),
       h(

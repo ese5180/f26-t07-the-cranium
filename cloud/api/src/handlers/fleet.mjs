@@ -185,7 +185,8 @@ export function createFleetHandlers(
    * Device its shadow makes (lib/shadow.mjs), in thing order.
    */
   async function boards({ only = null } = {}) {
-    const registered = await devices.groupThings();
+    // The fleet's own boards; a simulated board only where it was picked by hand (lib/simulated.mjs).
+    const registered = only === null ? await devices.fleetThings() : await devices.groupThings();
     const things = only === null ? registered : registered.filter((thing) => only.includes(thing));
     const [shadows, seen, named] = await Promise.all([
       devices.loadShadows(things),
