@@ -62,6 +62,8 @@ class RelayLink(
     private val context: Context,
     private val scope: CoroutineScope,
     private val thing: String?,
+    /** The name the board the person picked advertises (`Cranium-XXXX`), null for any board. */
+    private val bluetoothName: String?,
     private val endpoint: String,
     private val onStatus: (Status) -> Unit,
 ) {
@@ -129,8 +131,12 @@ class RelayLink(
                 val callback = object : ScanCallback() {
                     override fun onScanResult(callbackType: Int, result: ScanResult) {
                         val address = result.device.address
+                        // Only the board the person picked, by the name it advertises, before any pairing: pairing
+                        // comes before HELLO, and a passkey typed for one board counts on another's lock.
+                        val advertised = result.scanRecord?.deviceName ?: runCatching { result.device.name }.getOrNull()
+                        val named = RelayCandidates.isNamed(advertised, bluetoothName)
                         val allowed = synchronized(rule) { rule.mayTry(address, System.currentTimeMillis()) }
-                        if (address in tried || !allowed || !waiting.isActive) return
+                        if (address in tried || !allowed || !named || !waiting.isActive) return
                         scanner.stopScan(this)
                         waiting.resume(result.device)
                     }

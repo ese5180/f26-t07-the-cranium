@@ -303,5 +303,12 @@ class RelayCandidates {
 
     companion object {
         const val WRONG_BOARD_MS = 60_000L
+
+        /**
+         * Whether a board advertising as [advertised] is the one the person named (`Cranium-` and four hex digits),
+         * exactly; null takes any board. Asked before connecting: the pairing comes before HELLO, and a passkey
+         * typed for one board counts as a wrong one on another's lock.
+         */
+        fun isNamed(advertised: String?, wanted: String?): Boolean = wanted == null || advertised == wanted
     }
 }

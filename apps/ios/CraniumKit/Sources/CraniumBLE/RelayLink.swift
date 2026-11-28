@@ -33,6 +33,8 @@ public final class RelayLink: NSObject {
 
     private unowned let radio: BoardRadio
     private let thing: String?
+    /// The name the board the person picked advertises (`Cranium-XXXX`), nil for any board.
+    private let bluetoothName: String?
     private let endpoint: String
     private var stopped = false
 
@@ -61,9 +63,10 @@ public final class RelayLink: NSObject {
     private var pairing = false
 
     /// `endpoint`: the fleet's AWS IoT endpoint (`CraniumConfig.iotEndpoint`), the only host it connects to.
-    init(radio: BoardRadio, thing: String?, endpoint: String) {
+    init(radio: BoardRadio, thing: String?, bluetoothName: String?, endpoint: String) {
         self.radio = radio
         self.thing = thing
+        self.bluetoothName = bluetoothName
         self.endpoint = endpoint
         super.init()
     }
@@ -88,11 +91,14 @@ public final class RelayLink: NSObject {
     private func look() {
         guard !stopped else { return }
         update(state: "looking")
-        radio.startRelayScan { [weak self] found in self?.found(found) }
+        radio.startRelayScan { [weak self] found, name in self?.found(found, name: name) }
     }
 
-    private func found(_ candidate: CBPeripheral) {
+    /// Only the board the person picked, by the name it advertises, before any pairing: pairing comes before
+    /// HELLO, so this is the last point where another board costs nothing (its passkey's lock counts each try).
+    private func found(_ candidate: CBPeripheral, name: String) {
         guard !stopped, !tried.contains(candidate.identifier),
+              RelayCandidates.isNamed(name, wanted: bluetoothName),
               rule.mayTry(candidate.identifier.uuidString, at: Date()),
               !candidates.contains(where: { $0.identifier == candidate.identifier }) else { return }
         candidates.append(candidate)

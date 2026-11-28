@@ -330,6 +330,7 @@ function relayWorld({ offered = true, start = () => ({}) } = {}) {
 }
 
 const THING = 'cranium-0123456789abcdef';
+const NAME = 'Cranium-1A2B';
 
 test('the relay is there only where the app offers it', () => {
   assert.equal(relayWorld({ offered: false }).flow.relay, null);
@@ -338,12 +339,16 @@ test('the relay is there only where the app offers it', () => {
   assert.ok(w.flow.relay);
   assert.match(words(view(w)), /Bluetooth relay/);
   assert.match(words(view(w)), /Relay for this board/);
+  // Both names: the one in the cloud, and the Bluetooth name its passkey goes by.
+  assert.match(words(view(w)), /The board’s name in the cloud/);
+  assert.match(words(view(w)), /The board’s Bluetooth name/);
 });
 
 test('the relay asks for the passkey, and a failed pairing is said with the relay off', async () => {
   const w = relayWorld();
   const relay = w.flow.relay;
   relay.setWanted(THING);
+  relay.setWantedName(NAME);
   await relay.start();
 
   w.emit('ble.relay.state', { state: 'pairing', thing: THING, bytesUp: 0, bytesDown: 0, error: null });
@@ -365,8 +370,10 @@ test('the relay starts for the board named, and says when it relays', async () =
   const w = relayWorld();
   const relay = w.flow.relay;
   relay.setWanted('  Cranium-0123456789ABCDEF ');
+  relay.setWantedName(' cranium-1a2b ');
   await relay.start();
-  assert.deepEqual(w.calls.at(-1), { method: 'ble.relay.start', params: { thing: THING } });
+  // The Bluetooth name as the board advertises it: the app connects to no other board.
+  assert.deepEqual(w.calls.at(-1), { method: 'ble.relay.start', params: { thing: THING, name: NAME } });
   assert.equal(relay.relay.state, 'looking');
   assert.match(words(view(w)), /Looking for cranium-0123456789abcdef/);
 
@@ -402,12 +409,23 @@ test('a name that is not a board’s, or a busy radio, is said and nothing start
   assert.equal(w.calls.length, 0);
   assert.match(w.flow.relay.relay.problem, /cranium- and 16 letters and digits/);
 
+  // Without the board's Bluetooth name, the phone could pair with another board that offers the relay.
+  for (const name of ['', 'Cranium-1A2', 'Cranium-1A2G', 'Board-1A2B', 'Cranium-1A2B5']) {
+    w.flow.relay.setWanted(THING);
+    w.flow.relay.setWantedName(name);
+    await w.flow.relay.start();
+    assert.equal(w.calls.length, 0, name);
+    assert.match(w.flow.relay.relay.problem, /Bluetooth name too: Cranium- and four letters and digits/);
+  }
+  assert.match(words(view(w)), /Bluetooth name too/);
+
   const busy = relayWorld({
     start: () => {
       throw Object.assign(new Error('busy'), { code: 'busy' });
     },
   });
   busy.flow.relay.setWanted(THING);
+  busy.flow.relay.setWantedName(NAME);
   await busy.flow.relay.start();
   assert.equal(busy.flow.relay.relay.state, 'stopped');
   assert.match(busy.flow.relay.relay.problem, /update over Bluetooth is using the radio/);
