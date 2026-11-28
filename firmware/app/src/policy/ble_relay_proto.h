@@ -78,6 +78,15 @@ int ble_relay_open(const char *host, uint16_t port, uint8_t *out, size_t size);
 /* CLOSE in out, which has room for BLE_RELAY_HEADER_LEN + 1 bytes; its length. */
 int ble_relay_close(uint8_t reason, uint8_t *out);
 
+/*
+ * How many of len stream bytes the next DATA frame takes, so that the frame fits one SDU: sdu_max, or the
+ * phone's MTU if that is less. An MTU below mtu_min (the longest OPEN: such a channel is let go when it opens)
+ * counts as mtu_min, so an MTU the stack has not filled in yet, 0 for example, can never make the frame longer
+ * than sdu_max. Never more than BLE_RELAY_PAYLOAD_MAX; 0 only if len is 0 or sdu_max leaves no room after the
+ * header.
+ */
+size_t ble_relay_data_chunk(size_t len, uint16_t mtu, uint16_t sdu_max, uint16_t mtu_min);
+
 /* ---- reading a stream ---------------------------------------------------------------------- */
 
 enum ble_relay_item_kind {
