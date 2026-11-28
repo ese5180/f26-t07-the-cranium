@@ -505,7 +505,9 @@ export function createFirmwareHandlers({ aws, config, now, log }, { deployments,
         cancelled = result.cancelled;
         promotions = result.promotions;
         unconfirmed = result.failed;
-        // On the job of each, as CANCELED, and here; the answer and the activity log count the deployments.
+        // Each is CANCELED on its own job, logged here and counted in the activity log apart from the
+        // deployments. The answer keeps its shape, { release, cancelled }: the console's pages and apps read
+        // it exactly, and the promotions list shows each one as CANCELED.
         if (promotions.length > 0) {
           log({ level: 'info', event: 'revoke_promotions_cancelled', version: version.text, promotions });
         }
@@ -514,6 +516,7 @@ export function createFirmwareHandlers({ aws, config, now, log }, { deployments,
         failed('cancel', error);
       }
       entry.detail.cancelled = String(cancelled.length);
+      if (promotions.length > 0) entry.detail.promotions = String(promotions.length);
 
       // 4. The record again: that 2. and 3. are done, and since when. It is written
       // once, by the first request that got that far.
@@ -531,16 +534,19 @@ export function createFirmwareHandlers({ aws, config, now, log }, { deployments,
         entry.detail.incomplete = incomplete.join(' ');
         throw revokeIncomplete(version.text, incomplete, unconfirmed);
       }
-      if (!marked.ok && !enforced.ok) {
-        // Revoked before, and nothing was outstanding.
+      if (!marked.ok && !enforced.ok && cancelled.length === 0 && promotions.length === 0) {
+        // Revoked before, nothing was outstanding, and nothing was left to cancel.
         throw conflict('already_revoked', `Release ${version.text} is already revoked.`);
       }
-      // This request completed a revocation that an earlier one had begun.
-      if (!marked.ok) entry.detail.resumed = 'true';
+      // This request completed a revocation that an earlier one had begun. Or the earlier one is on record
+      // as complete, but its listing did not show a job yet (AWS does not promise that it shows one made a
+      // moment before): then this one cancelled it, and answers 200, with the deployments in `cancelled` and
+      // the promotions counted in the activity log (#346).
+      if (!marked.ok && enforced.ok) entry.detail.resumed = 'true';
 
       let release = enforced.ok ? releaseFromItem(enforced.release) : null;
       if (release === null) {
-        // Another request recorded the completion at the same moment: read what it wrote.
+        // Another request recorded the completion, at the same moment or before: read what it wrote.
         try {
           release = await findRelease(version);
         } catch (error) {
@@ -552,7 +558,11 @@ export function createFirmwareHandlers({ aws, config, now, log }, { deployments,
           });
         }
       }
-      release ??= { ...existing, status: 'revoked', revoked: { ...(existing.revoked ?? revoked), enforcedAt } };
+      release ??= {
+        ...existing,
+        status: 'revoked',
+        revoked: { ...(existing.revoked ?? revoked), enforcedAt: existing.revoked?.enforcedAt ?? enforcedAt },
+      };
       return { body: { release, cancelled } };
     },
   };

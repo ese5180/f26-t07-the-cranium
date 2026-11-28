@@ -10,6 +10,7 @@ import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { test } from 'node:test';
 
 import { objectKey, releaseFromItem, releaseKey, versionOfKey } from '../src/handlers/firmware.mjs';
+import { buildGoldenJobId } from '../src/lib/golden.mjs';
 import { loadSigningKey, parseVersion, validateImage } from '../src/lib/mcuboot.mjs';
 import { createTestConsole, fixture } from './fake-aws.mjs';
 
@@ -658,6 +659,8 @@ test('revoking marks the record, then blocks the image, then cancels deployments
 
   const response = await context.revoke('1.2.3+4', { reason: '  bricks the encoder  ' });
   assert.equal(response.status, 200);
+  // The answer's shape, which the console's pages and apps read exactly.
+  assert.deepEqual(Object.keys(response.body).sort(), ['cancelled', 'release']);
   assert.deepEqual(response.body.cancelled, [jobId]);
   assert.equal(response.body.release.status, 'revoked');
   assert.deepEqual(response.body.release.revoked, {
@@ -990,6 +993,97 @@ test('a release is revoked once', async () => {
   assert.ok(fake.methodsCalled().includes('tagFirmwareRevoked'));
   assert.equal(fake.calls.filter((call) => call.method === 'cancelJob').length, 0);
   assert.equal(fake.jobs.get(jobId).status, 'CANCELED');
+});
+
+// AWS does not promise that ListJobs shows a job created a moment earlier. A revocation that missed one
+// has written its completion all the same, so a second one finds the release revoked and complete (#346).
+// What it cancels then is a 200: its deployments in the answer's `cancelled`, its promotions counted in the
+// activity log and CANCELED on their jobs. Only with nothing to cancel is it a 409.
+
+/** Runs `request` with the job `jobId` left out of every listing, as a listing that does not show it yet. */
+async function unlisted(fake, jobId, request) {
+  const list = fake.listJobs;
+  fake.listJobs = async () => (await list()).filter((job) => job.jobId !== jobId);
+  try {
+    return await request();
+  } finally {
+    fake.listJobs = list;
+  }
+}
+
+test('a second revocation that cancels a promotion the first did not list answers 200 and logs it', async () => {
+  const context = await withReleases();
+  const { fake } = context;
+  // A golden image promotion of the release, made a moment before the revocation.
+  const promotion = buildGoldenJobId('1.2.3+4', 1, context.clock.ms, '0a1b');
+  await fake.createJob({
+    jobId: promotion,
+    things: [THING],
+    document: '{}',
+    description: '{}',
+    urlExpiresInSec: 600,
+    inProgressTimeoutMinutes: 30,
+  });
+  const first = await unlisted(fake, promotion, () => context.revoke('1.2.3+4'));
+  assert.equal(first.status, 200, JSON.stringify(first.body));
+  assert.deepEqual(first.body.cancelled, []);
+  assert.equal(fake.auditLog().at(-1).detail.promotions, undefined);
+  assert.equal(fake.device(THING).nextJob()?.jobId, promotion, 'the first revocation did not see the promotion');
+  const done = fake.releases.get(RELEASE_KEY).revoked;
+  assert.ok(done.enforcedAt);
+
+  context.advance(60_000);
+  fake.calls.length = 0;
+  const again = await context.revoke('1.2.3+4', { reason: 'another reason' });
+  assert.equal(again.status, 200, JSON.stringify(again.body));
+  assert.deepEqual(Object.keys(again.body).sort(), ['cancelled', 'release']);
+  assert.deepEqual(again.body.cancelled, []);
+  const job = fake.jobs.get(promotion);
+  assert.deepEqual([job.status, job.forceCanceled, job.reasonCode], ['CANCELED', true, 'RELEASE_REVOKED']);
+  assert.equal(fake.device(THING).nextJob(), null);
+  // The revocation on record stays the first one: who, when, why and when it was completed.
+  assert.deepEqual(fake.releases.get(RELEASE_KEY).revoked, done);
+  assert.deepEqual(again.body.release, first.body.release);
+  // On record as a request that did something, with no change to the release.
+  const entry = fake.auditLog().at(-1);
+  assert.deepEqual(
+    [entry.action, entry.outcome, entry.detail, entry.changes ?? []],
+    ['firmware.revoke', 'ok', { cancelled: '0', promotions: '1' }, []]
+  );
+
+  // With nothing left to cancel, it is revoked already.
+  const third = await context.revoke('1.2.3+4');
+  assert.equal(third.status, 409);
+  assert.equal(third.body.error.code, 'already_revoked');
+  assert.deepEqual(
+    [fake.auditLog().at(-1).outcome, fake.auditLog().at(-1).detail],
+    ['rejected', { cancelled: '0', code: 'already_revoked' }]
+  );
+});
+
+test('a second revocation that cancels a deployment the first did not list answers 200 and names it', async () => {
+  const context = await withReleases();
+  const { fake } = context;
+  const jobId = await context.deploy('1.2.3+4', [THING]);
+  const first = await unlisted(fake, jobId, () => context.revoke('1.2.3+4'));
+  assert.equal(first.status, 200, JSON.stringify(first.body));
+  assert.deepEqual(first.body.cancelled, []);
+  assert.equal(fake.execution(jobId, THING).get().status, 'QUEUED');
+  const done = fake.releases.get(RELEASE_KEY).revoked;
+
+  context.advance(60_000);
+  const again = await context.revoke('1.2.3+4');
+  assert.equal(again.status, 200, JSON.stringify(again.body));
+  assert.deepEqual(again.body.cancelled, [jobId]);
+  assert.equal(fake.execution(jobId, THING).get().status, 'CANCELED');
+  assert.deepEqual(fake.releases.get(RELEASE_KEY).revoked, done);
+  assert.deepEqual(again.body.release, first.body.release);
+  const entry = fake.auditLog().at(-1);
+  assert.deepEqual([entry.outcome, entry.detail, entry.changes ?? []], ['ok', { cancelled: '1' }, []]);
+
+  const third = await context.revoke('1.2.3+4');
+  assert.equal(third.status, 409);
+  assert.equal(third.body.error.code, 'already_revoked');
 });
 
 test('two revocations at the same moment end as one', async () => {

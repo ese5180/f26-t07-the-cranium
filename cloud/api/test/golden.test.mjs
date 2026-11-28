@@ -97,6 +97,29 @@ async function revokedWhileMade(fake, request) {
   }
 }
 
+/**
+ * Runs `request` with the release 1.19.3+0 revoked through the console just before its job is created, as in
+ * the real race: that revocation lists the jobs before this one exists, finds nothing to cancel and records
+ * itself as complete. Returns the request's answer and the revocation's.
+ */
+async function revokedThroughTheConsoleWhileMade({ fake, call, manager }, request) {
+  const create = fake.createJob;
+  let revocation = null;
+  fake.createJob = async (input) => {
+    fake.createJob = create;
+    revocation = await call('POST', `/api/firmware/${encodeURIComponent('1.19.3+0')}/revoke`, {
+      as: manager,
+      body: { reason: 'bad build' },
+    });
+    return create(input);
+  };
+  try {
+    return { response: await request(), revocation };
+  } finally {
+    fake.createJob = create;
+  }
+}
+
 function setup({ golden = true } = {}) {
   const env = { SIGNING_PUBLIC_KEY_B64: imageKeyDer.toString('base64') };
   if (golden) env.GOLDEN_PUBLIC_KEY_B64 = goldenKeyDer.toString('base64');
@@ -330,8 +353,15 @@ test('revoking a release also stops its golden promotion that a board has not ta
 
   const job = fake.jobs.get(id);
   assert.deepEqual([job.status, job.forceCanceled, job.reasonCode], ['CANCELED', true, 'RELEASE_REVOKED']);
-  // The answer's deployments are still those alone; the promotion is cancelled on its own job, as its list shows.
+  // The answer's deployments are still those alone; the promotion is counted in the activity log, and
+  // cancelled on its own job, as its list shows.
+  assert.deepEqual(Object.keys(revoked.body).sort(), ['cancelled', 'release']);
   assert.deepEqual(revoked.body.cancelled, []);
+  const entry = fake.auditLog().at(-1);
+  assert.deepEqual(
+    [entry.action, entry.outcome, entry.detail],
+    ['firmware.revoke', 'ok', { reason: 'bad build', cancelled: '0', promotions: '1' }]
+  );
   const listed = await call('GET', '/api/golden/promotions', { as: manager });
   assert.deepEqual(
     listed.body.promotions.map((promotion) => [promotion.id, promotion.status]),
@@ -359,15 +389,22 @@ test('a release revoked while its promotion is being created wins', async () => 
 });
 
 test('a promotion whose own cancel is throttled says so with its id, and revoking again stops it', async () => {
-  const { release, uploadRecord, recordFor, promote, call, fake, manager } = setup();
+  const context = setup();
+  const { release, uploadRecord, recordFor, promote, call, fake, manager } = context;
   await release('1.19.3+0');
   await uploadRecord('1.19.3+0', recordFor('1.19.3+0', 1));
   const cancel = fake.cancelJob;
   fake.cancelJob = async () => {
     throw Object.assign(new Error('CancelJob: Rate exceeded'), { name: 'AwsError', code: 'throttled' });
   };
-  const response = await revokedWhileMade(fake, () => promote('1.19.3+0', [THING]));
+  const { response, revocation } = await revokedThroughTheConsoleWhileMade(context, () => promote('1.19.3+0', [THING]));
   fake.cancelJob = cancel;
+
+  // The revocation saw no job and is on record as complete.
+  assert.equal(revocation.status, 200, JSON.stringify(revocation.body));
+  assert.deepEqual(revocation.body.cancelled, []);
+  const done = fake.releases.get(releaseKey(parseVersion('1.19.3+0'))).revoked;
+  assert.ok(done.enforcedAt);
 
   const [job] = [...fake.jobs.values()];
   assert.equal(response.status, 500, JSON.stringify(response.body));
@@ -377,13 +414,21 @@ test('a promotion whose own cancel is throttled says so with its id, and revokin
   // Still live: nothing else has cancelled it.
   assert.equal(fake.device(THING).nextJob()?.jobId, job.jobId);
 
+  // Revoking again, as the promoter was told, stops it and says so.
   const again = await call('POST', `/api/firmware/${encodeURIComponent('1.19.3+0')}/revoke`, {
     as: manager,
     body: { reason: 'bad build' },
   });
   assert.equal(again.status, 200, JSON.stringify(again.body));
+  assert.deepEqual(again.body.cancelled, []);
   assert.equal(fake.jobs.get(job.jobId).status, 'CANCELED');
   assert.equal(fake.device(THING).nextJob(), null);
+  assert.deepEqual(fake.releases.get(releaseKey(parseVersion('1.19.3+0'))).revoked, done);
+  const entry = fake.auditLog().at(-1);
+  assert.deepEqual(
+    [entry.action, entry.target, entry.outcome, entry.detail],
+    ['firmware.revoke', '1.19.3+0', 'ok', { cancelled: '0', promotions: '1' }]
+  );
 });
 
 test('a promotion whose own cancel is refused never says it was cancelled', async () => {
