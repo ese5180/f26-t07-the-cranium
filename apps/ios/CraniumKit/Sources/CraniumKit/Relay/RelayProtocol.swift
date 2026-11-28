@@ -47,15 +47,12 @@ public enum RelayProtocol {
         return out
     }
 
-    /// Whether the app may open TCP to this host and port for a board: AWS IoT's ATS data endpoint, in the
-    /// region this app is configured for, on 8883. No endpoint is written into the app; a board, or anything
-    /// that says it is one, cannot use the phone to reach anywhere else.
-    public static func allowed(host: String, port: UInt16, region: String) -> Bool {
-        guard port == Self.port, !region.isEmpty, region.range(of: "^[a-z0-9-]{1,32}$", options: .regularExpression) != nil
-        else { return false }
-        // \\z, not $: ICU's $ also matches before a final newline, which Kotlin's matches() refuses.
-        let pattern = "^[a-z0-9]{1,64}-ats\\.iot\\.\(NSRegularExpression.escapedPattern(for: region))\\.amazonaws\\.com\\z"
-        return host.range(of: pattern, options: .regularExpression) != nil
+    /// Whether the app may open TCP to this host and port for a board: exactly the fleet's AWS IoT endpoint
+    /// from the app's configuration (`CraniumConfig.iotEndpoint`), on 8883. No endpoint is written into the
+    /// app; a board, or anything that says it is one, cannot use the phone to reach anywhere else, another
+    /// AWS IoT endpoint in the same region included.
+    public static func allowed(host: String, port: UInt16, endpoint: String) -> Bool {
+        port == Self.port && !endpoint.isEmpty && host == endpoint
     }
 }
 

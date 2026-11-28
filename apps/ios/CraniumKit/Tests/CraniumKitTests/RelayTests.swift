@@ -80,21 +80,24 @@ private func hex(_ text: String) -> Data {
         #expect(messages.map { if case .data(let d) = $0 { return d.count } else { return -1 } } == [240, 240, 20])
     }
 
-    @Test func onlyAWSIoTInTheAppsRegionOn8883() {
-        let ok = "a1b2c3d4e5f6g7-ats.iot.us-east-1.amazonaws.com"
-        #expect(RelayProtocol.allowed(host: ok, port: 8883, region: "us-east-1"))
-        #expect(!RelayProtocol.allowed(host: ok, port: 443, region: "us-east-1"))
-        #expect(!RelayProtocol.allowed(host: ok, port: 8883, region: "eu-west-1"))
-        #expect(!RelayProtocol.allowed(host: ok, port: 8883, region: ""))
-        #expect(!RelayProtocol.allowed(host: "a1b2-ats.iot.us-east-1.amazonaws.com.example.net", port: 8883, region: "us-east-1"))
-        #expect(!RelayProtocol.allowed(host: "a1b2.iot.us-east-1.amazonaws.com", port: 8883, region: "us-east-1"))
-        #expect(!RelayProtocol.allowed(host: "example.com", port: 8883, region: "us-east-1"))
-        #expect(!RelayProtocol.allowed(host: "a1b2-ats.iot.us-east-1xamazonaws.com", port: 8883, region: "us-east-1"))
-        #expect(!RelayProtocol.allowed(host: ok, port: 8883, region: "us-east-1|.*"))
-        // End of input only: ICU's $ alone would let a final newline through.
-        #expect(!RelayProtocol.allowed(host: ok + "\n", port: 8883, region: "us-east-1"))
-        // The rule is for lower case; the pump lower-cases what the board says before it asks.
-        #expect(!RelayProtocol.allowed(host: ok.uppercased(), port: 8883, region: "us-east-1"))
+    @Test func onlyTheFleetsOwnEndpointOn8883() {
+        let own = "a1b2c3d4e5f6g7-ats.iot.us-east-1.amazonaws.com"
+        #expect(RelayProtocol.allowed(host: own, port: 8883, endpoint: own))
+        #expect(!RelayProtocol.allowed(host: own, port: 443, endpoint: own))
+        // Another AWS IoT endpoint in the same region, which the old rule of the region's form let through.
+        #expect(!RelayProtocol.allowed(host: "z9y8x7w6v5u4t3-ats.iot.us-east-1.amazonaws.com", port: 8883, endpoint: own))
+        #expect(!RelayProtocol.allowed(host: "a1b2c3d4e5f6g7-ats.iot.eu-west-1.amazonaws.com", port: 8883, endpoint: own))
+        #expect(!RelayProtocol.allowed(host: "a1b2c3d4e5f6g7.iot.us-east-1.amazonaws.com", port: 8883, endpoint: own))
+        #expect(!RelayProtocol.allowed(host: own + ".example.net", port: 8883, endpoint: own))
+        #expect(!RelayProtocol.allowed(host: "x." + own, port: 8883, endpoint: own))
+        #expect(!RelayProtocol.allowed(host: own + ".", port: 8883, endpoint: own))
+        #expect(!RelayProtocol.allowed(host: own + "\n", port: 8883, endpoint: own))
+        #expect(!RelayProtocol.allowed(host: "example.com", port: 8883, endpoint: own))
+        // No endpoint configured: nowhere.
+        #expect(!RelayProtocol.allowed(host: own, port: 8883, endpoint: ""))
+        #expect(!RelayProtocol.allowed(host: "", port: 8883, endpoint: ""))
+        // Exact; the pump lower-cases what the board says before it asks.
+        #expect(!RelayProtocol.allowed(host: own.uppercased(), port: 8883, endpoint: own))
     }
 }
 
@@ -116,7 +119,7 @@ private func hex(_ text: String) -> Data {
     }
 
     func relaying() -> RelayPump {
-        let pump = RelayPump(expectedThing: thing, region: "us-east-1")
+        let pump = RelayPump(expectedThing: thing, endpoint: host)
         _ = pump.fromBoard(helloFrame(thing))
         _ = pump.fromBoard(openFrame(host))
         _ = pump.serverConnected()
@@ -124,7 +127,7 @@ private func hex(_ text: String) -> Data {
     }
 
     @Test func aStreamFromHelloToClose() {
-        let pump = RelayPump(expectedThing: thing, region: "us-east-1")
+        let pump = RelayPump(expectedThing: thing, endpoint: host)
         #expect(pump.fromBoard(helloFrame(thing)).isEmpty)
         #expect(pump.state == .ready(thing: thing))
         #expect(pump.fromBoard(openFrame(host)) == [.connect(host: host, port: 8883)])
@@ -149,14 +152,14 @@ private func hex(_ text: String) -> Data {
     }
 
     @Test func anotherBoardIsLetGo() {
-        let pump = RelayPump(expectedThing: thing, region: "us-east-1")
+        let pump = RelayPump(expectedThing: thing, endpoint: host)
         #expect(pump.fromBoard(helloFrame("cranium-ffffffffffffffff")) == [.closeChannel])
         #expect(pump.state == .ended("That is another board."))
         #expect(pump.wrongBoard)
         #expect(pump.fromBoard(openFrame(host)).isEmpty)
 
         // Only a name that is not the one asked for counts; the right board in capitals is the right board.
-        let right = RelayPump(expectedThing: thing, region: "us-east-1")
+        let right = RelayPump(expectedThing: thing, endpoint: host)
         _ = right.fromBoard(helloFrame(thing.uppercased()))
         #expect(!right.wrongBoard)
         let gone = relaying()
@@ -165,7 +168,7 @@ private func hex(_ text: String) -> Data {
     }
 
     @Test func anUpperCaseHostFromTheBoardIsTakenLowerCased() {
-        let pump = RelayPump(expectedThing: thing, region: "us-east-1")
+        let pump = RelayPump(expectedThing: thing, endpoint: host)
         _ = pump.fromBoard(helloFrame(thing))
         #expect(pump.fromBoard(openFrame(host.uppercased())) == [.connect(host: host.uppercased(), port: 8883)])
     }
@@ -184,15 +187,17 @@ private func hex(_ text: String) -> Data {
     }
 
     @Test func aHostOutsideTheRuleIsRefused() {
-        let pump = RelayPump(expectedThing: nil, region: "us-east-1")
+        let pump = RelayPump(expectedThing: nil, endpoint: host)
         _ = pump.fromBoard(helloFrame(thing))
         #expect(pump.fromBoard(openFrame("example.com")) == [.toBoard(RelayProtocol.close(.refused))])
+        // Another endpoint in the same region: refused, and the pump stays ready for the right one.
+        #expect(pump.fromBoard(openFrame("z9y8x7w6v5u4t3-ats.iot.us-east-1.amazonaws.com")) == [.toBoard(RelayProtocol.close(.refused))])
         #expect(pump.fromBoard(openFrame(host, port: 443)) == [.toBoard(RelayProtocol.close(.refused))])
         #expect(pump.state == .ready(thing: thing))
     }
 
     @Test func aFailedConnectionIsSaid() {
-        let pump = RelayPump(expectedThing: thing, region: "us-east-1")
+        let pump = RelayPump(expectedThing: thing, endpoint: host)
         _ = pump.fromBoard(helloFrame(thing))
         _ = pump.fromBoard(openFrame(host))
         #expect(pump.serverFailed() == [.toBoard(RelayProtocol.close(.connectFailed))])
@@ -204,7 +209,7 @@ private func hex(_ text: String) -> Data {
         #expect(pump.fromBoard(helloFrame(thing)) == [.closeServer, .closeChannel])
         if case .ended = pump.state {} else { Issue.record("not ended") }
 
-        let early = RelayPump(expectedThing: thing, region: "us-east-1")
+        let early = RelayPump(expectedThing: thing, endpoint: host)
         _ = early.fromBoard(helloFrame(thing))
         _ = early.fromBoard(openFrame(host))
         // DATA before OPENED.
@@ -213,7 +218,7 @@ private func hex(_ text: String) -> Data {
         let garbled = relaying()
         #expect(garbled.fromBoard(Data([0x04, 0xff, 0xff])) == [.closeServer, .closeChannel])
 
-        let newer = RelayPump(expectedThing: thing, region: "us-east-1")
+        let newer = RelayPump(expectedThing: thing, endpoint: host)
         #expect(newer.fromBoard(helloFrame(thing, version: 2)) == [.closeChannel])
     }
 
