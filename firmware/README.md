@@ -1655,7 +1655,7 @@ its serial port, so it keeps one 6-digit passkey, which provisioning draws and t
 
 - It is in TF-M's protected storage, encrypted with a key derived from the hardware unique key, as the other secrets of a
   board are. It is read out for a window, and wiped from memory when the window closes. Nothing shows it: `STATUS|bluetooth`
-  says `set`, the console says `pairing with the board's own passkey, which the console has`, and a factory reset or
+  says `set`, the console says `pairing with the board's own passkey: it is never shown here`, and a factory reset or
   `BT_PASSKEY|CLEAR` erases it.
 - The board advertises as `Cranium-` and the four hex digits stored with it, in every window, so that the phone knows
   which board it has found, and asks the console's pairing route for that name, before it pairs.

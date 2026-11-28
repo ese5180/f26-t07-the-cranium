@@ -146,7 +146,7 @@ static void test_the_boards_own_passkey_is_used_and_never_shown(void)
 	CHECK(phone_pairs_with_the_boards_own() == 284913);
 	run_what_was_posted();
 	bt_ota_on_tick();
-	CHECK(strstr(fake.console, "pairing with the board's own passkey, which the console has") != NULL);
+	CHECK(strstr(fake.console, "pairing with the board's own passkey: it is never shown here") != NULL);
 	CHECK(strstr(fake.console, "284913") == NULL);
 	CHECK(atomic_get(&passkey_to_say) == 0);
 
