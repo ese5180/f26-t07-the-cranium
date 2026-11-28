@@ -3,9 +3,9 @@
 What Memfault does for the boards today, built into our own firmware, cloud and console, so that the
 platform does it on its own. Memfault stays connected until ours covers each part (issue #236). This page is
 the design for every row of the gap table in #236 and the order the stages land in. Stage 1, **Issues**, is
-built (console 2.30.3), stage 2, **Vitals** (console 2.31.0), and stage 3, **the board's own crash record and hourly
-heartbeat** (firmware 1.22.0, console 2.32.0; what the board sends: [`memfault.md`](memfault.md#our-own-crash-record-and-heartbeat));
-the rest is the plan.
+built (console 2.30.3), stage 2, **Vitals** (console 2.31.0), and stage 3, **our own copy of the Memfault data**
+(console 2.32.0; no firmware change: [`memfault.md`](memfault.md#our-own-copy-of-the-memfault-data)); the rest is the
+plan.
 
 Everything here lives in the stack we already run (`cloud/infra/template.yaml`): the events table, the state
 table and the firmware bucket, all pay-per-request, and the API function. No new service, and nothing a board
@@ -35,30 +35,27 @@ needs one, and the Database page, the backups and the permissions follow it with
 
 ### Coredumps with symbolication
 
-- **Built** (stage 3, firmware 1.22.0): not a whole coredump but the part of one that Issues need, in a format of
-  our own. On a fault the board keeps 56 bytes in RAM that outlives the reset: the reason, the version and boot that
-  crashed, `pc`, `lr`, `sp`, `psr`, `cfsr`, the fault address and up to four return addresses found on the stack.
-  After the restart it goes to the shadow as `crash`, with the boot diary, on every connection
-  (`firmware/app/src/mflt/crash_record.h`). A flash partition for whole coredumps does not fit (the flash is full),
-  and decoding Memfault's own coredump in our cloud would tie us to the SDK, whose licence allows it only with
-  Memfault's service ([`memfault.md`](memfault.md#our-own-crash-record-and-heartbeat)).
-- **Later** (stage 6): once Memfault is disconnected, its 3,968-byte region takes our own whole coredump (the stacks
-  as well), sent in chunks of at most 400 bytes on the board's own topic, read straight from that RAM so that no
-  buffer is needed.
-- **Cloud** (console 2.32.0, `lib/crash.mjs`): a crash whose boot, version or pc differ from the shadow's before is
-  one `restart` event, what `fault`, with `reason`, `pc`, `lr`, `sp`, `cfsr`, `far`, `frames`, `boot` and `version`,
-  and a text that says the CFSR in words. Issues group it as `fault:<reason>@<pc>/<version>`, on the version its
-  record names. An issue's timeline shows the registers and return addresses. **Later**: with the release's symbols
-  (below), the function the fault was in (`frame`) joins the signature in place of the address, and the return
-  addresses become a backtrace.
-- **Retention**: 90 days, as the events. **Cost**: one event per crash, and about 110 bytes more in each
-  connection's shadow update.
+- **Built** (stage 3, console 2.32.0): the coredump the Memfault SDK already takes (3,968 bytes in RAM that
+  outlives the reset) and sends in its chunks. The forwarder keeps a copy of every chunk it passes on to Memfault,
+  puts them back together and reads them (`lib/own-memfault.mjs`, `lib/mflt-decode.mjs`,
+  [`memfault.md`](memfault.md#our-own-copy-of-the-memfault-data)). The board changes in nothing.
+- **Cloud**: each coredump is one `restart` event, what `fault`. It has `reason` (from `eMemfaultRebootReason`), `pc`,
+  `lr`, `sp`, `cfsr`, `far` and `frames` (return addresses found in the 64 words above sp). With the release's symbols
+  it also has `frame` (the function pc is in) and `calls` (the frames' functions). The text puts the CFSR in words.
+  Issues group it as `fault:<reason>@<function>`, or `@<pc>/<version>` without symbols, on the version the coredump
+  names; an issue's timeline shows the function, registers and callers.
+- **Later**: line numbers (the DWARF line table) and the other threads' stacks, both in the coredump already.
+- **Retention**: 90 days, as the events. **Cost**: one event per crash, and for each of its chunks one read and one
+  write of the message so far.
 
 ### Symbol files per release
 
-- **Build** (stage 4): the release upload (`POST /api/firmware`) takes the ELF beside the signed image and keeps
-  it at `symbols/<version>.elf` in the firmware bucket. `tools/memfault_upload.py` keeps sending it to Memfault
-  until ours is trusted. Kept as long as the release.
+- **Built** (stage 3, console 2.32.0): not the whole ELF but what reading needs. `tools/own_symbols.py` takes the
+  function symbols and the order of the heartbeat keys (the DWARF enum `MfltMetricsIndex`) from the build's
+  `zephyr.elf`: about 125 KB. `scripts/firmware/build.sh` writes it beside the image, and
+  `scripts/firmware/upload-to-console.sh` sends it with the release. The console keeps it at `symbols/<version>.json`
+  in the firmware bucket (`lib/symbols.mjs`). A release uploaded before that gets its symbols with the same image
+  uploaded again. `tools/memfault_upload.py` still sends the ELF to Memfault.
 
 ### Issues: crashes grouped and deduplicated (stage 1, built)
 
@@ -96,16 +93,14 @@ needs one, and the Database page, the backups and the permissions follow it with
 
 ### Heartbeat and custom metrics
 
-- **Built** (stage 3, firmware 1.22.0): when the Memfault SDK takes its hourly heartbeat, the board sends 17 of the
-  same metrics to its board log as one line with the tag `metrics`: a format number and the values by position,
-  `1 3600000,3598012,3600000,0,0,120,0,-58,1234,1024,5012,1,0,0,0,0,0` (the heartbeat's length, the time on AWS IoT
-  and on Wi-Fi, Wi-Fi drops, MQTT reconnects, reports sent and not, the signal, CPU, the timer thread's least free
-  stack, supply mV, USB power, updates tried, failed and refused, stuck restarts, chunk retries;
-  `firmware/app/src/mflt/heartbeat_line.h`). No new topic, rule or policy: the board log's.
-- **Cloud** (console 2.32.0, `lib/metrics.mjs`): one item per heartbeat, `M#<ISO time>` in the events table, kept 90
-  days like the events, never stored as a log line. A board's Vitals sum the window and chart each hour of the last
-  7 days (`vitals-page.js`, "Every hour, from the board"). **Later** (stage 4): the fleet's charts, crash-free hours
-  and stable sessions from them.
+- **Built** (stage 3, console 2.32.0): the hourly heartbeat the Memfault SDK already sends. Its values come in the
+  order of the build's heartbeat keys and are named with the release's symbols. Kept under our own names
+  (`lib/metrics.mjs`): the heartbeat's length, the time on AWS IoT and on Wi-Fi, Wi-Fi drops, MQTT reconnects,
+  reports sent and not, the signal, CPU, the timer thread's least free stack, free heap, supply mV, USB power,
+  updates tried, failed and refused, stuck restarts and chunk retries.
+- **Cloud**: one item per heartbeat, `M#<ISO time>` in the events table, kept 90 days like the events. A board's
+  Vitals sum the window and chart each hour of the last 7 days (`vitals-page.js`, "Every hour, from the board").
+  **Later** (stage 4): the fleet's charts, crash-free hours and stable sessions from them.
 - **Cost**: 24 writes per board per day: 100 boards, about 72,000 writes a month, cents.
 
 ### Device vitals
@@ -200,8 +195,8 @@ needs one, and the Database page, the backups and the permissions follow it with
   tiles, charts of connected time and restarts by day and of the signal and least free heap of the last 7 days, a table
   of its days and its versions. The pages read every 5 minutes.
 - **Cost**: reads only, as the Issues: one Query per board per view, of its events in the window.
-- **Gaps that need firmware**: stage 3's heartbeat (firmware 1.22.0) gives a board's own Wi-Fi drops and MQTT
-  reconnects, CPU, the timer thread's stack and the supply voltage, and its crash record a fault's reason and address.
+- **Gaps that need firmware**: stage 3's copy of the Memfault heartbeat gives a board's own Wi-Fi drops and MQTT
+  reconnects, CPU, the timer thread's stack and the supply voltage, and the coredump a fault's reason and place.
   Still missing: failed MQTT connects (the board counts the ones that came back), time to connect, temperature (the
   application core has no sensor), update download speed and the other threads' stacks. Cloud only, also later: heap and
   signal kept longer than 7 days, as a daily summary the recorder writes, and the fleet's signal and memory from it.
@@ -212,10 +207,10 @@ needs one, and the Database page, the backups and the permissions follow it with
 | --- | --- | --- |
 | 1 | Issues from today's events: grouping, regressions, API, Issues page | console 2.30.3 |
 | 2 | Metrics and vitals from today's events and samples: fleet vitals, a board's days, cohorts and crash rate by version | console 2.31.0 |
-| 3 | The board's own crash record into Issues, its hourly heartbeat on a board's Vitals | firmware 1.22.0, console 2.32.0 |
-| 4 | Symbol files per release, crash log ring buffer, fix marked by hand, the fleet's heartbeat charts, crash-free hours and sessions, one timeline, attribute search, reboot reasons over time | firmware, console |
+| 3 | Our own copy of the Memfault data: coredumps into Issues, heartbeats on a board's Vitals, symbols per release | console 2.32.0 |
+| 4 | Line numbers, crash log ring buffer, fix marked by hand, the fleet's heartbeat charts, crash-free hours and sessions, one timeline, attribute search, reboot reasons over time | firmware, console |
 | 5 | Rollout abort and cohorts, alerts to webhooks and Slack, sampling settings, the rollout gate on crash rate | console |
-| 6 | Custom recordings, whole coredumps in Memfault's region; Memfault disconnected once each row is covered | firmware, console |
+| 6 | Custom recordings; Memfault disconnected once each row is covered (the SDK licence's clause 3, [`memfault.md`](memfault.md#our-own-copy-of-the-memfault-data)) | firmware, console |
 
 Each stage is its own release per product; every console change also lands in the apps, which host the same
 web bundle (`apps/shared/pages.json` lists the pages).
