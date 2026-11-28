@@ -402,7 +402,7 @@ too: run `apps/configure.sh` after deploying 2.4.0 or later, then set the secret
 
 `iotEndpoint` is the account's AWS IoT data endpoint, `IotEndpoint` in `cloud/.deploy/outputs.json` (`cloud/deploy.sh`
 asks AWS IoT for it) and in `GET /api/apps/config` from console 2.31.4. It is the only host the Bluetooth relay
-([ble-relay.md](ble-relay.md)) opens TCP to for a board, exactly: apps from 0.9.8 relay only with it, and refuse
+([ble-relay.md](ble-relay.md)) opens TCP to for a board, exactly: apps from 0.9.11 relay only with it, and refuse
 any other host a board names, another endpoint in the same region included. A file without it builds an app
 that does not relay (`configure.sh` says so). One that is not `<prefix>-ats.iot.<region>.amazonaws.com` in the user
 pool's Region stops the build. The `CRANIUM_CONFIG_JSON` secret needs it too, as for `liveUrl`.
