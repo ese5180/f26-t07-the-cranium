@@ -367,7 +367,7 @@ $(BUILD)/console_sim_fault: console_sim.c $(CONSOLE_SOURCES) $(ZEPHYR_BASE)/lib/
 # scenarios (sim/test_board_sim.py); `make test` only builds it.
 SIM_DIR := sim
 BOARD_SIM_SOURCES := $(SIM_DIR)/board_sim.c $(SIM_DIR)/sim_board.c $(SIM_DIR)/sim_hal.c $(SIM_DIR)/sim_cloud.c \
-	$(SIM_DIR)/sim_image.c $(SIM_DIR)/sim_bt.c $(filter-out $(SRC)/ota/version.c,$(CONSOLE_SOURCES)) \
+	$(SIM_DIR)/sim_image.c $(SIM_DIR)/sim_bt.c $(SIM_DIR)/sim_pi.c $(filter-out $(SRC)/ota/version.c,$(CONSOLE_SOURCES)) \
 	$(SRC)/ota/ota_job.c $(SRC)/ota/ota_outcome.c $(SRC)/ota/image_compat.c $(SRC)/ota/image_compat_slot.c \
 	$(SRC)/policy/golden_job_policy.c $(GOLDEN_SRC)/golden_record.c $(SRC)/policy/bt_ota_policy.c \
 	$(SRC)/policy/bt_passkey_policy.c $(SRC)/policy/bt_offline_policy.c
@@ -384,6 +384,30 @@ BOARD_SIM_FLAGS := $(WARNINGS) $(CONSOLE_DEFINES) $(BOARD_SIM_BT_DEFINES) -DBOAR
 $(BUILD)/board_sim: $(BOARD_SIM_SOURCES) $(BOARD_SIM_INCLUDED) $(CONSOLE_HEADERS) $(BUILD)/cJSON.o $(BUILD)/base64.o
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(BOARD_SIM_FLAGS) -o $@ $(BOARD_SIM_SOURCES) $(BUILD)/cJSON.o $(BUILD)/base64.o -lm
+
+# The board with the Raspberry Pi's link (sim/sim_pi.c, which includes the real src/pi/pi_link.c), for a
+# firmware that has it, #58 and the pull requests on it: `make sim-pi SIM_SRC=<root>` runs the scenarios on
+# it, the Pi link's among them. With src/pi/pi_dlink.c it is a Pi delta build (CONFIG_APP_PI_DELTA, as
+# build.sh --pi makes), whose link also answers the Pi's update requests from a card in memory.
+SIM_PI_LINK_SOURCES := $(wildcard $(SRC)/pi/pi_frame.c $(SRC)/pi/pi_rx.c)
+SIM_PI_DELTA_SOURCES := $(if $(wildcard $(SRC)/pi/pi_dlink.c),$(wildcard $(SRC)/pi/pi_dlink.c $(SRC)/pi/pi_card.c \
+	$(SRC)/pi/pi_delta_fmt.c $(SRC)/pi/pi_sha256.c $(SRC)/pi/pi_os.c))
+SIM_PI_DEFINES := -DSIM_PI=1 -DCONFIG_APP_PI_LINK=1 $(if $(SIM_PI_DELTA_SOURCES),-DCONFIG_APP_PI_DELTA=1 \
+	-DCONFIG_APP_PI_DELTA_MAX_BLOCKS=262144 -DCONFIG_APP_PI_DELTA_RUN_BLOCKS=16 \
+	-DCONFIG_APP_PI_DELTA_DOWNLOAD_ATTEMPTS=10 -DCONFIG_APP_PI_DELTA_HTTP_BUF=1024 \
+	-DCONFIG_APP_PI_DELTA_HTTP_TIMEOUT_S=30 -DCONFIG_APP_PI_DELTA_STACK_SIZE=5120 -DCONFIG_APP_PI_DELTA_PRIORITY=10 \
+	-DCONFIG_APP_PI_DELTA_LINK_STACK_SIZE=2048 -DCONFIG_APP_PI_DELTA_LINK_PRIORITY=5)
+$(BUILD)/board_sim_pi: $(BOARD_SIM_SOURCES) $(SIM_PI_LINK_SOURCES) $(SIM_PI_DELTA_SOURCES) \
+		$(BOARD_SIM_INCLUDED) $(wildcard $(SRC)/pi/*.h) $(SIM_DIR)/stubs/zephyr/drivers/spi.h $(CONSOLE_HEADERS) \
+		$(BUILD)/cJSON.o $(BUILD)/base64.o
+	@test -n "$(SIM_PI_LINK_SOURCES)" || { echo "board_sim_pi: $(SRC)/pi has no Pi link (pi_frame.c, pi_rx.c)" >&2; exit 1; }
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(BOARD_SIM_FLAGS) $(SIM_PI_DEFINES) -I$(SRC)/pi -o $@ $(BOARD_SIM_SOURCES) \
+		$(SIM_PI_LINK_SOURCES) $(SIM_PI_DELTA_SOURCES) $(BUILD)/cJSON.o $(BUILD)/base64.o -lm
+
+.PHONY: sim-pi
+sim-pi: $(BUILD)/board_sim_pi
+	BOARD_SIM=$(BUILD)/board_sim_pi BOARD_SIM_VERSION=$(SRC)/../VERSION python3 $(SIM_DIR)/test_board_sim.py
 
 .PHONY: sim
 sim: $(BUILD)/board_sim
