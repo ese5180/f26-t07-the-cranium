@@ -4577,11 +4577,19 @@ test('in the iPhone app the Serial console and Board setup are left out; on the 
     '#/release-notes',
     '#/tokens',
     '#/database',
+    '#/simulate',
   ]);
   const saved = globalThis.webkit;
   globalThis.webkit = ios.webkit;
   try {
-    assert.deepEqual(links(views.developerTabs('history')), ['#/history', '#/release-notes', '#/tokens', '#/database']);
+    // Simulate stays: in an app it says to open the console in a browser (simulate.js).
+    assert.deepEqual(links(views.developerTabs('history')), [
+      '#/history',
+      '#/release-notes',
+      '#/tokens',
+      '#/database',
+      '#/simulate',
+    ]);
   } finally {
     globalThis.webkit = saved;
   }
