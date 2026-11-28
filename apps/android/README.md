@@ -12,7 +12,7 @@ below, for the team.
 
 ## The new app (0.8.0)
 
-The app is at 0.9.7 (versionCode 44). From 0.9.0 it answers the console's Offline page (a board's status and a waiting update over Bluetooth, with
+The app is at 0.9.10 (versionCode 47). From 0.9.0 it answers the console's Offline page (a board's status and a waiting update over Bluetooth, with
 the board's own passkey, no cloud: [`docs/mobile-apps.md`](../../docs/mobile-apps.md#offline-mode)), one GATT operation at a
 time. From 0.9.1 the serial console puts `BT_PASSKEY` and `BT_OFFLINE|NEW` on the activity log, never the passkey.
 
@@ -304,7 +304,7 @@ commit `apps/config/cranium.json`, the keystore or its passwords.
 
 ## What is tested
 
-`./gradlew testDebugUnitTest` runs JVM tests (511 `@Test` methods) of the parts that need no phone: decoding
+`./gradlew testDebugUnitTest` runs JVM tests (521 `@Test` methods) of the parts that need no phone: decoding
 every answer, the wording of every update state, deployment, log entry, event and diagnostic against
 the website's, the serial console's rules, masking and session on virtual time, the fresh sign-in
 rule, URLs, the MCUboot header, the checks on an image, the check before a Bluetooth send, the
@@ -335,7 +335,7 @@ checkout: ACCOUNT_WORDS and SIGN_IN_WORDS are the website's, every word of the c
 found there (but for the few the phone has of its own), and a board's words are those of the
 website's tests.
 
-The new app's shell (`shell/`, 66 of them): the manifest against `apps/shared/bundle-sample.json`, which the
+The new app's shell (`shell/`, 71 of them): the manifest against `apps/shared/bundle-sample.json`, which the
 website's and the iPhone app's tests read too (it reads, its id is its canonical text's, every broken one is
 refused); the store's launch, update, fallback and clean-up rules on a fake console; the bridge's table
 against `apps/shared/bridge.json`, method for method and parameter for parameter, and every refusal of a

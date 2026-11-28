@@ -12,7 +12,7 @@ Pi, and the board passes on only the blocks that changed
 built with `--pi`, is still in review in draft PR #321
 ([docs/raspberry-pi-ota.md](../docs/raspberry-pi-ota.md)).
 
-Console 2.31.2 is the version deployed (tag `console-v2.31.2`); `cloud/VERSION` is 2.31.3,
+Console 2.31.3 is the version deployed (tag `console-v2.31.3`); `cloud/VERSION` is 2.31.5,
 merged and not deployed yet. [docs/versions.md](../docs/versions.md) keeps which version is
 live, and `cloud/CHANGELOG.md` what each one changed. The team's console is at
 https://console.craniumiot.com. https://craniumiot.com is the customer site, whose Admin

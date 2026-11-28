@@ -2,7 +2,7 @@
 
 Two apps, one for iPhone (`ios/`, Swift) and one for Android (`android/`, Kotlin), with the same screens: sign in, the
 boards, firmware, deployments, the activity log, and updating a board over Bluetooth, for the team in admin mode; and a
-customer side, as on the customer website. The newest version of each is 0.9.7 (iPhone build 46, Android versionCode 44); the builds kept in git are in [`dist/`](dist/) (the phone apps' 0.8.16 so far), with
+customer side, as on the customer website. The newest version of each is 0.9.10 (iPhone build 49, Android versionCode 47); the builds kept in git are in [`dist/`](dist/) (the phone apps' 0.8.16 so far), with
 their SHA-256 in `dist/SHA256SUMS`, and the console's Apps page serves the newest published one. More detail: [`docs/mobile-apps.md`](../docs/mobile-apps.md),
 [`ios/README.md`](ios/README.md), [`android/README.md`](android/README.md).
 

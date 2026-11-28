@@ -6,12 +6,18 @@ versions in the files are in [`versions.md`](versions.md); what each change did 
 
 ## Done recently
 
-Newest first. The ordered work list is the pinned issue #128. Console 2.31.2 is the version deployed; 2.31.3 is merged
+Newest first. The ordered work list is the pinned issue #128. Console 2.31.3 is the version deployed; 2.31.5 is merged
 and not deployed yet ([`versions.md`](versions.md)).
 
+- **Console 2.31.5** (#355; not deployed yet): the rollout tick cancels open golden promotions of revoked releases, and
+  revoking again answers 200 when it still cancelled something.
+- **Apps 0.9.10** (#351): with two J-Links on the cable, the Android app asks which board at every serial open; the
+  iPhone app keeps the same number.
+- **Code scanning** (#350): the real alerts fixed, the false positives recorded
+  ([`code-scanning.md`](code-scanning.md)).
 - **Apps 0.9.7** (#340): no page of the bundle is served without its security policy, also when it is asked for by its
   file's path (#333).
-- **Revoking a release cancels its golden promotions** (console 2.31.3, #329; not deployed yet): a board that was away no
+- **Revoking a release cancels its golden promotions** (console 2.31.3, #329): a board that was away no
   longer comes back to seal a revoked release as its golden image, and what a board says its type is comes before what
   its thing says.
 - **The nRF5340 DK put on ice** (#314, console 2.31.2, apps 0.9.6, desktop 0.1.20): its board files, Bluetooth-only mode,
@@ -77,13 +83,10 @@ Open pull requests, in review; none of it is on `main` yet.
 - **A Bluetooth relay for the cloud connection** (drafts #324 and #353): a board with no Wi-Fi for a minute carries its
   own TLS connection to its own endpoint through a paired phone (firmware 1.21.0, and the apps).
 - **Our own Memfault, stage 3** (draft #342): coredumps and heartbeats read by the console.
-- **Console 2.31.5** (#355): the rollout tick cancels open golden promotions of revoked releases, and revoking again
-  answers 200 when it still cancelled something.
 - **Firmware 1.19.4** (draft #330): HELP on the nRF7002 DK lists every STATUS section.
 - **The release flow** (#339): `main` holds reviewed work and a `prod` branch what is live.
-- **Mac app 0.4.2 and desktop app 0.1.21** (#341), and **the Android app asking which J-Link** (draft #351): Board setup
-  reaches the board that was chosen when two are on the cable.
-- **Code scanning** (#350): the real alerts fixed, the false positives recorded.
+- **Mac app 0.4.2 and desktop app 0.1.21** (#341): Board setup reaches the board that was chosen when two are on the
+  cable.
 - **Board setup and the Bluetooth update on a real board, in the Mac and desktop apps** (#220).
 - **Adam's CRANIUM Mix app import** (#272) is under review and not on main.
 
