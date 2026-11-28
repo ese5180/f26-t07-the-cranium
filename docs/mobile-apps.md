@@ -30,7 +30,7 @@ with an expiry, haptics, the share sheet, opening SideStore) the app does for it
 | | Updates without a reinstall | Needs a new app |
 | --- | --- | --- |
 | What | Every screen, its words and its rules: the pages, the Bluetooth update flow, the sign-in pages | The native shell: the bridge and what it can do, the web view, the bundle store |
-| How | The Deploy console workflow ([ci.md](ci.md#deploying-the-console-from-github-actions)), or `cloud/deploy.sh` on the owner's laptop, deploys the console; each app takes the new pages at its next start | iPhone: SideStore or `renew.sh` as before; Android: the app's own update, as before |
+| How | `cloud/deploy.sh` on the owner's laptop deploys the console (the Deploy console workflow is disabled while GitHub Actions is off: [ci.md](ci.md#deploying-the-console-from-github-actions)); each app takes the new pages at its next start | iPhone: SideStore or `renew.sh` as before; Android: the app's own update, as before |
 | When it needs one | | A bundle that needs a newer bridge than the app has is not taken; the app's settings and the page's foot say so |
 
 ### The parts
@@ -939,10 +939,12 @@ actions: [`docs/aws-iot.md`](aws-iot.md#the-phone-apps-on-the-console).
 
 ## Updates on every phone
 
-A new version reaches every phone that has the app, from anywhere and for free. A release is made by the workflow
-`.github/workflows/release-apps.yml`, from a tag `android-v<version>` or `ios-v<version>` or from **Run workflow** on
-GitHub's website ([`docs/ci.md`](ci.md#releasing-the-apps)), or from a release manager's computer with the same scripts.
-Either way it ends on the console, and the phones take it from there.
+A new version reaches every phone that has the app, from anywhere and for free. While GitHub Actions is off (since
+2026-11-24) a release is made only from a release manager's computer: `apps/android/build-release.sh` and
+`apps/ios/scripts/build-ipa.sh --publish`. The workflow `.github/workflows/release-apps.yml`, which made one from a tag
+`android-v<version>` or `ios-v<version>` or from **Run workflow** on GitHub's website
+([`docs/ci.md`](ci.md#releasing-the-apps)), is disabled with the rest. Either way it ends on the console, and the phones
+take it from there.
 
 **Android: in the app.** The app asks the console's `GET /api/apps` when it opens and once a day in the background
 (WorkManager, on any network), and compares the highest `versionCode` published with its own. A newer one shows as
@@ -958,9 +960,9 @@ phone with fingerprint unlock the check happens when the app opens. The code is 
 `apps/android/app/src/main/java/com/craniumiot/cranium/update/`.
 
 **iPhone: SideStore.** [SideStore](https://sidestore.io) is a free, open-source app that signs apps on the iPhone with
-the person's own Apple ID (a free account will do) and keeps them up to date from "sources". The release workflow builds
-the app as an **unsigned IPA** (`apps/ios/scripts/build-ipa.sh`) and publishes it on the console
-(`apps/ios/scripts/publish.sh`); each member has a source of their own that lists it. Once, for each member of the team:
+the person's own Apple ID (a free account will do) and keeps them up to date from "sources". A release builds
+the app as an **unsigned IPA** (`apps/ios/scripts/build-ipa.sh`, on a Mac while the release workflow is off) and
+publishes it on the console (`apps/ios/scripts/publish.sh`); each member has a source of their own that lists it. Once, for each member of the team:
 
 1. Install SideStore on the iPhone with a computer, by
    [SideStore's own guide](https://docs.sidestore.io/docs/installation/prerequisites), and sign in to it with your own
@@ -1048,7 +1050,9 @@ A version is published once and only upward, by its version and its build (`CURR
 See `apps/ios/README.md` and `apps/android/README.md`. The iPhone app reaches the team through SideStore (above), and
 can still go to TestFlight with an App Store Connect API key kept in `~/.cranium`, never in git, for a paid team. The
 Android app is a signed APK, published on the console's Apps page by `apps/android/build-release.sh` (above) for the
-team to download. The newest published build of each app is also in git, in `apps/dist/` with `SHA256SUMS`, byte for
-byte what the console serves (`apps/fetch-builds.sh`; [`apps/README.md`](../apps/README.md)). Those builds hold the
+team to download. A published build of each app is also in git, in `apps/dist/` with `SHA256SUMS`, byte for byte what
+the console served (`apps/fetch-builds.sh`; [`apps/README.md`](../apps/README.md)): the phone apps' 0.8.16. Versions
+0.9.0 and 0.9.1 were published by the release workflow and never fetched into git, and no later version has a release
+tag. Those builds hold the
 configuration above: the console's address and its public client and pool IDs, which the console's own website serves
 to every visitor, and no password, key or token. Local builds stay out of git.
