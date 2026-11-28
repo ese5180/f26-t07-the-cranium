@@ -93,6 +93,38 @@ static void test_close_is_one_byte(void)
 	CHECK(out[0] == BLE_RELAY_CLOSE && out[1] == 1 && out[2] == 0 && out[3] == 6);
 }
 
+/* The board's figures in src/bt/ble_relay.c: TX_SDU and TX_MTU_MIN (the longest OPEN). */
+#define SDU     247
+#define MTU_MIN (BLE_RELAY_HEADER_LEN + 2 + BLE_RELAY_HOST_MAX)
+
+static void test_data_fits_one_sdu_whatever_the_mtu_reads(void)
+{
+	/* The phone's MTU, or the board's SDU if that is less, less the header. */
+	CHECK(ble_relay_data_chunk(1000, 200, SDU, MTU_MIN) == 197);
+	CHECK(ble_relay_data_chunk(1000, 247, SDU, MTU_MIN) == 244);
+	CHECK(ble_relay_data_chunk(1000, 512, SDU, MTU_MIN) == 244);
+	CHECK(ble_relay_data_chunk(1000, UINT16_MAX, SDU, MTU_MIN) == 244);
+	CHECK(ble_relay_data_chunk(100, 247, SDU, MTU_MIN) == 100);
+	CHECK(ble_relay_data_chunk(1, 247, SDU, MTU_MIN) == 1);
+	CHECK(ble_relay_data_chunk(0, 247, SDU, MTU_MIN) == 0);
+
+	/* An MTU not filled in yet, or too small to relay: OPEN's minimum, never below the header (no underflow). */
+	for (uint16_t mtu = 0; mtu < MTU_MIN; mtu++) {
+		CHECK(ble_relay_data_chunk(1000, mtu, SDU, MTU_MIN) == MTU_MIN - BLE_RELAY_HEADER_LEN);
+		CHECK(ble_relay_data_chunk(4, mtu, SDU, MTU_MIN) == 4);
+	}
+
+	/* Whatever the MTU, the frame fits the board's buffer. */
+	for (uint32_t mtu = 0; mtu <= UINT16_MAX; mtu += 7) {
+		CHECK(BLE_RELAY_HEADER_LEN + ble_relay_data_chunk(SIZE_MAX, (uint16_t)mtu, SDU, MTU_MIN) <= SDU);
+	}
+
+	/* No room after the header, and never more than a frame carries. */
+	CHECK(ble_relay_data_chunk(1000, 0, BLE_RELAY_HEADER_LEN, 0) == 0);
+	CHECK(ble_relay_data_chunk(1000, 0, 0, 0) == 0);
+	CHECK(ble_relay_data_chunk(1000, UINT16_MAX, UINT16_MAX, MTU_MIN) == BLE_RELAY_PAYLOAD_MAX);
+}
+
 /* ---- reading ------------------------------------------------------------------------------ */
 
 struct collected {
@@ -543,6 +575,7 @@ int main(int argc, char **argv)
 	test_hello_carries_version_room_and_name();
 	test_open_carries_port_and_host();
 	test_close_is_one_byte();
+	test_data_fits_one_sdu_whatever_the_mtu_reads();
 	test_reader_gets_the_same_whatever_the_pieces();
 	test_reader_refuses_what_is_too_long();
 	test_reader_stops_at_each_item();
