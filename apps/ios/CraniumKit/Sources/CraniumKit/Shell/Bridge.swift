@@ -256,7 +256,11 @@ public enum BridgeSpec {
         "ble.offline.accept": BridgeMethod(feature: "bleOffline", params: ["version": .string(max: 7, pattern: "^\\d{1,3}\\.\\d{1,3}$")]),
         "ble.offline.disconnect": BridgeMethod(feature: "bleOffline", params: [:]),
         // The Bluetooth relay (firmware 1.21.0): this phone carries a board's own TLS connection to AWS IoT.
-        "ble.relay.start": BridgeMethod(feature: "bleRelay", params: ["thing": .string(max: 64, pattern: "^cranium-[0-9a-f]{16}$")]),
+        "ble.relay.start": BridgeMethod(feature: "bleRelay", params: [
+            "thing": .string(max: 64, pattern: "^cranium-[0-9a-f]{16}$"),
+            // The name the board advertises: only that board is connected to, and asks for a passkey.
+            "name": .string(max: 12, pattern: "^Cranium-[0-9A-F]{4}$"),
+        ]),
         "ble.relay.stop": BridgeMethod(feature: "bleRelay", params: [:]),
         // Android only: this app never offers `usb` (an iPhone has no USB serial port for an app).
         "usb.open": BridgeMethod(feature: "usb", params: ["baudRate": .integer(min: 1200, max: 1_000_000)]),
