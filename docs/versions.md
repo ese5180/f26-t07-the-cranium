@@ -162,7 +162,9 @@ a version once and only upward, by `MARKETING_VERSION` and by `CURRENT_PROJECT_V
 
 ## Releasing from anywhere
 
-A tag does it all: `.github/workflows/release-apps.yml` builds and publishes the app the tag names, on GitHub Actions,
+While GitHub Actions is off nothing here runs, and before Release the apps is turned on again its tag start has to go
+([`release-flow.md`](release-flow.md#open-for-the-owner-to-decide)). As it stands, a tag does it all:
+`.github/workflows/release-apps.yml` builds and publishes the app the tag names, on GitHub Actions,
 once the commit has the new version and its changelog entry. Release builds come from `prod`, so the tag goes on a
 `prod` commit whose console is deployed ([`release-flow.md`](release-flow.md#the-apps)). Push the tag from any clone, or make it on GitHub's
 website (Releases > Draft a new release > Choose a tag > Create new tag on publish), or run the workflow again from

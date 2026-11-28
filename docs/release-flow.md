@@ -42,35 +42,51 @@ repository.
 **1. Check first and write the deploy package; `prod` does not move yet.**
 
 ```sh
-git fetch origin
-commit=$(git rev-parse origin/main)       # or an older reviewed commit of main, to stop short of the newest
-git merge-base --is-ancestor origin/prod "$commit" && echo "prod can move there"
-git worktree prune                        # forgets a ../cranium-prod that was deleted by hand
-git worktree add --detach ../cranium-prod "$commit" 2>/dev/null ||                         # made the first time,
-  { git -C ../cranium-prod fetch -q origin && git -C ../cranium-prod switch --detach "$commit"; }  # reused after that
-cd ../cranium-prod
-git status --porcelain -- cloud firmware/keys   # prints nothing
-echo "console $(cat cloud/VERSION); newest tag $(git ls-remote --tags --refs --sort=-v:refname origin 'console-v*' | head -1 | sed 's#.*/##')"
-(cd cloud/api && node --test) && (cd cloud/web && node --test)   # the tests cloud/deploy.sh runs first
-AWS_PROFILE=cranium aws sts get-caller-identity > /dev/null && echo "signed in"
+git fetch origin &&
+  commit=$(git rev-parse --verify "origin/main^{commit}") &&
+  git merge-base --is-ancestor origin/prod "$commit" && echo "prod can move to $commit" &&
+  git worktree prune &&
+  { git worktree add --detach ../cranium-prod "$commit" 2>/dev/null ||
+    { git -C ../cranium-prod fetch -q origin && git -C ../cranium-prod switch --detach "$commit"; }; } &&
+  cd ../cranium-prod && [ "$(git rev-parse HEAD)" = "$commit" ] && echo "../cranium-prod is at it" &&
+  [ -z "$(git status --porcelain -- cloud firmware/keys)" ] && echo "cloud/ and firmware/keys/ are clean" &&
+  echo "console $(cat cloud/VERSION); newest tag $(git ls-remote --tags --refs --sort=-v:refname origin 'console-v*' | head -1 | sed 's#.*/##')" &&
+  (cd cloud/api && node --test) && (cd cloud/web && node --test) && echo "the tests pass" &&
+  AWS_PROFILE=cranium aws sts get-caller-identity > /dev/null && echo "signed in"
 ```
 
-Every line has to say yes: `prod` can move there, nothing is printed for `cloud/` and `firmware/keys/`, the console's
-version is newer than the newest tag, the tests pass and the sign-in works. `../cranium-prod` can also be a separate
-clone instead of a worktree; the same two lines move it. Any other checkout works too, detached at `$commit` and clean.
-The results go into the deploy package.
+The lines are joined, so the first one that fails stops the rest, and what was printed last shows how far it got. All
+of it has to pass, and the console's version has to be newer than the newest tag. The block has no comments, so it
+pastes the same into bash and into any zsh, which takes a `#` after a command for a word unless `interactivecomments`
+is set.
+
+- To stop short of the newest commit of `main`, put an older reviewed commit of `main` in place of `origin/main`.
+- `git worktree prune` forgets a `../cranium-prod` that was deleted by hand. The two lines after it make the worktree the
+  first time and move it after that. `../cranium-prod` can also be a separate clone instead of a worktree: the same two
+  lines move it. Any other checkout works too, detached at `$commit` and clean.
+- The tests are the ones `cloud/deploy.sh` runs first.
+- The results go into the deploy package, with `$commit`.
 
 **2. The owner reviews the deploy package and approves it.** Until then, `prod` does not move.
 
 **3. Then move `prod`, deploy and tag**, in `../cranium-prod`:
 
 ```sh
-git push origin "$commit:prod"            # prod moves only now; refused unless it is a fast-forward
-AWS_PROFILE=cranium AWS_REGION=us-east-1 cloud/deploy.sh
-AWS_PROFILE=cranium AWS_REGION=us-east-1 cloud/smoke.sh
-git tag -a "console-v$(cat cloud/VERSION)" -m "<the deploy package's summary>"
-git push origin "console-v$(cat cloud/VERSION)"
+commit=$(git rev-parse --verify "${commit:?set commit to the commit in the package first}^{commit}") &&
+  [ "$(git rev-parse HEAD)" = "$commit" ] &&
+  git push origin "$commit:prod" &&
+  AWS_PROFILE=cranium AWS_REGION=us-east-1 cloud/deploy.sh &&
+  AWS_PROFILE=cranium AWS_REGION=us-east-1 cloud/smoke.sh &&
+  git tag -a "console-v$(cat cloud/VERSION)" -m "<the deploy package's summary>" &&
+  git push origin "console-v$(cat cloud/VERSION)"
 ```
+
+In a new shell, set `commit` to the package's commit first (`commit=<the commit in the package>`). The block stops
+before `prod` moves when `commit` is not set, does not name a commit, or is not what is checked out: an empty `commit`
+would otherwise make the push `git push origin :prod`, which deletes `prod`. The lines are joined, so the tag is made
+only after a good deploy and smoke test. When `cloud/deploy.sh` or `cloud/smoke.sh` fails, nothing is tagged and `prod`
+has already moved: see [Rolling back](#rolling-back).
+
 
 - `prod` moves after the approval and after every check that can be made on the commit before it, and right before
   `cloud/deploy.sh`, which needs the commit to be on `prod` already.
@@ -83,8 +99,9 @@ git push origin "console-v$(cat cloud/VERSION)"
   emergency the owner asked for.
 - The `console-v<version>` tag goes on the `prod` commit that was deployed, with the package's summary as its message.
   Tags are only added, never moved. Only tag a version that is newer than the last deployed one.
-- A tag deploys nothing. GitHub Actions is off ([`docs/ci.md`](ci.md)), and the Deploy console workflow, which as it
-  stands starts on a `console-v*` tag, has to lose that start before it is turned on again (below).
+- A tag deploys nothing while GitHub Actions stays off ([`docs/ci.md`](ci.md)). The Deploy console workflow, which as it
+  stands starts on a `console-v*` tag, and Release the apps, which starts on the apps' tags, have to lose that start
+  before either is turned on again (below); GitHub lets anyone with write access turn a workflow back on.
 
 ## Firmware
 
@@ -119,6 +136,10 @@ holds when a deploy fails after `prod` was moved: fix forward.
   after approving the package. That means removing its tag start under `.github/`, and adding `refs/heads/prod` to its
   role's trust (`cloud/infra/github-deploy.yaml`, which trusts only `main` and `console-v*` tags) with the stack
   updated. Both need the owner's approval.
+- **The Release the apps workflow.** As it stands, it starts on an `ios-v*`, `android-v*`, `desktop-windows-v*` or
+  `desktop-linux-v*` tag and publishes that app on the console's Apps page, where every device takes it. Before it is
+  turned on again it needs the same change as Deploy console: no start on a tag, only a run the owner starts. That is a
+  `.github/` change, for the owner to approve.
 
 ## Where it started
 

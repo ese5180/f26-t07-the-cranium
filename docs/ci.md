@@ -528,7 +528,9 @@ address, set `CRANIUM_CONFIG_JSON` again.
 
 **Making a release.** As in [`docs/versions.md`](versions.md): bump the version and add the changelog entry in a pull
 request to `main`. Once a prod deploy has moved `prod` to it ([`release-flow.md`](release-flow.md#the-apps)), tag that
-`prod` commit and push the tag, which starts the job:
+`prod` commit and push the tag. As the workflow stands, the tag push starts the job; while Actions is off nothing
+starts, and before the workflow is turned on again its tag start has to go
+([`release-flow.md`](release-flow.md#open-for-the-owner-to-decide)):
 
 ```sh
 git tag -a ios-v0.7.3 -m "<the first paragraph>" origin/prod
@@ -538,7 +540,7 @@ git push origin ios-v0.7.3
 `apps/release.sh <version>` does all of it for both apps ([`apps/README.md`](../apps/README.md#release-a-new-version-team)),
 but on `main`: it commits there and tags that commit, so until it follows the release flow, tag the `prod` commit by hand.
 From a phone or any browser: on GitHub, Releases > Draft a new release > Choose a tag, type `ios-v0.7.3`, **Create new
-tag on publish**, target `prod`, then Publish release. The tag starts the job; the release itself has no files and
+tag on publish**, target `prod`, then Publish release. As it stands, the tag starts the job; the release itself has no files and
 needs none. To run a release again (after setting a secret, say): Actions > Release the apps > Run workflow, with the
 app and the tag as `ref`. Publishing the same build twice is refused as other bytes under a published version, which
 is harmless: the first one stands.
@@ -609,7 +611,8 @@ turning it on all need the owner's approval ([`release-flow.md`](release-flow.md
 **Until Actions was turned off, a tag was the deploy.** After a console change was merged, pushing `console-v<version>`
 on it (`git tag -a console-v2.13.4 -m "<first paragraph>"`, then `git push origin console-v2.13.4`) made Actions deploy
 it. That is what may no longer happen: a tag now only marks the `prod` commit that was deployed, with the deploy
-package's summary as its message, and a tag on a commit that is not on `prod` would stop at the prod check anyway. Tags
+package's summary as its message. A tag on a commit that is not on `prod` stops at the prod check only when that commit
+has the check: the run uses the commit's own `cloud/deploy.sh`, and a commit made before it (an older branch) has none. Tags
 of older versions are not pushed, because with the tag start still in the workflow that would redeploy them
 ([`versions.md`](versions.md)).
 
