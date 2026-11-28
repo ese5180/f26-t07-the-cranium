@@ -302,7 +302,7 @@ final class ShellBridgeHost {
                 throw BridgeError.failed("This app was built without the fleet's AWS IoT endpoint (console 2.31.4 or later, "
                     + "apps/configure.sh), so it cannot check where a board connects, and does not relay.")
             }
-            try radio.relayStart(thing: params.string("thing"), endpoint: endpoint)
+            try radio.relayStart(thing: params.string("thing"), bluetoothName: params.string("name"), endpoint: endpoint)
             return [:]
         }
         dispatcher.register("ble.relay.stop") { [unowned self] _ in
