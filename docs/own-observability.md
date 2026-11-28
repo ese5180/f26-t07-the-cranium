@@ -40,8 +40,10 @@ needs one, and the Database page, the backups and the permissions follow it with
 - **Built** (stage 3, firmware 1.22.0): not a whole coredump but the part of one that Issues need, in a format of
   our own. On a fault the board keeps 56 bytes in RAM that outlives the reset: the reason, the version and boot that
   crashed, `pc`, `lr`, `sp`, `psr`, `cfsr`, the fault address and up to four return addresses found on the stack.
-  Zephyr's fatal error hook fills it, with no Memfault code (`firmware/app/src/own/own_crash.c`). After the restart
-  it goes to the shadow as `crash`, with the boot diary, on every connection (`firmware/app/src/own/crash_record.h`).
+  Zephyr's fatal error hook fills it, with no Memfault code (`firmware/app/src/own/own_crash.c`): a failed assert at
+  the place it failed, and only the first fatal error of a boot, so a fault in the panic path cannot replace it.
+  After the restart it goes to the shadow as `crash`, with the boot diary, on every connection
+  (`firmware/app/src/own/crash_record.h`); a crash before `main()` gets its boot number from the next boot's diary.
   A flash partition for whole coredumps does not fit, and our cloud does not decode Memfault's coredumps: a board
   built with Memfault sends them to Memfault only ([`memfault.md`](memfault.md#our-own-crash-record-and-heartbeat)).
 - **Later** (stage 6): the 4 KiB that Memfault's coredump held in images up to 1.21.x went back to the application
@@ -50,7 +52,7 @@ needs one, and the Database page, the backups and the permissions follow it with
 - **Cloud** (console 2.32.0, `lib/crash.mjs`): a crash whose boot, version or pc differ from the shadow's before is
   one `restart` event, what `fault`, with `reason`, `pc`, `lr`, `sp`, `cfsr`, `far`, `frames`, `boot` and `version`,
   and a text that says the CFSR in words. Issues group it as `fault:<reason>@<pc>/<version>`, on the version its
-  record names. An issue's timeline shows the registers and return addresses. **Later**: with the release's symbols
+  record names; an assert's `pc` is its call site, so two asserts are two issues. An issue's timeline shows the registers and return addresses. **Later**: with the release's symbols
   (below), the function the fault was in (`frame`) joins the signature in place of the address, and the return
   addresses become a backtrace.
 - **Retention**: 90 days, as the events. **Cost**: one event per crash, and about 110 bytes more in each
@@ -103,10 +105,11 @@ needs one, and the Database page, the backups and the permissions follow it with
   format number and the values by position, `1 3600000,3597000,3598000,1,1,3,1,-58,,1024,5012,1,1,2,1,0,` (the
   heartbeat's length, the time on AWS IoT and on Wi-Fi, Wi-Fi drops, MQTT reconnects, reports sent and not, the
   signal, CPU, the system work queue's least free stack, supply mV, USB power, updates tried, failed and refused,
-  stuck restarts, Memfault chunk retries; CPU and chunk retries are empty in the default build;
-  `firmware/app/src/own/heartbeat_line.h`). No new topic, rule or policy: the board log's.
+  stuck restarts, Memfault chunk retries; CPU and chunk retries are empty in the default build, and so is a signal
+  that could not be read; `firmware/app/src/own/heartbeat_line.h`). No new topic, rule or policy: the board log's.
 - **Cloud** (console 2.32.0, `lib/metrics.mjs`): one item per heartbeat, `M#<ISO time>` in the events table, kept 90
-  days like the events, never stored as a log line. A board's Vitals sum the window and chart each hour of the last
+  days like the events, never stored as a log line. A value out of its range is left out, not the hour; an empty
+  chunk retries is unknown. A board's Vitals sum the window and chart each hour of the last
   7 days (`vitals-page.js`, "Every hour, from the board"). **Later** (stage 4): the fleet's charts, crash-free hours
   and stable sessions from them.
 - **Cost**: 24 writes per board per day: 100 boards, about 72,000 writes a month, cents.
