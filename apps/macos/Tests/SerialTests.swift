@@ -551,6 +551,48 @@ final class MacSerialTests: XCTestCase {
         XCTAssertEqual(askedBy, [other])
     }
 
+    /// Two DKs, two windows: window 2's Serial console holds board A, window 1's Board setup connects to board B and
+    /// then chooses the port for the seal watch. Picking A there (A is the other board, held by another window) is
+    /// refused, and picking B gives B's log port: the seal watch never lands on A, and each window writes to its own.
+    func testTheSealWatchCannotLandOnTheBoardAnotherWindowHolds() async throws {
+        let a0 = try Pty(), a1 = try Pty(), b0 = try Pty(), b1 = try Pty()
+        defer { [a0, a1, b0, b1].forEach { $0.closeMaster(); $0.closeSlave() } }
+        let aPaths = [a0.slavePath, a1.slavePath].sorted(), bPaths = [b0.slavePath, b1.slavePath].sorted()
+        let by = [a0.slavePath: a0, a1.slavePath: a1, b0.slavePath: b0, b1.slavePath: b1]
+        var asked = 0
+        var pick = "A1"
+        let serial = MacSerial(lister: FakeLister(ports: aPaths.map { info($0, serial: "A1") } + bPaths.map { info($0, serial: "B2") }),
+                               choose: { boards in
+                                   asked += 1
+                                   return boards.first { $0.title.contains(pick) }
+                               })
+        let other = "window-2"
+        defer { serial.closeAll(owner: owner); serial.closeAll(owner: other) }
+        let console = try await open(serial, as: other) // window 2: the Serial console on A
+        XCTAssertEqual(console["port"], .int(1))
+        pick = "B2"
+        let setup = try await open(serial) // window 1: Board setup's Connect on B
+        XCTAssertEqual(setup["port"], .int(1))
+        pick = "A1"
+        do {
+            _ = try await open(serial) // window 1: the seal watch, A picked by mistake
+            XCTFail("window 1 holds B, and A's log port opened for its seal watch")
+        } catch let error as BridgeError {
+            XCTAssertEqual(error.code, .busy)
+        }
+        pick = "B2"
+        let log = try await open(serial)
+        XCTAssertEqual(log["port"], .int(0))
+        XCTAssertEqual(asked, 4)
+        try await serial.write(port: 0, base64: Data("S".utf8).base64EncodedString(), owner: owner)
+        try await serial.write(port: 1, base64: Data("C".utf8).base64EncodedString(), owner: owner)
+        try await serial.write(port: 1, base64: Data("X".utf8).base64EncodedString(), owner: other)
+        XCTAssertEqual(try XCTUnwrap(by[bPaths[0]]).receive(count: 1), Array("S".utf8), "B's log port")
+        XCTAssertEqual(try XCTUnwrap(by[bPaths[1]]).receive(count: 1), Array("C".utf8), "B's console port")
+        XCTAssertEqual(try XCTUnwrap(by[aPaths[1]]).receive(count: 1), Array("X".utf8), "window 2's own port of A")
+        XCTAssertEqual(try XCTUnwrap(by[aPaths[0]]).receive(count: 1, within: 0.3), [], "A's log port gets nothing")
+    }
+
     func testWritesGoToThePortAndBadOnesAreRefused() async throws {
         let pty = try Pty()
         defer { pty.closeMaster(); pty.closeSlave() }
