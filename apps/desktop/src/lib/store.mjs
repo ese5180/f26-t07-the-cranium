@@ -79,6 +79,8 @@ export function createBundleStore({ root, builtIn, fetch: fetchIt = globalThis.f
   const objects = join(root, 'objects');
   let state = null;
   let updating = null;
+  // What each caller of the update under way asked to keep: a bundle, or a function that gives it.
+  let keepers = [];
   let needsNewerApp = false;
 
   async function loadState() {
@@ -209,22 +211,26 @@ export function createBundleStore({ root, builtIn, fetch: fetchIt = globalThis.f
   }
 
   /**
-   * Deletes the objects that neither current.json nor previous.json names, nor `keeping` (the bundle on
-   * screen, as launch() gave it), whose pages the window still loads after two updates in one run (#331).
+   * Deletes the objects that neither current.json nor previous.json names, nor a bundle of `kept` (the bundle
+   * on screen, as launch() gave it, read now: a Reload while the update ran shows another), whose pages the
+   * window still loads after two updates in one run (#331).
    */
-  async function collectGarbage(keeping) {
+  async function collectGarbage(kept) {
     const keep = new Set();
     for (const name of ['current.json', 'previous.json']) {
       const found = await manifestAt(join(root, name));
       for (const file of found?.manifest.files ?? []) keep.add(file.sha256);
     }
-    if (keeping?.source === 'downloaded') for (const file of keeping.manifest?.files ?? []) keep.add(file.sha256);
+    for (const keeping of kept) {
+      const shown = typeof keeping === 'function' ? keeping() : keeping;
+      if (shown?.source === 'downloaded') for (const file of shown.manifest?.files ?? []) keep.add(file.sha256);
+    }
     for (const name of await readdir(objects).catch(() => [])) {
       if (!keep.has(name) && (SHA256.test(name) || name.endsWith('.tmp'))) await rm(join(objects, name), { force: true });
     }
   }
 
-  async function update(consoleUrl, { keeping = null } = {}) {
+  async function update(consoleUrl, kept) {
     const s = await loadState();
     let fetched;
     try {
@@ -260,7 +266,7 @@ export function createBundleStore({ root, builtIn, fetch: fetchIt = globalThis.f
     }
     if (current) await rename(join(root, 'current.json'), join(root, 'previous.json'));
     await writeAtomically(join(root, 'current.json'), text);
-    await collectGarbage(keeping);
+    await collectGarbage(kept);
     log({ update: 'new', bundle: manifest.id, console: manifest.consoleVersion });
     return { status: 'new', id: manifest.id, console: manifest.consoleVersion };
   }
@@ -271,10 +277,15 @@ export function createBundleStore({ root, builtIn, fetch: fetchIt = globalThis.f
     read,
     /**
      * One update at a time: a second call while one is under way waits for that one. `keeping` is the bundle
-     * on screen (launch()'s answer): its files are not deleted while it is.
+     * on screen (launch()'s answer), or a function that gives it when the files are deleted: its files stay.
+     * Every caller's is kept, a caller that joined the update under way included.
      */
-    update(consoleUrl, options = {}) {
-      if (!updating) updating = update(consoleUrl, options).finally(() => (updating = null));
+    update(consoleUrl, { keeping = null } = {}) {
+      if (!updating) {
+        const kept = (keepers = []);
+        updating = update(consoleUrl, kept).finally(() => (updating = null));
+      }
+      if (keeping) keepers.push(keeping);
       return updating;
     },
     get needsNewerApp() {

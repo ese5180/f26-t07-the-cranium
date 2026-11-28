@@ -8,7 +8,7 @@ paragraph is what a release says.
 
 Pages on screen stay there through console updates, and a page always comes with its security policy.
 
-- Two console deploys while the app stayed open deleted the files of the pages on screen, so Admin mode (`/admin`) or the customer site then answered Not found until Reload. An update now keeps the files of the bundle the window shows (`store.update(consoleUrl, { keeping })`), as the iPhone and Mac apps do (#331).
+- Two console deploys while the app stayed open deleted the files of the pages on screen, so Admin mode (`/admin`) or the customer site then answered Not found until Reload. An update now keeps the files of the bundle the window shows when the files are deleted (`store.update(consoleUrl, { keeping: () => launched })`), and an update that joins one under way keeps its caller's too, as the iPhone and Mac apps keep theirs (#331).
 - A page asked for by its file's own address (`/admin/index.html`, `/index.html`) came whole with no Content-Security-Policy. The app now serves a page only through its route, with the route's policy, and answers any other `.html` with Not found (`lib/manifest.mjs` `resolveRequest`), as the phone and Mac apps do (#333).
 
 ## 0.1.20
