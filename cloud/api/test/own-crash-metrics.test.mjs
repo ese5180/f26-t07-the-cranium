@@ -75,7 +75,7 @@ test('the crash a board sends is read back in words and hex', () => {
   assert.equal(readCrash(null), null);
   // A reason number past the list is an unknown fault, not a refusal: a later board may have more.
   assert.equal(readCrash({ crash: { ...BOARD_CRASH, why: 99 } }).reason, 'unknown');
-  // The board's list, by number (firmware/app/src/mflt/crash_record.h).
+  // The board's list, by number (firmware/app/src/own/crash_record.h): 7 and 10 are numbers it never gives.
   assert.deepEqual(CRASH_REASONS, [
     'unknown',
     'hardfault',
@@ -84,11 +84,12 @@ test('the crash a board sends is read back in words and hex', () => {
     'usagefault',
     'assert',
     'panic',
-    'watchdog',
+    'unknown',
     'stack_overflow',
     'nmi',
-    'out_of_memory',
+    'unknown',
   ]);
+  assert.equal(readCrash({ crash: { ...BOARD_CRASH, why: 7 } }).reason, 'unknown');
   // All four frames, and the largest words.
   const full = readCrash({ crash: { ...BOARD_CRASH, r: Array(10).fill(0xffffffff) } });
   assert.equal(full.pc, '0xffffffff');
@@ -116,9 +117,23 @@ test('what the fault status register says, and the address it names', () => {
     crashText({ ...CRASH, reason: 'memmanage', cfsr: '0x82', far: '0x20001000' }),
     'Crashed: a memory protection fault (a data access the MPU forbids) at 0x1a2b4, address 0x20001000 on 1.22.0+0, boot 12'
   );
+  // Every reason the board gives has its words.
+  for (const reason of new Set(CRASH_REASONS)) {
+    assert.doesNotMatch(crashText({ ...CRASH, reason, cfsr: '0x0' }), /undefined/, reason);
+  }
+  // The longest text is cut at 200 characters: every bit of the status register set says a lot.
+  const long = crashText({ ...CRASH, cfsr: '0xffffffff', far: '0x20001000' });
+  assert.equal(long.length, 200);
+  assert.ok(long.startsWith('Crashed: a usage fault (an instruction fetch the MPU forbids, '));
   assert.equal(sameCrash(CRASH, { ...CRASH }), true);
+  // The same crash is the same boot, version and pc: any one of them another is another crash.
   assert.equal(sameCrash(CRASH, { ...CRASH, boot: 13 }), false);
+  assert.equal(sameCrash(CRASH, { ...CRASH, version: '1.22.1+0' }), false);
+  assert.equal(sameCrash(CRASH, { ...CRASH, pc: '0x1a2b6' }), false);
+  // What the frames, lr or the reason say does not make it another one.
+  assert.equal(sameCrash(CRASH, { ...CRASH, lr: '0x1', frames: [], reason: 'hardfault' }), true);
   assert.equal(sameCrash(null, CRASH), false);
+  assert.equal(sameCrash(CRASH, null), false);
 });
 
 test('a crash is one fault event, and the same crash sent again with the next connection is none', () => {
@@ -246,7 +261,8 @@ test('a heartbeat line is read by position, an empty counter as 0 and an empty r
   });
   const sparse = parseHeartbeatLine('1 3600000,3598012,3600000,,0,120,0,-58,,1024,,1,0,0,0,0,');
   assert.equal(sparse.values.wifiDrops, 0);
-  assert.equal(sparse.values.chunkRetries, 0);
+  // No Memfault, no chunk retries: unknown, not none.
+  assert.equal(Object.hasOwn(sparse.values, 'chunkRetries'), false);
   assert.equal(Object.hasOwn(sparse.values, 'cpuX100'), false);
   assert.equal(Object.hasOwn(sparse.values, 'supplyMv'), false);
   // An older board of the same format may send fewer values.
@@ -256,9 +272,10 @@ test('a heartbeat line is read by position, an empty counter as 0 and an empty r
     '1 3600000,,,,,,,,,,,,,,,,,,',
     '1 3600000,abc',
     '1 3600000,1.5',
-    '1 -1',
-    '1 3600000,,,,,,,1',
-    '1 3600000,,,,,,,,,,,2',
+    '1 3600000,12345678901',
+    '1 3600000,--1',
+    // Past 200 characters, even of values that would each be read.
+    `1 ${Array(17).fill('-0000000000').join(',')}`,
     '13600000',
     '',
     null,
@@ -266,6 +283,21 @@ test('a heartbeat line is read by position, an empty counter as 0 and an empty r
   ]) {
     assert.equal(parseHeartbeatLine(bad), null, String(bad));
   }
+  // Just under 200 characters is read.
+  assert.deepEqual(
+    Object.values(parseHeartbeatLine(`1 ${Array(17).fill('0000000000').join(',')}`).values),
+    Array(17).fill(0)
+  );
+  // A value out of its range is unknown, and the rest of the hour stays: a signal above 0 dBm, a
+  // supply of more than 10 V, a USB flag of 2, a negative length.
+  const odd = parseHeartbeatLine('1 3600000,3598012,3600000,0,0,120,0,5,,1024,12000,2,0,0,0,0,');
+  assert.equal(odd.values.cloudMs, 3598012);
+  assert.equal(odd.values.reportsSent, 120);
+  assert.equal(odd.values.timerStackFree, 1024);
+  for (const name of ['rssi', 'supplyMv', 'usb']) assert.equal(Object.hasOwn(odd.values, name), false, name);
+  assert.equal(Object.hasOwn(parseHeartbeatLine('1 3600000,,,,,,,-128').values, 'rssi'), false);
+  assert.equal(parseHeartbeatLine('1 3600000,,,,,,,-127').values.rssi, -127);
+  assert.deepEqual(parseHeartbeatLine('1 -1,10').values, { cloudMs: 10 });
   assert.equal(METRIC_FORMATS[1].length, 17);
   assert.equal(METRIC_NAMES.length, 17);
 });
@@ -311,6 +343,9 @@ test("a window's heartbeats in sum", () => {
   assert.equal(summary.timerStackLeast, 800);
   assert.equal(summary.supplyLeastMv, 4900);
   assert.equal(summary.supplyMostMv, 5000);
+  // No heartbeat counted chunk retries (no Memfault): unknown. One that did is summed.
+  assert.equal(summary.chunkRetries, null);
+  assert.equal(summarizeHeartbeats([hour({ chunkRetries: 2 }), hour({}), hour({ chunkRetries: 1 })]).chunkRetries, 3);
   assert.equal(summarizeHeartbeats([]), null);
 });
 

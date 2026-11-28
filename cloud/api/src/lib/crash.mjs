@@ -1,6 +1,6 @@
 /**
  * The boards' own record of their last crash (docs/own-observability.md, stage 3; firmware 1.22.0).
- * On a fault the board keeps 56 bytes in RAM that outlive the reset (firmware/app/src/mflt/crash_record.h),
+ * On a fault the board keeps 56 bytes in RAM that outlive the reset (firmware/app/src/own/crash_record.h),
  * and after the restart sends them in the shadow with its boot diary, on every connection, as numbers:
  *
  *   "crash": { "f": 1, "boot": 12, "v": 18219008, "why": 4, "r": [pc, lr, sp, psr, cfsr, far, f0, f1, f2, f3] }
@@ -8,7 +8,9 @@
  * its format, the boot that crashed, the version as one number (major << 24 | minor << 16 | revision << 8 |
  * build: 18219008 is 1.22.0+0), the reason's number in CRASH_REASONS, and ten words in decimal: the
  * registers, then the return addresses found on the stack, 0 where none was. readCrash() turns it into
- * { boot, version, reason, pc, lr, sp, psr, cfsr, far, frames } with the words in hex.
+ * { boot, version, reason, pc, lr, sp, psr, cfsr, far, frames } with the words in hex. A failed assert's
+ * pc is where it failed (the return address of its call into the board's assert handler), not the one
+ * pc every assert's exception has, so each assert is an issue of its own.
  *
  * The same crash comes again with every connection, so a crash is new when its boot, version or pc
  * differ from the one the shadow had (lib/events.mjs makes one `fault` event of it). Our own Issues
@@ -19,7 +21,9 @@
 
 import { strictVersion } from './validate.mjs';
 
-// By the number the board sends (firmware/app/src/mflt/crash_record.h enum crash_reason): never reordered.
+// By the number the board sends (firmware/app/src/own/crash_record.h enum crash_reason): never reordered.
+// 7 and 10 are numbers no board gives out (a watchdog reset and running out of memory reach no fault
+// handler of the firmware's): an unknown fault if one ever came.
 export const CRASH_REASONS = Object.freeze([
   'unknown',
   'hardfault',
@@ -28,10 +32,10 @@ export const CRASH_REASONS = Object.freeze([
   'usagefault',
   'assert',
   'panic',
-  'watchdog',
+  'unknown',
   'stack_overflow',
   'nmi',
-  'out_of_memory',
+  'unknown',
 ]);
 
 export const CRASH_FRAMES_MAX = 4;
@@ -49,10 +53,8 @@ export const REASON_WORDS = Object.freeze({
   usagefault: 'a usage fault',
   assert: 'a failed assertion',
   panic: 'a kernel panic',
-  watchdog: 'the software watchdog',
   stack_overflow: 'a stack overflow',
   nmi: 'a non-maskable interrupt',
-  out_of_memory: 'running out of memory',
 });
 
 /** The Configurable Fault Status Register's bits that say what went wrong (Armv8-M), in words. */

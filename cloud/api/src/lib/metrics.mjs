@@ -1,12 +1,14 @@
 /**
- * The boards' own hourly heartbeat (docs/own-observability.md, stage 3; firmware 1.22.0): when the
- * Memfault SDK on a board takes its hourly heartbeat, the board also sends the same metrics to its
- * board log as one line with the tag `metrics` (firmware/app/src/mflt/heartbeat_line.h):
+ * The boards' own hourly heartbeat (docs/own-observability.md, stage 3; firmware 1.22.0): once an hour a
+ * board without the Memfault SDK (the default build) sends what it counted to its board log as one line
+ * with the tag `metrics` (firmware/app/src/own/heartbeat_line.h):
  *
- *   1 3600000,3598012,3600000,0,0,120,0,-58,1234,1024,5012,1,0,0,0,0,0
+ *   1 3600000,3598012,3600000,0,0,120,0,-58,,1024,5012,1,0,0,0,0,
  *
  * A format number, a space, then the values by position, comma-separated, each empty when the board
- * had none that hour. The recorder keeps each as one item of the events table instead of a log line:
+ * had none that hour: no build takes the CPU, and only a build with Memfault had chunk retries. A value
+ * outside its range is left out as unknown, the rest of the hour kept. The recorder keeps each line as
+ * one item of the events table instead of a log line:
  *
  *   pk = <thing>, sk = "M#<ISO time>"   { boot, seq, format, <name>: number, ... }, kept 90 days
  *
@@ -45,7 +47,8 @@ export const METRIC_FORMATS = Object.freeze({
     { name: 'updatesFailed', min: 0, max: 2 ** 32 - 1, count: true },
     { name: 'updatesRefused', min: 0, max: 2 ** 32 - 1, count: true },
     { name: 'stuckRestarts', min: 0, max: 2 ** 32 - 1 },
-    { name: 'chunkRetries', min: 0, max: 2 ** 32 - 1, count: true },
+    // Memfault chunks sent again: a board without Memfault leaves it empty, which is unknown, not 0.
+    { name: 'chunkRetries', min: 0, max: 2 ** 32 - 1 },
   ]),
 });
 
@@ -61,7 +64,8 @@ const KEY = /^M#(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z)$/;
 /**
  * The values of one heartbeat line: { format, values: { name: number } }, or null for a line that is
  * not one of a format this cloud knows. A counter the board left empty is 0 (it did not move that
- * hour, or a timer never ran); any other empty value is left out (unknown).
+ * hour, or a timer never ran); any other empty value is left out (unknown), and so is a number
+ * outside its range: one bad reading does not lose the hour.
  */
 export function parseHeartbeatLine(text) {
   if (typeof text !== 'string') return null;
@@ -83,8 +87,7 @@ export function parseHeartbeatLine(text) {
     }
     if (!VALUE.test(field)) return null;
     const value = Number(field);
-    if (!Number.isSafeInteger(value) || value < metric.min || value > metric.max) return null;
-    values[metric.name] = value;
+    if (Number.isSafeInteger(value) && value >= metric.min && value <= metric.max) values[metric.name] = value;
   }
   return { format, values };
 }
@@ -146,8 +149,9 @@ export function summarizeHeartbeats(points) {
     reportsSent: 0,
     reportsFailed: 0,
     updatesFailed: 0,
-    chunkRetries: 0,
   };
+  // Only a board with Memfault counted these: null when no heartbeat had them.
+  let chunkRetries = null;
   let cpuMax = null;
   let stackLeast = null;
   let supplyLeast = null;
@@ -168,6 +172,7 @@ export function summarizeHeartbeats(points) {
     for (const name of Object.keys(totals)) {
       if (Number.isSafeInteger(point[name])) totals[name] += point[name];
     }
+    if (Number.isSafeInteger(point.chunkRetries)) chunkRetries = (chunkRetries ?? 0) + point.chunkRetries;
     if (Number.isSafeInteger(point.cpuX100)) cpuMax = Math.max(cpuMax ?? 0, point.cpuX100);
     if (Number.isSafeInteger(point.timerStackFree)) {
       stackLeast = stackLeast === null ? point.timerStackFree : Math.min(stackLeast, point.timerStackFree);
@@ -183,6 +188,7 @@ export function summarizeHeartbeats(points) {
     cloudShare: cloudKnownMs > 0 ? cloudMs / cloudKnownMs : null,
     wifiShare: wifiKnownMs > 0 ? wifiMs / wifiKnownMs : null,
     ...totals,
+    chunkRetries,
     cpuMaxX100: cpuMax,
     timerStackLeast: stackLeast,
     supplyLeastMv: supplyLeast,

@@ -710,7 +710,7 @@ function daysTable(daily) {
   );
 }
 
-/** A board's vitals: its tiles, its days in charts and a table, and its versions. */
+/** A supply voltage in volts, or '-'. */
 function volts(mv) {
   return mv === null ? '-' : `${(mv / 1000).toFixed(2)} V`;
 }
@@ -855,6 +855,7 @@ export function heartbeatCard(ctx, data, { thing, days }) {
   );
 }
 
+/** A board's vitals: its tiles, its days in charts and a table, and its versions. */
 export function boardVitalsView(ctx) {
   const { state } = ctx;
   const { thing } = state.route;
