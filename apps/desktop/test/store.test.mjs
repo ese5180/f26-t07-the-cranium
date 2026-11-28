@@ -145,6 +145,30 @@ test('files neither manifest names are deleted after an update', async (t) => {
   assert.equal((await readdir(join(root, 'objects'))).length, 7);
 });
 
+test('the bundle on screen keeps its files through two updates in one run (#331)', async (t) => {
+  const root = await folder(t);
+  const state = { bundle: bundleOf('A') };
+  const fetch = (url) => consoleServing(state.bundle).fetch(url);
+  const store = createBundleStore({ root, builtIn: null, fetch });
+  await store.update(CONSOLE);
+  const launched = await store.launch(); // A, downloaded, on screen
+  assert.equal(launched.source, 'downloaded');
+  state.bundle = bundleOf('B');
+  await store.update(CONSOLE, { keeping: launched }); // the console deploys B
+  state.bundle = bundleOf('C');
+  await store.update(CONSOLE, { keeping: launched }); // and C, while the window still shows A
+  // The window opens Admin mode (/admin) from the bundle it launched with.
+  const page = await store.read(launched, 'admin/index.html');
+  assert.notEqual(page, null, "the running bundle's admin page was deleted: /admin answers 404");
+  assert.match(page.bytes.toString(), /A console/);
+  // After Reload the window shows C; A is no longer on screen, and the next update lets it go.
+  const reloaded = await store.launch();
+  state.bundle = bundleOf('D');
+  await store.update(CONSOLE, { keeping: reloaded });
+  assert.equal(await store.read(launched, 'admin/index.html'), null);
+  assert.notEqual(await store.read(reloaded, 'admin/index.html'), null);
+});
+
 test('built-in pages of a newer console win over an older download; a newer, equal or unversioned one still wins', async (t) => {
   const root = await folder(t);
   const builtIn = join(root, 'built-in');

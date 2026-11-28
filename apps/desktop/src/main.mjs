@@ -33,7 +33,7 @@ import { createBluetooth } from './lib/ble.mjs';
 import { BridgeError, createDispatcher, eventText, readContract } from './lib/bridge.mjs';
 import { ConfigError, configResult, poolOf, readConfig } from './lib/config.mjs';
 import { METHODS, FEATURES, platformWord } from './lib/features.mjs';
-import { PATH } from './lib/manifest.mjs';
+import { resolveRequest } from './lib/manifest.mjs';
 import {
   ORIGIN,
   SCHEME,
@@ -166,14 +166,13 @@ async function start() {
 
   ses.protocol.handle(SCHEME, async (request) => {
     if (request.method !== 'GET' || !isBundle(request.url)) return new Response('Not found', { status: 404 });
-    const path = requestPath(request.url);
-    const route = Object.hasOwn(launched.manifest.routes, path) ? launched.manifest.routes[path] : null;
-    const key = route ? route.file : path.slice(1);
-    if (!PATH.test(key)) return new Response('Not found', { status: 404 });
-    const file = await store.read(launched, key);
+    // A page only through its route, with the route's policy (#333): never an .html file by its own path.
+    const asked = resolveRequest(launched.manifest, requestPath(request.url));
+    if (!asked) return new Response('Not found', { status: 404 });
+    const file = await store.read(launched, asked.key);
     if (!file) return new Response('Not found', { status: 404 });
-    const csp = route ? contentSecurityPolicy(contract.policies, route.policy, config) : null;
-    if (route && !csp) return new Response('Not found', { status: 404 });
+    const csp = asked.policy ? contentSecurityPolicy(contract.policies, asked.policy, config) : null;
+    if (!csp && (asked.policy || file.type.startsWith('text/html'))) return new Response('Not found', { status: 404 });
     return new Response(file.bytes, { status: 200, headers: headersFor(file.type, csp) });
   });
 
@@ -272,7 +271,8 @@ async function start() {
 
   async function lookForPages() {
     lastPagesCheck = Date.now();
-    const result = await store.update(config.consoleUrl);
+    // The window keeps loading pages of the bundle it launched with until Reload: its files stay.
+    const result = await store.update(config.consoleUrl, { keeping: launched });
     if (result.status === 'new') send('app.bundleReady', { id: result.id, console: result.console });
     return result;
   }

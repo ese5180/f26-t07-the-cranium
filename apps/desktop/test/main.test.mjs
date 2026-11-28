@@ -23,6 +23,18 @@ test('the app is Cranium everywhere it is named, from before Electron is ready',
   assert.match(main, /title: 'Cranium',/);
 });
 
+test("the bundle's pages are answered through resolveRequest, and a page never without its policy (#333)", () => {
+  const handler = main.slice(main.indexOf('ses.protocol.handle(SCHEME'), main.indexOf('// Permissions:'));
+  assert.match(handler, /const asked = resolveRequest\(launched\.manifest, requestPath\(request\.url\)\);/);
+  assert.doesNotMatch(handler, /path\.slice\(1\)/);
+  assert.match(handler, /if \(!csp && \(asked\.policy \|\| file\.type\.startsWith\('text\/html'\)\)\) return new Response\('Not found', \{ status: 404 \}\);/);
+});
+
+test('an update keeps the files of the bundle on screen (#331)', () => {
+  assert.match(main, /store\.update\(config\.consoleUrl, \{ keeping: launched \}\)/);
+  assert.doesNotMatch(main, /store\.update\(config\.consoleUrl\)/);
+});
+
 test('a smoke run draws offscreen, never shows its window, hides from the dock, and gives up in time', () => {
   assert.match(main, /const SMOKE = app\.isPackaged \? null : process\.env\.CRANIUM_DESKTOP_SMOKE \|\| null;/);
   assert.match(main, /offscreen: SMOKE !== null,/);

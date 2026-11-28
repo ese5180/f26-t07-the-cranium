@@ -136,6 +136,26 @@ export function readManifest(text) {
   return { ...manifest, consoleVersion };
 }
 
+/**
+ * What a request path of the bundle's origin ("/", "/admin", "/assets/<build>/app.js", as sent) is answered
+ * with: a route's page, { key: its file, policy: the route's }, or else a file by its path with no policy;
+ * null for a 404. A page is only ever served through its route, so that it never arrives without its
+ * policy: an .html file asked for by its own path (/admin/index.html, /index.html) is not found, as in the
+ * phone and Mac apps (#333).
+ */
+export function resolveRequest(manifest, path) {
+  if (typeof path !== 'string') return null;
+  if (Object.hasOwn(manifest.routes, path)) {
+    const route = manifest.routes[path];
+    return PATH.test(route.file) ? { key: route.file, policy: route.policy } : null;
+  }
+  if (!path.startsWith('/')) return null;
+  const key = path.slice(1);
+  const type = PATH.test(key) ? typeOf(key) : null;
+  if (type === null || type.startsWith('text/html')) return null;
+  return { key, policy: null };
+}
+
 /** The file of a path, or null: a path is only ever a key into the manifest. */
 export function fileOf(manifest, path) {
   return manifest.files.find((file) => file.path === path) ?? null;
