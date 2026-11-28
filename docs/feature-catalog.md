@@ -187,7 +187,7 @@ Each feature as it lands, newest first. Earlier features are in the sections abo
 
 | Date | Feature | Version | PR |
 | --- | --- | --- | --- |
-| 2026-11-28 | Our own crash record and hourly heartbeat line from the board (stage 3 of our own Memfault; draft, not yet on a board) | firmware 1.22.0 | #336 |
+| 2026-11-28 | Our own crash record and hourly heartbeat line from the board (stage 3 of our own Memfault; draft, not yet on a board) | firmware 1.22.0 | #342 |
 | 2026-11-27 | The nRF5340 DK put on ice: its board files, Bluetooth-only mode, tools, tests, board type and words leave `main`; the open draft PR "Bring back the nRF5340 DK" and the tag `archive/nrf5340dk` keep them | console 2.31.2, apps 0.9.6, desktop 0.1.20 | #314 |
 | 2026-11-26 | Local CI: `scripts/ci/local-ci.sh` runs the workflows' checks on a teammate's computer, picked by the changed files, and sets the `local-ci` commit status (GitHub Actions off) | — | #312 |
 | 2026-11-26 | Customer site redesign: boards before mixes, health in plain words, label first, floating tab bar for the iPhone 17 Pro | console 2.31.1 | #309 |
