@@ -32,7 +32,10 @@
 # binaries/. A version can be uploaded only once, which is why each build takes a new one. Exit status
 # 3: built, but the upload failed. From 1.14.0 an nRF7002 DK's build also gives Memfault its symbols
 # and the image as a release (tools/memfault_upload.py, docs/memfault.md), when ~/.cranium has a
-# Memfault token.
+# Memfault token. From console 2.32.0 an nRF7002 DK's build also makes the board simulator from the same
+# firmware, as binaries/<image>.sim.js beside the image, when emscripten's emcc is installed, and the upload
+# takes it to the console for its Simulate page (docs/board-simulator.md). Without emcc, or if it does not
+# build, the release is built and uploaded as before, with no simulator.
 #
 # The next version is one above the highest in firmware/app/VERSION, binaries/ and ota-demo/, of any
 # board type: one version is one image, and a build for another type takes the next number
@@ -341,6 +344,25 @@ else
 fi
 built=true
 
+# The board simulator of this firmware (docs/board-simulator.md, phase 3.3): firmware/app's own update,
+# console and Bluetooth code, as WebAssembly for the console's Simulate page. Optional: it needs emcc.
+simulator=""
+if [ "$board_type" = nrf7002dk ]; then
+  if command -v emcc > /dev/null 2>&1; then
+    simulator="$REPO_DIR/binaries/${name%.signed.bin}.sim.js"
+    if make -s -C "$REPO_DIR/firmware/tests/host" wasm WASM_OUT="$simulator" WASM_STAMP="${simulator%.js}.json" \
+        > "$BUILD_DIR/simulator.log" 2>&1; then
+      echo "Board simulator: binaries/$(basename "$simulator")"
+    else
+      echo "warning: the board simulator did not build (see $build_name/simulator.log): this release has none." >&2
+      rm -f "$simulator" "${simulator%.js}.json"
+      simulator=""
+    fi
+  else
+    echo "No board simulator for this release: emscripten's emcc is not installed (docs/board-simulator.md)."
+  fi
+fi
+
 echo
 if git -C "$REPO_DIR" status --porcelain -- firmware tools 2>/dev/null \
     | grep -qv ' firmware/app/VERSION$'; then
@@ -376,7 +398,7 @@ case "$commit" in
   *+uncommitted) notes="$notes: firmware/ had changes that are in no commit" ;;
 esac
 set +e
-"$REPO_DIR/scripts/firmware/upload-to-console.sh" "$file" "$notes"
+"$REPO_DIR/scripts/firmware/upload-to-console.sh" "$file" "$notes" ${simulator:+"$simulator"}
 uploaded=$?
 set -e
 case "$uploaded" in
