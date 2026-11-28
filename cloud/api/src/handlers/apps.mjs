@@ -142,6 +142,17 @@ function byNewest(a, b) {
 
 export function createAppHandlers({ aws, config, now }, { versions } = {}) {
   const bundled = versions ?? readBundledVersions();
+  // The account's AWS IoT endpoint, for the apps' Bluetooth relay: the same for the life of the account, so
+  // asked once per instance, as provisioning does.
+  let endpoint = null;
+
+  /** The endpoint, or null when AWS IoT does not say: then the configuration leaves it out, and no app relays. */
+  async function dataEndpoint() {
+    if (endpoint === null && typeof aws?.describeDataEndpoint === 'function') {
+      endpoint = await aws.describeDataEndpoint().catch(() => null);
+    }
+    return endpoint;
+  }
 
   /** Refuse a version that is taken, or that is not above the highest by version and by versionCode. */
   async function refuseTakenOrLower(apk) {
@@ -316,12 +327,14 @@ export function createAppHandlers({ aws, config, now }, { versions } = {}) {
 
     /**
      * The values of apps/config/cranium.json, from this stack, in that file's order: six, the four
-     * of the apps' customer side once the stack has the phone apps' client of the customer pool, and
-     * liveUrl once it has the live API (docs/live.md). The customer API is this API under /api/c/, on
-     * the customer site's name once it has one.
+     * of the apps' customer side once the stack has the phone apps' client of the customer pool,
+     * iotEndpoint, the account's AWS IoT data endpoint and the only host the apps' Bluetooth relay opens
+     * TCP to (console 2.31.4, docs/ble-relay.md), and liveUrl once it has the live API (docs/live.md). The
+     * customer API is this API under /api/c/, on the customer site's name once it has one.
      */
-    config() {
+    async config() {
       const customers = config.customers?.mobileClientId ? config.customers : null;
+      const iotEndpoint = await dataEndpoint();
       return {
         body: {
           consoleUrl: config.consoleUrl,
@@ -333,6 +346,7 @@ export function createAppHandlers({ aws, config, now }, { versions } = {}) {
                 customerRegion: config.region,
                 customerUserPoolId: customers.customerPoolId,
               }),
+          ...(iotEndpoint ? { iotEndpoint } : {}),
           ...(config.liveUrl ? { liveUrl: config.liveUrl } : {}),
           loginDomain: `https://${config.loginDomain}`,
           mobileClientId: config.mobileClientId,

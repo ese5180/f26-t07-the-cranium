@@ -406,16 +406,29 @@ class ShellBle(
     private var relaySentAt = 0L
     private var relaySentState = ""
 
-    suspend fun relayStart(params: JsonObject, region: String): JsonObject {
+    suspend fun relayStart(params: JsonObject, endpoint: String): JsonObject {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) throw BridgeError("unavailable", "The relay needs Android 10 or later.")
         if (session != null) throw BridgeError("busy", "An update over Bluetooth has a board. Let it finish first.")
         if (offline != null) throw BridgeError("busy", "A board is connected in offline mode. Let it go first.")
         if (relay != null) throw BridgeError("busy", "A board is relayed already. Stop that first.")
-        if (region.isBlank()) throw BridgeError("failed", "This build has no AWS region, so it cannot check where a board connects.")
+        if (endpoint.isBlank()) {
+            throw BridgeError(
+                "failed",
+                "This app was built without the fleet's AWS IoT endpoint (console 2.31.4 or later, apps/configure.sh), " +
+                    "so it cannot check where a board connects, and does not relay.",
+            )
+        }
         ready()
         stopScan()
         lateinit var link: RelayLink
-        link = RelayLink(app, scope, params.text("thing"), region) { status -> if (relay === link) sendRelay(status, false) }
+        link = RelayLink(app, scope, params.text("thing"), endpoint) { status ->
+            if (relay === link) {
+                // A relay that ended by itself (a failed pairing) is gone: the next start makes a new one.
+                val ended = status.state == "stopped"
+                if (ended) relay = null
+                sendRelay(status, ended)
+            }
+        }
         relay = link
         relaySentState = ""
         link.start()

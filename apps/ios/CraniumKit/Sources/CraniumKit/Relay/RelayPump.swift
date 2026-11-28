@@ -38,15 +38,15 @@ public final class RelayPump {
     public private(set) var bytesDown = 0
 
     private let expectedThing: String?
-    private let region: String
+    private let endpoint: String
     private var reader = RelayReader()
     private var dataMax = RelayProtocol.payloadMax
 
     /// `expectedThing`: the board the person turned the relay on for, or nil for whichever board answers.
-    /// `region`: the app's configured AWS region (`CraniumConfig.region`).
-    public init(expectedThing: String?, region: String) {
+    /// `endpoint`: the fleet's AWS IoT endpoint (`CraniumConfig.iotEndpoint`), the only host it connects to.
+    public init(expectedThing: String?, endpoint: String) {
         self.expectedThing = expectedThing
-        self.region = region
+        self.endpoint = endpoint
     }
 
     public var thing: String? {
@@ -82,7 +82,7 @@ public final class RelayPump {
             state = .ready(thing: hello.thing)
             return []
         case (.open(let host, let port), .ready(let thing)):
-            guard RelayProtocol.allowed(host: host.lowercased(), port: port, region: region) else {
+            guard RelayProtocol.allowed(host: host.lowercased(), port: port, endpoint: endpoint) else {
                 return [.toBoard(RelayProtocol.close(.refused))]
             }
             state = .connecting(thing: thing, host: host)
