@@ -6,7 +6,16 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import * as web from '../../../cloud/web/src/bundle.mjs';
-import { ManifestError, bundleId, canonicalText, fileOf, readManifest, sha256Hex, typeOf } from '../src/lib/manifest.mjs';
+import {
+  ManifestError,
+  bundleId,
+  canonicalText,
+  fileOf,
+  readManifest,
+  resolveRequest,
+  sha256Hex,
+  typeOf,
+} from '../src/lib/manifest.mjs';
 
 const sample = JSON.parse(readFileSync(new URL('../../shared/bundle-sample.json', import.meta.url), 'utf8'));
 
@@ -68,6 +77,34 @@ test('this reader and bundle.mjs agree on what they take, change by change', () 
   const newer = { ...base, bridge: 2 };
   newer.id = bundleId(newer);
   assert.equal(readManifest(JSON.stringify(newer)).bridge, 2);
+});
+
+test('a page is served only through its route, with its policy; never an .html file by its own path (#333)', () => {
+  const { manifest } = web.makeBundle(
+    [
+      { path: 'index.html', bytes: Buffer.from('<!doctype html><title>customer</title>') },
+      { path: 'admin/index.html', bytes: Buffer.from('<!doctype html><title>console</title>') },
+      { path: 'assets/0123456789ab/app.js', bytes: Buffer.from('export {};') },
+    ],
+    { version: '2.4.1', commit: null, builtAt: null }
+  );
+  const read = readManifest(JSON.stringify(manifest));
+  assert.deepEqual(resolveRequest(read, '/'), { key: 'index.html', policy: 'customer' });
+  assert.deepEqual(resolveRequest(read, '/admin'), { key: 'admin/index.html', policy: 'console' });
+  assert.deepEqual(resolveRequest(read, '/assets/0123456789ab/app.js'), { key: 'assets/0123456789ab/app.js', policy: null });
+  // Up to 0.1.20 these served the customer site and the console whole, with no Content-Security-Policy.
+  assert.equal(resolveRequest(read, '/index.html'), null);
+  assert.equal(resolveRequest(read, '/admin/index.html'), null);
+  // Every path a request can name: a page, served, always has a policy.
+  const paths = [...Object.keys(read.routes), ...read.files.map((file) => `/${file.path}`)];
+  for (const path of paths) {
+    const asked = resolveRequest(read, path);
+    if (asked && typeOf(asked.key).startsWith('text/html')) assert.ok(asked.policy, `${path} is a page with no policy`);
+  }
+  // Nothing is decoded or normalised, and nothing outside the manifest's kinds is a key.
+  for (const path of ['/admin/', 'index.html', '/assets/0123456789ab/../0123456789ab/app.js', '/a.svg', null]) {
+    assert.equal(resolveRequest(read, path), null, String(path));
+  }
 });
 
 test('only the five kinds of file, by the end of the path', () => {

@@ -111,8 +111,8 @@ HTTP API (`GET /app/{proxy+}`, public like the pages, 10 a second and bursts of 
    fetches the manifest from the console's address built into it, over HTTPS (15 s at most). A manifest with the same
    id, or one that needs a newer bridge, changes nothing. Otherwise it fetches each file it does not have, four at a
    time, writes each to a temporary file, keeps it only if its size and SHA-256 are the manifest's, then writes the new
-   manifest as `current.json` in one rename, the one before becoming `previous.json`, and deletes the files neither
-   names. The page is told (`app.bundleReady`) and the new pages show at the next start (on the iPhone also at once,
+   manifest as `current.json` in one rename, the one before becoming `previous.json`, and deletes the files that
+   neither names nor the bundle on screen does (the desktop app from 0.1.21, #331). The page is told (`app.bundleReady`) and the new pages show at the next start (on the iPhone also at once,
    with Reload in the app's settings).
 
 ### The bridge

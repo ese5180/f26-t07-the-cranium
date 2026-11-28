@@ -208,18 +208,23 @@ export function createBundleStore({ root, builtIn, fetch: fetchIt = globalThis.f
     await writeAtomically(target, bytes);
   }
 
-  async function collectGarbage() {
+  /**
+   * Deletes the objects that neither current.json nor previous.json names, nor `keeping` (the bundle on
+   * screen, as launch() gave it), whose pages the window still loads after two updates in one run (#331).
+   */
+  async function collectGarbage(keeping) {
     const keep = new Set();
     for (const name of ['current.json', 'previous.json']) {
       const found = await manifestAt(join(root, name));
       for (const file of found?.manifest.files ?? []) keep.add(file.sha256);
     }
+    if (keeping?.source === 'downloaded') for (const file of keeping.manifest?.files ?? []) keep.add(file.sha256);
     for (const name of await readdir(objects).catch(() => [])) {
       if (!keep.has(name) && (SHA256.test(name) || name.endsWith('.tmp'))) await rm(join(objects, name), { force: true });
     }
   }
 
-  async function update(consoleUrl) {
+  async function update(consoleUrl, { keeping = null } = {}) {
     const s = await loadState();
     let fetched;
     try {
@@ -255,7 +260,7 @@ export function createBundleStore({ root, builtIn, fetch: fetchIt = globalThis.f
     }
     if (current) await rename(join(root, 'current.json'), join(root, 'previous.json'));
     await writeAtomically(join(root, 'current.json'), text);
-    await collectGarbage();
+    await collectGarbage(keeping);
     log({ update: 'new', bundle: manifest.id, console: manifest.consoleVersion });
     return { status: 'new', id: manifest.id, console: manifest.consoleVersion };
   }
@@ -264,9 +269,12 @@ export function createBundleStore({ root, builtIn, fetch: fetchIt = globalThis.f
     launch,
     ready,
     read,
-    /** One update at a time: a second call while one is under way waits for that one. */
-    update(consoleUrl) {
-      if (!updating) updating = update(consoleUrl).finally(() => (updating = null));
+    /**
+     * One update at a time: a second call while one is under way waits for that one. `keeping` is the bundle
+     * on screen (launch()'s answer): its files are not deleted while it is.
+     */
+    update(consoleUrl, options = {}) {
+      if (!updating) updating = update(consoleUrl, options).finally(() => (updating = null));
       return updating;
     },
     get needsNewerApp() {
