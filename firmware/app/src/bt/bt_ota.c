@@ -1307,6 +1307,8 @@ static void relay_yield(void)
 		bt_passkey_window_close();
 	}
 	if (atomic_get(&relay_link) != 0) {
+		/* Its pairing was for the relay alone: a window that opens meanwhile gives it nothing. */
+		(void)atomic_set(&secure, 0);
 		bt_conn_foreach(BT_CONN_TYPE_LE, disconnect_one, NULL);
 	}
 }
