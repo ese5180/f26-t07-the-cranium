@@ -239,7 +239,7 @@
       "params": {
         "baudRate": { "type": "integer", "min": 1200, "max": 1000000 }
       },
-      "result": "{port, ports}. Android on a phone that is a USB host, and the Mac app: opens the next free virtual COM port of the SEGGER J-Link on the cable (vendor 0x1366, no other device) at baudRate, 8N1: the console's (VCOM1, the last) first, then the other. The app asks the person the first time (Android's permission question, the Mac's sheet); a refusal is cancelled, no J-Link failed, every port open busy. What the board sends comes as usb.data. This is the page's Web Serial (bridge.js createBridgeSerial), for the Serial console and Board setup."
+      "result": "{port, ports}. Android on a phone that is a USB host, and the Mac app: opens the next free virtual COM port of the SEGGER J-Link on the cable (vendor 0x1366, no other device) at baudRate, 8N1: the console's (VCOM1, the last) first, then the other. The app asks the person: Android the first time (its permission question); the Mac (its sheet) each time the window has no port of the J-Link it chose open, so a second open while one is open stays on that board (Board setup's log port) and a later one goes to the board then chosen; a refusal is cancelled, no J-Link failed, every port open busy. What the board sends comes as usb.data. This is the page's Web Serial (bridge.js createBridgeSerial), for the Serial console and Board setup."
     },
     "usb.write": {
       "feature": "usb",

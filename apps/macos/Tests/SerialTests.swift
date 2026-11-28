@@ -392,6 +392,83 @@ final class MacSerialTests: XCTestCase {
         XCTAssertEqual(data["data"], .string(Data("hello".utf8).base64EncodedString()))
     }
 
+    /// Two DKs on one Mac (#332): Board setup of board A, then of board B. Up to 0.4.1 the second open reused
+    /// the J-Link chosen first without asking, so B's Board setup (golden seal included) reached board A.
+    func testWithTwoBoardsAnOpenAfterTheLastPortClosedAsksAgain() async throws {
+        let a = try Pty(), b = try Pty()
+        defer { [a, b].forEach { $0.closeMaster(); $0.closeSlave() } }
+        var asked = 0
+        var pick = "A1"
+        let serial = MacSerial(lister: FakeLister(ports: [info(a.slavePath, serial: "A1"), info(b.slavePath, serial: "B2")]),
+                               choose: { boards in
+                                   asked += 1
+                                   return boards.first { $0.title.contains(pick) }
+                               })
+        defer { serial.closeAll(owner: owner) }
+        let first = try await open(serial)
+        try await serial.write(port: try XCTUnwrap(first["port"]?.integerValue), base64: Data("A".utf8).base64EncodedString(), owner: owner)
+        XCTAssertEqual(a.receive(count: 1), Array("A".utf8))
+        serial.close(port: try XCTUnwrap(first["port"]?.integerValue), owner: owner)
+
+        pick = "B2"
+        let second = try await open(serial)
+        XCTAssertEqual(asked, 2, "the second usb.open asks which J-Link")
+        try await serial.write(port: try XCTUnwrap(second["port"]?.integerValue), base64: Data("B".utf8).base64EncodedString(), owner: owner)
+        XCTAssertEqual(b.receive(count: 1), Array("B".utf8), "board B gets what B's page writes")
+        XCTAssertEqual(a.receive(count: 1, within: 0.3), [], "board A gets nothing")
+    }
+
+    /// Board setup's second open (the log port) while its console port is open stays on the same board, and
+    /// another window holding a port of it does not make the second window's open skip the question.
+    func testAnotherWindowIsAskedWhileTheFirstHoldsItsBoard() async throws {
+        let a = try Pty(), b = try Pty()
+        defer { [a, b].forEach { $0.closeMaster(); $0.closeSlave() } }
+        var asked = 0
+        var pick = "A1"
+        let serial = MacSerial(lister: FakeLister(ports: [info(a.slavePath, serial: "A1"), info(b.slavePath, serial: "B2")]),
+                               choose: { boards in
+                                   asked += 1
+                                   return boards.first { $0.title.contains(pick) }
+                               })
+        let other = "window-2"
+        defer { serial.closeAll(owner: owner); serial.closeAll(owner: other) }
+        _ = try await open(serial)
+        XCTAssertEqual(asked, 1)
+
+        pick = "B2"
+        let theirs = try await open(serial, as: other)
+        XCTAssertEqual(asked, 2, "the other window is asked, not handed the first window's board")
+        try await serial.write(port: try XCTUnwrap(theirs["port"]?.integerValue), base64: Data("B".utf8).base64EncodedString(), owner: other)
+        XCTAssertEqual(b.receive(count: 1), Array("B".utf8))
+        XCTAssertEqual(a.receive(count: 1, within: 0.3), [])
+        // Both windows' ports are port 0 of their own board, and each window writes to its own.
+        try await serial.write(port: 0, base64: Data("A".utf8).base64EncodedString(), owner: owner)
+        XCTAssertEqual(a.receive(count: 1), Array("A".utf8))
+        XCTAssertEqual(serial.openPorts, [0, 0])
+    }
+
+    /// Unplugging the board, or leaving the page, also forgets the choice: the next open asks.
+    func testAnUnplugOrALeftPageForgetsTheChoice() async throws {
+        let a = try Pty(), b = try Pty()
+        defer { b.closeMaster(); b.closeSlave(); a.closeSlave() }
+        var asked = 0
+        let serial = MacSerial(lister: FakeLister(ports: [info(a.slavePath, serial: "A1"), info(b.slavePath, serial: "B2")]),
+                               choose: { boards in
+                                   asked += 1
+                                   return boards.first { $0.title.contains(asked == 2 ? "A1" : "B2") }
+                               })
+        defer { serial.closeAll(owner: owner) }
+        _ = try await open(serial)
+        serial.closeAll(owner: owner)
+        _ = try await open(serial)
+        XCTAssertEqual(asked, 2, "a reloaded page is asked again")
+        a.closeMaster()
+        await wait("usb.closed arrives") { !events.named("usb.closed").isEmpty }
+        XCTAssertEqual(serial.openPorts, [])
+        _ = try await open(serial)
+        XCTAssertEqual(asked, 3, "after the board went away the next open asks again")
+    }
+
     func testWritesGoToThePortAndBadOnesAreRefused() async throws {
         let pty = try Pty()
         defer { pty.closeMaster(); pty.closeSlave() }
