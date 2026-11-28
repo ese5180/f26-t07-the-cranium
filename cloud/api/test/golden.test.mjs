@@ -360,7 +360,7 @@ test('revoking a release also stops its golden promotion that a board has not ta
   const entry = fake.auditLog().at(-1);
   assert.deepEqual(
     [entry.action, entry.outcome, entry.detail],
-    ['firmware.revoke', 'ok', { reason: 'bad build', cancelled: '0', promotions: '1' }]
+    ['firmware.revoke', 'ok', { reason: 'bad build', cancelled: '0' }]
   );
   const listed = await call('GET', '/api/golden/promotions', { as: manager });
   assert.deepEqual(
@@ -427,7 +427,7 @@ test('a promotion whose own cancel is throttled says so with its id, and revokin
   const entry = fake.auditLog().at(-1);
   assert.deepEqual(
     [entry.action, entry.target, entry.outcome, entry.detail],
-    ['firmware.revoke', '1.19.3+0', 'ok', { cancelled: '0', promotions: '1' }]
+    ['firmware.revoke', '1.19.3+0', 'ok', { cancelled: '0' }]
   );
 });
 

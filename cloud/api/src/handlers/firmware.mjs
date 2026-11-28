@@ -505,9 +505,9 @@ export function createFirmwareHandlers({ aws, config, now, log }, { deployments,
         cancelled = result.cancelled;
         promotions = result.promotions;
         unconfirmed = result.failed;
-        // Each is CANCELED on its own job, logged here and counted in the activity log apart from the
-        // deployments. The answer keeps its shape, { release, cancelled }: the console's pages and apps read
-        // it exactly, and the promotions list shows each one as CANCELED.
+        // Each is CANCELED on its own job, as the promotions list shows, and logged here. The answer keeps its
+        // shape, { release, cancelled }, and the activity log its details: the console's pages and apps read
+        // both exactly, and words for the promotions there would be a change of the pages.
         if (promotions.length > 0) {
           log({ level: 'info', event: 'revoke_promotions_cancelled', version: version.text, promotions });
         }
@@ -516,7 +516,6 @@ export function createFirmwareHandlers({ aws, config, now, log }, { deployments,
         failed('cancel', error);
       }
       entry.detail.cancelled = String(cancelled.length);
-      if (promotions.length > 0) entry.detail.promotions = String(promotions.length);
 
       // 4. The record again: that 2. and 3. are done, and since when. It is written
       // once, by the first request that got that far.
@@ -540,8 +539,8 @@ export function createFirmwareHandlers({ aws, config, now, log }, { deployments,
       }
       // This request completed a revocation that an earlier one had begun. Or the earlier one is on record
       // as complete, but its listing did not show a job yet (AWS does not promise that it shows one made a
-      // moment before): then this one cancelled it, and answers 200, with the deployments in `cancelled` and
-      // the promotions counted in the activity log (#346).
+      // moment before): then this one cancelled it, and answers 200, not already_revoked, with the deployments
+      // in `cancelled` (#346). Not `resumed`: the revocation on record is the first one, complete.
       if (!marked.ok && enforced.ok) entry.detail.resumed = 'true';
 
       let release = enforced.ok ? releaseFromItem(enforced.release) : null;

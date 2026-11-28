@@ -997,8 +997,8 @@ test('a release is revoked once', async () => {
 
 // AWS does not promise that ListJobs shows a job created a moment earlier. A revocation that missed one
 // has written its completion all the same, so a second one finds the release revoked and complete (#346).
-// What it cancels then is a 200: its deployments in the answer's `cancelled`, its promotions counted in the
-// activity log and CANCELED on their jobs. Only with nothing to cancel is it a 409.
+// What it cancels then is a 200: its deployments in the answer's `cancelled`, its promotions CANCELED on
+// their jobs and named in the function's log. Only with nothing to cancel is it a 409.
 
 /** Runs `request` with the job `jobId` left out of every listing, as a listing that does not show it yet. */
 async function unlisted(fake, jobId, request) {
@@ -1027,7 +1027,6 @@ test('a second revocation that cancels a promotion the first did not list answer
   const first = await unlisted(fake, promotion, () => context.revoke('1.2.3+4'));
   assert.equal(first.status, 200, JSON.stringify(first.body));
   assert.deepEqual(first.body.cancelled, []);
-  assert.equal(fake.auditLog().at(-1).detail.promotions, undefined);
   assert.equal(fake.device(THING).nextJob()?.jobId, promotion, 'the first revocation did not see the promotion');
   const done = fake.releases.get(RELEASE_KEY).revoked;
   assert.ok(done.enforcedAt);
@@ -1044,11 +1043,16 @@ test('a second revocation that cancels a promotion the first did not list answer
   // The revocation on record stays the first one: who, when, why and when it was completed.
   assert.deepEqual(fake.releases.get(RELEASE_KEY).revoked, done);
   assert.deepEqual(again.body.release, first.body.release);
-  // On record as a request that did something, with no change to the release.
+  // On record as a request that did something, with no change to the release; the function's log names
+  // the promotion.
   const entry = fake.auditLog().at(-1);
   assert.deepEqual(
     [entry.action, entry.outcome, entry.detail, entry.changes ?? []],
-    ['firmware.revoke', 'ok', { cancelled: '0', promotions: '1' }, []]
+    ['firmware.revoke', 'ok', { cancelled: '0' }, []]
+  );
+  assert.deepEqual(
+    context.logs.filter((line) => line.event === 'revoke_promotions_cancelled'),
+    [{ level: 'info', event: 'revoke_promotions_cancelled', version: '1.2.3+4', promotions: [promotion] }]
   );
 
   // With nothing left to cancel, it is revoked already.
