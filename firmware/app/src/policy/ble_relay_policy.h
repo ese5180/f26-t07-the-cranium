@@ -62,8 +62,12 @@ struct ble_relay_session {
 
 void ble_relay_session_init(struct ble_relay_session *session);
 
-/* The channel opened (up) or went (down). */
-uint32_t ble_relay_on_channel(struct ble_relay_session *session, bool up);
+/*
+ * The channel opened (up) or went (down). paired: its link has paired with the board's own passkey
+ * (ble_relay_link_paired()). A channel on a link that has not is let go at once (BLE_RELAY_DO_DROP) and
+ * gets no HELLO, so not even the thing name goes to a phone that has not paired.
+ */
+uint32_t ble_relay_on_channel(struct ble_relay_session *session, bool up, bool paired);
 
 /*
  * The socket's connect(): start a stream. 0 with BLE_RELAY_DO_OPEN in *actions, or -ENETUNREACH with no
@@ -104,6 +108,11 @@ int ble_relay_stream_error(const struct ble_relay_session *session);
 struct ble_relay_view {
 	/* The board has its AWS IoT settings and is not in factory mode. */
 	bool provisioned;
+	/*
+	 * The board has a passkey of its own, stored and not locked (src/bt/bt_passkey.h): with no cloud, the
+	 * only passkey a phone can know, and the relay needs a paired link.
+	 */
+	bool own_passkey;
 	/* An update window or the status after an update over Bluetooth has the radio. */
 	bool window;
 	bool wifi_up;
@@ -131,6 +140,25 @@ uint32_t ble_relay_offer_tick(struct ble_relay_offer *offer, const struct ble_re
 
 /* For a connection to AWS IoT about to be made: over the relay, or over Wi-Fi (or not at all). */
 bool ble_relay_use_relay(bool wifi_up, bool channel);
+
+/* ---- who may use the relay, and where it goes ------------------------------------------------- */
+
+/* As the update window's links: LE Secure Connections, authenticated (passkey, MITM), a 16-byte key. */
+#define BLE_RELAY_SECURITY_LEVEL 4
+#define BLE_RELAY_KEY_SIZE       16
+
+/*
+ * Whether a link may carry the relay: it has paired with the board's own passkey. level is the link's
+ * bt_security_t, sc whether the pairing was LE Secure Connections, key_size the encryption key's bytes.
+ */
+bool ble_relay_link_paired(uint8_t level, bool sc, uint8_t key_size);
+
+/*
+ * The only name the relay's DNS hook answers, and so the only host an OPEN can name: own, the board's
+ * AWS IoT endpoint from its provisioned settings, exactly. Any other name, another endpoint in the same
+ * region included, is not resolved and never reaches the phone.
+ */
+bool ble_relay_host_is_own(const char *host, const char *own);
 
 /* ---- L2CAP credits ---------------------------------------------------------------------------- */
 
