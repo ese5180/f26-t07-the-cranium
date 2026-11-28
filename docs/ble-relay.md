@@ -202,8 +202,11 @@ router on the path can do.
   (`iotEndpoint`, from `GET /api/apps/config` or `apps/configure.sh`), and only on port 8883. An app with no
   endpoint configured does not relay. A board, or anything pretending to be one, cannot use a phone as a proxy
   to anywhere else, not even to another AWS IoT endpoint in the region.
-- The app relays only for the board the user named, which it checks against HELLO. HELLO is not signed: the
-  check is of what the board says it is, not proof of it, so "Relaying for <board>" means "for a device that says
+- The app relays only for the board the user named. Before it connects, it takes only a board advertising the
+  Bluetooth name the user gave (`Cranium-` and four hex digits, the name its passkey goes by): the pairing comes
+  before HELLO, so with several boards off the same Wi-Fi, a passkey typed for one board would otherwise count as a
+  wrong one on another's lock. After the pairing it checks the thing name against HELLO. Neither is signed: the
+  checks are of what the board says it is, not proof of it, so "Relaying for <board>" means "for a device that says
   it is <board>". The board's own TLS is what proves the board to AWS IoT.
 
 **Pairing.** The relay needs a link paired with the board's own passkey, the one Bluetooth update and offline
@@ -241,18 +244,20 @@ windows show a new passkey on the serial console for each pairing, until a new o
 
 ## The apps
 
-The iPhone and Android apps have the same relay (draft PR, paired with the firmware one):
+The iPhone and Android apps have the same relay (draft #361, paired with this one):
 
 - `RelayProtocol` (frames, a streaming reader, the host check) and `RelayPump` (the state machine and the
   bounded pipe), with no Bluetooth or sockets in them, tested with a fake channel and a fake socket.
-- `RelayLink`: scan for the relay service, connect, read the PSM, which makes the phone's system ask for the
+- `RelayLink`: scan for the relay service, connect only to the board advertising the Bluetooth name given
+  (`RelayCandidates.isNamed`), read the PSM, which makes the phone's system ask for the
   board's passkey and pair, then open the L2CAP channel on the paired link (iOS `CBL2CAPChannel`, Android
   `createL2capChannel`), then TCP with `NWConnection` (iOS) or a plain `Socket` (Android). No TLS in the app:
   the bytes are already the board's TLS. While the system asks for the passkey the app reports "pairing", for
   up to 60 s. A pairing that fails (a wrong passkey, none typed, or the board letting the link go) ends the
   relay ("stopped", with its words): the app does not try again by itself, because each wrong passkey counts
   towards the board's lock.
-- Shell bridge: feature `bleRelay`, methods `ble.relay.start {thing}` and `ble.relay.stop`, event
+- Shell bridge: feature `bleRelay`, methods `ble.relay.start {thing, name}` (`name`: `Cranium-XXXX`, as offline
+  mode lists it) and `ble.relay.stop`, event
   `ble.relay.state {state, thing, bytesUp, bytesDown, error}`. The page shows "Pairing with <board>: type its
   passkey when the phone asks", then "Relaying for <board>".
 - The endpoint: the app's configuration has `iotEndpoint`, the fleet's AWS IoT endpoint, which
