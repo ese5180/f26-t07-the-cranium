@@ -67,7 +67,7 @@ what the apps show without a new app version, and the app's settings say which c
 | 2026-11-28 | 2.31.5 | | | The rollout tick cancels, within a minute, any open golden promotion of a revoked release (#347, #344); revoking again answers 200 when it still cancelled something (#346) |
 | 2026-11-28 | 2.31.7 | | | A golden promotion a board has taken never reads as stopped: the revocation answers `revoke_incomplete`, the tick logs it as unconfirmed and Make golden names the boards (#376, part of #345) |
 | 2026-11-28 | 2.31.8 | | | The Serial page's STATUS offers the bluetooth section, all six of the nRF7002 DK's (#387); the tick warns about a board that had finished a promotion it cancels (#388) |
-| 2026-11-28 | 2.31.9 | 0.9.11 | | Bluetooth relay on the Offline page: a phone carries a board's own cloud connection while the board has no Wi-Fi (firmware 1.21.0's relay build, #393); draft #394, not tried with a board |
+| 2026-11-28 | 2.31.9 | 0.9.14 | | Bluetooth relay on the Offline page: a phone carries a board's own cloud connection while the board has no Wi-Fi (firmware 1.21.0's relay build, #393); draft #396, not tried with a board |
 
 The console's 2.18.0 to 2.28.0 are tagged `console-v<version>`, except 2.25.7 and 2.27.4, which have no tag (2.27.1 to 2.27.3 have no entry). The apps' 0.8.17 to 0.8.20 and
 the desktop app's 0.1.1 to 0.1.15 have no tags (the app tags are `ios-v0.8.21`, `ios-v0.9.0`, `ios-v0.9.1` and the same for
