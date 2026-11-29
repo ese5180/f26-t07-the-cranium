@@ -794,6 +794,27 @@ final class MacSerialTests: XCTestCase {
         let again = try await open(serial, 115_200)
         XCTAssertEqual(again["port"], .int(0), "the app opens it again itself")
     }
+
+    /// The sheet's line n is boards[n] even when two lines read the same, and with two or more boards it starts on
+    /// a line that is no board, so Return alone chooses none (#332).
+    func testEveryLineOfTheSheetIsItsOwnBoardAndNoneIsChosenForThePerson() {
+        let one = SerialBoard(key: "a", title: "J-Link", ports: [info("/dev/cu.a1"), info("/dev/cu.a3")])
+        let two = SerialBoard(key: "b", title: "J-Link", ports: [info("/dev/cu.b1"), info("/dev/cu.b3")])
+        let three = SerialBoard(key: "c", title: "J-Link (001050999999)", ports: [info("/dev/cu.c1")])
+        let boards = [one, two, three]
+        let popup = MacSerialPicker.popup(for: boards)
+        XCTAssertEqual(popup.itemTitles, ["J-Link, 2 ports", "J-Link, 2 ports", "J-Link (001050999999), 1 port", "Choose a board"])
+        XCTAssertEqual(popup.indexOfSelectedItem, 3)
+        XCTAssertNil(MacSerialPicker.board(at: popup.indexOfSelectedItem, of: boards), "Return on the first line chooses none")
+        for (line, board) in boards.enumerated() {
+            popup.selectItem(at: line)
+            XCTAssertEqual(MacSerialPicker.board(at: popup.indexOfSelectedItem, of: boards)?.key, board.key)
+        }
+        // One board is chosen as it is: there is nothing else to pick.
+        let alone = MacSerialPicker.popup(for: [three])
+        XCTAssertEqual(alone.itemTitles, ["J-Link (001050999999), 1 port"])
+        XCTAssertEqual(MacSerialPicker.board(at: alone.indexOfSelectedItem, of: [three])?.key, "c")
+    }
 }
 
 final class MacRoutesTests: XCTestCase {

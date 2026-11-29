@@ -96,6 +96,7 @@ targets:
       - path: Cranium/Shell/MacKeepAwake.swift
       - path: Cranium/Shell/MacRoutes.swift
       - path: Cranium/Shell/MacRadioHub.swift
+      - path: Cranium/Shell/MacSerialPicker.swift
     dependencies:
       - package: CraniumKit
         product: CraniumKit
