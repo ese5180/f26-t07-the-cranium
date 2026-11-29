@@ -41,7 +41,7 @@ test: $(BUILD)/host_tests $(BUILD)/console_tests $(BUILD)/console_output_tests $
 		$(BUILD)/command_mflt_tests $(BUILD)/mflt_link_tests $(BUILD)/reset_cause_tests \
 		$(BUILD)/bt_passkey_policy_tests $(BUILD)/bt_passkey_tests $(BUILD)/bt_ota_passkey_tests \
 		$(BUILD)/console_bt_offline_tests $(BUILD)/sessions_tests $(BUILD)/bt_offline_tests $(BUILD)/golden_record_tests \
-		$(BUILD)/ble_relay_tests $(BUILD)/app_relay_tests
+		$(BUILD)/ble_relay_tests $(BUILD)/app_relay_tests $(BUILD)/bt_ota_relay_tests
 	./$(BUILD)/host_tests
 	./$(BUILD)/console_tests
 	./$(BUILD)/console_output_tests
@@ -81,6 +81,7 @@ test: $(BUILD)/host_tests $(BUILD)/console_tests $(BUILD)/console_output_tests $
 	./$(BUILD)/sessions_tests
 	./$(BUILD)/ble_relay_tests
 	./$(BUILD)/app_relay_tests
+	./$(BUILD)/bt_ota_relay_tests
 
 $(BUILD)/cJSON.o: $(CJSON_DIR)/cJSON.c
 	@mkdir -p $(BUILD)
@@ -334,6 +335,19 @@ $(BUILD)/ble_relay_tests: test_ble_relay.c $(SRC)/policy/ble_relay_proto.c $(SRC
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARNINGS) -o $@ test_ble_relay.c $(SRC)/policy/ble_relay_proto.c \
 		$(SRC)/policy/ble_relay_policy.c
+
+# bt_ota.c with the Bluetooth relay compiled in: every test of bt_ota_passkey_tests again, then the relay's gate
+# (its advertising and name, pairing only while offered, nothing in a window, three failures end the offer, a
+# passkey stored during an offer).
+$(BUILD)/bt_ota_relay_tests: test_bt_ota_relay.c test_bt_ota_passkey.c test_bt_ota.c $(SRC)/bt/bt_ota.c $(SRC)/bt/bt_ota.h \
+		$(SRC)/bt/ble_relay.h $(SRC)/bt/ble_relay_uuid.h $(SRC)/bt/bt_passkey.h $(SRC)/policy/bt_ota_policy.c \
+		$(SRC)/policy/bt_ota_policy.h $(SRC)/policy/bt_passkey_policy.c $(SRC)/bt/bt_status.c $(SRC)/ota/ota_job.c \
+		$(SRC)/ota/ota_outcome.c $(SRC)/ota/version.c $(SRC)/ota/image_compat.c $(SRC)/ota/image_compat.h \
+		stubs/host_bt.h stubs/zephyr/bluetooth/uuid.h stubs/zephyr/kernel.h $(BUILD)/cJSON.o
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARNINGS) $(COMPAT_DEFINES) -o $@ test_bt_ota_relay.c $(SRC)/policy/bt_ota_policy.c \
+		$(SRC)/policy/bt_passkey_policy.c $(SRC)/bt/bt_status.c $(SRC)/ota/ota_job.c $(SRC)/ota/ota_outcome.c \
+		$(SRC)/ota/version.c $(SRC)/ota/image_compat.c $(BUILD)/cJSON.o -lm
 
 .PHONY: mutants
 mutants:
