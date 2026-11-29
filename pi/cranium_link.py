@@ -18,6 +18,7 @@ gpio groups. SPI must be on: dtparam=spi=on in /boot/firmware/config.txt.
 """
 import argparse
 import collections
+import fcntl
 import os
 import random
 import sys
@@ -125,14 +126,45 @@ class NoReady:
         pass
 
 
+class SpiLock:
+    """One program at a time on the spidev (cranium-link, and cranium-update fetch): a request and the
+    transfer that brings its answer must not have another's transfer between them. A flock on a file
+    in /run/lock, which anyone may open; the lock goes with the process."""
+
+    def __init__(self, path="/run/lock/cranium-spi.lock"):
+        self.path, self.fd = path, None
+
+    def __enter__(self):
+        if self.fd is None:
+            self.fd = os.open(self.path, os.O_RDONLY | os.O_CREAT, 0o666)
+            try:
+                os.fchmod(self.fd, 0o666)
+            except OSError:
+                pass                    # another user's file: reading it is enough for flock
+        fcntl.flock(self.fd, fcntl.LOCK_EX)
+        return self
+
+    def __exit__(self, *exc):
+        fcntl.flock(self.fd, fcntl.LOCK_UN)
+
+
+class NoLock:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        pass
+
+
 # ---- the protocol
 
 class Link:
     """Sends messages; each is acknowledged in the transfer after the one that carried it."""
 
     def __init__(self, bus, ready, session=None, clock=time.monotonic, sleep=time.sleep,
-                 ready_timeout=READY_TIMEOUT):
+                 ready_timeout=READY_TIMEOUT, lock=None):
         self.bus, self.ready, self.clock, self.sleep = bus, ready, clock, sleep
+        self.lock = lock or NoLock()
         self.ready_timeout = ready_timeout
         self.session = session or random.randint(1, 0xffff)
         self.seq = random.randint(0, 0xffff)
@@ -164,7 +196,13 @@ class Link:
 
     def status(self):
         """The board's status: a POLL, and what the board answered."""
-        return self.transfer(Frame(POLL))
+        with self.lock:
+            return self.transfer(Frame(POLL))
+
+    def check(self):
+        """The board's status for the health check: a second POLL if the first brought something else,
+        as it does right after another program's request (its answer comes in the next transfer)."""
+        return self.status() or self.status()
 
     def send(self, payload, attempts=ATTEMPTS):
         """True once the board has acknowledged the message."""
@@ -179,8 +217,9 @@ class Link:
         for attempt in range(attempts):
             if attempt:
                 self.stats["resent"] += 1
-            self.transfer(data)
-            got = self.status()
+            with self.lock:
+                self.transfer(data)
+                got = self.transfer(Frame(POLL))
             if got is not None and got.session == self.session and got.ack == seq:
                 self.seq = seq
                 self.stats["sent"] += 1
@@ -287,6 +326,8 @@ def parse_args(argv=None):
     ap.add_argument("--no-ready", action="store_true", help="no READY wire: transfer without waiting")
     ap.add_argument("--send", metavar="MESSAGE", help="send this one message and exit")
     ap.add_argument("--status", action="store_true", help="print the board's status once and exit")
+    ap.add_argument("--lock", default=os.environ.get("CRANIUM_SPI_LOCK", "/run/lock/cranium-spi.lock"),
+                    help="the lock shared with cranium-update fetch (default /run/lock/cranium-spi.lock)")
     return ap.parse_args(argv)
 
 
@@ -295,10 +336,10 @@ def main(argv=None):
     bus_no, dev_no = (int(x) for x in args.spi.split("."))
     bus = SpidevBus(bus_no, dev_no, args.hz)
     ready = NoReady() if args.no_ready else GpiodReady(args.gpiochip, args.ready_gpio)
-    link = Link(bus, ready)
+    link = Link(bus, ready, lock=SpiLock(args.lock))
     try:
         if args.status:
-            got = link.status()
+            got = link.check()
             print(got if got else f"no status frame: {dict(link.stats)}")
             return 0 if got else 1
         if args.send is not None:
