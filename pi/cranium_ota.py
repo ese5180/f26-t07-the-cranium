@@ -15,7 +15,8 @@ An update file is a tar of:
 
 Commands:
   make     (on a PC or in CI) build and sign an update from two slot images, or from one (full)
-  apply    (on the Pi, as root) check an update, rebuild the spare slot, boot it once with tryboot
+  apply    (on the Pi, as root) check an update, rebuild the spare slot, boot it once with tryboot;
+           never while audio is playing (exit 3: nothing changed, try again)
   confirm  (on the Pi, at every boot, as root) after a tryboot: keep the new slot if healthy, else go back
   status   which slot runs, its version, and whether an update is on trial: what the nRF is told
   export   (on the Pi) save a slot's partitions as release images, to make deltas from
@@ -49,6 +50,10 @@ HOME = os.path.expanduser("~")
 
 class UpdateError(Exception):
     """An update that must not be installed; the message says why."""
+
+
+class Busy(Exception):
+    """The update must wait: audio is playing (or it cannot be told). Nothing was changed; try again."""
 
 
 # ---- the one byte that differs between the slots
@@ -443,7 +448,67 @@ def trial_undecided(card, state, active):
     return bool(state.get("pending")) or (card.is_tryboot() and card.default_slot() != active)
 
 
+# ---- not while audio is playing
+#
+# The collector (bin/cranium-collect) rewrites latest.json every heartbeat with Mixxx's decks. An update
+# waits while a deck plays, and also while Mixxx runs but latest.json is missing, old or not live, as
+# whether it plays cannot be told then. With Mixxx not running, nothing plays.
+
+MIXXX_NAMES = ("mixxx", "nauticmixxx")      # Mixxx, and CRANIUM Mix's NauticMixxx
+
+
+def mixxx_running(proc="/proc"):
+    for pid in os.listdir(proc):
+        if pid.isdigit():
+            try:
+                with open(os.path.join(proc, pid, "comm"), encoding="utf-8", errors="replace") as f:
+                    if f.read().strip() in MIXXX_NAMES:
+                        return True
+            except OSError:
+                pass
+    return False
+
+
+def audio_busy(conf, now=time.time, running=mixxx_running):
+    """Why an update must wait now, or None. Off with CRANIUM_OTA_AUDIO_SNAPSHOT empty."""
+    path = conf.get("CRANIUM_OTA_AUDIO_SNAPSHOT")
+    if not path:
+        return None
+    max_age = float(conf.get("CRANIUM_OTA_AUDIO_MAX_AGE") or 30)
+    try:
+        age = now() - os.stat(path).st_mtime
+        with open(path, encoding="utf-8") as f:
+            snap = json.load(f)
+    except (OSError, ValueError):
+        snap = None
+    if isinstance(snap, dict) and age <= max_age and snap.get("mixxx_metrics_live"):
+        decks = (snap.get("raw_metrics") or {}).get("decks") or []
+        if any(isinstance(d, dict) and d.get("playing") for d in decks):
+            return "audio is playing"
+        return None
+    if running():
+        return (f"Mixxx is running and {path} is missing, older than {max_age:g} s or not live: "
+                "cannot tell whether audio is playing")
+    return None
+
+
+def wait_until_quiet(conf, log=print, sleep=time.sleep, busy=audio_busy):
+    """Before the restart into a trial: wait while audio plays (checked every CRANIUM_OTA_AUDIO_EVERY s)."""
+    said = None
+    while True:
+        why = busy(conf)
+        if not why:
+            return
+        if why != said:
+            log(f"# waiting to restart: {why}")
+            said = why
+        sleep(float(conf.get("CRANIUM_OTA_AUDIO_EVERY") or 10))
+
+
 def apply_update(card, conf, update_path, reboot=True, log=print):
+    why = audio_busy(conf)
+    if why:
+        raise Busy(f"not now: {why}")
     state = card.load_state()
     active = card.active()
     spare = card.other(active)
@@ -480,6 +545,7 @@ def apply_update(card, conf, update_path, reboot=True, log=print):
     card.write_autoboot(default_slot=active, try_slot=spare)
     log(f"# slot {spare} holds {m['version']}; booting it once on trial")
     if reboot:
+        wait_until_quiet(conf, log=log)
         run(shlex.split(conf["CRANIUM_OTA_REBOOT_TRY"]))
     return spare
 
@@ -581,6 +647,10 @@ DEFAULTS = {
     "CRANIUM_OTA_HEALTH": os.path.join(os.path.dirname(os.path.abspath(__file__)), "bin", "cranium-link") + " --status",
     "CRANIUM_OTA_CONFIRM_SECONDS": "300",
     "CRANIUM_OTA_CONFIRM_EVERY": "10",
+    # The collector's latest.json, to wait while audio plays; empty: no check. cranium.conf sets it.
+    "CRANIUM_OTA_AUDIO_SNAPSHOT": "",
+    "CRANIUM_OTA_AUDIO_MAX_AGE": "30",
+    "CRANIUM_OTA_AUDIO_EVERY": "10",
     # As Raspberry Pi documents it: the "0 tryboot" argument makes the next boot a trial.
     "CRANIUM_OTA_REBOOT_TRY": "reboot '0 tryboot'",
     "CRANIUM_OTA_REBOOT": "systemctl reboot",
@@ -634,6 +704,9 @@ def main(argv=None):
     except UpdateError as e:
         print(f"cranium_ota: {e}", file=sys.stderr)
         return 1
+    except Busy as e:
+        print(f"cranium_ota: {e}", file=sys.stderr)
+        return 3
     return 0
 
 

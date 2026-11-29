@@ -48,3 +48,8 @@ CRANIUM_READY_GPIO=25
 # CRANIUM_OTA_CONFIRM_SECONDS; otherwise the Pi goes back to the old slot.
 CRANIUM_OTA_HEALTH="$CRANIUM_PI/bin/cranium-link --status"
 CRANIUM_OTA_CONFIRM_SECONDS=300
+# No update is installed, and the Pi does not restart into one, while audio is playing: the collector's
+# latest.json says so. With Mixxx running and that file missing, older than CRANIUM_OTA_AUDIO_MAX_AGE s or
+# not live, the update waits as well. Empty CRANIUM_OTA_AUDIO_SNAPSHOT turns the check off.
+CRANIUM_OTA_AUDIO_SNAPSHOT="$CRANIUM_OUT_DIR/latest.json"
+CRANIUM_OTA_AUDIO_MAX_AGE=30

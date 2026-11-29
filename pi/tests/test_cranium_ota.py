@@ -456,6 +456,96 @@ class Confirm(CardTest):
         self.assertFalse(ota.healthy(conf, log=self.log.append))
 
 
+class Audio(CardTest):
+    """No update while audio plays: the collector's latest.json, and whether Mixxx runs."""
+
+    def setUp(self):
+        super().setUp()
+        self.snap = self.path("latest.json")
+        self.conf["CRANIUM_OTA_AUDIO_SNAPSHOT"] = self.snap
+        self.mixxx = False
+
+    def write(self, playing=(), live=True, age=0):
+        with open(self.snap, "w", encoding="utf-8") as f:
+            json.dump({"mixxx_metrics_live": live,
+                       "raw_metrics": {"decks": [{"deck": i + 1, "playing": p} for i, p in enumerate(playing)]}
+                       if live else None}, f)
+        t = os.path.getmtime(self.snap) - age
+        os.utime(self.snap, (t, t))
+
+    def slot_b_root(self):
+        with open(self.card.part("b", "root"), "rb") as f:
+            return f.read()
+
+    def busy(self):
+        return ota.audio_busy(self.conf, running=lambda: self.mixxx)
+
+    def test_a_deck_playing_waits_and_quiet_decks_do_not(self):
+        self.mixxx = True
+        self.write(playing=(False, True))
+        self.assertEqual(self.busy(), "audio is playing")
+        self.write(playing=(False, False))
+        self.assertIsNone(self.busy())
+
+    def test_mixxx_running_without_a_fresh_live_snapshot_cannot_be_told(self):
+        self.mixxx = True
+        self.assertIn("cannot tell", self.busy())                  # no latest.json
+        self.write(playing=(True,), age=31)
+        self.assertIn("cannot tell", self.busy())                  # too old to trust
+        self.write(live=False)
+        self.assertIn("cannot tell", self.busy())                  # Mixxx not sending metrics
+        with open(self.snap, "w") as f:
+            f.write("{half a fi")
+        self.assertIn("cannot tell", self.busy())
+
+    def test_without_mixxx_nothing_plays(self):
+        self.assertIsNone(self.busy())
+        self.write(playing=(True,), age=600)                       # an old file from the last set
+        self.assertIsNone(self.busy())
+
+    def test_off_when_no_snapshot_is_set(self):
+        self.conf["CRANIUM_OTA_AUDIO_SNAPSHOT"] = ""
+        self.mixxx = True
+        self.assertIsNone(self.busy())
+
+    def test_apply_while_playing_changes_nothing(self):
+        update = self.make("1.1.0", self.new_version("1.1.0"))
+        before = (self.autoboot(), self.slot_b_root())
+        with mock.patch.object(ota, "mixxx_running", return_value=True):
+            self.write(playing=(True,))
+            with self.assertRaisesRegex(ota.Busy, "audio is playing"):
+                self.apply(update)
+        self.assertEqual((self.autoboot(), self.slot_b_root()), before)
+        self.assertIsNone(self.card.load_state().get("pending"))
+        self.write(playing=(False,))
+        self.assertEqual(self.apply(update), "b")
+
+    def test_the_restart_into_the_trial_waits_for_the_music_to_stop(self):
+        answers = iter(["audio is playing", "audio is playing", None])
+        slept = []
+        ota.wait_until_quiet(self.conf, log=self.log.append, sleep=slept.append, busy=lambda conf: next(answers))
+        self.assertEqual(len(slept), 2)
+        self.assertEqual(self.log, ["# waiting to restart: audio is playing"])
+
+    def test_the_command_says_busy_with_exit_3(self):
+        with mock.patch.object(ota, "audio_busy", return_value="audio is playing"), \
+                mock.patch.dict(os.environ, self.conf), \
+                mock.patch("sys.stderr", new_callable=io.StringIO) as err:
+            self.assertEqual(ota.main(["apply", self.path("nothing.update")]), 3)
+        self.assertIn("not now: audio is playing", err.getvalue())
+
+    def test_mixxx_and_cranium_mix_are_found_by_name(self):
+        proc = self.path("proc")
+        for pid, comm in (("1", "systemd"), ("42", "nauticmixxx"), ("self", "x")):
+            os.makedirs(os.path.join(proc, pid))
+            with open(os.path.join(proc, pid, "comm"), "w") as f:
+                f.write(comm + "\n")
+        self.assertTrue(ota.mixxx_running(proc))
+        with open(os.path.join(proc, "42", "comm"), "w") as f:
+            f.write("mixxx-helper\n")
+        self.assertFalse(ota.mixxx_running(proc))
+
+
 class Status(CardTest):
     def test_status_says_what_the_nrf_needs(self):
         s = ota.status(self.card)
