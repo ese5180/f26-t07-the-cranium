@@ -411,7 +411,7 @@ for (const { name, cancelDelayMs } of [
     assert.deepEqual([job.status, job.forceCanceled, job.reasonCode], ['CANCELED', true, 'RELEASE_REVOKED']);
     // Only the board that had taken it is named, and nothing says it was cancelled.
     assert.deepEqual(world.sweepLogs, [
-      { level: 'error', event: 'golden_sweep_cancel_unconfirmed', promotion: id, taken: [THING] },
+      { level: 'warn', event: 'golden_sweep_cancel_unconfirmed', promotion: id, taken: [THING] },
     ]);
     world.advance(cancelDelayMs);
     assert.equal(world.fake.device(OTHER_THING).nextJob(), null);
@@ -429,12 +429,12 @@ test('a promotion whose executions cannot be read after the tick cancelled it is
   assert.deepEqual(await world.sweep(), { open: 1, cancelled: [], unconfirmed: [id], failed: [] });
   assert.equal(world.fake.jobs.get(id).status, 'CANCELED');
   const [line] = world.sweepLogs;
-  assert.deepEqual([line.level, line.event, line.promotion], ['error', 'golden_sweep_cancel_unconfirmed', id]);
+  assert.deepEqual([line.level, line.event, line.promotion], ['warn', 'golden_sweep_cancel_unconfirmed', id]);
   assert.match(line.error, /listJobExecutionsForJob/i);
   assert.equal(world.sweepLogs.length, 1);
 });
 
-test('a promotion that a board finished, beside one still queued, is cancelled and the board is named at warn level', async () => {
+test('a promotion that a board finished, beside one still queued, is cancelled and the board is named at error level', async () => {
   // A board that SUCCEEDED has sealed it already, before or after the revocation (the sweep cannot tell; most
   // likely after, since the sweep only sees promotions the revocation missed): no cancel can undo that, and it
   // is not at work on the job any more. The other board never took it. Before console 2.31.8 the only line
@@ -450,7 +450,7 @@ test('a promotion that a board finished, beside one still queued, is cancelled a
   const [sealed, cancelled, ...rest] = world.sweepLogs;
   assert.deepEqual(
     [sealed.level, sealed.event, sealed.promotion, sealed.sealed],
-    ['warn', 'golden_sweep_promotion_sealed', id, [THING]]
+    ['error', 'golden_sweep_promotion_sealed', id, [THING]]
   );
   assert.match(sealed.note, /most likely after the revocation/);
   assert.deepEqual(cancelled, { event: 'golden_sweep_cancelled', versions: [V], promotions: [id] });
