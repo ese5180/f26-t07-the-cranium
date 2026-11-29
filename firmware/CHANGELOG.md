@@ -20,7 +20,8 @@ only while `cloud.c` makes a relayed connection, so the TLS socket, `mqtt_helper
 `src/policy/ble_relay_policy.c` the decisions: offer after 60 s without Wi-Fi, Wi-Fi first for every connection,
 hand back after 30 s of Wi-Fi, OPENED within 15 s, credits only for room in the 768-byte ring. `bt_ota.c` gets a
 relay gate next to the status one: the relay link pairs with the board's own passkey (LE Secure Connections, as a
-window's; wrong passkeys count towards its lock, three failures end the offer), gets nothing of SMP or offline
+window's; wrong passkeys count towards its lock, three failures end the offer at once, and the tick keeps
+disconnecting the third phone if it stays), gets nothing of SMP or offline
 mode, and a window or the post-update status takes the radio from it (a window clears the relay link's pairing
 before it opens, and Button 1 opens one while a phone holds the relay link). An offer advertises the name of the
 passkey stored when it starts, and a passkey stored during an offer (`BT_OFFLINE|NEW`, `BT_PASSKEY|`), also one
@@ -35,8 +36,8 @@ Memory (`tools/memory_budgets.json`, new configuration "BLE relay"): the relay t
 them for the pairing, the exact endpoint and the offer's name and passkey) and 2,576 of RAM. Its build gives it
 2,560 of the 4,096 bytes that `bt_ota.conf` adds to the kernel heap (44,240 to 41,680): app 23,970 flash / 916 RAM
 free, over the floors of 23,552 / 900 (the flash floor was 24,064 until main's 1.19.4 and 1.19.5 took 136 bytes of this
-build's flash). The default build has none of the relay's code but `cloud_is_relayed()`, always false there: 37,986 / 932
-(main's 1.19.5: 37,970 / 932).
+build's flash; 1.19.6 took none). The default build has none of the relay's code but `cloud_is_relayed()`, always false
+there: 37,986 / 932 (main's 1.19.6: 37,970 / 932).
 
 ## 1.19.6
 
