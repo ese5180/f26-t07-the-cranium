@@ -44,7 +44,7 @@ repository.
 **1. Check first and write the deploy package; `prod` does not move yet.**
 
 ```sh
-git fetch origin &&
+export GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null/none && git fetch origin &&
   commit=$(git rev-parse --verify "refs/remotes/origin/main^{commit}") &&
   git merge-base --is-ancestor "$commit" refs/remotes/origin/main && git merge-base --is-ancestor refs/remotes/origin/prod "$commit" &&
   echo "$commit is on main, and prod can move to it" &&
@@ -53,7 +53,8 @@ git fetch origin &&
     { git -C ../cranium-prod fetch -q origin && git -C ../cranium-prod switch --detach "$commit"; }; } &&
   cd ../cranium-prod && [ "$(git rev-parse HEAD)" = "$commit" ] && echo "../cranium-prod is at it" &&
   [ "$(git config --bool core.sparseCheckout)" != true ] &&
-  [ -z "$(git status --porcelain --untracked-files=all -- cloud firmware/keys '*CHANGELOG*.md')$(git ls-files -v -- cloud firmware/keys '*CHANGELOG*.md' | grep '^[a-zS]')" ] &&
+  [ -z "$(git -c core.fsmonitor=false -c core.checkStat=default -c core.trustctime=true status --porcelain --untracked-files=all -- cloud firmware/keys '*CHANGELOG*.md')" ] &&
+  [ -z "$(git ls-files -v -- cloud firmware/keys '*CHANGELOG*.md' | grep '^[a-zS]')" ] &&
   echo "cloud/, firmware/keys/ and the changelogs are clean" &&
   echo "console $(cat cloud/VERSION); newest tag $(git ls-remote --tags --refs --sort=-v:refname origin 'console-v*' | head -1 | sed 's#.*/##')" &&
   (cd cloud/api && node --test) && (cd cloud/web && node --test) && echo "the tests pass" &&
@@ -71,13 +72,19 @@ is set.
 - `refs/remotes/origin/main` and `refs/remotes/origin/prod` are the full names of what was fetched. git reads a short
   `origin/main` as a branch or a tag of that name before the remote one, so a local branch `origin/main` could put a
   commit that is not on `main` into the package.
+- The first line has git ignore replace refs and grafts. `git replace --graft` (or `.git/info/grafts`) can give
+  `main`'s tip a parent it does not have, so that a commit on neither branch passes both checks, and step 3 would push
+  it to `prod`. `/dev/null/none` is a grafts file that cannot exist, as `/dev/null` is no folder (with `/dev/null`
+  itself, git prints a hint at every command). Step 3 starts with the same line.
 - The clean check stops on a changed or untracked file in `cloud/`, `firmware/keys/` or a changelog (the console's
   notes and the apps the console offers are made from the changelogs as they are in the checkout), on a file git was
   told not to look at (`git update-index --assume-unchanged` or `--skip-worktree`, which `git status` does not show),
-  and on a sparse checkout. A reused `../cranium-prod` keeps such marks from one deploy to the next.
-- `git worktree prune` forgets a `../cranium-prod` that was deleted by hand. The two lines after it make the worktree the
-  first time and move it after that. `../cranium-prod` can also be a separate clone instead of a worktree: the same two
-  lines move it. Any other checkout works too, detached at `$commit` and clean, as long as its `origin` is the
+  and on a sparse checkout. A reused `../cranium-prod` keeps such marks from one deploy to the next. The `-c` options
+  have `git status` look at each file itself, whatever an fsmonitor or `core.checkStat` in the clone's config says;
+  `cloud/deploy.sh` compares the bytes as well, which a clean filter cannot hide.
+- `git worktree prune` forgets a `../cranium-prod` that was deleted by hand. The two lines after it make the worktree
+  the first time and move it after that. `../cranium-prod` can also be a separate clone instead of a worktree: the same
+  two lines move it. Any other checkout works too, detached at `$commit` and clean, as long as its `origin` is the
   repository on GitHub. In a clone of your main clone, step 3 would push `prod` and the tag to that main clone (once it
   has a `prod` branch, which `git switch prod` makes), `cloud/deploy.sh` would check against it, and GitHub's `prod`
   would stay behind what is live.
@@ -89,7 +96,8 @@ is set.
 **3. Then move `prod`, deploy and tag**, in `../cranium-prod`:
 
 ```sh
-commit=$(git rev-parse --verify "${commit:?set commit to the commit in the package first}^{commit}") &&
+export GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null/none &&
+  commit=$(git rev-parse --verify "${commit:?set commit to the commit in the package first}^{commit}") &&
   [ -s "${summary:?set summary to the file that holds the summary of the package first}" ] &&
   [ "$(git rev-parse HEAD)" = "$commit" ] &&
   git fetch -q origin && git merge-base --is-ancestor "$commit" refs/remotes/origin/main &&
@@ -117,12 +125,16 @@ only after a good deploy and smoke test. When `cloud/deploy.sh` or `cloud/smoke.
 - `cloud/deploy.sh` checks that the commit checked out is on `prod` (its tip, or an older commit of it to roll back)
   and on `main`, with `cloud/`, `firmware/keys/` and the changelogs as committed: a changed or an untracked file there
   stops it, even with git set to hide untracked files, and so does a file git was told not to look at
-  (`--assume-unchanged` or `--skip-worktree`), a sparse checkout, and an ignored file in what is packaged
+  (`--assume-unchanged` or `--skip-worktree`), a sparse checkout, a file whose bytes are not the commit's though
+  `git status` says nothing (an fsmonitor, `core.checkStat`, a clean filter), and an ignored file in what is packaged
   (`cloud/api/src/`, `cloud/web/src/`, `cloud/infra/`), apart from the JSON it writes itself; `cloud/.deploy/` does
-  not. It deploys nothing otherwise. A copy with no git (an unpacked archive) cannot be checked and deploys with a
-  warning; a `.git` that is not a checkout of its own stops it. `CRANIUM_DEPLOY_ANY_COMMIT=1` skips the check, for an
-  emergency the owner asked for; the deployment then records its tree as `dirty` when what is packaged, the keys,
-  `cloud/VERSION` or a changelog differ from the commit. A commit from before this check (a branch older than it) runs its own `cloud/deploy.sh`, which has none.
+  not. It leaves out git's environment (`GIT_DIR`, `GIT_CONFIG_COUNT`), replace refs and grafts, stops when config
+  puts the work tree in another folder (`core.worktree`), and checks again right before and after it packages, so a
+  checkout that was switched or edited while the tests ran stops it too. It deploys nothing otherwise. A copy with no
+  git (an unpacked archive) cannot be checked and deploys with a warning; a `.git` that is not a checkout of its own
+  stops it. `CRANIUM_DEPLOY_ANY_COMMIT=1` skips the check, for an emergency the owner asked for; the deployment then
+  records its tree as `dirty` when what is packaged, the keys, `cloud/VERSION` or a changelog differ from the commit.
+  A commit from before this check (a branch older than it) runs its own `cloud/deploy.sh`, which has none.
 - The `console-v<version>` tag goes on the `prod` commit that was deployed, with the package's summary as its message.
   Tags are only added, never moved. Only tag a version that is newer than the last deployed one.
 - A tag deploys nothing while GitHub Actions stays off ([`docs/ci.md`](ci.md)). The Deploy console workflow, which as it
