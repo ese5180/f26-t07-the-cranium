@@ -44,11 +44,13 @@ repository.
 **1. Check first and write the deploy package; `prod` does not move yet.**
 
 ```sh
-export GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null/none &&
+export GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null/none GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null GIT_CONFIG_KEY_1=core.fsmonitor GIT_CONFIG_VALUE_1=false &&
   unset GIT_LITERAL_PATHSPECS GIT_GLOB_PATHSPECS GIT_NOGLOB_PATHSPECS GIT_ICASE_PATHSPECS &&
   git fetch origin +refs/heads/main:refs/remotes/origin/main +refs/heads/prod:refs/remotes/origin/prod &&
   commit=$(git rev-parse --verify "refs/remotes/origin/main^{commit}") &&
   git merge-base --is-ancestor "$commit" refs/remotes/origin/main && git merge-base --is-ancestor refs/remotes/origin/prod "$commit" &&
+  git ls-remote --get-url origin | grep -Eqx '(git@github\.com:|https://github\.com/)ese5180/f26-t07-the-cranium(\.git)?' &&
+  git remote get-url --push origin | grep -Eqx '(git@github\.com:|https://github\.com/)ese5180/f26-t07-the-cranium(\.git)?' &&
   echo "$commit is on main, and prod can move to it" &&
   git worktree prune &&
   { git worktree add --detach ../cranium-prod "$commit" 2>/dev/null ||
@@ -84,7 +86,14 @@ is set.
   in a folder, and the clean check would pass an edited one. The third line fetches `main` and `prod` by name into the
   refs the checks read, as `cloud/deploy.sh` does: with a plain `git fetch origin`, a `remote.origin.fetch` in the
   clone's config can fill `refs/remotes/origin/main` from another branch, and step 3 would push that branch's tip to
-  `prod`. Step 3 fetches `main` the same way.
+  `prod`. Step 3 fetches `main` the same way. The first line also turns off hooks and an fsmonitor, as
+  `cloud/deploy.sh` does: each runs a command that is in no commit, and `core.hooksPath` can name a folder no check
+  looks at (a main clone's own `.githooks/`, or `.githooks/` in this checkout, which is outside `cloud/`), where a
+  `pre-push` could change the template `cloud/deploy.sh` hands CloudFormation after its last check. The shell keeps
+  them, so do other work, such as a `git commit`, in another shell. The two lines after the fifth stop unless
+  `origin` fetches from and pushes to the repository on GitHub: a `remote.origin.url`, `pushurl` or `url.*.insteadOf`
+  in the clone's config would read `main` and `prod` from a copy where an unreviewed commit is the tip of both. Step 3
+  has the same lines.
 - The clean check stops on a changed or untracked file in `cloud/`, `firmware/keys/` or a changelog (the console's
   notes and the apps the console offers are made from the changelogs as they are in the checkout), on a file git was
   told not to look at (`git update-index --assume-unchanged` or `--skip-worktree`, which `git status` does not show),
@@ -110,10 +119,12 @@ is set.
 **3. Then move `prod`, deploy and tag**, in `../cranium-prod`:
 
 ```sh
-export GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null/none &&
+export GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null/none GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null GIT_CONFIG_KEY_1=core.fsmonitor GIT_CONFIG_VALUE_1=false &&
   commit=$(git rev-parse --verify "${commit:?set commit to the commit in the package first}^{commit}") &&
   [ -s "${summary:?set summary to the file that holds the summary of the package first}" ] &&
   [ "$(git rev-parse HEAD)" = "$commit" ] &&
+  git ls-remote --get-url origin | grep -Eqx '(git@github\.com:|https://github\.com/)ese5180/f26-t07-the-cranium(\.git)?' &&
+  git remote get-url --push origin | grep -Eqx '(git@github\.com:|https://github\.com/)ese5180/f26-t07-the-cranium(\.git)?' &&
   git fetch -q origin +refs/heads/main:refs/remotes/origin/main &&
   git merge-base --is-ancestor "$commit" refs/remotes/origin/main &&
   git push origin "${commit}:refs/heads/prod" &&
