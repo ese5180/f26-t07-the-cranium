@@ -5,9 +5,8 @@
 
 or, with the simulator built, BOARD_SIM=firmware/tests/host/build/board_sim python3 this file.
 
-The scenario of #328 (a revoke during a golden promotion) is an expected failure while the simulated
-cloud follows console 2.31.2, whose revoke leaves gold-* jobs queued. When console 2.31.3 (#329) is
-merged, sim_cloud.c's default follows it and the decorator goes.
+The simulated cloud follows main's console (2.31.3 and later, #329): a revoke cancels the release's
+gold-* jobs too. The rule of console 2.31.2, which left them queued (#328), is kept as a scenario.
 
 A scenario of a bug that a firmware version fixes is an expected failure on the firmware before it
 (expected_failure_before()). BOARD_SIM_VERSION names the VERSION file of the firmware built into the
@@ -305,6 +304,16 @@ class TestUpdate(Scenario):
         self.assertEqual(event["details"]["reason"], "not_installed")
         self.assertEqual(sim.state()["version"], START)
 
+    def test_a_download_that_is_not_the_release_never_reaches_the_bootloader(self):
+        sim = self.sim
+        sim.online()
+        job = sim.deploy(tampered=True)
+        # The file differs from the job's SHA-256: the board's own check (ota.c) fails it, before any swap.
+        event = sim.run_until(job_status(job, "FAILED"), 120)
+        self.assertEqual(event["details"]["reason"], "digest_mismatch")
+        self.assertFalse([e for e in sim.events if e["ev"] == "bootloader" and e.get("action") in ("swap", "refused")])
+        self.assertEqual(sim.state()["version"], START)
+
 
 class TestGolden(Scenario):
     def updated(self):
@@ -334,19 +343,18 @@ class TestGolden(Scenario):
         sim.run(60)
         return job
 
-    @unittest.expectedFailure
     def test_a_revoke_during_a_promotion_stops_it_328(self):
-        # Console 2.31.2: revoke cancels only cranium-* jobs, so the board takes the gold-* job and
-        # seals the revoked release (#328). Fixed in console 2.31.3 (#329).
+        # Console 2.31.3 (#329), on main: a revoke cancels the release's gold-* jobs too.
         job = self.revoke_while_offline()
         self.assertIsNone(self.sim.state()["flash"]["golden"]["version"])
         self.assertEqual(self.sim.job(job)["status"], "CANCELED")
 
-    def test_with_console_2_31_3_rule_a_revoke_stops_the_promotion(self):
-        self.sim.cloud("rules", revoke_cancels_golden=True)
+    def test_with_console_2_31_2_rule_the_board_seals_the_revoked_release(self):
+        # The bug of #328, kept as what the simulated cloud can still show.
+        self.sim.cloud("rules", revoke_cancels_golden=False)
         job = self.revoke_while_offline()
-        self.assertIsNone(self.sim.state()["flash"]["golden"]["version"])
-        self.assertEqual(self.sim.job(job)["status"], "CANCELED")
+        self.assertEqual(self.sim.state()["flash"]["golden"]["version"], NEXT)
+        self.assertNotEqual(self.sim.job(job)["status"], "CANCELED")
 
 
 class TestBoard(Scenario):
