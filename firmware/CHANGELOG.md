@@ -7,6 +7,31 @@ choosing a release, in at most 440 characters. Anything after it is detail for t
 
 A version without an entry here still gets a note: the subjects of the firmware commits since the previous version.
 
+## 1.19.6
+
+HELP on the nRF7002 DK has room for one more STATUS section, so the Raspberry Pi link's `pi` will be shown whole there instead of cutting the row's last two characters. Nothing else changes on the board; not yet tried on a board.
+
+`src/console_cmd.c`: HELP puts a row's optional arguments together as `[<...>]` in `HELP_OPTIONAL_MAX` + 1 bytes,
+80, instead of 64. STATUS's on the nRF7002 DK take 59 characters; with the Pi link's ` or pi` they take 65, and the
+last two, `>]`, were lost. A comment at STATUS's two rows says that a section only some boards have goes into each
+row whose board has it: every nRF7002 DK has the passkey, so not into an `#elif` after the first row (review of
+#366). Test: `console_bt_offline_tests`, which now includes `console_cmd.c`, checks that every row of HELP has its
+arguments whole as the nRF7002 DK ships, and puts STATUS's row with ` or pi` added through `help_row()`; with 64
+bytes that check fails.
+
+`src/ota/golden_promote.h`, comments only (review of #378): what is not sealed is a promotion whose cancellation AWS
+IoT has applied by the last look, and `golden_promote_on_tick()` also does the restart after the hand-over. Tests:
+`test_golden_promote.c` is also built with `CONFIG_APP_BT_OTA`, as the nRF7002 DK ships (`golden_promote_bt_tests`,
+with stubs of the three calls `ota.c` makes into `bt_ota.c`), with two cases through `ota.c`'s own `ota_bt_enter()`
+and `ota_bt_leave()`: a Bluetooth window opened 10 s after the IN_PROGRESS answer holds the last look off until 20
+idle seconds after it closes, and nothing listed during it or at its close counts as the look; a window opened right
+after the hand-over holds the restart until it closes. With `ota.c` telling `golden_promote.c` that every tick is
+idle, 12 of that build's 120 checks fail, while the build without Bluetooth passes all of its 93.
+
+Memory (nRF7002 DK, default): the application has 37,970 bytes of flash and 932 of RAM free, as on 1.19.5 (the
+wider buffer is on the console thread's stack, 16 bytes more there), against floors of 37,888 and 900; TF-M, the
+network core and MCUboot unchanged.
+
 ## 1.19.5
 
 A golden image promotion that is cancelled after the board took it is no longer sealed (#345): the board writes the record for the bootloader only after it has looked at the job once more, 20 s after answering it IN_PROGRESS, and only if the job is still in progress. A revoke now stops a promotion a board has already taken, if AWS IoT has applied the cancellation by that look.
@@ -29,8 +54,9 @@ listing to `golden_promote.c` while one waits (`golden_promote_on_job()` now say
 Memory (nRF7002 DK, default): the application has 37,970 bytes of flash and 932 of RAM free (38,146 and 932 on
 1.19.4), so this takes 176 bytes of flash and no RAM; every floor holds. Tests:
 `firmware/tests/host/test_golden_promote.c` (the real `ota.c` and `golden_promote.c` on a fake of the two golden
-sectors; on 1.19.4's code 44 of its 93 checks fail), and the board simulator's scenario of a revoke after the board
-took the promotion.
+sectors; on 1.19.4's code 44 of its 93 checks fail), and a simulated-board run with a scenario of a revoke after the
+board took the promotion, `test_a_revoke_after_the_board_took_the_promotion_stops_it_345` (a local patch when this
+merged; the board simulator's pull request, #379, adds it to `firmware/tests/host/sim/test_board_sim.py`).
 
 ## 1.19.4
 
