@@ -75,10 +75,8 @@ static atomic_ptr_t served_card = ATOMIC_PTR_INIT(NULL);
 
 static K_THREAD_STACK_DEFINE(link_stack, CONFIG_APP_PI_DELTA_LINK_STACK_SIZE);
 static struct k_work_q link_queue;
-#define LINK_RESCHEDULE(delay) k_work_reschedule_for_queue(&link_queue, &link_work, (delay))
 #else
 static uint8_t tx_buf[PI_FRAME_HEADER + PI_FRAME_CRC];
-#define LINK_RESCHEDULE(delay) k_work_reschedule(&link_work, (delay))
 #endif
 
 static void link_work_handler(struct k_work *work);
@@ -94,10 +92,16 @@ static struct pi_rx rx;
 static int link_error;
 static bool running;
 static int64_t last_frame_at;
-static char last_np[PI_LINK_NP_KEPT_MAX + 1];
+static char last_np[PI_LINK_KEPT_MAX + 1];
 static char last_hb[PI_LINK_KEPT_MAX + 1];
 #if defined(CONFIG_APP_PI_PLAYS)
-/* The last np is whole and has not gone to the cloud yet, and when it came in (k_uptime_get_32()). */
+/*
+ * The last np, whole, for the next play: its own buffer, as last_np keeps only the start of it for
+ * STATUS|pi. Its length (0 for none), whether it has not gone to the cloud yet, and when it came in
+ * (k_uptime_get_32()).
+ */
+static char play_np[PI_LINK_PLAY_NP_MAX + 1];
+static size_t play_np_length;
 static bool np_waiting;
 static uint32_t np_at;
 static uint32_t plays_skipped;
@@ -113,7 +117,12 @@ static void on_transfer(const struct device *dev, int result, void *data)
 	/* At once, in the interrupt: the Pi looks at READY 0.5 ms after its transfer. */
 	(void)gpio_pin_set_dt(&ready, 0);
 	transfer_result = result;
-	(void)LINK_RESCHEDULE(K_NO_WAIT);
+#if defined(CONFIG_APP_PI_DELTA)
+	/* On the link's own queue, so that a READ waiting for the card holds up nothing else. */
+	(void)k_work_reschedule_for_queue(&link_queue, &link_work, K_NO_WAIT);
+#else
+	(void)k_work_reschedule(&link_work, K_NO_WAIT);
+#endif
 }
 
 /* Where to keep the message: the last np or hb, if it starts as the Pi's do ({"t":"np", ...). */
@@ -157,16 +166,22 @@ static void handle_transfer(size_t received)
 		into = kept_for(frame.payload, frame.length);
 		if (into != NULL) {
 			size_t n = pi_rx_text_cut((const uint8_t *)frame.payload, frame.length,
-						  into == last_np ? PI_LINK_NP_KEPT_MAX
-								  : PI_LINK_KEPT_MAX);
+						  PI_LINK_KEPT_MAX);
 
 			memcpy(into, frame.payload, n);
 			into[n] = '\0';
 #if defined(CONFIG_APP_PI_PLAYS)
 			if (into == last_np) {
+				/* Whole, or not at all: a play never carries an np cut short. */
+				size_t whole = pi_rx_text_cut((const uint8_t *)frame.payload, frame.length,
+							      PI_LINK_PLAY_NP_MAX);
+
 				/* The one before, if still waiting, is skipped; so is one too long to send. */
-				plays_skipped += (np_waiting ? 1 : 0) + (n < frame.length ? 1 : 0);
-				np_waiting = n == frame.length;
+				plays_skipped += (np_waiting ? 1 : 0) + (whole < frame.length ? 1 : 0);
+				np_waiting = whole == frame.length;
+				play_np_length = np_waiting ? whole : 0;
+				memcpy(play_np, frame.payload, play_np_length);
+				play_np[play_np_length] = '\0';
 				np_at = (uint32_t)now;
 			}
 #endif
@@ -201,7 +216,12 @@ static void handle_transfer(size_t received)
 
 static void arm(void)
 {
+#if defined(CONFIG_APP_PI_DELTA)
+	/* Armed with the answer's own length (tx_length), set below. */
 	struct spi_buf tx = { .buf = tx_buf, .len = sizeof(tx_buf) };
+#else
+	const struct spi_buf tx = { .buf = tx_buf, .len = sizeof(tx_buf) };
+#endif
 	const struct spi_buf rxb = { .buf = rx_buf, .len = sizeof(rx_buf) };
 	const struct spi_buf_set tx_set = { .buffers = &tx, .count = 1 };
 	const struct spi_buf_set rx_set = { .buffers = &rxb, .count = 1 };
@@ -228,7 +248,11 @@ static void arm(void)
 		link_error = err;
 		k_mutex_unlock(&view_lock);
 		LOG_ERR("Could not arm the SPI peripheral: %d", err);
-		(void)LINK_RESCHEDULE(K_SECONDS(1));
+#if defined(CONFIG_APP_PI_DELTA)
+		(void)k_work_reschedule_for_queue(&link_queue, &link_work, K_SECONDS(1));
+#else
+		(void)k_work_reschedule(&link_work, K_SECONDS(1));
+#endif
 		return;
 	}
 	k_mutex_lock(&view_lock, K_FOREVER);
@@ -291,8 +315,10 @@ void pi_link_start(void)
 		k_work_queue_start(&link_queue, link_stack, K_THREAD_STACK_SIZEOF(link_stack),
 				   CONFIG_APP_PI_DELTA_LINK_PRIORITY, NULL);
 		k_thread_name_set(&link_queue.thread, "pi_link");
+		(void)k_work_reschedule_for_queue(&link_queue, &link_work, K_NO_WAIT);
+#else
+		(void)k_work_reschedule(&link_work, K_NO_WAIT);
 #endif
-		(void)LINK_RESCHEDULE(K_NO_WAIT);
 	}
 }
 
@@ -342,7 +368,7 @@ void pi_link_get_last(enum pi_link_kind kind, char *buf, size_t size)
 void pi_link_plays_on_tick(void)
 {
 	/* On the main loop's stack. The np goes at the end, and session_format_play() moves it down. */
-	char buf[SESSION_PLAY_HEAD_MAX + PI_LINK_NP_KEPT_MAX + 2];
+	char buf[SESSION_PLAY_HEAD_MAX + PI_LINK_PLAY_NP_MAX + 2];
 	char *np = buf + SESSION_PLAY_HEAD_MAX;
 	/* Ticks, a second each, before the next play may go. */
 	static uint16_t wait;
@@ -359,8 +385,8 @@ void pi_link_plays_on_tick(void)
 
 	k_mutex_lock(&view_lock, K_FOREVER);
 	if (np_waiting) {
-		length = strlen(last_np);
-		memcpy(np, last_np, length);
+		length = play_np_length;
+		memcpy(np, play_np, length);
 		/* In 32 bits: right for any age under 49 days. */
 		age_ms = k_uptime_get_32() - np_at;
 		np_waiting = false;

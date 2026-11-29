@@ -8,8 +8,9 @@
  * queue, which takes it and arms the peripheral again. RAM is short on this board, so the link keeps
  * little: one frame's worth of receive buffer, a STATUS frame, and the start of the last np and hb.
  *
- * With CONFIG_APP_PI_PLAYS (from 1.20.1) each np also goes to the cloud as a play, from the main loop
- * (pi_link_plays_on_tick()), and the last np is kept whole up to PI_LINK_NP_KEPT_MAX bytes for it.
+ * With CONFIG_APP_PI_PLAYS each np also goes to the cloud as a play, from the main loop
+ * (pi_link_plays_on_tick()). The play keeps the np whole, up to PI_LINK_PLAY_NP_MAX bytes, in a
+ * buffer of its own; the start of the last np for STATUS|pi is kept as without plays.
  *
  * In a build with Raspberry Pi delta updates (CONFIG_APP_PI_DELTA), the same link also answers their
  * requests (pi_dlink.h, docs/pi-delta-update.md). Its work then runs on a queue of its own, since a
@@ -26,10 +27,8 @@
 /* How much of the last np and hb is kept for STATUS|pi; the rest is left out. */
 #define PI_LINK_KEPT_MAX 128
 #if defined(CONFIG_APP_PI_PLAYS)
-/* The last np is kept whole up to this, to go to the cloud as a play; a longer one is only printed. */
-#define PI_LINK_NP_KEPT_MAX 255
-#else
-#define PI_LINK_NP_KEPT_MAX PI_LINK_KEPT_MAX
+/* A play keeps the np whole up to this, to go to the cloud; a longer one is only printed. */
+#define PI_LINK_PLAY_NP_MAX 255
 #endif
 
 struct pi_link_view {

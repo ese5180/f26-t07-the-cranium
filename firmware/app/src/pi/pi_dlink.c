@@ -16,6 +16,11 @@ void pi_dlink_init(struct pi_dlink *link, struct pi_card *card)
  * The answer's header and CRC around a payload already in place at tx + PI_FRAME_HEADER. Session and
  * ack are the message link's, as in its STATUS (pi_rx_status()), so that a sender of messages that
  * reads this frame is told nothing new; seq is the request's. Returns the frame's length.
+ *
+ * The same bytes as pi_frame_encode() writes (test_pi_delta.c checks that they are), but not through
+ * it: every answer is built in place in the frame it goes out in, and pi_frame_encode() copies the
+ * payload in with memcpy(), which C does not allow onto itself. Building it elsewhere first would take
+ * another 496 bytes of RAM, which the Pi build does not have.
  */
 static size_t seal(uint8_t *tx, uint8_t type, const struct pi_rx *rx, const struct pi_frame *request,
 		   uint16_t length)
