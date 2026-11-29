@@ -434,9 +434,11 @@ test('a promotion whose executions cannot be read after the tick cancelled it is
   assert.equal(world.sweepLogs.length, 1);
 });
 
-test('a promotion that a board finished before the revocation, beside one still queued, is cancelled', async () => {
-  // A board that SUCCEEDED sealed it before the release was revoked: no cancel can undo that, and it is not at
-  // work on the job any more. The other board never took it.
+test('a promotion that a board finished, beside one still queued, is cancelled and the board is named at warn level', async () => {
+  // A board that SUCCEEDED has sealed it already, before or after the revocation (the sweep cannot tell; most
+  // likely after, since the sweep only sees promotions the revocation missed): no cancel can undo that, and it
+  // is not at work on the job any more. The other board never took it. Before console 2.31.8 the only line
+  // was golden_sweep_cancelled, at info level, so nothing said a board's golden image may be the revoked release.
   const world = setup();
   await world.ready();
   const { id } = (await world.promote([THING, OTHER_THING])).body.promotion;
@@ -445,5 +447,12 @@ test('a promotion that a board finished before the revocation, beside one still 
   assert.deepEqual(board.update('SUCCEEDED'), { accepted: true });
   await world.markRevoked();
   assert.deepEqual(await world.sweep(), { open: 1, cancelled: [id], unconfirmed: [], failed: [] });
-  assert.deepEqual(world.sweepLogs, [{ event: 'golden_sweep_cancelled', versions: [V], promotions: [id] }]);
+  const [sealed, cancelled, ...rest] = world.sweepLogs;
+  assert.deepEqual(
+    [sealed.level, sealed.event, sealed.promotion, sealed.sealed],
+    ['warn', 'golden_sweep_promotion_sealed', id, [THING]]
+  );
+  assert.match(sealed.note, /most likely after the revocation/);
+  assert.deepEqual(cancelled, { event: 'golden_sweep_cancelled', versions: [V], promotions: [id] });
+  assert.deepEqual(rest, []);
 });

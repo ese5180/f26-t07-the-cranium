@@ -158,11 +158,12 @@ export function parseGoldenJobId(value) {
  * `executions` are the job's, as listJobExecutionsForJob gives them, read after the cancellation.
  *
  * A board takes a promotion when it answers the job IN_PROGRESS. Up to firmware 1.19.4 it writes the record
- * for its bootloader then, and the bootloader seals it at the restart about 10 s later: a cancellation,
- * even with force, does not stop that. From 1.19.5 the board looks at the job once more before it writes
- * anything, about 20 s after it took it, so a cancellation stops it only if AWS applied it before that
- * look. Either way the console cannot tell that the board stopped, so such a promotion is never counted
- * as stopped.
+ * for its bootloader just before that answer, and the bootloader seals it at the restart about 10 s later: a
+ * cancellation, even with force, does not stop that, and one that lands between the write and the answer
+ * leaves a CANCELED execution with no startedAt, which this cannot tell from one never taken. From 1.19.5
+ * the board looks at the job once more before it writes anything, about 20 s after it took it, so a
+ * cancellation stops it only if AWS applied it before that look. Either way the console cannot tell that
+ * the board stopped, so such a promotion is never counted as stopped.
  *
  * An execution that is still IN_PROGRESS has been taken. So has one that is CANCELED but was started
  * (`startedAt`), when `ownCancel` says that the caller's own cancellation is what ended it: AWS applies a

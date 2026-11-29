@@ -449,6 +449,47 @@ test('a promotion a board is still at work on while AWS applies the cancel reads
   assert.ok(fake.releases.get(releaseKey(parseVersion('1.19.3+0'))).revoked.enforcedAt);
 });
 
+test('a board at work on a promotion before a repeated revoke is named even when that revoke is what stops it', async () => {
+  const { release, uploadRecord, recordFor, promote, call, fake, logs, manager, advance } = setup({
+    cancelDelayMs: 10_000,
+  });
+  await release('1.19.3+0');
+  await uploadRecord('1.19.3+0', recordFor('1.19.3+0', 1));
+  const { id } = (await promote('1.19.3+0', [THING])).body.promotion;
+  assert.deepEqual(fake.execution(id, THING).update('IN_PROGRESS'), { accepted: true });
+  const revoke = () =>
+    call('POST', `/api/firmware/${encodeURIComponent('1.19.3+0')}/revoke`, {
+      as: manager,
+      body: { reason: 'bad build' },
+    });
+  assert.equal((await revoke()).status, 500);
+  // Revoked again just before AWS applies the first cancel, which lands while this request is running: the board
+  // was IN_PROGRESS when it looked, and CANCELED by the time it reads the executions again. Only the executions
+  // read before the call (cancelUnfinished's `before`) still name it.
+  advance(9_999);
+  const cancel = fake.cancelJob;
+  fake.cancelJob = async (input) => {
+    const result = await cancel(input);
+    advance(1);
+    return result;
+  };
+  let second;
+  try {
+    second = await revoke();
+  } finally {
+    fake.cancelJob = cancel;
+  }
+  assert.equal(second.status, 500, JSON.stringify(second.body));
+  assert.equal(second.body.error.code, 'revoke_incomplete');
+  assert.match(second.body.error.message, new RegExp(id));
+  assert.equal(fake.releases.get(releaseKey(parseVersion('1.19.3+0'))).revoked.enforcedAt, undefined);
+  assert.equal(
+    logs.some((line) => line.event === 'revoke_promotions_cancelled'),
+    false
+  );
+  assert.deepEqual(logs.filter((line) => line.event === 'cancel_unconfirmed').at(-1).taken, [THING]);
+});
+
 test('a promotion a board takes while it is being made, as its release is revoked, is not said to be stopped (#345)', async () => {
   const { release, uploadRecord, recordFor, promote, fake } = setup();
   await release('1.19.3+0');
