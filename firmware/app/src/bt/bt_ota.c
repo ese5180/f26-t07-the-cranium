@@ -1896,6 +1896,8 @@ void bt_ota_relay_offer(bool on)
 
 	/* Loaded for the offer, as for a window, before the gate opens: a pairing may come as soon as it has. */
 	(void)atomic_set(&failed_pairings, 0);
+	/* Advertised under the name of the passkey stored now: a window earlier in this boot may have left another. */
+	name[0] = '\0';
 	bt_passkey_window_open();
 	/* Advertising starts with the next tick, once the controller is ready. */
 	(void)atomic_or(&gate, GATE_RELAY);
