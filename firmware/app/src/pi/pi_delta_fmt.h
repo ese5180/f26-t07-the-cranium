@@ -114,6 +114,14 @@ uint32_t pi_manifest_block_len(const struct pi_manifest *m, uint32_t block);
 bool pi_version_valid(const char *version, size_t field_size);
 
 /*
+ * A Pi OS version, as the Pi's own cranium_ota.py takes one (its version_key(): whole numbers
+ * between dots, such as 1.10.0): digits in parts of at least one, separated by single dots, 1 to 31
+ * characters, then zeros to the end of the field. The board refuses at once what the Pi's apply
+ * would refuse, and keeps nothing else as a version the Pi runs.
+ */
+bool pi_os_version_valid(const char *version, size_t field_size);
+
+/*
  * The SD card, in 512-byte sectors (logical block addresses). Nothing below PI_CARD_BASE_LBA is
  * touched: tools/pi_image.py puts a partition table there that marks the rest as taken, so a
  * computer does not offer to format the card. Each area starts on a 1 MiB boundary, the mirror on a

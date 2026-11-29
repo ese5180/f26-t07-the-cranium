@@ -267,6 +267,29 @@ static void test_file_format(void)
 	strcpy(text, "ok \x01\x7f~");
 	pi_os_clean_text(text, sizeof(text));
 	CHECK(strcmp(text, "ok ??~") == 0);
+	/* Pi OS versions, as the Pi's version_key() takes them. */
+	{
+		static const char *const good[] = { "1", "1.10.0", "2026.11.24", "0.0.0", "1234567890123456789012345678901" };
+		static const char *const not_one[] = { "", ".", "1.", ".1", "1..0", "1.1.0-rc1", "1_0", "v1",
+						       "1 0", "12345678901234567890123456789012" };
+		char field[PI_VERSION_MAX + 1];
+
+		for (size_t i = 0; i < sizeof(good) / sizeof(good[0]); i++) {
+			memset(field, 0, sizeof(field));
+			memcpy(field, good[i], strlen(good[i]));
+			CHECK(pi_os_version_valid(field, sizeof(field)));
+		}
+		for (size_t i = 0; i < sizeof(not_one) / sizeof(not_one[0]); i++) {
+			memset(field, 0, sizeof(field));
+			memcpy(field, not_one[i], strlen(not_one[i]) < sizeof(field) ? strlen(not_one[i]) : sizeof(field));
+			CHECK(!pi_os_version_valid(field, sizeof(field)));
+		}
+		/* Something after the zeros. */
+		memset(field, 0, sizeof(field));
+		memcpy(field, "1.0", 3);
+		field[10] = '1';
+		CHECK(!pi_os_version_valid(field, sizeof(field)));
+	}
 	/* UTF-8 stays; a C1 control (U+009B) and a byte that is not UTF-8 do not. */
 	strcpy(text, "/data/\xc3\xa9 \xc2\x9b \xff");
 	pi_os_clean_text(text, sizeof(text));
@@ -1422,6 +1445,14 @@ static void test_job_document(void)
 		"{\"op\":\"pi_os\",\"v\":1,\"pi\":{\"version\":\"1.1.0\",\"from\":null,\"size\":\"10\",\"sha256\":\"%s\",\"url\":\"https://bucket.example/firmware/x\"}}",
 		"{\"op\":\"pi_os\",\"v\":1,\"pi\":{\"version\":\"1.1.0\",\"from\":null,\"size\":10,\"sha256\":\"abc\",\"url\":\"https://bucket.example/firmware/x\"}}",
 		"{\"op\":\"pi_os\",\"v\":1,\"pi\":{\"version\":\"1.1.0\",\"from\":null,\"size\":10,\"sha256\":\"%s\"}}",
+		/* Versions the Pi's cranium_ota.py version_key() would not take: whole numbers between dots only. */
+		"{\"op\":\"pi_os\",\"v\":1,\"pi\":{\"version\":\"1.1.0-rc1\",\"from\":null,\"size\":10,\"sha256\":\"%s\",\"url\":\"https://bucket.example/firmware/x\"}}",
+		"{\"op\":\"pi_os\",\"v\":1,\"pi\":{\"version\":\"2026.11.24-1\",\"from\":null,\"size\":10,\"sha256\":\"%s\",\"url\":\"https://bucket.example/firmware/x\"}}",
+		"{\"op\":\"pi_os\",\"v\":1,\"pi\":{\"version\":\"1..0\",\"from\":null,\"size\":10,\"sha256\":\"%s\",\"url\":\"https://bucket.example/firmware/x\"}}",
+		"{\"op\":\"pi_os\",\"v\":1,\"pi\":{\"version\":\"1.1.\",\"from\":null,\"size\":10,\"sha256\":\"%s\",\"url\":\"https://bucket.example/firmware/x\"}}",
+		"{\"op\":\"pi_os\",\"v\":1,\"pi\":{\"version\":\".1\",\"from\":null,\"size\":10,\"sha256\":\"%s\",\"url\":\"https://bucket.example/firmware/x\"}}",
+		"{\"op\":\"pi_os\",\"v\":1,\"pi\":{\"version\":\"v1.1\",\"from\":null,\"size\":10,\"sha256\":\"%s\",\"url\":\"https://bucket.example/firmware/x\"}}",
+		"{\"op\":\"pi_os\",\"v\":1,\"pi\":{\"version\":\"1.1.0\",\"from\":\"1.0.0+b\",\"size\":10,\"sha256\":\"%s\",\"url\":\"https://bucket.example/firmware/x\"}}",
 	};
 	for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
 		snprintf(doc, sizeof(doc), bad[i], sha);
