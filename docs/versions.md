@@ -73,7 +73,7 @@ what the apps show without a new app version, and the app's settings say which c
 | 2026-11-28 | 2.31.8 | | | The Serial page's STATUS offers the bluetooth section, all six of the nRF7002 DK's (#387); the tick warns about a board that had finished a promotion it cancels (#388) |
 | 2026-11-29 | 2.31.10 | | | The tick's log names a board that sealed a promotion it cancels as an error, one that only took it as a warning; the repeated-revoke test pinned (#399) |
 
-The console's 2.18.0 to 2.28.0 and 2.31.0 to 2.31.3 are tagged `console-v<version>`, except 2.25.7 and 2.27.4, which have no tag (2.26.x, 2.27.1 to 2.27.3, 2.30.2, 2.31.4 and 2.31.6 have no entry; 2.29.x and 2.30.x have no tags, nor have 2.31.5, 2.31.7 and 2.31.8, not yet deployed). The apps' 0.8.17 to 0.8.20, 0.8.22, 0.9.2 to 0.9.7, 0.9.10 and 0.9.13, and
+The console's 2.18.0 to 2.28.0 and 2.31.0 to 2.31.3 are tagged `console-v<version>`, except 2.25.7 and 2.27.4, which have no tag (2.26.x, 2.27.1 to 2.27.3, 2.30.2, 2.31.4, 2.31.6 and 2.31.9 have no entry; 2.29.x and 2.30.x have no tags, nor have 2.31.5, 2.31.7, 2.31.8 and 2.31.10, not yet deployed). The apps' 0.8.17 to 0.8.20, 0.8.22, 0.9.2 to 0.9.7, 0.9.10 and 0.9.13, and
 the desktop app's 0.1.1 to 0.1.21 have no tags (the app tags are `ios-v0.8.21`, `ios-v0.9.0`, `ios-v0.9.1` and the same for
 Android).
 

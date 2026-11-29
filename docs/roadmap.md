@@ -9,8 +9,8 @@ versions in the files are in [`versions.md`](versions.md); what each change did 
 Newest first. The ordered work list is the pinned issue #128. Console 2.31.3 is the version deployed; the 2.31 versions
 after it on `main` are merged and not deployed yet ([`versions.md`](versions.md)).
 
-- **Console 2.31.10** (#400; not deployed yet): the rollout tick's log names a board that sealed a promotion it
-  cancels as an error, and one that only took it as a warning.
+- **Console 2.31.10** (#406, which replaced #400; not deployed yet): the rollout tick's log names a board that
+  sealed a promotion it cancels as an error, and one that only took it as a warning.
 - **Console 2.31.8** (#395; not deployed yet): the Serial page's STATUS offers the bluetooth section, and the rollout
   tick's log names a board that had finished a promotion it cancels.
 - **Firmware 1.19.5** (#378, which replaced #371; not yet tried on a board): a golden promotion cancelled after the
