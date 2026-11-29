@@ -307,8 +307,12 @@ config APP_PI_DELTA_LINK_STACK_SIZE
 	  With Pi delta updates the Pi's link runs on a work queue of its own instead of the system
 	  work queue, so that a READ waiting for the SD card holds up nothing else. It also prints the
 	  Pi's messages on the console, as the system work queue did. That queue has 4096 bytes on the
-	  nRF7002 DK (boards/nrf7002dk_nrf5340_cpuapp_ns.conf); 2048 is not measured yet
-	  (docs/pi-delta-update.md, hardware test plan, step 9).
+	  nRF7002 DK (boards/nrf7002dk_nrf5340_cpuapp_ns.conf). From the 1.20.0 Pi build's code (each
+	  function's frame along its deepest calls, the SD card's driver and cJSON's allocator
+	  included), the link takes at most about 1.4 KB of 2048: a sector read off the card, its
+	  deepest path, about 1,280 bytes and the exception frame; the Pi's status about 1,140, as
+	  cJSON is given only a status two levels deep (pi_os.c, small_enough()). Not measured on a
+	  board yet (docs/pi-delta-update.md, hardware test plan, step 9).
 
 config APP_PI_DELTA_LINK_PRIORITY
 	int "Priority of the Pi link's work queue: above the update, to answer the Pi at once"

@@ -1204,6 +1204,97 @@ static void test_link(void)
 	free(v2);
 }
 
+/* cJSON's allocations, counted while a message is checked. */
+static int parse_allocations;
+
+static void *counting_malloc(size_t size)
+{
+	parse_allocations++;
+	return malloc(size);
+}
+
+static bool parsed(const char *message, struct pi_os_status *os)
+{
+	return pi_os_status_parse((const uint8_t *)message, strlen(message), os);
+}
+
+/* A status of his shape with "x": and the given value last. */
+static const char *status_with(const char *x)
+{
+	static char json[PI_FRAME_SIZE * 2];
+
+	snprintf(json, sizeof(json),
+		 "{\"t\":\"os\",\"default\":\"a\",\"last\":null,\"pending\":null,\"slot\":\"a\","
+		 "\"trial\":false,\"version\":\"1.0.0\",\"x\":%s}", x);
+	return json;
+}
+
+/*
+ * A status nested deeper, or holding more, than his status line can is never given to cJSON, which
+ * would take about 100 bytes of the link's stack a level and an item of the heap a value: refused
+ * before a single allocation. His deepest and longest line, with "last" and "pending" both objects,
+ * is taken.
+ */
+static void test_status_bounds(void)
+{
+	cJSON_Hooks hooks = { .malloc_fn = counting_malloc, .free_fn = free };
+	struct pi_os_status os;
+	char deep[PI_FRAME_PAYLOAD_MAX + 1];
+	char list[PI_FRAME_SIZE];
+	size_t at;
+
+	cJSON_InitHooks(&hooks);
+
+	/* His line at its fullest: two levels, 16 values. */
+	parse_allocations = 0;
+	CHECK(parsed("{\"t\":\"os\",\"default\":\"a\",\"last\":{\"at\":2,\"result\":\"rolled back\",\"since\":1,"
+		     "\"slot\":\"b\",\"version\":\"1.1.0\"},\"pending\":{\"since\":3,\"slot\":\"b\","
+		     "\"version\":\"1.2.0\"},\"slot\":\"a\",\"trial\":false,\"version\":\"1.0.0\"}", &os));
+	CHECK(os.slot == 'a' && os.last == PI_OS_ROLLED_BACK && strcmp(os.version, "1.0.0") == 0);
+	CHECK(parse_allocations > 0);
+	/* An array inside it is a second level too. */
+	CHECK(parsed(status_with("[1,2]"), &os));
+
+	/* The red team's 34 bytes: {"t":"os","x": and 20 brackets, which is not even whole. */
+	parse_allocations = 0;
+	CHECK(!parsed("{\"t\":\"os\",\"x\":[[[[[[[[[[[[[[[[[[[[", &os));
+	/* A level more than his, in either kind of bracket, whole. */
+	CHECK(!parsed(status_with("[[1]]"), &os));
+	CHECK(!parsed(status_with("{\"a\":{\"b\":1}}"), &os));
+	CHECK(!parsed(status_with("[{}]"), &os));
+	/* A whole frame of brackets after the type, about 480 levels. */
+	at = (size_t)snprintf(deep, sizeof(deep), "{\"t\":\"os\",\"x\":");
+	memset(deep + at, '[', sizeof(deep) - 1 - at);
+	deep[sizeof(deep) - 1] = '\0';
+	CHECK(!pi_os_status_parse((const uint8_t *)deep, sizeof(deep) - 1, &os));
+	CHECK(parse_allocations == 0);
+
+	/* 32 values counted (his line's 9 here, the array's [ and 22 more commas): taken; 33 not. */
+	at = (size_t)snprintf(list, sizeof(list), "[1");
+	for (int i = 0; i < 22; i++) {
+		at += (size_t)snprintf(list + at, sizeof(list) - at, ",1");
+	}
+	snprintf(list + at, sizeof(list) - at, "]");
+	CHECK(parsed(status_with(list), &os));
+	snprintf(list + at, sizeof(list) - at, ",1]");
+	parse_allocations = 0;
+	CHECK(!parsed(status_with(list), &os));
+	/* As many values as a frame holds, all at the top. */
+	at = (size_t)snprintf(deep, sizeof(deep), "{\"t\":\"os\"");
+	while (at + 4 < sizeof(deep)) {
+		at += (size_t)snprintf(deep + at, sizeof(deep) - at, ",\"a\"");
+	}
+	snprintf(deep + at, sizeof(deep) - at, "}");
+	CHECK(!parsed(deep, &os));
+	CHECK(parse_allocations == 0);
+
+	/* Brackets and commas in a string count for nothing, also after an escaped quote. */
+	CHECK(parsed(status_with("\"[[[[{{{{,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,\\\"[[[[,,,,,,,,,,\""), &os));
+	CHECK(strcmp(os.version, "1.0.0") == 0);
+
+	cJSON_InitHooks(NULL);
+}
+
 /* ------------------------------------------------------------------------------------------- */
 /* The job, once offered                                                                        */
 
@@ -1542,6 +1633,7 @@ int main(void)
 	test_placement();
 	test_delta_takes_a_held_files_room();
 	test_link();
+	test_status_bounds();
 	test_watch();
 	test_details();
 	test_report();

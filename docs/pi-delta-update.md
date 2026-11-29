@@ -556,8 +556,8 @@ runs on top of it, as one link:
   to the byte ([Memory](#memory)).
 - **A `--pi` build** grows the transmit buffer to a whole frame (a delta answer is up to 512 bytes),
   arms each answer with its own length so that `0xff` follows it as it follows STATUS, and runs the
-  link's work on a queue of its own (`APP_PI_DELTA_LINK_STACK_SIZE`, 2048 bytes, and
-  `APP_PI_DELTA_LINK_PRIORITY`, 5), since a READ waits for the SD card. That queue also prints the
+  link's work on a queue of its own (`APP_PI_DELTA_LINK_STACK_SIZE`, 2048 bytes, of which the build's
+  code takes at most about 1.4 KB, and `APP_PI_DELTA_LINK_PRIORITY`, 5), since a READ waits for the SD card. That queue also prints the
   Pi's messages, as the system work queue did. `STATUS|pi` gains a line, `pi delta  <n> answered,
   <n> refused`. The link answers delta requests as with no card until the update's side has set the
   card up at start.
@@ -578,7 +578,7 @@ and without `--pi`), read with `tools/memory_budget.py`.
 | Default (Bluetooth, the message link, no delta updates), this branch | 33,194 | 1,860 | 12,484 | 552 / 12,532 |
 | Default, #58's head alone (0e5f6da8, built 2026-11-29), for comparison | 33,178 | 1,860 | 12,484 | 552 / 12,532 |
 | `--pi` (the message link with delta updates, no Bluetooth), delta updates alone (before the OS updates and plays) | 98,338 | 18,880 | 12,484 | 552 / 12,532 |
-| `--pi` with the OS updates and plays too, as on #58 now ([`pi-os-update.md`](pi-os-update.md#memory)) | 90,282 | 18,128 | 12,484 | 552 / 12,532 |
+| `--pi` with the OS updates and plays too, as on #58 now ([`pi-os-update.md`](pi-os-update.md#memory)) | 90,170 | 18,128 | 12,484 | 552 / 12,532 |
 | `--pi` before the card went into the heartbeat, for comparison | 98,442 | 18,944 | 12,484 | 552 / 12,532 |
 | `--pi` with a link of its own (#276), for comparison | 100,210 | 19,808 | 12,484 | 552 / 12,532 |
 | No Bluetooth, 1.18.0, for comparison (`tools/memory_budgets.json`) | 128,410 | 36,104 | 15,212 | 552 / 12,532 |
@@ -614,7 +614,8 @@ configuration's floors; it is built locally (`scripts/firmware/build.sh --pi`, t
 --configuration "Pi delta updates"`), not by a job in `.github/workflows/ci.yml`, which this work leaves as #58
 has it (`test_memory_budget.py` names the configuration as coming). With the Pi OS updates and plays in the
 same build, its figures are in [`pi-os-update.md`](pi-os-update.md#memory). None of the stacks has been measured on a board
-([Hardware test plan](#hardware-test-plan), step 9).
+([Hardware test plan](#hardware-test-plan), step 9); from the build's code, the link's queue takes at most about 1.4 KB
+of its 2 KiB (a sector read off the card; the Pi's status, which cJSON parses, is kept to two levels).
 
 ## Tests
 
