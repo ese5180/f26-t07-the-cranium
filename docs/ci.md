@@ -534,10 +534,11 @@ address, set `CRANIUM_CONFIG_JSON` again.
 request to `main`. Once a prod deploy has moved `prod` to it ([`release-flow.md`](release-flow.md#the-apps)), tag that
 `prod` commit and push the tag. As the workflow stands, the tag push starts the job; while Actions is off nothing
 starts, and before the workflow is turned on again its tag start has to go
-([`release-flow.md`](release-flow.md#open-for-the-owner-to-decide)):
+([`release-flow.md`](release-flow.md#open-for-the-owner-to-decide)). With `notes` set to a file that holds the entry's
+first paragraph, which `-F` takes as it is:
 
 ```sh
-git tag -a ios-v0.7.3 -m "<the first paragraph>" origin/prod
+git tag -a ios-v0.7.3 -F "${notes:?}" refs/remotes/origin/prod
 git push origin ios-v0.7.3
 ```
 

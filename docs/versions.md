@@ -93,7 +93,7 @@ it: replay its commits onto a new branch from `main` and open a new pull request
 3. Commit both with the change, in a pull request to `main`. Merging does not deploy: the console goes live at the next
    prod deploy, when `prod` moves to that commit ([`docs/release-flow.md`](release-flow.md)). Only the owner starts a prod
    deploy, after approving its deploy package. The tag then goes on the deployed `prod` commit, with the package's summary
-   as its message: `git tag -a console-v2.1.1 -m "<the deploy package's summary>"`, then `git push origin console-v2.1.1`.
+   as its message: `git tag -a console-v2.1.1 -F <a file with the deploy package's summary>`, then `git push origin console-v2.1.1`.
    Tags are only ever added, never moved or deleted, and a tag deploys nothing.
 4. For a GitHub Release, `scripts/release/notes.sh <from> <to> <area>` writes the notes from the commits between two tags.
 
@@ -170,11 +170,12 @@ While GitHub Actions is off nothing here runs, and before Release the apps is tu
 once the commit has the new version and its changelog entry. Release builds come from `prod`, so the tag goes on a
 `prod` commit whose console is deployed ([`release-flow.md`](release-flow.md#the-apps)). Push the tag from any clone, or make it on GitHub's
 website (Releases > Draft a new release > Choose a tag > Create new tag on publish), or run the workflow again from
-Actions > Release the apps > Run workflow:
+Actions > Release the apps > Run workflow. With `notes` set to a file that holds the entry's first paragraph (`-F` takes
+it as it is, where backticks inside `-m "..."` would run as commands):
 
 ```sh
-git tag -a android-v0.7.3 -m "<the first paragraph>" origin/prod && git push origin android-v0.7.3
-git tag -a ios-v0.7.3 -m "<the first paragraph>" origin/prod && git push origin ios-v0.7.3
+git tag -a android-v0.7.3 -F "${notes:?}" refs/remotes/origin/prod && git push origin android-v0.7.3
+git tag -a ios-v0.7.3 -F "${notes:?}" refs/remotes/origin/prod && git push origin ios-v0.7.3
 ```
 
 `apps/release.sh <version>` does the same for both apps, the version numbers and the commit included
