@@ -79,5 +79,6 @@
     "firmware/tests/host/sim/sim_pi.h",
     "firmware/tests/host/sim/stubs/zephyr/drivers/flash.h"
   ],
-  "sha256": "e0f2b17fb09330aef923228911e309c430b7e6590162cea527a723f34ea59463"
+  "sha256": "96e53f1affc80a2b7a0c0f794fd55ffc74a3f6f6eea95dd13890f3b7b8526d50",
+  "js_sha256": "609010fb257086a77712c397bb8bc51d917354a2bf04ca6aa590e85c1ebe2e8b"
 }
