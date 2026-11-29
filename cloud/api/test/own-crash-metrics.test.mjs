@@ -220,6 +220,21 @@ test('a crash is one fault event, and the same crash sent again with the next co
     changesBetween(after, { ...after, uptime: 40 }).some((change) => change.what === 'fault'),
     false
   );
+  // The same record again with more crashes lost (the cloud had it, its acknowledgement did not reach
+  // the board) is one more occurrence, carrying its count; the same count again, or a lower one, is none.
+  const landed = { ...after, uptime: 40, crash: { ...BOARD_CRASH, lost: 1 } };
+  const more = changesBetween(after, landed).filter((change) => change.what === 'fault');
+  assert.equal(more.length, 1);
+  assert.equal(more[0].fields.lost, 1);
+  assert.match(more[0].text, /, 1 more crash before it was sent$/);
+  assert.equal(
+    changesBetween(landed, { ...landed, uptime: 60 }).some((change) => change.what === 'fault'),
+    false
+  );
+  assert.equal(
+    changesBetween(landed, { ...landed, crash: BOARD_CRASH }).some((change) => change.what === 'fault'),
+    false
+  );
   // Another crash, in a later boot, is.
   const next = { ...after, crash: { ...BOARD_CRASH, boot: 14 } };
   assert.equal(changesBetween(after, next).filter((change) => change.what === 'fault').length, 1);

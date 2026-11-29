@@ -17,7 +17,7 @@ sends goes anywhere but our AWS account.
 
 | Store | Today | Used for |
 | --- | --- | --- |
-| Events table (`EventsTable`, pk thing, sk `E#`/`S#`/`L#`/`K#`, TTL) | events 90 days, samples 7 days, log lines 90 days | occurrences, vitals samples, metrics, timeline |
+| Events table (`EventsTable`, pk thing, sk `E#`/`S#`/`L#`/`K#`/`M#`, TTL) | events 90 days, samples 7 days, log lines 90 days, hourly heartbeats (`M#`) 90 days | occurrences, vitals samples, metrics, timeline |
 | State table (`StateTable`) | releases, groups, rollouts, settings | issue state (a fix marked by hand), cohorts, sampling rules, alert targets |
 | Firmware bucket | signed images | symbol files (ELF) per release, coredump chunks, recordings |
 | Audit table | who did what | every change a person makes to the above |
