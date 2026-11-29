@@ -41,7 +41,7 @@ The firmware is one Zephyr application (`firmware/app`) behind MCUboot, document
 | LED and button language | Fixed patterns for every state on the nRF7002 DK | 1.x | `docs/led-guide.md`, README "Buttons" | One table a customer can read |
 | Memory budgets | Every build reports flash and RAM free per board; CI fails below the floors | — (#189) | `tools/memory_budget.py`, `tools/memory_budgets.json` | Catch growth before it reaches the board |
 | nRF5340 DK support | On ice since 2026-11-27: the open draft PR "Bring back the nRF5340 DK" (tag `archive/nrf5340dk`) brings back the same app as a Bluetooth-only board | 1.x | `docs/versions.md` "On ice" | Shows how to port to a board with no Wi-Fi |
-| Board simulator | The app's own update, golden, LED, button and console code on a simulated nRF7002 DK (slots, MCUboot swap/trial/revert, power cuts, golden sectors, Wi-Fi) and a simulated cloud (jobs, shadow, deploy, revoke, promote golden), driven by JSON lines; scenarios in local CI | — (#335) | `firmware/tests/host/sim/`, `docs/board-simulator.md` | Try an update, a rollback or a power cut in seconds with no board; the protocol drives it from a script or a page |
+| Board simulator | The app's own update, golden, LED, button and console code on a simulated nRF7002 DK (slots, MCUboot swap/trial/revert, power cuts, golden sectors, Wi-Fi) and a simulated cloud (jobs, shadow, deploy, revoke, promote golden), driven by JSON lines; scenarios in local CI | — (#370) | `firmware/tests/host/sim/`, `docs/board-simulator.md` | Try an update, a rollback or a power cut in seconds with no board; the protocol drives it from a script or a page |
 
 ## Cloud and console features
 
@@ -169,7 +169,7 @@ Each feature as it lands, newest first. Earlier features are in the sections abo
 
 | Date | Feature | Version | PR |
 | --- | --- | --- | --- |
-| 2026-11-28 | Board simulator: the real firmware modules on a simulated nRF7002 DK and cloud, its JSON-line protocol, scenarios and local CI's `board-sim` job | — | #335, draft |
+| 2026-11-28 | Board simulator: the real firmware modules on a simulated nRF7002 DK and cloud, its JSON-line protocol, scenarios and local CI's `board-sim` job | — | #370, draft |
 | 2026-11-28 | Revoked releases stay off boards: the rollout tick cancels, within a minute, any open golden promotion of a revoked release; revoking again answers 200 when it still cancelled something | console 2.31.5 | #355 |
 | 2026-11-27 | The nRF5340 DK put on ice: its board files, Bluetooth-only mode, tools, tests, board type and words leave `main`; the open draft PR "Bring back the nRF5340 DK" and the tag `archive/nrf5340dk` keep them | console 2.31.2, apps 0.9.6, desktop 0.1.20 | #314 |
 | 2026-11-26 | Local CI: `scripts/ci/local-ci.sh` runs the workflows' checks on a teammate's computer, picked by the changed files, and sets the `local-ci` commit status (GitHub Actions off) | — | #312 |
