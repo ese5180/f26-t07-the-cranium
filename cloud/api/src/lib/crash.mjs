@@ -7,13 +7,14 @@
  *
  * its format, the boot that crashed, the version as one number (major << 24 | minor << 16 | revision << 8 |
  * build: 18219008 is 1.22.0+0), the reason's number in CRASH_REASONS, how many later crashes found this
- * record not yet sent and were not recorded (only when there were any: the board keeps a record until AWS
- * IoT has acknowledged it), and ten words in decimal: the registers, then the return addresses found on
- * the stack, 0 where none was. cfsr is the CFSR as the fault came in, before Zephyr cleared it, and far the
- * address it names; for a secure fault they are SFSR and SFAR. readCrash() turns it into { boot, version,
- * reason, lost, pc, lr, sp, psr, cfsr, far, frames } with the words in hex. A failed assert's pc is where it
- * failed (the return address of its call into the board's assert handler), not the one pc every assert's
- * exception has, so each assert is an issue of its own.
+ * record not yet sent and were not recorded (the board keeps a record until AWS IoT has acknowledged it,
+ * and sends this every time, 0 too, since AWS IoT merges an update into the shadow key by key and a key
+ * left out would keep the record before's), and ten words in decimal: the registers, then the return
+ * addresses found on the stack, 0 where none was. cfsr is the CFSR as the fault came in, before Zephyr
+ * cleared it, and far the address it names; for a secure fault they are SFSR and SFAR. readCrash() turns
+ * it into { boot, version, reason, lost, pc, lr, sp, psr, cfsr, far, frames } with the words in hex. A
+ * failed assert's pc is where it failed (the return address of its call into the board's assert handler),
+ * not the one pc every assert's exception has, so each assert is an issue of its own.
  *
  * The same crash comes again with every connection, so a crash is new when its boot, version or pc
  * differ from the one the shadow had (lib/events.mjs makes one `fault` event of it). Our own Issues
@@ -123,7 +124,7 @@ export function readCrash(reported) {
   if (own(crash, 'f') !== CRASH_FORMAT || !word(boot) || !word(packed)) return null;
   if (!Number.isInteger(why) || why < 0 || why > 255) return null;
   if (!Array.isArray(words) || words.length !== CRASH_WORDS || !words.every(word)) return null;
-  // Absent when no later crash was lost.
+  // The board sends it every time, 0 too: a key it left out would stay in the shadow from the record before.
   const lost = own(crash, 'lost') ?? 0;
   if (!Number.isInteger(lost) || lost < 0 || lost > CRASH_LOST_MAX) return null;
   const version = strictVersion(`${packed >>> 24}.${(packed >>> 16) & 255}.${(packed >>> 8) & 255}+${packed & 255}`);
