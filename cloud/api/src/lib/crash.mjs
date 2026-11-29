@@ -1,16 +1,19 @@
 /**
  * The boards' own record of their last crash (docs/own-observability.md, stage 3; firmware 1.22.0).
- * On a fault the board keeps 56 bytes in RAM that outlive the reset (firmware/app/src/own/crash_record.h),
+ * On a fault the board keeps 60 bytes in RAM that outlive the reset (firmware/app/src/own/crash_record.h),
  * and after the restart sends them in the shadow with its boot diary, on every connection, as numbers:
  *
- *   "crash": { "f": 1, "boot": 12, "v": 18219008, "why": 4, "r": [pc, lr, sp, psr, cfsr, far, f0, f1, f2, f3] }
+ *   "crash": { "f": 1, "boot": 12, "v": 18219008, "why": 4, "lost": 3, "r": [pc, lr, sp, psr, cfsr, far, f0, f1, f2, f3] }
  *
  * its format, the boot that crashed, the version as one number (major << 24 | minor << 16 | revision << 8 |
- * build: 18219008 is 1.22.0+0), the reason's number in CRASH_REASONS, and ten words in decimal: the
- * registers, then the return addresses found on the stack, 0 where none was. readCrash() turns it into
- * { boot, version, reason, pc, lr, sp, psr, cfsr, far, frames } with the words in hex. A failed assert's
- * pc is where it failed (the return address of its call into the board's assert handler), not the one
- * pc every assert's exception has, so each assert is an issue of its own.
+ * build: 18219008 is 1.22.0+0), the reason's number in CRASH_REASONS, how many later crashes found this
+ * record not yet sent and were not recorded (only when there were any: the board keeps a record until AWS
+ * IoT has acknowledged it), and ten words in decimal: the registers, then the return addresses found on
+ * the stack, 0 where none was. cfsr is the CFSR as the fault came in, before Zephyr cleared it, and far the
+ * address it names; for a secure fault they are SFSR and SFAR. readCrash() turns it into { boot, version,
+ * reason, lost, pc, lr, sp, psr, cfsr, far, frames } with the words in hex. A failed assert's pc is where it
+ * failed (the return address of its call into the board's assert handler), not the one pc every assert's
+ * exception has, so each assert is an issue of its own.
  *
  * The same crash comes again with every connection, so a crash is new when its boot, version or pc
  * differ from the one the shadow had (lib/events.mjs makes one `fault` event of it). Our own Issues
@@ -36,6 +39,8 @@ export const CRASH_REASONS = Object.freeze([
   'stack_overflow',
   'nmi',
   'unknown',
+  // A SecureFault, which TF-M takes first and passes on: cfsr is then SFSR, far SFAR.
+  'securefault',
 ]);
 
 export const CRASH_FRAMES_MAX = 4;
@@ -55,6 +60,7 @@ export const REASON_WORDS = Object.freeze({
   panic: 'a kernel panic',
   stack_overflow: 'a stack overflow',
   nmi: 'a non-maskable interrupt',
+  securefault: 'a secure fault (an access of secure memory)',
 });
 
 /** The Configurable Fault Status Register's bits that say what went wrong (Armv8-M), in words. */
@@ -81,6 +87,19 @@ const CFSR_BITS = Object.freeze([
 const MMARVALID = 1 << 7;
 const BFARVALID = 1 << 15;
 
+/** A SecureFault's status register (SFSR, Armv8-M), which the record holds in cfsr for that reason. */
+const SFSR_BITS = Object.freeze([
+  [0, 'an invalid entry point into secure code'],
+  [1, 'an invalid integrity signature'],
+  [2, 'an invalid exception return'],
+  [3, 'an access the attribution unit forbids'],
+  [4, 'an invalid transition from secure code'],
+  [5, 'a lazy state preservation error'],
+  [7, 'a lazy state error'],
+]);
+const SFARVALID = 1 << 6;
+export const CRASH_LOST_MAX = 255;
+
 function own(value, key) {
   return value !== null && typeof value === 'object' && !Array.isArray(value) && Object.hasOwn(value, key)
     ? value[key]
@@ -104,6 +123,9 @@ export function readCrash(reported) {
   if (own(crash, 'f') !== CRASH_FORMAT || !word(boot) || !word(packed)) return null;
   if (!Number.isInteger(why) || why < 0 || why > 255) return null;
   if (!Array.isArray(words) || words.length !== CRASH_WORDS || !words.every(word)) return null;
+  // Absent when no later crash was lost.
+  const lost = own(crash, 'lost') ?? 0;
+  if (!Number.isInteger(lost) || lost < 0 || lost > CRASH_LOST_MAX) return null;
   const version = strictVersion(`${packed >>> 24}.${(packed >>> 16) & 255}.${(packed >>> 8) & 255}+${packed & 255}`);
   if (version === null) return null;
   const hex = (value) => `0x${value.toString(16)}`;
@@ -112,6 +134,7 @@ export function readCrash(reported) {
     boot,
     version: version.text,
     reason: CRASH_REASONS[why] ?? 'unknown',
+    lost,
     pc,
     lr,
     sp,
@@ -127,25 +150,43 @@ export function sameCrash(a, b) {
   return a !== null && b !== null && a.boot === b.boot && a.version === b.version && a.pc === b.pc;
 }
 
-/** What the fault status register says, in words: [] when it says nothing. */
-export function cfsrWords(cfsr) {
-  const bits = typeof cfsr === 'string' && ADDRESS.test(cfsr) ? Number.parseInt(cfsr.slice(2), 16) : 0;
-  return CFSR_BITS.filter(([bit]) => (bits & (2 ** bit)) !== 0).map(([, words]) => words);
+function bitsOf(value) {
+  return typeof value === 'string' && ADDRESS.test(value) ? Number.parseInt(value.slice(2), 16) : 0;
+}
+
+/**
+ * What the fault status register says, in words: [] when it says nothing. For a secure fault (reason
+ * `securefault`) the register is SFSR, whose bits mean other things.
+ */
+export function cfsrWords(cfsr, reason = null) {
+  const bits = bitsOf(cfsr);
+  const list = reason === 'securefault' ? SFSR_BITS : CFSR_BITS;
+  return list.filter(([bit]) => (bits & (2 ** bit)) !== 0).map(([, words]) => words);
 }
 
 /** The address the fault was at, when the status register says the board kept it: null otherwise. */
-export function faultAddress(cfsr, far) {
-  const bits = typeof cfsr === 'string' && ADDRESS.test(cfsr) ? Number.parseInt(cfsr.slice(2), 16) : 0;
-  return (bits & (MMARVALID | BFARVALID)) !== 0 && address(far) !== null ? far : null;
+export function faultAddress(cfsr, far, reason = null) {
+  const valid = reason === 'securefault' ? SFARVALID : MMARVALID | BFARVALID;
+  return (bitsOf(cfsr) & valid) !== 0 && address(far) !== null ? far : null;
 }
 
-/** "Crashed: a usage fault (an undefined instruction) at 0x1a2b4 on 1.22.0+0, boot 12". */
+export const CRASH_TEXT_MAX = 200;
+
+/**
+ * "Crashed: a usage fault (an undefined instruction) at 0x1a2b4 on 1.22.0+0, boot 12", and ", 3 more crashes
+ * before it was sent" when later ones were lost. At most CRASH_TEXT_MAX characters: the status register's
+ * words give way first, so that where, on what and which boot always fit (the tail is at most about 110
+ * characters, the head 54).
+ */
 export function crashText(crash) {
-  const why = cfsrWords(crash.cfsr);
-  const at = faultAddress(crash.cfsr, crash.far);
-  return (
-    `Crashed: ${REASON_WORDS[crash.reason] ?? REASON_WORDS.unknown}` +
-    `${why.length > 0 ? ` (${why.join(', ')})` : ''} at ${crash.pc}` +
-    `${at === null ? '' : `, address ${at}`} on ${crash.version}, boot ${crash.boot}`
-  ).slice(0, 200);
+  const why = cfsrWords(crash.cfsr, crash.reason);
+  const at = faultAddress(crash.cfsr, crash.far, crash.reason);
+  const lost = Number.isInteger(crash.lost) && crash.lost > 0 ? crash.lost : 0;
+  const head = `Crashed: ${REASON_WORDS[crash.reason] ?? REASON_WORDS.unknown}`;
+  const tail =
+    ` at ${crash.pc}${at === null ? '' : `, address ${at}`} on ${crash.version}, boot ${crash.boot}` +
+    `${lost === 0 ? '' : `, ${lost} more ${lost === 1 ? 'crash' : 'crashes'} before it was sent`}`;
+  const text = (words) => `${head}${words.length > 0 ? ` (${words.join(', ')})` : ''}${tail}`;
+  while (why.length > 0 && text(why).length > CRASH_TEXT_MAX) why.pop();
+  return text(why).slice(0, CRASH_TEXT_MAX);
 }
