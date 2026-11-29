@@ -355,9 +355,12 @@ export function changesBetween(previousReported, currentReported) {
   if (news !== null) changes.push(news);
 
   // From firmware 1.22.0, the board's own record of its last crash (lib/crash.mjs). It comes with
-  // every connection, so it is news only when it is another crash than the one before.
+  // every connection, so it is news only when it is another crash than the one before, or the same
+  // record again with more crashes lost while its acknowledgement did not reach the board.
   const crash = now.crash ?? null;
-  if (crash !== null && !sameCrash(before.crash ?? null, crash)) {
+  const previous = before.crash ?? null;
+  const moreLost = crash !== null && sameCrash(previous, crash) && crash.lost > previous.lost;
+  if (crash !== null && (!sameCrash(previous, crash) || moreLost)) {
     const { boot, version, reason, pc, lr, sp, psr, cfsr, far, frames, lost } = crash;
     const fields = { boot, version, reason, pc, lr, sp, psr, cfsr, far, frames };
     if (lost > 0) fields.lost = lost;
