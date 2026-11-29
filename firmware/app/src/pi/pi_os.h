@@ -124,7 +124,7 @@ bool pi_os_pi_runs(const struct pi_card *card, const char *version);
 
 /*
  * The Pi's status message: the JSON line `cranium-update status` prints (cranium_ota.py status()),
- * with "t" first, as the Pi's other messages start:
+ * with "t" first, as the Pi's other messages start (with or without a space after the colons):
  *
  *   {"t":"os","default":"a","last":{"result":"confirmed","version":"1.1.0",...},"pending":null,
  *    "slot":"b","trial":true,"version":"1.1.0"}

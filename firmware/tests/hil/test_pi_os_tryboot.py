@@ -12,12 +12,13 @@ runs it on both ends of the board:
   onto its card and offers it, and it is read back whole over FILE_READ;
 - `apply` checks the bytes the board served (signature, parts, starting point, newer) and rebuilds the
   spare slot from them, on files that stand for the card's partitions, as the Pi's tests do; `confirm`
-  keeps or rolls back the trial; `status` goes to the board as OS_STATUS, and each outcome as RESULT;
+  keeps or rolls back the trial; `status`'s own line goes to the board as a message ({"t":"os",...}, by
+  his pi/cranium_link.py Link), and each outcome as RESULT, with apply's own words as the reason;
 - `pi/cranium_link.py` (the message link's sender, in this tree since PR #58) sends between those
   requests, and its `--status` runs right after one.
 
-What `cranium-update fetch` will do between them (the frames, and the words of `status` mapped to
-RESULT's and OS_STATUS's codes) is this file's, as docs/pi-os-update.md describes it.
+What `cranium-update fetch` will do between them (the frames, and the words of `status` and `apply`
+mapped to RESULT's codes) is this file's, as docs/pi-os-update.md describes it.
 
 Nothing of the tryboot branch is copied into this tree. `cranium_ota.py` is read when the tests run,
 from CRANIUM_OTA_PY (a path) or with `git show origin/feature/tryboot:pi/cranium_ota.py` (another ref:
@@ -53,10 +54,8 @@ import cranium_link  # noqa: E402  (the Pi's sender, read only: pi/ is the Pi si
 
 BLOCK = 4096
 REF = os.environ.get("CRANIUM_OTA_REF", "origin/feature/tryboot")
-# What the Pi's `status` and `apply` say, as RESULT's and OS_STATUS's codes (docs/pi-os-update.md).
-RESULT_OF = {"applied": sim.APPLIED, "confirmed": sim.CONFIRMED, "rolled back": sim.ROLLED_BACK,
-             "refused": sim.REFUSED}
-LAST_OF = {None: 0, "confirmed": sim.CONFIRMED, "rolled back": sim.ROLLED_BACK}
+# What the Pi's `status` and `apply` say, as RESULT's codes (docs/pi-os-update.md): his "rolled back".
+RESULT_OF = sim.CODE_OF
 # What the board keeps of a RESULT's reason (PI_OS_REASON_MAX).
 REASON_KEPT = 32
 
@@ -179,13 +178,13 @@ class Base(unittest.TestCase):
         self.assertIn(f"{out}: {version}, ", said.getvalue())
         return out
 
-    def status_frame(self) -> bytes:
-        """`cranium-update status` as OS_STATUS's payload."""
-        s = self.ota.status(self.card)
-        last = s["last"] or {}
-        return struct.pack("<BBBB32s32s", ord(s["slot"]), ord(s["default"] or "\0"), int(s["trial"]),
-                           LAST_OF[last.get("result")], (s["version"] or "").encode(),
-                           (last.get("version") or "").encode())
+    def status_line(self) -> str:
+        """`cranium-update status`'s own line, his status(), as the message the board takes."""
+        return sim.status_message(self.ota.status(self.card))
+
+    def say_status(self, sender):
+        """The Pi's status, sent by his Link like any message: delivered once, acknowledged."""
+        self.assertTrue(sender.send(self.status_line()))
 
     # ---- the board
     def download(self, update: Path, version: str, start: str | None) -> dict:
@@ -230,7 +229,7 @@ class EndToEnd(Base):
         update = self.make("1.1.0")
         self.download(update, "1.1.0", "1.0.0")
         with self.link() as (client, sender, _):
-            client.request(sim.OS_STATUS, self.status_frame())
+            self.say_status(sender)
             info = client.file_info()
             self.assertEqual((info["version"], info["from"], info["flags"] & sim.FLAG_FULL), ("1.1.0", "1.0.0", 0))
             # The manifest first, as phase 2 asks: the tar's first two members, read and checked
@@ -263,8 +262,8 @@ class EndToEnd(Base):
         # The restart into slot B on trial, as `reboot '0 tryboot'` makes it; a new run of fetch.
         self.versions["b"] = "1.1.0"
         self.boot_from("b", tryboot=True)
-        with self.link() as (client, _, _):
-            client.request(sim.OS_STATUS, self.status_frame())
+        with self.link() as (client, sender, _):
+            self.say_status(sender)
         self.assertEqual((self.board["os_slot"], self.board["os_trial"], self.board["os_version"]),
                          ("b", "1", "1.1.0"))
 
@@ -274,9 +273,9 @@ class EndToEnd(Base):
                                           check=lambda conf, log: True), "confirmed")
         s = self.ota.status(self.card)
         self.assertEqual((s["slot"], s["default"], s["trial"], s["last"]["result"]), ("b", "b", True, "confirmed"))
-        with self.link() as (client, _, _):
+        with self.link() as (client, sender, _):
             self.assertTrue(self.result(client, s["last"]["result"], info))
-            client.request(sim.OS_STATUS, self.status_frame())
+            self.say_status(sender)
         # Kept: the running slot is the one [all] boots, so the board counts it off trial, although
         # `status` says trial until that restart.
         self.assertEqual((self.board["result"], self.board["os_slot"], self.board["os_trial"],
@@ -285,15 +284,15 @@ class EndToEnd(Base):
 
         # And after the Pi's next restart, slot B from [all].
         self.boot_from("b", tryboot=False)
-        with self.link() as (client, _, _):
-            client.request(sim.OS_STATUS, self.status_frame())
+        with self.link() as (client, sender, _):
+            self.say_status(sender)
             self.assertEqual(client.file_info()["result"], sim.CONFIRMED)
         self.assertEqual((self.board["os_slot"], self.board["os_trial"], self.board["os_last"]), ("b", "0", "confirmed"))
 
     def test_a_failed_trial_rolls_back_and_the_board_hears_it(self):
         update = self.make("1.1.0")
         self.download(update, "1.1.0", "1.0.0")
-        with self.link() as (client, _, _):
+        with self.link() as (client, sender, _):
             info, data = self.read_all(client)
             (self.dir / "data" / "served.update").write_bytes(data)
             self.ota.apply_update(self.card, self.conf, str(self.dir / "data" / "served.update"), reboot=False,
@@ -309,9 +308,9 @@ class EndToEnd(Base):
         s = self.ota.status(self.card)
         self.assertEqual((s["slot"], s["version"], s["last"]["result"], s["last"]["version"]),
                          ("a", "1.0.0", "rolled back", "1.1.0"))
-        with self.link() as (client, _, _):
+        with self.link() as (client, sender, _):
             self.assertTrue(self.result(client, s["last"]["result"], info, "health check failed"))
-            client.request(sim.OS_STATUS, self.status_frame())
+            self.say_status(sender)
         self.assertEqual((self.board["result"], self.board["reason"], self.board["os_slot"], self.board["os_trial"],
                           self.board["os_last"], self.board["os_version"]),
                          ("rolled_back", "health check failed", "a", "0", "rolled_back", "1.0.0"))
@@ -319,7 +318,7 @@ class EndToEnd(Base):
     def test_a_full_image(self):
         update = self.make("2.0.0", delta_from=None)
         self.download(update, "2.0.0", None)
-        with self.link() as (client, _, _):
+        with self.link() as (client, sender, _):
             info, data = self.read_all(client)
             self.assertEqual((info["from"], info["flags"] & sim.FLAG_FULL), ("", sim.FLAG_FULL))
             (self.dir / "data" / "served.update").write_bytes(data)
@@ -332,7 +331,7 @@ class EndToEnd(Base):
         fetch takes no offer while status says trial (docs/pi-os-update.md, step 3): the file waits on
         the board, with no result, and installs after the Pi's restart."""
         self.download(self.make("1.1.0"), "1.1.0", "1.0.0")
-        with self.link() as (client, _, _):
+        with self.link() as (client, sender, _):
             info, data = self.read_all(client)
             served = self.dir / "data" / "served.update"
             served.write_bytes(data)
@@ -342,7 +341,7 @@ class EndToEnd(Base):
         self.boot_from("b", tryboot=True)
         self.assertEqual(self.ota.confirm(self.card, self.conf, reboot=False, log=lambda _: None,
                                           check=lambda conf, log: True), "confirmed")
-        with self.link() as (client, _, _):
+        with self.link() as (client, sender, _):
             self.assertTrue(self.result(client, "confirmed", info))
 
         # The next release, a delta from 1.1.0, reaches the board in that same boot.
@@ -354,8 +353,8 @@ class EndToEnd(Base):
             self.ota.apply_update(self.card, self.conf, str(update), reboot=False, log=lambda _: None)
         self.assertIn("this boot is a trial", str(refused.exception))
         # So fetch sends its status and nothing else: still offered, no result for it.
-        with self.link() as (client, _, _):
-            client.request(sim.OS_STATUS, self.status_frame())
+        with self.link() as (client, sender, _):
+            self.say_status(sender)
             info = client.file_info()
             self.assertEqual((info["state"], info["version"], info["result"]), (sim.OFFERED, "1.10.0", 0))
         self.assertEqual((self.board["os_slot"], self.board["os_trial"], self.board["os_version"]),
@@ -364,8 +363,8 @@ class EndToEnd(Base):
         # After the restart, slot B from [all]: the same offer installs into slot A.
         self.boot_from("b", tryboot=False)
         self.assertEqual(self.ota.confirm(self.card, self.conf, reboot=False, log=lambda _: None), "normal")
-        with self.link() as (client, _, _):
-            client.request(sim.OS_STATUS, self.status_frame())
+        with self.link() as (client, sender, _):
+            self.say_status(sender)
             info, data = self.read_all(client)
             self.assertEqual(data, update.read_bytes())
             served.write_bytes(data)
@@ -377,7 +376,7 @@ class EndToEnd(Base):
     def refused(self, update: Path) -> str:
         """apply refuses what the board served: RESULT refused, with apply's own words."""
         self.download(update, "1.1.0", "1.0.0")
-        with self.link() as (client, _, _):
+        with self.link() as (client, sender, _):
             info, data = self.read_all(client)
             (self.dir / "data" / "served.update").write_bytes(data)
             with self.assertRaises(self.ota.UpdateError) as refused:
@@ -386,7 +385,7 @@ class EndToEnd(Base):
             reason = str(refused.exception)
             self.assertTrue(self.result(client, "refused", info, reason))
         self.assertEqual(self.board["result"], "refused")
-        # The board keeps the reason's first REASON_KEPT bytes (ASCII, as apply's are).
+        # The board keeps the reason's first REASON_KEPT bytes, cut on a character (apply's are ASCII here).
         self.assertEqual(self.board["reason"], reason.encode()[:REASON_KEPT].decode().strip())
         self.assertEqual(self.card.default_slot(), "a")
         return reason
@@ -409,14 +408,15 @@ class SharedLink(Base):
         update = self.make("1.1.0")
         self.download(update, "1.1.0", "1.0.0")
         with self.link(messages_every=1) as (client, sender, _):
-            client.request(sim.OS_STATUS, self.status_frame())
+            self.say_status(sender)
             info, data = self.read_all(client)
             self.assertEqual(data, update.read_bytes())
             self.assertTrue(self.result(client, "applied", info))
             self.assertTrue(sender.send('{"t":"np","ti":"Strobe","ar":"deadmau5","ge":"","bpm10":1280,"dur":600}'))
-        self.assertEqual(sender.stats["sent"], client.asked + 1)
+        # One before each request, his status line (a message, not a request), and the np.
+        self.assertEqual(sender.stats["sent"], client.asked + 2)
         self.assertEqual((sender.stats["resent"], sender.stats["failed"], client.retries), (0, 0, 0))
-        self.assertEqual((self.board["delivered"], self.board["duplicates"]), (str(client.asked + 1), "0"))
+        self.assertEqual((self.board["delivered"], self.board["duplicates"]), (str(client.asked + 2), "0"))
 
     def test_his_status_right_after_an_os_request(self):
         """`cranium-link --status` is one POLL, and only STATUS will do: right after a request whose answer
@@ -439,7 +439,7 @@ class SharedLink(Base):
                     code = cranium_link.main(["--status", "--no-ready"])
                 return code, out.getvalue().strip()
 
-            transport.transfer(dsim.encode(sim.FILE_INFO, 0x0505, 77))     # fetch stopped half way
+            transport.transfer(dsim.frame(sim.FILE_INFO, 0x0505, 77))      # fetch stopped half way
             code, said = status_command()
             self.assertEqual((code, said), (1, "no status frame: {'bad_reply': 1}"))
             code, said = status_command()

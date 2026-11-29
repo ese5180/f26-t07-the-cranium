@@ -7,8 +7,9 @@
   (made here if it is missing): a "pi_os" job's download of an update file into the card's file area,
   with a lost connection, a power cut, a wrong SHA-256; then the board's end of the Pi's link.
 - tools/pi_os_sim.py as the Pi's `cranium-update fetch`, the SPI controller, against that card: it
-  says what it runs, asks what is offered, declines what is not for it, reads the file with resume,
-  checks its SHA-256 and its manifest's Ed25519 signature, and says how it went.
+  says what it runs (its status, a message sent by #58's own pi/cranium_link.py Link), asks what is
+  offered, declines what is not for it, reads the file with resume, checks its SHA-256 and its
+  manifest's Ed25519 signature, and says how it went, in the words of the Pi's cranium_ota.py.
 - An update file as `cranium_ota.py make` writes one (pi/ on the tryboot branch): a tar of
   manifest.json, manifest.sig, boot.delta and root.delta. The board never looks inside it.
 - A delta update's image (tools/pi_image.py, docs/pi-delta-update.md) and an OS update's file on one
@@ -116,9 +117,10 @@ class Base(unittest.TestCase):
         return fields(result.stdout)
 
     def fetch(self, pi: sim.Pi, offer: bool = True, healthy: bool = True, budget=None, flip_every=0,
-              messages_every=0, pubkey=True) -> tuple[str, dict, dict, sim.OsClient]:
-        transport = dsim.HarnessTransport(HARNESS, self.card, flip_every, ("--offer",) if offer else ())
-        messages = dsim.MessageSender(transport)
+              messages_every=0, pubkey=True, busy_every=0) -> tuple[str, dict, dict, sim.OsClient]:
+        extra = (("--offer",) if offer else ()) + (("--busy-every", str(busy_every)) if busy_every else ())
+        transport = dsim.HarnessTransport(HARNESS, self.card, flip_every, extra)
+        messages = dsim.message_link(transport)
         client = sim.OsClient(transport, session=0x0505, messages=messages, messages_every=messages_every)
         try:
             outcome = sim.fetch(client, pi, self.pub if pubkey else None, healthy, budget)
@@ -243,8 +245,9 @@ class FetchTests(Base):
         pi = sim.Pi(self.dir / "pi", "0.9.0")
         outcome, _, board, _ = self.fetch(pi)
         self.assertEqual((outcome, board["read"], board["result"]), ("refused", "0", "refused"))
-        # The board keeps 32 characters of a reason.
-        self.assertEqual(board["reason"], "a delta from 1.0.0, this Pi runs")
+        # His apply's words for it; the board keeps 32 bytes of a reason.
+        self.assertEqual(board["reason"], sim.NOT_FROM.format(part="boot", start="1.0.0")[:32])
+        self.assertEqual(board["reason"], "the running slot's boot partitio")
         self.assertEqual(pi.state["version"], "0.9.0")
 
     def test_not_newer(self):
@@ -252,7 +255,7 @@ class FetchTests(Base):
         self.download(data, "1.1.0", "")
         outcome, _, board, _ = self.fetch(sim.Pi(self.dir / "pi", "1.1.0"))
         self.assertEqual((outcome, board["result"]), ("refused", "refused"))
-        self.assertEqual(board["reason"], "1.1.0 is not newer than 1.1.0")
+        self.assertEqual(board["reason"], "1.1.0 is not newer than the runn")
 
     def test_a_bad_signature_is_refused(self):
         (self.dir / "other").mkdir()
@@ -262,7 +265,7 @@ class FetchTests(Base):
         pi = sim.Pi(self.dir / "pi", "1.0.0")
         outcome, _, board, _ = self.fetch(pi)
         self.assertEqual((outcome, board["result"], board["read"]), ("refused", "refused", str(len(data))))
-        self.assertEqual(board["reason"], "the signature does not match")
+        self.assertEqual(board["reason"], "the signature does not match the")
         self.assertEqual(pi.state["version"], "1.0.0")
 
     def test_rolled_back(self):
@@ -342,9 +345,7 @@ class FetchTests(Base):
                               (sim.FILE_READ, end + (1).to_bytes(2, "little") + b"\0\0"),
                               (sim.FILE_READ, b"\0" * 7),
                               (sim.RESULT, b"\x09" + b"\0" * 39),
-                              (sim.RESULT, b"\x01\x05" + b"\0" * 38),
-                              (sim.OS_STATUS, b"c" + b"\0" * 67),
-                              (sim.OS_STATUS, b"a" + b"\0" * 66)):
+                              (sim.RESULT, b"\x01\x05" + b"\0" * 38)):
             try:
                 client.request(kind, payload)
                 codes.append("answered")
@@ -352,8 +353,36 @@ class FetchTests(Base):
                 codes.append(e.name)
         board = transport.close()
         self.assertEqual(codes, ["bad_request", "bad_request", "out_of_range", "bad_request",
-                                 "bad_request", "bad_request", "bad_request", "bad_request"])
-        self.assertIn("refused=8", board)
+                                 "bad_request", "bad_request"])
+        self.assertIn("refused=6", board)
+        # 0x23 is no request now (what the Pi runs is a message): STATUS, so no answer, and counted unknown.
+        transport = dsim.HarnessTransport(HARNESS, self.card, 0, ("--offer",))
+        with self.assertRaises(dsim.LinkError):
+            sim.OsClient(transport).request(0x23, b"a" + b"\0" * 67)
+        self.assertIn("unknown=5", transport.close())
+
+    def test_a_busy_card_is_asked_again(self):
+        """The board waits at most 150 ms for a card the update's thread holds, then answers ERROR 5
+        with state 0: the Pi asks again, and the update goes through."""
+        data = update_file(self.key, "1.1.0", "1.0.0", size=40_000)
+        self.download(data, "1.1.0", "1.0.0")
+        pi = sim.Pi(self.dir / "pi", "1.0.0")
+        outcome, counts, board, client = self.fetch(pi, busy_every=7)
+        self.assertEqual((outcome, board["result"], board["read"]), ("confirmed", "confirmed", str(len(data))))
+        self.assertGreater(int(counts["busy"]), 3)
+        self.assertEqual(client.busy, int(counts["busy"]))
+
+    def test_the_status_is_his_status_line(self):
+        """What the Pi runs goes as his `cranium-update status` line, as a message: "t" first."""
+        pi = sim.Pi(self.dir / "pi", "1.0.0")
+        line = sim.status_message(pi.status())
+        self.assertTrue(line.startswith('{"t":"os","slot":"a","version":"1.0.0","trial":false,'))
+        self.assertEqual(set(json.loads(line)), {"t", "slot", "version", "trial", "pending", "default", "last"})
+        self.download(update_file(self.key, "1.1.0", "1.0.0"), "1.1.0", "1.0.0")
+        outcome, counts, board, client = self.fetch(pi, offer=False)
+        self.assertEqual((board["os_known"], board["os_slot"], board["os_version"]), ("1", "a", "1.0.0"))
+        # A message like np and hb, delivered once: no request for it.
+        self.assertEqual((counts["delivered"], counts["duplicates"]), ("1", "0"))
 
 
 class BothKindsTests(Base):

@@ -22,14 +22,16 @@
  *       --max-blocks N, --card-sectors N, --drop-after BYTES, --cut-after-writes N,
  *       --corrupt-at OFFSET    as for update
  *
- *   pi_delta_harness serve CARD [--max-blocks N] [--offer]
+ *   pi_delta_harness serve CARD [--max-blocks N] [--offer] [--busy-every N]
  *       Be the board's end of the Pi's link, as pi_link.c is: each 512 bytes on stdin is what the
  *       Pi clocked in during a transfer; for each, the 512 bytes the board clocked out during it go
  *       to stdout (the answer it had armed, then 0xff), and then it takes what came in. DATA and POLL
  *       go to the message link's receiver (pi_rx.c), delta and OS requests to pi_dlink.c, and a
  *       delivered message to pi_dlink_message() (the Pi's status, {"t":"os",...}). With
  *       --offer, the file the card holds is offered to the Pi, as a "pi_os" job offers it once it is
- *       checked. At the end, one line of counts on stderr, then one of the file and of what the Pi
+ *       checked. With --busy-every N, every Nth request finds the card held by the update's thread
+ *       for longer than the link waits (ERROR 5, as pi_dlink.c answers it then). At the end, one line
+ *       of counts on stderr, then one of the file and of what the Pi
  *       said (its status, and its result, whose reason ends the line); the card, with what the
  *       board wrote to it, is saved.
  */
@@ -338,6 +340,8 @@ static int serve(int argc, char **argv)
 	enum pi_rx_result result;
 	uint8_t rx[PI_FRAME_SIZE];
 	uint8_t tx[PI_FRAME_SIZE];
+	long busy_every = 0;
+	unsigned long requests = 0;
 
 	if (argc < 3 || !load_card(&disk, argv[2], 0) || disk.sectors == 0) {
 		fprintf(stderr, "cannot read the card\n");
@@ -349,6 +353,7 @@ static int serve(int argc, char **argv)
 	card.file.offered = has_flag(argc, argv, "--offer") && card.file.state == PI_FILE_READY;
 	pi_dlink_init(&link, &card);
 	pi_rx_init(&link_rx);
+	busy_every = option(argc, argv, "--busy-every", 0);
 	/* Before the first transfer the board arms STATUS; after an answer, it clocks out 0xff. */
 	memset(tx, 0xff, sizeof(tx));
 	(void)pi_rx_status(&link_rx, tx, sizeof(tx));
@@ -365,13 +370,17 @@ static int serve(int argc, char **argv)
 			pi_rx_clean_text((uint8_t *)frame.payload, frame.length);
 			(void)pi_dlink_message(&link, frame.payload, frame.length);
 		}
+		if (result == PI_RX_DELTA && busy_every > 0) {
+			disk.held = ++requests % (unsigned long)busy_every == 0;
+		}
 		(void)pi_dlink_answer(&link, &link_rx, result, &frame, tx, sizeof(tx));
+		disk.held = false;
 	}
 	fprintf(stderr,
 		"answered=%u refused=%u delta=%u delivered=%u duplicates=%u polls=%u bad=%u bad_crc=%u "
-		"unknown=%u\n",
+		"unknown=%u busy=%u\n",
 		link.answered, link.errors, link_rx.delta, link_rx.delivered, link_rx.duplicates,
-		link_rx.polls, link_rx.bad, link_rx.bad_crc, link_rx.unknown);
+		link_rx.polls, link_rx.bad, link_rx.bad_crc, link_rx.unknown, disk.lock_timeouts);
 	fprintf(stderr,
 		"file_state=%u generation=%u read=%u result=%s os_known=%d os_slot=%c os_trial=%u "
 		"os_last=%s os_version=%s reason=%s\n",

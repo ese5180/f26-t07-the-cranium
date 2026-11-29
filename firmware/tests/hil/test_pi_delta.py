@@ -401,10 +401,10 @@ class BoardTests(Base):
                 self.assertEqual(caught.exception.name, name, (kind, payload))
             # What is not a delta request goes to the message link, which answers it with STATUS:
             # a type nobody takes, DATA, and garbage on the wire.
-            for mosi in (sim.encode(0x7E, 1, 3), sim.encode(sim.DATA, 1, 4, b"{}"), b"\x13\x37" * 256):
+            for mosi in (sim.frame(0x7E, 1, 3), sim.frame(sim.DATA, 1, 4, b"{}"), b"\x13\x37" * 256):
                 transport.transfer(mosi)
-                answer = sim.decode(transport.transfer(sim.encode(sim.POLL, 1, 0)))
-                self.assertEqual(answer.kind, sim.STATUS, mosi[:4])
+                answer = sim.parse(transport.transfer(sim.frame(sim.POLL, 1, 0)))
+                self.assertEqual(answer.type, sim.STATUS, mosi[:4])
             self.assertEqual((answer.session, answer.ack), (1, 4))
             # A request with no answer of its own is sent again, then given up.
             with self.assertRaises(sim.LinkError):
@@ -429,18 +429,39 @@ class BoardTests(Base):
         self.assertEqual(self.update(card, p2, m2)["result"], "ok")
         for flip_every in (0, 7):
             transport = sim.HarnessTransport(HARNESS, card, flip_every)
-            messages = sim.MessageSender(transport)
+            messages = sim.message_link(transport)
             try:
                 client = sim.PiClient(transport, messages=messages, messages_every=1)
                 image, stats = sim.take_update(client, bytes(v1), "v1")
             finally:
                 board = transport.close()
             self.assertEqual(image, bytes(v2))
-            self.assertGreaterEqual(messages.sent, client.asked)
-            self.assertRegex(board, rf"delivered={messages.sent} ")
+            self.assertGreaterEqual(messages.stats["sent"], client.asked)
+            self.assertRegex(board, rf"delivered={messages.stats['sent']} ")
             if flip_every == 0:
-                self.assertEqual((stats["retries"], messages.not_status), (0, 0))
+                self.assertEqual((stats["retries"], messages.stats["bad_reply"], messages.stats["no_status"]),
+                                 (0, 0, 0))
                 self.assertRegex(board, r"duplicates=0 ")
+
+    def test_a_busy_card_is_asked_again(self):
+        """The board waits at most 150 ms for a card the update's thread holds, then answers ERROR 5 with
+        state 0, so READY is back within the Pi's 0.5 s: the Pi asks again, and takes the update whole."""
+        v1 = image_bytes(22, 32 * 4096)
+        v2 = changed(v1, 9, 4096, 3)
+        p1, _ = self.package(v1, "v1")
+        p2, m2 = self.package(v2, "v2")
+        card = self.card_from(p1)
+        self.assertEqual(self.update(card, p2, m2)["result"], "ok")
+        transport = sim.HarnessTransport(HARNESS, card, 0, ("--busy-every", "5"))
+        try:
+            client = sim.PiClient(transport)
+            image, _ = sim.take_update(client, bytes(v1), "v1")
+        finally:
+            board = transport.close()
+        self.assertEqual(image, bytes(v2))
+        busy = int(re.search(r"busy=(\d+)", board).group(1))
+        self.assertGreater(busy, 2)
+        self.assertEqual(client.busy, busy)
 
     def test_the_pis_sender_beside_delta_requests(self):
         """pi/cranium_link.py takes only STATUS: a delta answer it reads costs it a transfer, nothing more."""
@@ -453,12 +474,12 @@ class BoardTests(Base):
             client = sim.PiClient(transport)
             # A delta request whose answer nobody took (a process stopped half way): the sender's DATA
             # transfer brings that answer, which it counts as a bad reply, and its POLL the STATUS.
-            transport.transfer(sim.encode(sim.INFO, 0x5A5A, 9))
+            transport.transfer(sim.frame(sim.INFO, 0x5A5A, 9))
             self.assertTrue(link.send('{"t":"hb"}'))
             self.assertEqual((link.stats["bad_reply"], link.stats["resent"]), (1, 0))
             # cranium-link --status is one POLL: right after a delta request it reads the delta answer,
             # and finds no status; the POLL after it always has STATUS.
-            transport.transfer(sim.encode(sim.INFO, 0x5A5A, 10))
+            transport.transfer(sim.frame(sim.INFO, 0x5A5A, 10))
             self.assertIsNone(link.status())
             got = link.status()
             self.assertEqual((got.type, got.session, got.ack), (cranium_link.STATUS, 0x77, link.seq))
