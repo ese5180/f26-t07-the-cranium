@@ -10,7 +10,7 @@
  * with them and can never produce one.
  */
 
-import { createHash } from 'node:crypto';
+import { createHash, createPublicKey } from 'node:crypto';
 
 import { loadGoldenKey } from './lib/golden.mjs';
 import { loadSigningKey } from './lib/mcuboot.mjs';
@@ -47,6 +47,11 @@ const PATTERNS = Object.freeze({
 // The golden key (firmware/keys/golden_promote_pub.pem, as base64 DER), for promotion records; empty
 // or missing when there is none yet, and then no record is accepted.
 const GOLDEN_KEY = /^(?:|MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE[A-Za-z0-9+/]{86}==)$/;
+
+// The Pi OS signing key (pi/ota/pi_os_signing_pub.pem on feature/tryboot, as base64 DER: Ed25519), for the
+// manifests of Pi OS updates (lib/pi-os.mjs); empty or missing when the stack has none, and then an update's
+// signature is left to the Pi, which refuses one that does not hold, and the page says it was not checked.
+const PI_OS_KEY = /^(?:|MCowBQYDK2VwAyEA[A-Za-z0-9+/]{43}=)$/;
 
 const MEMFAULT_SLUG = /^(?:|[a-z0-9][a-z0-9-]{0,62})$/;
 // The live API's WebSocket (docs/live.md), for the phone apps' configuration (handlers/apps.mjs): the
@@ -92,6 +97,9 @@ export function loadConfig(env = process.env) {
   const signingKey = loadSigningKey(publicKeyPem(read(env, 'SIGNING_PUBLIC_KEY_B64')));
   const goldenBase64 = optional(env, 'GOLDEN_PUBLIC_KEY_B64', GOLDEN_KEY);
   const goldenKey = loadGoldenKey(goldenBase64);
+  const piOsBase64 = optional(env, 'PI_OS_PUBLIC_KEY_B64', PI_OS_KEY);
+  const piOsKey =
+    piOsBase64 === '' ? null : createPublicKey({ key: Buffer.from(piOsBase64, 'base64'), format: 'der', type: 'spki' });
   const slotSize = Number(read(env, 'SLOT_SIZE'));
   const loadAddress = Number(read(env, 'LOAD_ADDRESS'));
   if (slotSize > 0xffffffff || loadAddress > 0xffffffff) {
@@ -117,6 +125,8 @@ export function loadConfig(env = process.env) {
     goldenKey,
     goldenKeyFingerprint:
       goldenKey === null ? '' : createHash('sha256').update(Buffer.from(goldenBase64, 'base64')).digest('hex'),
+    // The Pi OS key (lib/pi-os.mjs): an Ed25519 KeyObject, or null when the stack has none.
+    piOsKey,
     slotSize,
     loadAddress,
     // Where the e-mail alerts go (docs/fleet.md). aws-map.mjs subscribes to it; nothing here publishes.

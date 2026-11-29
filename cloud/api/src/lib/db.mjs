@@ -32,6 +32,7 @@ export const TABLES = Object.freeze({
       { id: 'ROL', label: 'Staged rollouts', pk: 'ROL' },
       { id: 'SCH', label: 'Scheduled starts', pk: 'SCH' },
       { id: 'PIIMG', label: 'Raspberry Pi images', pk: 'PIIMG' },
+      { id: 'PIOS', label: 'Raspberry Pi OS updates', pk: 'PIOS' },
       { id: 'SEEN', label: 'Seen over Bluetooth', pk: 'SEEN' },
       { id: 'HEALTH', label: 'Fleet health snapshots', pk: 'HEALTH' },
       { id: 'APP', label: 'Phone app releases', pk: 'APP' },

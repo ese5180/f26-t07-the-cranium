@@ -778,8 +778,8 @@ test('a page whose boards are at rest is read every 30 s, and so are lists that 
   await tab.wait(1000);
   assert.deepEqual(
     tab.since(mark).sort(),
-    ['GET /api/firmware', 'GET /api/fleet', 'GET /api/pi-images'],
-    'and what fleet.js shows of it, and the Raspberry Pi images'
+    ['GET /api/firmware', 'GET /api/fleet', 'GET /api/pi-images', 'GET /api/pi-os'],
+    'and what fleet.js shows of it, and the Raspberry Pi images and OS updates'
   );
 
   await tab.goto('#/activity');
@@ -798,7 +798,12 @@ test('a refresh by the clock waits while it would get in the way', async (t) => 
   await tab.press(tab.dialog(), 'button', 'Keep the release');
   mark = tab.requests.length;
   await tab.wait(30000);
-  assert.deepEqual(tab.since(mark).sort(), ['GET /api/firmware', 'GET /api/fleet', 'GET /api/pi-images']);
+  assert.deepEqual(tab.since(mark).sort(), [
+    'GET /api/firmware',
+    'GET /api/fleet',
+    'GET /api/pi-images',
+    'GET /api/pi-os',
+  ]);
 
   // With a file in hand.
   await chooseFile(tab);
@@ -807,7 +812,12 @@ test('a refresh by the clock waits while it would get in the way', async (t) => 
   assert.deepEqual(tab.since(mark), []);
   await tab.press(tab.main, 'button', 'Choose another file');
   await tab.wait(30000);
-  assert.deepEqual(tab.since(mark).sort(), ['GET /api/firmware', 'GET /api/fleet', 'GET /api/pi-images']);
+  assert.deepEqual(tab.since(mark).sort(), [
+    'GET /api/firmware',
+    'GET /api/fleet',
+    'GET /api/pi-images',
+    'GET /api/pi-os',
+  ]);
 });
 
 test('the log does not take away the pages that were loaded by hand', async (t) => {
