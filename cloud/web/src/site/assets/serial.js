@@ -106,11 +106,13 @@ const PASSWORD_FIELD = {
   hint: `${PASSWORD_MIN} to ${PASSWORD_MAX} characters; open networks are not allowed. Cleared as soon as it is sent.`,
 };
 const SECURITY_FIELD = { key: 'security', label: 'Security', choices: ['WPA2_PSK', 'WPA2_PSK_SHA256', 'WPA3_SAE'] };
+// status_sections in console_cmd.c, in its order. 'bluetooth' is there on a board built with its own passkey,
+// as the nRF7002 DK ships from 1.19.0 (firmware 1.19.4's HELP lists all six).
 const SECTION_FIELD = {
   key: 'section',
   label: 'Section',
   optional: true,
-  choices: ['', 'device', 'wifi', 'cloud', 'certs', 'update'],
+  choices: ['', 'device', 'wifi', 'cloud', 'certs', 'bluetooth', 'update'],
 };
 const HOST_FIELD = {
   key: 'host',
