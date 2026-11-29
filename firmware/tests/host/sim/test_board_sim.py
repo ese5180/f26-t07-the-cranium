@@ -651,6 +651,45 @@ class TestStandInPi(unittest.TestCase):
             self.assertEqual(pi.decode(damaged), (None, "crc"))
 
 
+class TestKconfig(unittest.TestCase):
+    """The Kconfig values the simulator sets by hand are the firmware's own, so a run is on today's values."""
+
+    # Set in sim_board.c (#define) or the Makefile (-D), since main.c and its build are not compiled in.
+    BY_HAND = (
+        "APP_OTA_DOWNLOAD_ATTEMPTS",
+        "APP_OTA_SELF_TEST_TIMEOUT_SECONDS",
+        "APP_WATCHDOG_TIMEOUT_SECONDS",
+        "APP_BT_OTA_WINDOW_SECONDS",
+        "APP_BT_OTA_TRIAL_MIN_SECONDS",
+        "APP_BT_PASSKEY_FAILURE_BUDGET",
+    )
+
+    def test_the_simulators_kconfig_values_are_the_firmwares(self):
+        import glob
+
+        app = os.path.dirname(os.path.abspath(VERSION_FILE))
+        with open(os.path.join(app, "Kconfig"), encoding="utf-8") as handle:
+            kconfig = handle.read()
+        with open(os.path.join(HERE, "sim_board.c"), encoding="utf-8") as handle:
+            ours = dict(re.findall(r"^#define CONFIG_(\w+)\s+(\d+)\s*$", handle.read(), re.M))
+        with open(os.path.join(HERE, "..", "Makefile"), encoding="utf-8") as handle:
+            ours.update(re.findall(r"-DCONFIG_(\w+)=(\d+)\b", handle.read()))
+        confs = {}
+        for path in glob.glob(os.path.join(app, "*.conf")) + glob.glob(os.path.join(app, "boards", "*.conf")):
+            with open(path, encoding="utf-8") as handle:
+                for name, value in re.findall(r"^CONFIG_(\w+)=(\S+)", handle.read(), re.M):
+                    confs.setdefault(name, []).append((os.path.relpath(path, app), value))
+        for name in self.BY_HAND:
+            block = re.search(rf"^config {name}\n(.*?)(?=^\S|\Z)", kconfig, re.M | re.S)
+            self.assertIsNotNone(block, f"{name} is not in {app}/Kconfig")
+            default = re.search(r"^\s+default (\d+)\s*$", block.group(1), re.M)
+            self.assertIsNotNone(default, f"{name}: no plain default in Kconfig for the simulator to follow")
+            self.assertIn(name, ours, f"{name}: the simulator does not set it")
+            self.assertEqual(ours[name], default.group(1),
+                             f"{name}: the simulator sets {ours[name]}, Kconfig's default is {default.group(1)}")
+            self.assertFalse(name in confs, f"{name}: a .conf sets it ({confs.get(name)}), the simulator does not")
+
+
 if __name__ == "__main__":
     if not os.access(BOARD_SIM, os.X_OK):
         sys.exit(f"{BOARD_SIM} is not built: make -C firmware/tests/host build/board_sim")
