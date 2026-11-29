@@ -224,6 +224,14 @@ relay: with no cloud there is no other passkey a phone could know.
 - The passkey is read out of protected storage when the relay is offered and wiped when the offer ends, as for
   a window. Each wrong passkey counts towards its lock (3, across restarts), as in a window, and three failed
   pairings end the offer until the next one.
+- The relay is advertised under the name of the passkey stored when it is offered (`Cranium-` and its four hex
+  digits), whatever a window earlier in the boot advertised. A passkey stored during an offer (`BT_OFFLINE|NEW`,
+  `BT_PASSKEY|`) lets the relay's phone go, since it paired with the old one, and the offer goes on under the
+  new passkey and its name; erasing the passkey ends the offer (`bt_ota_relay_passkey_changed()`).
+- Host tests of `bt_ota.c` with the relay compiled in (`test_bt_ota_relay.c`, which runs every test of
+  `test_bt_ota_passkey.c` again first): the advertising and its name, pairing only while offered and only at full
+  strength, no command for a paired relay link, Button 1 during a relay, three failures, no offer without the
+  board's own passkey, and a passkey stored or erased during an offer.
 - No bond is kept: bonds stay forbidden (`CONFIG_BT_BONDABLE`, `CONFIG_BT_SETTINGS` are `#error`s in
   `bt_ota.c`). Each new link pairs again, so a phone that lost the link asks for the passkey again.
 - A relay link gets nothing else that pairing opens: no SMP command (they need a window, `GATE_OPEN`, and a
@@ -314,12 +322,21 @@ some cost in throughput.
 - Android: a foreground service for relaying with the screen off. iOS: the `bluetooth-central` background mode
   and state restoration for the Bluetooth connection.
 - On hardware, the pairing: after one wrong passkey from the phone, `STATUS|bluetooth` shows `bt failures 1 of 3`;
-  whether cancelling the passkey box counts, on each phone; a phone relaying, then Button 1: the relay link goes
-  before the window's phone connects; Android's `createL2capChannel` on a link that is paired but not bonded (a
+  whether cancelling the passkey box counts, on each phone; a phone relaying, then Button 1: the window opens and
+  the relay link goes before the window's phone connects; the same with a phone that connected and never paired;
+  `BT_OFFLINE|NEW` after a window, then Wi-Fi off: the phone finds the board under the new name; `BT_OFFLINE|NEW`
+  while a phone relays: that phone goes, and the next one pairs with the new passkey; Android's `createL2capChannel` on a link that is paired but not bonded (a
   second passkey box would draw on the same budget).
 - For the owner: the passkey's lock through the relay (Security). It could shrink to one try per outage (the first
   failed pairing ends the offer until Wi-Fi has come back), or the relay could have a passkey and budget of its
   own, apart from offline mode's.
+- For the owner, with the lock: a device that advertises a board's Bluetooth name and the relay service can learn
+  that board's passkey from the phone. In LE Secure Connections Passkey Entry the phone gives the passkey away
+  bit by bit as the rounds go, so each failed attempt against the impostor teaches it at least one more of the 20
+  bits, and none of those failures reach the real board's lock. The app can't tell the two apart before the
+  pairing, and after a failure it asks the person to try again, so about 20 tries would give the passkey away. A
+  check that costs little: after a failed pairing, if the real board's `STATUS|bluetooth` shows no new failure,
+  the phone wasn't talking to that board, and a new passkey (`BT_OFFLINE|NEW`) is the safe move.
 - The desktop app (GATT fallback) and the Mac app.
 - The console could show "via Bluetooth relay" for a board, from a field in its report.
 
