@@ -380,10 +380,10 @@ export function appWords(hello) {
   return `${name}${shell}, ${pages}, ${source}${newer}`;
 }
 
-// A board's USB serial port through the Android app (usb.*): what navigator.serial is in Chrome, so that
-// the Serial console and Board setup (serial.js, setup.js) run as they are. The app has no port chooser:
-// requestPort opens the J-Link's console port (VCOM1) first, then the other one, which is the order both
-// pages ask for them in.
+// A board's USB serial port through the Android or Mac app (usb.*): what navigator.serial is in Chrome, so
+// that the Serial console and Board setup (serial.js, setup.js) run as they are. requestPort opens the next
+// free port of the J-Link the person chose, the console port (VCOM1) first, then the other one, which is the
+// order both pages ask for them in.
 
 // The board's only rate (recovery.js BAUD_RATE).
 const USB_BAUD_RATE = 115200;
@@ -537,7 +537,11 @@ export function createBridgeSerial(bridge) {
   }
 
   return {
-    /** Opens the next free port of the J-Link: the app asks the person the first time. */
+    /**
+     * Opens the next free port of the J-Link the person chooses (bridge.json usb.open). Android asks the first
+     * time for each J-Link (its permission question) and, with more than one on the cable, which board on every
+     * open; the Mac app asks which board on every open (its sheet, from 0.4.2).
+     */
     async requestPort() {
       let opened;
       try {
