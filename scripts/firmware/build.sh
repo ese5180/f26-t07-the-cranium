@@ -32,7 +32,7 @@
 # binaries/. A version can be uploaded only once, which is why each build takes a new one. Exit status
 # 3: built, but the upload failed. From 1.14.0 an nRF7002 DK's build also gives Memfault its symbols
 # and the image as a release (tools/memfault_upload.py, docs/memfault.md), when ~/.cranium has a
-# Memfault token. From console 2.32.0 an nRF7002 DK's build also makes the board simulator from the same
+# Memfault token. From console 2.32.2 an nRF7002 DK's build also makes the board simulator from the same
 # firmware, as binaries/<image>.sim.js beside the image, when emscripten's emcc is installed, and the upload
 # takes it to the console for its Simulate page (docs/board-simulator.md). Without emcc, or if it does not
 # build, the release is built and uploaded as before, with no simulator.

@@ -24,7 +24,7 @@
 #
 # A board simulator given third (scripts/firmware/build.sh makes it, docs/board-simulator.md) goes up after
 # the image, for the console's Simulate page. Whatever becomes of it, the release's upload stands: a
-# console before 2.32.0 does not take one, and says so with a 404.
+# console before 2.32.2 does not take one, and says so with a 404.
 #
 # Exit status: 0 uploaded or already there, 1 refused or failed, 2 no token, so nothing was tried.
 
@@ -221,7 +221,7 @@ upload_simulator() {
   case "$http_status" in
     201) echo "Uploaded its board simulator, for the console's Simulate page." ;;
     200) echo "Its board simulator is on the console already." ;;
-    404) echo "The console takes no board simulator for it (it does from console 2.32.0): the release has none." ;;
+    404) echo "The console takes no board simulator for it (it does from console 2.32.2): the release has none." ;;
     *) echo "warning: the board simulator was not uploaded ($http_status): $(py error "$reply" 2> /dev/null)" >&2 ;;
   esac
 }

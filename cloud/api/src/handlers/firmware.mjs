@@ -505,7 +505,7 @@ export function createFirmwareHandlers({ aws, config, now, log }, { deployments,
     /**
      * GET /api/firmware/{version}/simulator: that simulator, for the Simulate page to run the board on
      * the firmware it now runs. 404 no_simulator for a release that has none (every release built
-     * before 2.32.0, or without emscripten): the page keeps its own.
+     * before 2.32.2, or without emscripten): the page keeps its own.
      */
     async simulatorFile({ params }) {
       const version = versionInPath(params.version);

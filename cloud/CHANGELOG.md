@@ -7,7 +7,7 @@ everything, the middle only for something big, never the first (docs/versions.md
 have been 1.11.0. The first paragraph of an entry is what the console shows under "What's new". Versions before 1.9.1
 were given later, from the history; each names its commit.
 
-## 2.32.0
+## 2.32.2
 
 Simulate, under Developer: the board simulator in a tab. The nRF7002 DK's own update, golden promotion, LED, button and serial console code runs as WebAssembly on a simulated board and cloud, so an update, a rollback, a power cut in the middle of a swap or a golden promotion can be tried in seconds with no board. The board's four LEDs light as the firmware sets them, its four buttons go down and up with the pointer, the serial console answers, and Wi-Fi and the power can be cut. The console's own releases can be loaded into the simulated cloud and deployed there: nothing is deployed for real, and the page writes to the API only to make and delete simulated boards.
 

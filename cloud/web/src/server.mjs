@@ -257,7 +257,7 @@ export const TILE_ORIGIN = 'https://tile.openstreetmap.org';
  * Nowhere else. It may show images from itself and from OpenStreetMap's tile server, for the map,
  * and from nowhere else.
  *
- * At /simulate (console 2.32.0), and only there, it may also compile WebAssembly ('wasm-unsafe-eval'),
+ * At /simulate (console 2.32.2), and only there, it may also compile WebAssembly ('wasm-unsafe-eval'),
  * for the board simulator (assets/board-sim.js, docs/board-simulator.md): that allows WebAssembly and
  * nothing more, no eval() and no script from anywhere but itself. The console at / keeps its policy.
  */
