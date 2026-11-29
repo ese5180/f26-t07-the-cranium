@@ -17,6 +17,7 @@ import {
 } from '../src/lib/simulated.mjs';
 import { isThing } from '../src/lib/validate.mjs';
 import { createTestConsole } from './fake-aws.mjs';
+import { createCustomerWorld } from './fake-customers.mjs';
 
 const PATH = '/api/sim/boards';
 
@@ -96,6 +97,25 @@ test('the pages that act on a board take it in, marked; the fleet that is counte
     [[thing, false]]
   );
   assert.equal((await call('GET', PATH, { as: manager })).body.boards[0].mine, true);
+});
+
+test("a simulated board is no customer's: the Customers page cannot give one away", async () => {
+  // It goes within days, so a customer would keep a board that no longer exists (handlers/customers.mjs).
+  const w = createCustomerWorld();
+  const manager = w.addStaff('manager', ['release-managers']);
+  const ada = w.addCustomer('ada');
+  const { thing } = (await w.console('POST', PATH, { as: manager, body: {} })).body;
+  const given = await w.console('POST', `/api/customers/${ada.sub}/boards`, { as: manager, body: { thing } });
+  assert.equal(given.status, 404, JSON.stringify(given.body));
+  assert.equal(given.body.error.code, 'unknown_device');
+  assert.deepEqual((await w.customer('/api/c/boards', { as: ada })).body.boards, []);
+  // A board of the fleet still can be.
+  w.fake.addThing('cranium-00000000000000aa');
+  const real = await w.console('POST', `/api/customers/${ada.sub}/boards`, {
+    as: manager,
+    body: { thing: 'cranium-00000000000000aa' },
+  });
+  assert.equal(real.status, 200, JSON.stringify(real.body));
 });
 
 test(`at most ${SIMULATED_PER_PERSON} a person; one that has expired makes room, and is deleted`, async () => {

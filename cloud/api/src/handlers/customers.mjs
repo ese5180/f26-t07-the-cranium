@@ -235,7 +235,8 @@ export function createCustomerHandlers({ aws, config, now, randomHex, directory 
       const label = requireText(field(body, 'label'), 'label', { max: LABEL_LIMIT });
       if (label) entry.detail.label = label;
       const customer = await existing(id, entry);
-      if (!(await devices.groupThings()).includes(thing)) {
+      // A simulated board is no customer's: it goes within days (lib/simulated.mjs).
+      if (!(await devices.fleetThings()).includes(thing)) {
         throw notFound('unknown_device', 'No board with that name is registered.');
       }
       const owner = (await aws.listOwnership()).find((item) => item.thing === thing)?.owner;
