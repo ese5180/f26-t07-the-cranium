@@ -180,6 +180,17 @@ test('an engine that cannot start leaves the page with the reason', async () => 
   assert.match(words(page), /could not start/);
 });
 
+test("off the console's /simulate (admin mode on the customer site) it says where the simulator runs", async () => {
+  globalThis.location = { pathname: '/admin' };
+  try {
+    const { session } = await started({ failStart: true });
+    assert.equal(session.phase, 'failed');
+    assert.match(session.problem, /runs on the console’s own address, under Developer, Simulate/);
+  } finally {
+    delete globalThis.location;
+  }
+});
+
 test('a button is down as long as it is held: press, then release, each once', async () => {
   const { engine, session } = await started();
   session.press(2);
