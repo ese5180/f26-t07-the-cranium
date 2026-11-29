@@ -399,8 +399,9 @@ config APP_MEMFAULT
 	  memfault.overlay, which scripts/firmware/build.sh --memfault adds, turns both on. The default
 	  build has our own crash record and heartbeat line instead (APP_OWN_CRASH_RECORD,
 	  APP_OWN_HEARTBEAT). The SDK keeps a coredump of the last crash in RAM, the reason of each
-	  reboot and an hourly heartbeat of metrics. The board never talks to Memfault itself: src/mflt/mflt.c sends the SDK's chunks one at a time on its own AWS IoT
-	  connection to cranium/<thing name>/memfault, and a function in AWS posts each one to
+	  reboot and an hourly heartbeat of metrics. The board never talks to Memfault itself:
+	  src/mflt/mflt.c sends the SDK's chunks one at a time on its own AWS IoT connection to
+	  cranium/<thing name>/memfault, and a function in AWS posts each one to
 	  Memfault and answers on the commands topic, after which the next goes. No project key is
 	  in the image. The device policy in AWS IoT has to allow publishing there.
 
