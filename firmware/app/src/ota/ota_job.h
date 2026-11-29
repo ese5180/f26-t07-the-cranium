@@ -33,7 +33,7 @@
  *
  * Any other build answers that "op" as unsupported, as it always has an "op" it does not know.
  *
- * or, from 1.20.2 in a Pi build, an update of the Pi's own system with its A/B slots and tryboot
+ * or, from 1.20.0 in a Pi build, an update of the Pi's own system with its A/B slots and tryboot
  * (docs/pi-os-update.md, src/pi/pi_os.c): one file that cranium_ota.py made, downloaded whole and
  * offered to the Pi. "from" is the Pi version the file updates from, or null for a full image:
  *
@@ -80,7 +80,7 @@ struct ota_job {
 	 */
 	bool pi_delta;
 	/*
-	 * From 1.20.2, a Raspberry Pi OS update: id, in_progress, size, sha256 (the file's), host,
+	 * From 1.20.0, a Raspberry Pi OS update: id, in_progress, size, sha256 (the file's), host,
 	 * file, pi_version and pi_from (zeros for a full image) are valid.
 	 */
 	bool pi_os;

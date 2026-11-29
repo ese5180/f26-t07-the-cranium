@@ -166,7 +166,7 @@ const char *pi_step_name(uint8_t step);
  * read from a card can break the JSON. generation is 0 with no card. step is "idle" unless job is
  * true. done and total count the blocks of the update, done never more than total.
  *
- * From 1.20.2 it ends with "os", the Pi's own system and the file area (pi_os.h):
+ * From 1.20.0 it ends with "os", the Pi's own system and the file area (pi_os.h):
  * "os":{"version":"1.1.0","slot":"b","last":"confirmed","file":"ready","result":"none","done":4096,
  * "size":4096}. version, slot and last are what the Pi said in its last status ("" and "none"
  * before it has); file is "none", "downloading", "ready" (offered to the Pi now) or "held" (whole,

@@ -66,7 +66,7 @@ int session_format_now(char *buf, size_t size, const struct session_track *track
 #define SESSION_PLAY_HEAD_MAX 48
 
 /*
- * A play, from 1.20.1 (CONFIG_APP_PI_PLAYS): one np message of the Pi (src/pi/pi_link.c) as it came, in
+ * A play, from 1.20.0 (CONFIG_APP_PI_PLAYS): one np message of the Pi (src/pi/pi_link.c) as it came, in
  *
  *   {"v":1,"type":"play","ageS":12,"np":{"t":"np","ti":"Strobe","ar":"deadmau5","ge":"","bpm10":1280,"dur":600}}
  *

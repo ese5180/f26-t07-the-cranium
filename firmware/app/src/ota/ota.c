@@ -737,7 +737,7 @@ static void on_job(const struct ota_job *incoming)
 	if (pi_delta_ota_busy() && !incoming->pi_delta && !incoming->pi_os) {
 		pi_delta_ota_withdrawn();
 	}
-	/* From 1.20.2, a Pi OS update (pi_os.h) the same way. */
+	/* From 1.20.0, a Pi OS update (pi_os.h) the same way. */
 	if (incoming->pi_delta || incoming->pi_os) {
 		if (ota.state == OTA_IDLE) {
 			pi_delta_ota_on_job(incoming);

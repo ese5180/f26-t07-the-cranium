@@ -8,7 +8,7 @@
  * further counts as a failed attempt; CONFIG_APP_PI_DELTA_DOWNLOAD_ATTEMPTS of them in a row fail
  * the job.
  *
- * From 1.20.2 the same thread, downloader and retries also run a "pi_os" job (pi_os.h): one file into
+ * From 1.20.0 the same thread, downloader and retries also run a "pi_os" job (pi_os.h): one file into
  * the card's file area. Once it is there and checked, the job is offered to the Pi and waits, on the
  * main loop, for what the Pi says: the result of that file, or a status that shows it runs it.
  */
@@ -82,7 +82,7 @@ static struct {
 	int since_report;
 	char job_id[OTA_JOB_ID_MAX + 1];
 	char closed_id[OTA_JOB_ID_MAX + 1];
-	/* From 1.20.2: the job is a Pi OS update (os_job), not a delta update (job). */
+	/* From 1.20.0: the job is a Pi OS update (os_job), not a delta update (job). */
 	bool os_kind;
 	/* A Pi OS update, once offered: what its reports said last (enum pi_os_watch, bytes read). */
 	uint8_t watch;

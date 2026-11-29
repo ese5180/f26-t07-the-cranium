@@ -175,7 +175,7 @@ int cloud_jobs_update(const char *job_id, const char *body_json)
 
 const char *fw_version_running_string(void)
 {
-	return "1.20.2";
+	return "1.20.0";
 }
 
 /* No network: every range request fails at once, as with the Wi-Fi down or a host that cannot be found. */
