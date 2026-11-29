@@ -1747,8 +1747,8 @@ bool bt_ota_on_button(uint8_t button, bool long_press, bool physical)
 		.bluetooth_trial = bluetooth_trial,
 		.job_record = ota_bt_has_job(),
 		.swap_pending = mcuboot_swap_type_multi(0) != BOOT_SWAP_TYPE_NONE,
-		/* A phone that came for the status never paired: open_window() lets it go. */
-		.link_up = atomic_get(&connected) != 0 && atomic_get(&status_link) == 0,
+		/* A phone that came for the status or the relay: open_window() lets it go. */
+		.link_up = atomic_get(&connected) != 0 && atomic_get(&status_link) == 0 && !RELAY_LINK(),
 	};
 	open = bt_ota_may_open(&board);
 
