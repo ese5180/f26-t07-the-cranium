@@ -40,7 +40,8 @@ test: $(BUILD)/host_tests $(BUILD)/console_tests $(BUILD)/console_output_tests $
 		$(BUILD)/command_tests $(BUILD)/location_tests $(BUILD)/location_bt_tests $(BUILD)/image_compat_tests \
 		$(BUILD)/command_mflt_tests $(BUILD)/mflt_link_tests $(BUILD)/reset_cause_tests \
 		$(BUILD)/bt_passkey_policy_tests $(BUILD)/bt_passkey_tests $(BUILD)/bt_ota_passkey_tests \
-		$(BUILD)/console_bt_offline_tests $(BUILD)/sessions_tests $(BUILD)/bt_offline_tests $(BUILD)/golden_record_tests
+		$(BUILD)/console_bt_offline_tests $(BUILD)/sessions_tests $(BUILD)/bt_offline_tests $(BUILD)/golden_record_tests \
+		$(BUILD)/golden_promote_tests
 	./$(BUILD)/host_tests
 	./$(BUILD)/console_tests
 	./$(BUILD)/console_output_tests
@@ -48,6 +49,7 @@ test: $(BUILD)/host_tests $(BUILD)/console_tests $(BUILD)/console_output_tests $
 	./$(BUILD)/ui_tests
 	./$(BUILD)/golden_policy_tests
 	./$(BUILD)/golden_record_tests
+	./$(BUILD)/golden_promote_tests
 	./$(BUILD)/bt_ota_policy_tests
 	./$(BUILD)/bt_status_tests
 	./$(BUILD)/bt_offline_tests
@@ -208,6 +210,17 @@ $(BUILD)/golden_record_tests: test_golden_record.c $(GOLDEN_SRC)/golden_record.c
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARNINGS) -I$(GOLDEN_SRC) -o $@ test_golden_record.c $(GOLDEN_SRC)/golden_record.c \
 		$(SRC)/policy/golden_job_policy.c $(SRC)/ota/ota_job.c $(SRC)/ota/version.c $(BUILD)/cJSON.o -lm
+
+# Golden image promotion as the board takes it: src/ota/ota.c and src/ota/golden_promote.c together,
+# on a fake of the two golden sectors of the external flash (stubs/golden), the bootloader and the cloud.
+$(BUILD)/golden_promote_tests: test_golden_promote.c $(SRC)/ota/golden_promote.c $(SRC)/ota/golden_promote.h \
+		$(SRC)/ota/ota.c $(SRC)/ota/ota.h $(SRC)/ota/ota_job.c $(SRC)/ota/ota_outcome.c $(SRC)/ota/version.c \
+		$(SRC)/ota/image_compat.c $(SRC)/policy/golden_job_policy.c $(GOLDEN_SRC)/golden_record.c \
+		stubs/golden/zephyr/drivers/flash.h stubs/host_ota.h $(BUILD)/cJSON.o
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARNINGS) $(COMPAT_DEFINES) -Istubs/golden -I$(GOLDEN_SRC) -o $@ test_golden_promote.c \
+		$(GOLDEN_SRC)/golden_record.c $(SRC)/policy/golden_job_policy.c $(SRC)/ota/ota_job.c $(SRC)/ota/ota_outcome.c \
+		$(SRC)/ota/version.c $(SRC)/ota/image_compat.c $(BUILD)/cJSON.o -lm
 
 # Firmware update over Bluetooth: what it is allowed to do, then src/bt/bt_ota.c on a fake of the
 # Bluetooth host, MCUmgr and the bootloader's API. The last three are the same tests as above

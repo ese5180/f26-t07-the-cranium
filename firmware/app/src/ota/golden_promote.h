@@ -1,8 +1,10 @@
 /*
  * Golden image promotion, the application's part (from 1.19.3): a job carries a promotion record,
- * this hands it to the bootloader through external flash and restarts when the board is idle, and
- * after the restart reports what the bootloader made of it. The bootloader does the checks that
- * count: firmware/README.md, "Golden image".
+ * this answers it IN_PROGRESS, looks at the job once more after LAST_LOOK_SECONDS idle (from 1.19.5),
+ * hands the record to the bootloader through external flash only if the job is still in progress, and
+ * restarts; after the restart it reports what the bootloader made of it. A promotion cancelled before
+ * that look is not sealed. The bootloader does the checks that count: firmware/README.md, "Golden
+ * image".
  *
  * Only with CONFIG_APP_GOLDEN_PROMOTE. All functions run on the main loop.
  */
@@ -18,13 +20,17 @@
 /* Reads the external flash once, for the report. */
 void golden_promote_init(void);
 
-/* A golden_promote job from the cloud, on an idle board. It answers the job itself. */
-void golden_promote_on_job(const struct ota_job *job);
+/*
+ * What the cloud lists as the next job, on an idle board: a golden_promote job, or, while
+ * golden_promote_busy(), any job or NULL for none, which may be the answer to the last look. It answers
+ * the job itself, and returns true when that answer ends the job.
+ */
+bool golden_promote_on_job(const struct ota_job *job);
 
-/* Once a second: restarts for the bootloader once a record is handed over and the board is idle. */
+/* Once a second: the last look at the job once the board has been idle long enough. */
 void golden_promote_on_tick(bool idle);
 
-/* True while a record waits for the restart: no other job may start. */
+/* True from the IN_PROGRESS answer to the restart: no other job may start. */
 bool golden_promote_busy(void);
 
 /*

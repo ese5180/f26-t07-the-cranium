@@ -25,13 +25,21 @@ BUILD_ASSERT(OTA_GOLDEN_RECORD_SIZE == GOLDEN_RECORD_SIZE, "ota_job.h and golden
 /* The external flash that holds the secondary slot, the golden image and these two sectors. */
 #define EXT_FLASH DT_CHOSEN(nordic_pm_ext_flash)
 
-/* After the record is handed over: this long idle, so that the job's update gets out first. */
-#define RESTART_IDLE_SECONDS 10
+/*
+ * After the job is answered IN_PROGRESS: this long idle before it is looked at once more, and again
+ * this long after a look with no answer. As for an update (ota.c, SETTLE_SECONDS): AWS IoT applies a
+ * forced cancellation a few seconds after it is asked for, and a revoke cancels promotions with force.
+ */
+#define LAST_LOOK_SECONDS 20
 
 static const struct device *const ext = DEVICE_DT_GET(EXT_FLASH);
 
 static struct {
-	/* Handed over in this boot, for this job: the restart is due. */
+	/* Answered IN_PROGRESS in this boot, nothing written yet: waiting for the last look. */
+	bool waiting;
+	/* The last look was asked for: the next listing is its answer. */
+	bool looking;
+	/* Handed over in this boot: the restart is due. */
 	bool handed_over;
 	int idle_seconds;
 	/* For the report. */
@@ -86,21 +94,15 @@ static int request_erase(void)
 	return flash_erase(ext, GOLDEN_REQUEST_OFFSET, GOLDEN_EXT_SECTOR);
 }
 
-static void job_report(const char *job_id, const char *status, const char *reason)
+/* key is "reason" for a refusal or a failure, and "step" otherwise. */
+static void job_report(const char *job_id, const char *status, const char *key, const char *value)
 {
 	char body[200];
 	int written;
 
-	if (reason[0] == '\0') {
-		written = snprintf(body, sizeof(body),
-				   "{\"status\":\"%s\",\"statusDetails\":{\"running\":\"%s\"}}", status,
-				   fw_version_running_string());
-	} else {
-		written = snprintf(body, sizeof(body),
-				   "{\"status\":\"%s\",\"statusDetails\":{\"reason\":\"%s\","
-				   "\"running\":\"%s\"}}",
-				   status, reason, fw_version_running_string());
-	}
+	written = snprintf(body, sizeof(body),
+			   "{\"status\":\"%s\",\"statusDetails\":{\"%s\":\"%s\",\"running\":\"%s\"}}",
+			   status, key, value, fw_version_running_string());
 
 	if (written > 0 && written < (int)sizeof(body)) {
 		(void)cloud_jobs_update(job_id, body);
@@ -119,7 +121,7 @@ void golden_promote_init(void)
 	}
 }
 
-void golden_promote_on_job(const struct ota_job *job)
+bool golden_promote_on_job(const struct ota_job *job)
 {
 	/* On the main loop's stack, as everything here: no RAM of its own. */
 	uint8_t request[GOLDEN_RECORD_SIZE];
@@ -128,15 +130,32 @@ void golden_promote_on_job(const struct ota_job *job)
 	const struct fw_version *running = fw_version_running();
 	enum golden_job_action action;
 	const char *reason;
+	bool still_wanted = false;
 
 	if (golden.handed_over) {
 		/* The restart is due: nothing else starts, and this job is answered after it. */
-		return;
+		return false;
+	}
+
+	if (golden.waiting) {
+		if (!golden.looking) {
+			/* Asked for before the last look: it cannot show a cancellation since. */
+			return false;
+		}
+		golden.waiting = false;
+		golden.looking = false;
+		/* AWS IoT lists a job in progress before any other: one that is not listed is gone. */
+		if (job == NULL || !job->golden) {
+			LOG_WRN("Golden image promotion withdrawn before the restart: nothing written");
+			return false;
+		}
+		/* Listed as queued, the IN_PROGRESS answer was lost: it is given again below. */
+		still_wanted = job->in_progress;
 	}
 
 	if (!golden_record_parse(job->golden_record, sizeof(job->golden_record), &record)) {
-		job_report(job->id, job->in_progress ? "FAILED" : "REJECTED", "bad_record");
-		return;
+		job_report(job->id, job->in_progress ? "FAILED" : "REJECTED", "reason", "bad_record");
+		return true;
 	}
 
 	refresh(request);
@@ -158,8 +177,8 @@ void golden_promote_on_job(const struct ota_job *job)
 	switch (action) {
 	case GOLDEN_JOB_SUCCEEDED:
 		LOG_INF("Golden image promotion %s: sealed", job->id);
-		job_report(job->id, "SUCCEEDED", "");
-		break;
+		job_report(job->id, "SUCCEEDED", "step", "sealed");
+		return true;
 	case GOLDEN_JOB_FAILED:
 		LOG_WRN("Golden image promotion %s failed: %s", job->id, reason);
 		if (strcmp(reason, "bootloader_unsupported") == 0) {
@@ -167,46 +186,71 @@ void golden_promote_on_job(const struct ota_job *job)
 			(void)request_erase();
 			refresh(request);
 		}
-		job_report(job->id, "FAILED", reason);
-		break;
+		job_report(job->id, "FAILED", "reason", reason);
+		return true;
 	case GOLDEN_JOB_REFUSE:
 		LOG_WRN("Golden image promotion %s refused: %s", job->id, reason);
-		job_report(job->id, job->in_progress ? "FAILED" : "REJECTED", reason);
-		break;
+		job_report(job->id, job->in_progress ? "FAILED" : "REJECTED", "reason", reason);
+		return true;
 	case GOLDEN_JOB_START:
+		if (!still_wanted) {
+			/*
+			 * Nothing is written before the last look, as nothing is installed before an update's:
+			 * a restart seals whatever the request sector holds, so a cancellation has to come
+			 * first (#345).
+			 */
+			LOG_INF("Golden image promotion %s taken: looking at it again in %d s", job->id,
+				LAST_LOOK_SECONDS);
+			job_report(job->id, "IN_PROGRESS", "step", "settling");
+			golden.waiting = true;
+			golden.idle_seconds = 0;
+			return false;
+		}
 		if (request_erase() != 0 ||
 		    flash_write(ext, GOLDEN_REQUEST_OFFSET, job->golden_record, GOLDEN_RECORD_SIZE) != 0) {
-			job_report(job->id, job->in_progress ? "FAILED" : "REJECTED", "flash_error");
-			break;
+			job_report(job->id, "FAILED", "reason", "flash_error");
+			return true;
 		}
-		LOG_INF("Golden image promotion %s handed to the bootloader: restarting when idle",
-			job->id);
-		job_report(job->id, "IN_PROGRESS", "");
+		LOG_INF("Golden image promotion %s handed to the bootloader: restarting", job->id);
 		golden.handed_over = true;
-		golden.idle_seconds = 0;
 		refresh(request);
-		break;
+		return false;
 	default:
-		break;
+		return false;
 	}
 }
 
 void golden_promote_on_tick(bool idle)
 {
-	if (!golden.handed_over) {
+	if (golden.handed_over) {
+		/* From the tick, not the job's message: the restart's last report needs the stack. */
+		if (idle) {
+			app_restart(MFLT_REBOOT_UPDATE);
+		}
 		return;
 	}
 
-	golden.idle_seconds = idle ? golden.idle_seconds + 1 : 0;
-	if (golden.idle_seconds >= RESTART_IDLE_SECONDS) {
-		LOG_INF("Restarting for the bootloader to seal the golden image");
-		app_restart(MFLT_REBOOT_UPDATE);
+	if (!golden.waiting) {
+		return;
+	}
+
+	if (!idle) {
+		/* A Bluetooth session: the wait starts again after it, and an answer meanwhile is no look. */
+		golden.idle_seconds = 0;
+		golden.looking = false;
+		return;
+	}
+
+	if (++golden.idle_seconds >= LAST_LOOK_SECONDS) {
+		/* The last look, or another one if the last got no answer. */
+		golden.idle_seconds = 0;
+		golden.looking = cloud_jobs_request_next() == 0;
 	}
 }
 
 bool golden_promote_busy(void)
 {
-	return golden.handed_over;
+	return golden.waiting || golden.handed_over;
 }
 
 int golden_promote_report(char *buf, size_t len)
