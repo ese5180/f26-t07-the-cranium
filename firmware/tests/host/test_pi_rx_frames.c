@@ -2,7 +2,7 @@
  * Host tests of the Raspberry Pi message link's receiver (src/pi/pi_rx.c, docs/pi-link.md): what it
  * does with each frame, and the STATUS frame it answers with. Built twice: as every build without
  * Pi delta updates has it (pi_rx_frames_tests), where their requests (0x10 to 0x13, and from 1.20.2
- * the Pi OS update's 0x20 to 0x23) are of a type the board does not take, and with
+ * the Pi OS update's 0x20 to 0x22) are of a type the board does not take, and with
  * CONFIG_APP_PI_DELTA (pi_rx_frames_delta_tests), where they go to pi_dlink.c and DATA, POLL and the
  * rest stay as they were.
  */
@@ -99,7 +99,9 @@ int main(void)
 #endif
 	}
 #if defined(CONFIG_APP_PI_DELTA)
-	CHECK(rx.unknown == 4 && rx.delta == 8 && rx.bad == 5);
+	/* 0x20 to 0x22; 0x23 is not one (what the Pi runs comes as a DATA message). */
+	CHECK(PI_FRAME_OS_LAST == 0x22);
+	CHECK(rx.unknown == 5 && rx.delta == 7 && rx.bad == 6);
 #else
 	CHECK(rx.unknown == 12 && rx.bad == 13);
 #endif

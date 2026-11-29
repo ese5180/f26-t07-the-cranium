@@ -24,6 +24,11 @@ struct fake_disk {
 	/* Fail every read, or every write, with an I/O error while set. */
 	bool fail_reads;
 	bool fail_writes;
+	/* Another thread holds the card's lock: a lock with a time limit is not taken. */
+	bool held;
+	/* How many times a lock with a time limit was asked for, and not taken. */
+	uint32_t lock_waits;
+	uint32_t lock_timeouts;
 	/* The card is pulled out after this many more writes (-1: never). */
 	long pull_after;
 	/* Writes to sectors in [flip_from, flip_to) store one bit wrong, flip_times times. */

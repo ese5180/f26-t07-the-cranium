@@ -22,6 +22,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include <cJSON.h>
+
 #include "pi_sha256.h"
 
 void pi_os_init(struct pi_os *os, struct pi_card *card, const struct pi_os_config *cfg,
@@ -307,6 +309,80 @@ enum pi_err pi_os_run(struct pi_os *os, const struct pi_os_job *job)
 
 /* ------------------------------------------------------------------------------------------- */
 /* The job, once the file is offered                                                            */
+
+/* 'a' or 'b' from a one-letter string, 0 for null; -1 for anything else. */
+static int slot_of(const cJSON *item, bool null_allowed)
+{
+	if (null_allowed && cJSON_IsNull(item)) {
+		return 0;
+	}
+	if (!cJSON_IsString(item) || item->valuestring == NULL ||
+	    (strcmp(item->valuestring, "a") != 0 && strcmp(item->valuestring, "b") != 0)) {
+		return -1;
+	}
+	return item->valuestring[0];
+}
+
+bool pi_os_status_parse(const uint8_t *text, size_t length, struct pi_os_status *out)
+{
+	static const char start[] = "{\"t\":\"" PI_OS_STATUS_TYPE "\"";
+	cJSON *doc;
+	const char *end = NULL;
+	const cJSON *version;
+	const cJSON *last;
+	const cJSON *result;
+	int slot;
+	int default_slot;
+	bool trial;
+
+	/* Only the Pi's status is parsed: it starts as the Pi's messages do, with its type. */
+	if (length < sizeof(start) - 1 || memcmp(text, start, sizeof(start) - 1) != 0) {
+		return false;
+	}
+	doc = cJSON_ParseWithLengthOpts((const char *)text, length, &end, false);
+	if (doc == NULL) {
+		return false;
+	}
+	/* One JSON object and nothing after it, as `cranium-update status` prints it. */
+	while (end < (const char *)text + length && (*end == ' ' || *end == '\t')) {
+		end++;
+	}
+	if (end != (const char *)text + length) {
+		cJSON_Delete(doc);
+		return false;
+	}
+	slot = slot_of(cJSON_GetObjectItemCaseSensitive(doc, "slot"), false);
+	default_slot = slot_of(cJSON_GetObjectItemCaseSensitive(doc, "default"), true);
+	trial = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(doc, "trial"));
+	if (slot < 0 || default_slot < 0 || !cJSON_IsBool(cJSON_GetObjectItemCaseSensitive(doc, "trial"))) {
+		cJSON_Delete(doc);
+		return false;
+	}
+	memset(out, 0, sizeof(*out));
+	out->known = true;
+	out->slot = (uint8_t)slot;
+	out->trial = trial && (default_slot == 0 || default_slot != slot) ? 1 : 0;
+	last = cJSON_GetObjectItemCaseSensitive(doc, "last");
+	result = cJSON_IsObject(last) ? cJSON_GetObjectItemCaseSensitive(last, "result") : NULL;
+	if (cJSON_IsString(result) && result->valuestring != NULL) {
+		/* His words (cranium_ota.py confirm()): "rolled back" with a space. */
+		if (strcmp(result->valuestring, "confirmed") == 0) {
+			out->last = PI_OS_CONFIRMED;
+		} else if (strcmp(result->valuestring, "rolled back") == 0) {
+			out->last = PI_OS_ROLLED_BACK;
+		}
+	}
+	version = cJSON_GetObjectItemCaseSensitive(doc, "version");
+	if (cJSON_IsString(version) && version->valuestring != NULL &&
+	    strlen(version->valuestring) <= PI_VERSION_MAX) {
+		strcpy(out->version, version->valuestring);
+		if (!pi_os_version_valid(out->version, sizeof(out->version))) {
+			memset(out->version, 0, sizeof(out->version));
+		}
+	}
+	cJSON_Delete(doc);
+	return true;
+}
 
 bool pi_os_pi_runs(const struct pi_card *card, const char *version)
 {

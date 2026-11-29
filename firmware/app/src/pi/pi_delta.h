@@ -168,7 +168,7 @@ const char *pi_step_name(uint8_t step);
  *
  * From 1.20.2 it ends with "os", the Pi's own system and the file area (pi_os.h):
  * "os":{"version":"1.1.0","slot":"b","last":"confirmed","file":"ready","result":"none","done":4096,
- * "size":4096}. version, slot and last are what the Pi said in its last OS_STATUS ("" and "none"
+ * "size":4096}. version, slot and last are what the Pi said in its last status ("" and "none"
  * before it has); file is "none", "downloading", "ready" (offered to the Pi now) or "held" (whole,
  * but no job offers it); result is what the Pi said it did with that file; done and size are bytes.
  *

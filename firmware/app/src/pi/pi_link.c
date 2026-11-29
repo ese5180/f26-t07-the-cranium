@@ -11,7 +11,9 @@
  * answers each frame in the next transfer, a delta request with its answer (pi_dlink_answer(), read
  * from the SD card) and everything else with STATUS, as without them. The answer is armed with its
  * own length, so the overrun character follows it as it follows STATUS. The work runs on the link's
- * own queue, so that a READ waiting for the card never holds up the system work queue.
+ * own queue, so that a READ waiting for the card never holds up the system work queue; it waits for
+ * the card at most PI_DLINK_CARD_WAIT_MS. A delivered message also goes to pi_dlink_message(),
+ * which takes the Pi's status for its OS updates.
  *
  * With plays (CONFIG_APP_PI_PLAYS), the last np waits here until the main loop sends it to the cloud
  * (pi_link_plays_on_tick()): a newer np replaces one that has not gone yet, which then counts as skipped.
@@ -206,9 +208,13 @@ static void handle_transfer(size_t received)
 		LOG_DBG("bad frame of %u bytes", (unsigned int)received);
 	}
 #if defined(CONFIG_APP_PI_DELTA)
+	dlink.card = atomic_ptr_get(&served_card);
+	if (result == PI_RX_DELIVER) {
+		/* The Pi's status for its OS updates ({"t":"os",...}), cleaned as above; others pass by. */
+		(void)pi_dlink_message(&dlink, frame.payload, frame.length);
+	}
 	if (result == PI_RX_DELTA) {
 		/* Its answer, for the next transfer; for anything else arm() writes STATUS. */
-		dlink.card = atomic_ptr_get(&served_card);
 		tx_length = pi_dlink_answer(&dlink, &rx, result, &frame, tx_buf, sizeof(tx_buf));
 	}
 #endif

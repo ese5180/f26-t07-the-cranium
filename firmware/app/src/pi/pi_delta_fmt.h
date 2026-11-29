@@ -233,7 +233,7 @@ enum pi_file_state {
 	PI_FILE_READY = 2,
 };
 
-/* What the Pi did with a file (RESULT), and the last result in its status (OS_STATUS). */
+/* What the Pi did with a file (RESULT), and the last result in its status (its status message). */
 enum pi_os_result {
 	PI_OS_NONE = 0,
 	/* Written into its spare slot: it restarts into it on trial. */

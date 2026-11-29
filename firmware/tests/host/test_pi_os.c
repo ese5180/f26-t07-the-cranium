@@ -798,16 +798,38 @@ static uint16_t result_args(uint8_t *p, uint8_t code, uint32_t generation, const
 	return (uint16_t)(PI_DLINK_RESULT_HEAD + reason_len);
 }
 
-static void status_args(uint8_t *p, uint8_t slot, uint8_t def, uint8_t trial, uint8_t last,
-			const char *version)
+/*
+ * A message from the Pi, as pi_link.c takes it: a DATA frame that pi_rx.c delivers, cleaned with
+ * pi_rx_clean_text(), then to pi_dlink_message(). True if it was the Pi's status.
+ */
+static bool say(struct pi_dlink *link, const char *message)
 {
-	memset(p, 0, PI_DLINK_OS_STATUS_SIZE + 4);
-	p[0] = slot;
-	p[1] = def;
-	p[2] = trial;
-	p[3] = last;
-	memcpy(p + 4, version, strlen(version));
-	memcpy(p + 36, "1.0.0", 5);
+	static uint16_t seq;
+	uint8_t rx[PI_FRAME_SIZE];
+	struct pi_frame data = { .type = PI_FRAME_DATA, .session = 0x4d4d, .seq = ++seq,
+				 .length = (uint16_t)strlen(message), .payload = (const uint8_t *)message };
+	struct pi_frame in;
+
+	memset(rx, 0, sizeof(rx));
+	if (pi_frame_encode(rx, sizeof(rx), &data) == 0 ||
+	    pi_rx_handle(&link_rx, rx, sizeof(rx), &in) != PI_RX_DELIVER) {
+		return false;
+	}
+	pi_rx_clean_text((uint8_t *)in.payload, in.length);
+	return pi_dlink_message(link, in.payload, in.length);
+}
+
+/* `cranium-update status` as the Pi sends it: his status() with "t" first. */
+static const char *status_of(const char *slot, const char *def, bool trial, const char *last,
+			     const char *version)
+{
+	static char json[400];
+
+	snprintf(json, sizeof(json),
+		 "{\"t\":\"os\",\"default\":%s,\"last\":%s,\"pending\":null,\"slot\":%s,"
+		 "\"trial\":%s,\"version\":%s}",
+		 def, last, slot, trial ? "true" : "false", version);
+	return json;
 }
 
 /* The whole file through FILE_READ, 480 bytes at a time, as the Pi takes it. */
@@ -856,16 +878,17 @@ static void test_link(void)
 	CHECK(a.payload[1] == PI_DLINK_FILE_NONE && pi_get32(a.payload + 4) == 0);
 	n = result_args(args, PI_OS_APPLIED, 1, "1.1.0", "", 0);
 	CHECK(ask(&link, PI_DLINK_RESULT, args, n, &a, tx) && error_code(&a) == PI_DLINK_CARD);
-	status_args(args, 'a', 'a', 0, PI_OS_NONE, "1.0.0");
-	CHECK(ask(&link, PI_DLINK_OS_STATUS, args, PI_DLINK_OS_STATUS_SIZE, &a, tx) &&
-	      error_code(&a) == PI_DLINK_CARD);
+	/* The Pi's status, a message: kept until there is a card to keep it with. */
+	CHECK(say(&link, status_of("\"a\"", "\"a\"", false, "null", "\"1.0.0\"")) && link.os_waiting);
+	/* The Pi's other messages are not for it. */
+	CHECK(!say(&link, "{\"t\":\"hb\",\"up\":28}") && !say(&link, "{\"t\":\"np\",\"ti\":\"os\"}"));
+	CHECK(link.os_waiting);
 
-	/* A card, not read yet: no card, but the Pi's status is taken. */
+	/* A card, not read yet, given to the link as pi_link_serve_card() gives it: the status goes in. */
 	pi_card_init(&w.card, &fake_disk_ops, &w.disk);
-	pi_dlink_init(&link, &w.card);
+	link.card = &w.card;
 	CHECK(ask(&link, PI_DLINK_FILE_INFO, NULL, 0, &a, tx) && a.payload[3] == PI_DLINK_INFO_NO_CARD);
-	CHECK(ask(&link, PI_DLINK_OS_STATUS, args, PI_DLINK_OS_STATUS_SIZE, &a, tx) && a.type == 0xa3);
-	CHECK(a.length == PI_DLINK_ACK_SIZE && a.payload[5] == 1 && a.payload[4] == PI_DLINK_FILE_NONE);
+	CHECK(!link.os_waiting);
 	CHECK(w.card.os.known && w.card.os.slot == 'a' && strcmp(w.card.os.version, "1.0.0") == 0);
 	n = result_args(args, PI_OS_APPLIED, 1, "1.1.0", "", 0);
 	CHECK(ask(&link, PI_DLINK_RESULT, args, n, &a, tx) && error_code(&a) == PI_DLINK_CARD);
@@ -1036,51 +1059,82 @@ static void test_link(void)
 	CHECK(w.card.file.result == PI_OS_ROLLED_BACK);
 	w.disk.fail_writes = false;
 
-	/* OS_STATUS, malformed: refused, and the last one kept. */
+	/* A status that is not whole: not taken, and the last one kept. */
 	{
-		uint8_t fields[][4] = { { 'c', 'a', 0, 0 }, { 'a', 'x', 0, 0 }, { 'a', 'a', 2, 0 },
-					{ 'a', 'a', 0, PI_OS_RESULT_COUNT } };
+		static const char *const broken[] = {
+			"{\"t\":\"os\",\"default\":\"a\",\"slot\":\"c\",\"trial\":false,\"version\":\"9.9.9\"}",
+			"{\"t\":\"os\",\"default\":\"x\",\"slot\":\"a\",\"trial\":false,\"version\":\"9.9.9\"}",
+			"{\"t\":\"os\",\"default\":\"a\",\"slot\":\"a\",\"trial\":2,\"version\":\"9.9.9\"}",
+			"{\"t\":\"os\",\"default\":\"a\",\"slot\":\"a\",\"version\":\"9.9.9\"}",
+			"{\"t\":\"os\",\"default\":\"a\",\"trial\":false,\"version\":\"9.9.9\"}",
+			"{\"t\":\"os\",\"default\":\"a\",\"slot\":\"a\",\"trial\":false,\"version\":\"9.9.9\"",
+			"{\"t\":\"os\"",
+			"{\"t\":\"os\",\"slot\":\"b\",\"trial\":true,\"default\":\"a\"} and more",
+			/* Its type first, as the Pi's messages start: otherwise it is not taken as a status. */
+			"{\"slot\":\"b\",\"t\":\"os\",\"trial\":true,\"default\":\"a\",\"version\":\"9.9.9\"}",
+			"{\"t\":\"osx\",\"slot\":\"b\",\"trial\":true,\"default\":\"a\",\"version\":\"9.9.9\"}",
+		};
 
-		for (size_t i = 0; i < sizeof(fields) / sizeof(fields[0]); i++) {
-			status_args(args, fields[i][0], fields[i][1], fields[i][2], fields[i][3], "9.9.9");
-			CHECK(ask(&link, PI_DLINK_OS_STATUS, args, PI_DLINK_OS_STATUS_SIZE, &a, tx) &&
-			      error_code(&a) == PI_DLINK_BAD_REQUEST);
+		for (size_t i = 0; i < sizeof(broken) / sizeof(broken[0]); i++) {
+			CHECK(!say(&link, broken[i]));
 		}
-		status_args(args, 'b', 'a', 1, PI_OS_CONFIRMED, "9.9.9");
-		CHECK(ask(&link, PI_DLINK_OS_STATUS, args, PI_DLINK_OS_STATUS_SIZE - 1, &a, tx) &&
-		      error_code(&a) == PI_DLINK_BAD_REQUEST);
-		CHECK(ask(&link, PI_DLINK_OS_STATUS, args, PI_DLINK_OS_STATUS_SIZE + 1, &a, tx) &&
-		      error_code(&a) == PI_DLINK_BAD_REQUEST);
-		CHECK(strcmp(w.card.os.version, "1.0.0") == 0 && w.card.os.slot == 'a');
+		CHECK(!link.os_waiting && strcmp(w.card.os.version, "1.0.0") == 0 && w.card.os.slot == 'a');
+	}
+	/*
+	 * The card held by the update's thread for longer than the link waits for it: ERROR 5 with
+	 * nothing of the card, at once, and the Pi asks again; a status said meanwhile waits too.
+	 */
+	{
+		uint32_t timeouts = w.disk.lock_timeouts;
+		uint32_t file_generation = w.card.file.generation;
+
+		w.disk.held = true;
+		CHECK(ask(&link, PI_DLINK_FILE_INFO, NULL, 0, &a, tx) && error_code(&a) == PI_DLINK_UPDATING);
+		CHECK(a.payload[1] == 0 && pi_get32(a.payload + 4) == 0 && a.payload[8] == PI_DLINK_FILE_INFO);
+		read_args(args, 0, 16);
+		CHECK(ask(&link, PI_DLINK_FILE_READ, args, 8, &a, tx) && error_code(&a) == PI_DLINK_UPDATING);
+		n = result_args(args, PI_OS_CONFIRMED, 1, "1.1.0", "", 0);
+		CHECK(ask(&link, PI_DLINK_RESULT, args, n, &a, tx) && error_code(&a) == PI_DLINK_UPDATING);
+		CHECK(w.card.file.result == PI_OS_ROLLED_BACK);
+		CHECK(say(&link, status_of("\"b\"", "\"a\"", true, "null", "\"1.1.0\"")) && link.os_waiting);
+		CHECK(w.card.os.slot == 'a');
+		CHECK(w.disk.lock_timeouts == timeouts + 4);
+		w.disk.held = false;
+		/* The next message takes the status in; so would the next request. */
+		CHECK(!say(&link, "{\"t\":\"hb\",\"up\":29}") && !link.os_waiting);
+		CHECK(w.card.os.slot == 'b' && w.card.file.generation == file_generation);
 	}
 	/* On trial in slot b. */
-	status_args(args, 'b', 'a', 1, PI_OS_NONE, "1.1.0");
-	CHECK(ask(&link, PI_DLINK_OS_STATUS, args, PI_DLINK_OS_STATUS_SIZE, &a, tx) && a.type == 0xa3);
-	CHECK(pi_get32(a.payload) == 1 && a.payload[4] == PI_DLINK_FILE_OFFERED);
+	CHECK(say(&link, status_of("\"b\"", "\"a\"", true, "null", "\"1.1.0\"")) && !link.os_waiting);
+	CHECK(ask(&link, PI_DLINK_FILE_INFO, NULL, 0, &a, tx) && a.type == 0xa0);
+	CHECK(pi_get32(a.payload + 4) == 1 && a.payload[2] == PI_DLINK_FILE_OFFERED);
 	CHECK(w.card.os.slot == 'b' && w.card.os.trial == 1 && strcmp(w.card.os.version, "1.1.0") == 0);
 	CHECK(!pi_os_pi_runs(&w.card, "1.1.0"));
 	/*
 	 * Kept on that same boot: `cranium-update status` says trial for the whole boot tryboot started,
 	 * also once confirm has made slot b the default. Off trial for the board; with the default not
-	 * known, still on trial.
+	 * known, still on trial. His "confirmed" and "rolled back" are the results the board knows.
 	 */
-	status_args(args, 'b', 'b', 1, PI_OS_CONFIRMED, "1.1.0");
-	CHECK(ask(&link, PI_DLINK_OS_STATUS, args, PI_DLINK_OS_STATUS_SIZE, &a, tx) && a.type == 0xa3);
-	CHECK(w.card.os.trial == 0 && pi_os_pi_runs(&w.card, "1.1.0"));
-	status_args(args, 'b', 0, 1, PI_OS_NONE, "1.1.0");
-	CHECK(ask(&link, PI_DLINK_OS_STATUS, args, PI_DLINK_OS_STATUS_SIZE, &a, tx) && a.type == 0xa3);
-	CHECK(w.card.os.trial == 1 && !pi_os_pi_runs(&w.card, "1.1.0"));
-	/* A version that is not one: kept as not known. */
-	status_args(args, 'b', 'b', 0, PI_OS_CONFIRMED, "1.1.0 \"x\"");
-	CHECK(ask(&link, PI_DLINK_OS_STATUS, args, PI_DLINK_OS_STATUS_SIZE, &a, tx) && a.type == 0xa3);
-	CHECK(w.card.os.version[0] == '\0' && w.card.os.last == PI_OS_CONFIRMED);
-	memset(args, 'z', PI_DLINK_OS_STATUS_SIZE);
-	args[0] = 'a';
-	args[1] = 'b';
-	args[2] = 0;
-	args[3] = 0;
-	CHECK(ask(&link, PI_DLINK_OS_STATUS, args, PI_DLINK_OS_STATUS_SIZE, &a, tx) && a.type == 0xa3);
+	CHECK(say(&link, status_of("\"b\"", "\"b\"", true,
+				   "{\"result\":\"confirmed\",\"slot\":\"b\",\"version\":\"1.1.0\",\"since\":1,\"at\":2}",
+				   "\"1.1.0\"")));
+	CHECK(w.card.os.trial == 0 && w.card.os.last == PI_OS_CONFIRMED && pi_os_pi_runs(&w.card, "1.1.0"));
+	CHECK(say(&link, status_of("\"b\"", "null", true, "null", "\"1.1.0\"")));
+	CHECK(w.card.os.trial == 1 && w.card.os.last == PI_OS_NONE && !pi_os_pi_runs(&w.card, "1.1.0"));
+	CHECK(say(&link, status_of("\"a\"", "\"a\"", false, "{\"result\":\"rolled back\",\"version\":\"1.1.0\"}",
+				   "\"1.0.0\"")));
+	CHECK(w.card.os.slot == 'a' && w.card.os.last == PI_OS_ROLLED_BACK && pi_os_pi_runs(&w.card, "1.0.0"));
+	/* A result it does not know, and the board's own spelling, are no result the Pi gave. */
+	CHECK(say(&link, status_of("\"a\"", "\"a\"", false, "{\"result\":\"rolled_back\"}", "\"1.0.0\"")));
+	CHECK(w.card.os.last == PI_OS_NONE);
+	/* A version that is not one, or none: kept as not known. */
+	CHECK(say(&link, status_of("\"b\"", "\"b\"", false, "{\"result\":\"confirmed\"}", "\"1.1.0-rc1\"")));
+	CHECK(w.card.os.version[0] == '\0' && w.card.os.last == PI_OS_CONFIRMED && w.card.os.slot == 'b');
+	CHECK(say(&link, status_of("\"a\"", "\"b\"", false, "null",
+				   "\"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz\"")));
 	CHECK(w.card.os.version[0] == '\0' && w.card.os.slot == 'a');
+	CHECK(say(&link, status_of("\"a\"", "\"a\"", false, "null", "null")));
+	CHECK(w.card.os.version[0] == '\0' && w.card.os.known);
 
 	/*
 	 * A new file of the same size goes where the last one was: a sector of the old one in the

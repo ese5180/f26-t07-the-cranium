@@ -1273,6 +1273,25 @@ static void test_shared_link(void)
 	CHECK(memcmp(a.payload + PI_DLINK_ANSWER_HEAD, v1 + 3 * BS + 100, 200) == 0);
 	CHECK(tx[n] == 0xff);
 
+	/*
+	 * The card held by the update's thread longer than PI_DLINK_CARD_WAIT_MS: the link does not
+	 * wait on (READY would stay low past the Pi's 0.5 s), and answers ERROR 5 with nothing of the
+	 * card, for the Pi to ask again. Once it is free, the same READ is answered.
+	 */
+	w.disk.held = true;
+	frame_to(in, PI_DLINK_READ, 0x5a5a, 42, args, 12);
+	n = transfer(&link, &rx, in, sizeof(in), tx, &r);
+	CHECK(r == PI_RX_DELTA && n == PI_FRAME_HEADER + 12 + PI_FRAME_CRC);
+	CHECK(pi_frame_decode(tx, sizeof(tx), &a) == PI_FRAME_OK && a.type == PI_DLINK_ERROR &&
+	      a.seq == 42 && error_code(&a) == PI_DLINK_UPDATING && a.payload[1] == 0 &&
+	      pi_get32(a.payload + 4) == 0 && a.payload[8] == PI_DLINK_READ);
+	CHECK(w.disk.lock_timeouts == 1);
+	w.disk.held = false;
+	n = transfer(&link, &rx, in, sizeof(in), tx, &r);
+	CHECK(pi_frame_decode(tx, sizeof(tx), &a) == PI_FRAME_OK && a.type == 0x93 && a.seq == 42 &&
+	      memcmp(a.payload + PI_DLINK_ANSWER_HEAD, v1 + 3 * BS + 100, 200) == 0);
+
+
 	/* POLL: STATUS, not the delta answer again. */
 	frame_to(in, PI_FRAME_POLL, 0x5a5a, 0, NULL, 0);
 	CHECK(transfer(&link, &rx, in, sizeof(in), tx, &r) == 16 && r == PI_RX_POLL &&
@@ -1323,8 +1342,9 @@ static void test_shared_link(void)
 	CHECK(transfer(&link, &rx, in, sizeof(in), tx, &r) > 16 && r == PI_RX_DELTA);
 	CHECK(pi_frame_decode(tx, sizeof(tx), &a) == PI_FRAME_OK && a.type == 0x90 && a.ack == 8);
 
-	CHECK(rx.delivered == 2 && rx.duplicates == 1 && rx.polls == 1 && rx.delta == 5);
-	CHECK(link.answered == 4 && link.errors == 1);
+	/* With the READ the busy card refused once, and then answered. */
+	CHECK(rx.delivered == 2 && rx.duplicates == 1 && rx.polls == 1 && rx.delta == 7);
+	CHECK(link.answered == 5 && link.errors == 2);
 
 	/* Before pi_link.c is given the card: INFO says there is none, the rest is refused. */
 	pi_dlink_init(&no_card, NULL);
