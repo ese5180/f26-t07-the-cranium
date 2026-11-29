@@ -4,6 +4,12 @@ One entry per version, newest first. The version is `MARKETING_VERSION` in `apps
 `CURRENT_PROJECT_VERSION` counts the versions); each is tagged `ios-v<version>` on its commit. The two phone apps keep the
 same numbers for the same features. The first paragraph of an entry is what the console's Apps page shows.
 
+## 0.9.15
+
+Crashes and hourly metrics from the boards' own records (console 2.32.0 and later): a board on firmware 1.22.0 sends its last crash, and a crash is an issue under Crashes with its registers and the addresses it was called from; every hour it also sends what it counted itself, and a board's Vitals show it (time on AWS IoT and Wi-Fi, Wi-Fi drops, reconnects, reports not sent, CPU and supply voltage), with a chart of each hour of the last 7 days. (build 54)
+
+Nothing of the app changed but its version and the web bundle it carries: the pages are the console's.
+
 ## 0.9.13
 
 Nothing of the iPhone app changed but its version, which keeps the same number as the Android app: Android 0.9.13 offers STATUS's Bluetooth section in its classic Serial console (#385). The iPhone app has no serial console of its own; its pages are the console's. (build 52)
