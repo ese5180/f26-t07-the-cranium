@@ -83,7 +83,7 @@ val liveUrl = if (craniumConfig["liveUrl"] != null) {
     ""
 }
 
-// The fleet's AWS IoT data endpoint (console 2.31.9, docs/ble-relay.md): the only host the Bluetooth relay opens
+// The fleet's AWS IoT data endpoint (console 2.32.1, docs/ble-relay.md): the only host the Bluetooth relay opens
 // TCP to for a board. A configuration without it builds an app that does not relay. In the user pool's Region,
 // as DescribeEndpoint gives it for iot:Data-ATS (CraniumConfig.isIotEndpoint checks the same).
 val iotEndpoint = if (craniumConfig["iotEndpoint"] != null) {

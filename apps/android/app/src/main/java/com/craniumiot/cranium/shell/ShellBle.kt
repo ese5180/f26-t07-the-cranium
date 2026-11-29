@@ -414,7 +414,7 @@ class ShellBle(
         if (endpoint.isBlank()) {
             throw BridgeError(
                 "failed",
-                "This app was built without the fleet's AWS IoT endpoint (console 2.31.9 or later, apps/configure.sh), " +
+                "This app was built without the fleet's AWS IoT endpoint (console 2.32.1 or later, apps/configure.sh), " +
                     "so it cannot check where a board connects, and does not relay.",
             )
         }

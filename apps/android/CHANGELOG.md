@@ -4,9 +4,9 @@ One entry per version, newest first. The version is `craniumVersionName` in `app
 `craniumVersionCode` counts the versions); each is tagged `android-v<version>` on its commit. The two phone apps keep the
 same numbers for the same features. The first paragraph of an entry is what the console's Apps page shows.
 
-## 0.9.14
+## 0.9.16
 
-Bluetooth relay, not yet tried with a board: from the Offline page, this phone carries a board's own connection to the cloud while the board has no Wi-Fi (firmware 1.21.0's relay build). The phone pairs with the board's own passkey first, as for offline mode, and only with the board named by its Bluetooth name (Cranium- and four letters and digits, as offline mode lists it), so a passkey never goes into another board's box; a wrong or missing passkey ends the relay with a note instead of trying again. The board's connection stays encrypted from end to end; the app only passes the bytes on, and only to the fleet's own AWS IoT endpoint (`iotEndpoint` in the app's configuration, console 2.31.9): an app built without it does not relay. (versionCode 51)
+Bluetooth relay, not yet tried with a board: from the Offline page, this phone carries a board's own connection to the cloud while the board has no Wi-Fi (firmware 1.21.0's relay build). The phone pairs with the board's own passkey first, as for offline mode, and only with the board named by its Bluetooth name (Cranium- and four letters and digits, as offline mode lists it), so a passkey never goes into another board's box; a wrong or missing passkey ends the relay with a note instead of trying again. The board's connection stays encrypted from end to end; the app only passes the bytes on, and only to the fleet's own AWS IoT endpoint (`iotEndpoint` in the app's configuration, console 2.32.1): an app built without it does not relay. (versionCode 53)
 
 `core/Relay.kt` (RelayProtocol, RelayReader, RelayPump), tested with a fake board and server against the firmware's
 sample frames, as the iPhone app is. `ble/RelayLink.kt`: the relay service scan, only for the board named (`RelayCandidates.isNamed` on the advertised name), the PSM over GATT,

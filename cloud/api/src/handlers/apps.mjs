@@ -329,7 +329,7 @@ export function createAppHandlers({ aws, config, now }, { versions } = {}) {
      * The values of apps/config/cranium.json, from this stack, in that file's order: six, the four
      * of the apps' customer side once the stack has the phone apps' client of the customer pool,
      * iotEndpoint, the account's AWS IoT data endpoint and the only host the apps' Bluetooth relay opens
-     * TCP to (console 2.31.9, docs/ble-relay.md), and liveUrl once it has the live API (docs/live.md). The
+     * TCP to (console 2.32.1, docs/ble-relay.md), and liveUrl once it has the live API (docs/live.md). The
      * customer API is this API under /api/c/, on the customer site's name once it has one.
      */
     async config() {
