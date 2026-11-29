@@ -18,7 +18,9 @@ DK can take it by mistake:
 
 Only a build of the checkout itself is kept: the test bench builds from scratch copies,
 which have no .git, and an image built with a test fault is refused. latest.json says whether
-the image has firmware update over Bluetooth, which every build has from 1.9.0. A signed image
+the image has firmware update over Bluetooth, which every build has from 1.9.0, and from 1.22.0
+whether it has the Memfault SDK ("memfault": the course's demonstration build, with no crash
+record or heartbeat line of our own). A signed image
 is not a secret, but it is large and can be rebuilt, so git ignores these files.
 
 Install what is stored here with scripts/firmware/ota.sh, or upload it on the console's Firmware page.
@@ -77,6 +79,13 @@ def has_bluetooth_update(config: Path) -> bool:
     if re.search(r"^CONFIG_APP_BT_PAIR_ONLY=y$", text, re.MULTILINE) is not None:
         return False
     return re.search(r"^CONFIG_APP_BT_OTA=y$", text, re.MULTILINE) is not None
+
+
+def has_memfault(config: Path) -> bool:
+    """A build with the Memfault SDK (scripts/firmware/build.sh --memfault, the course's demonstration): it has
+    no crash record and no heartbeat line of our own, so it must not be taken for a default build."""
+    text = config.read_text() if config.exists() else ""
+    return re.search(r"^CONFIG_MEMFAULT=y$", text, re.MULTILINE) is not None
 
 
 def command_line_settings(build: Path) -> list[str]:
@@ -181,6 +190,7 @@ def main() -> None:
         "size": len(data),
         "sha256": hashlib.sha256(data).hexdigest(),
         "bluetooth": has_bluetooth_update(config),
+        "memfault": has_memfault(config),
         "commit": git_commit(args.repo),
         "command_line": command_line_settings(args.build),
         "built": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
