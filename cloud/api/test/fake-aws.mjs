@@ -1177,6 +1177,9 @@ export function createFakeAws({
   Object.assign(adapter, {
     async createThing({ thing, attributes = null }) {
       checkThingName('CreateThing', thing);
+      // AWS IoT keeps at most three attributes on a thing with no thing type, and the stack makes none.
+      if (Object.keys(attributes ?? {}).length > 3)
+        throw awsError('CreateThing', 'InvalidRequestException', { status: 400 });
       if (things.has(thing)) return { created: false };
       things.set(thing, { inGroup: false, principals: [], attributes: { ...(attributes ?? {}) } });
       return { created: true };

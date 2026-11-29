@@ -1,7 +1,7 @@
 /**
  * Simulated boards (docs/board-simulator.md, "Phase 3"): boards whose firmware runs in a browser tab, on the
  * console's Simulate page. To AWS IoT and to the console each is a board: a thing named cranium-sim-<8 hex>,
- * with the attributes board=nrf7002dk and simulated=true. It differs from a board in that it has no
+ * with the attribute simulated=true and no board attribute, so an nRF7002 DK's. It differs from a board in that it has no
  * certificate (its tab connects with short-lived credentials for it alone), is not in the project's thing
  * group, and lives for SIMULATED_TTL_HOURS unless it is deleted sooner.
  *
@@ -34,8 +34,9 @@ export function simulatedThingName(bytes) {
 /** What its thing carries: what AWS IoT keeps, and nothing that names a person. */
 export function simulatedAttributes({ owner, nowMs }) {
   if (!OWNER.test(owner)) throw new TypeError('owner is 16 hex digits');
+  // At most three: AWS IoT keeps no more on a thing with no thing type (CreateThing). With no board
+  // attribute it is an nRF7002 DK's, as every thing without one is (docs/fleet.md).
   return {
-    board: SIMULATED_BOARD,
     simulated: 'true',
     owner,
     expires: new Date(nowMs + SIMULATED_TTL_HOURS * HOUR_MS).toISOString().replace(/\.\d{3}Z$/, 'Z'),
