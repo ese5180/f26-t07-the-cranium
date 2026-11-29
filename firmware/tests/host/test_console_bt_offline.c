@@ -323,7 +323,9 @@ static void test_help_lists_what_this_board_has(void)
 	/* The sections STATUS has here, in its order: the ones it names when asked for one it lacks. */
 	command("STATUS|nothing");
 	CHECK(strncmp(final_line(), unknown, strlen(unknown)) == 0);
-	snprintf(sections, sizeof(sections), "%s", final_line() + strlen(unknown));
+	if (strncmp(final_line(), unknown, strlen(unknown)) == 0) {
+		snprintf(sections, sizeof(sections), "%s", final_line() + strlen(unknown));
+	}
 	for (char *name = strtok(sections, " "); name != NULL; name = strtok(NULL, " ")) {
 		strncat(usage, usage[2] != '\0' ? " or " : "", sizeof(usage) - strlen(usage) - 1);
 		strncat(usage, name, sizeof(usage) - strlen(usage) - 1);
