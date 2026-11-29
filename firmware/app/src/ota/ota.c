@@ -727,15 +727,17 @@ static void on_job(const struct ota_job *incoming)
 
 	/*
 	 * A golden image promotion (golden_promote.h) is not an update, and needs an idle board: one
-	 * that waits for its restart starts nothing else.
+	 * that waits for its last look or its restart starts nothing else, and what is listed meanwhile
+	 * may be the look's answer. A promotion withdrawn at that look leaves the listing to an update.
 	 */
 #if defined(CONFIG_APP_GOLDEN_PROMOTE)
 	if (incoming->golden || golden_promote_busy()) {
-		if (incoming->golden && ota.state == OTA_IDLE) {
-			golden_promote_on_job(incoming);
+		if (ota.state == OTA_IDLE && golden_promote_on_job(incoming)) {
 			close_job(incoming->id);
 		}
-		return;
+		if (incoming->golden || golden_promote_busy()) {
+			return;
+		}
 	}
 #else
 	if (incoming->golden) {
@@ -1019,6 +1021,12 @@ void ota_on_job_message(enum cloud_job_message kind, enum ota_job_result result,
 		on_job(incoming);
 		break;
 	case OTA_JOB_NONE:
+#if defined(CONFIG_APP_GOLDEN_PROMOTE)
+		/* No job at all: a promotion that waits for its last look is gone, if this is the answer. */
+		if (golden_promote_busy() && ota.state == OTA_IDLE) {
+			(void)golden_promote_on_job(NULL);
+		}
+#endif
 		/*
 		 * Not while the start is being announced. With no button in between, the start follows
 		 * the list that named the job at once, and an older list, asked for before the job
