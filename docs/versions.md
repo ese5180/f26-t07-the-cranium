@@ -8,8 +8,8 @@ first; see [Which number goes up](#which-number-goes-up). Each version is a git 
 | --- | --- | --- | --- | --- |
 | Firmware | `firmware/app/VERSION` (`scripts/firmware/build.sh` sets the next one) | [`firmware/CHANGELOG.md`](../firmware/CHANGELOG.md) | 1.19.5 (not tried on a board; 1.19.3 has run on the owner's nRF7002 DK with its bootloader since 2026-11-12, but the golden promotion in it is untried; from 1.19.5 a promotion cancelled after the board took it is not sealed, #345); the newest tags are `v1.19.2` and `v1.19.3` (from 1.19.2 the tag is `v<version>`; `firmware-v1.18.0` and earlier have the old name; 1.19.0 and 1.19.1 have none) | On the console's Firmware page, each release with its note from the changelog |
 | Console (website, API, AWS stack) | `cloud/VERSION` | [`cloud/CHANGELOG.md`](../cloud/CHANGELOG.md) | 2.31.8, not yet deployed; 2.31.3 is live since 2026-11-28, and the newest tag is `console-v2.31.3`, on the commit that went live (pushed as the marker of that deploy) | At the foot of every page of the console ("Console 2.31.3" on the live one), What's new on its History page, and `GET /api/me` |
-| iPhone app | `MARKETING_VERSION` in `apps/ios/project.yml` (and `CURRENT_PROJECT_VERSION`, the build, counts the versions) | [`apps/ios/CHANGELOG.md`](../apps/ios/CHANGELOG.md) | 0.9.10; the newest tag is `ios-v0.9.1` | More, Help, About in the app; the console's Apps page and every member's SideStore source, each version as it was published (before the first, from the changelog as deployed) |
-| Android app | `craniumVersionName` in `apps/android/gradle.properties` | [`apps/android/CHANGELOG.md`](../apps/android/CHANGELOG.md) | 0.9.10; the newest tag is `android-v0.9.1` | More, Help, About in the app; the console's Apps page, each version as it was published |
+| iPhone app | `MARKETING_VERSION` in `apps/ios/project.yml` (and `CURRENT_PROJECT_VERSION`, the build, counts the versions) | [`apps/ios/CHANGELOG.md`](../apps/ios/CHANGELOG.md) | 0.9.13; the newest tag is `ios-v0.9.1` | More, Help, About in the app; the console's Apps page and every member's SideStore source, each version as it was published (before the first, from the changelog as deployed) |
+| Android app | `craniumVersionName` in `apps/android/gradle.properties` | [`apps/android/CHANGELOG.md`](../apps/android/CHANGELOG.md) | 0.9.13; the newest tag is `android-v0.9.1` | More, Help, About in the app; the console's Apps page, each version as it was published |
 | Desktop app, Windows and Linux (one each) | `extraMetadata.version` in `apps/desktop/electron-builder.<platform>.yml`, `windows` or `linux`; a checkout of `apps/desktop/` alone runs as 0.0.0 | `apps/desktop/CHANGELOG.<platform>.md` | 0.1.21 for each; the newest tags are `desktop-windows-v0.1.0` and `desktop-linux-v0.1.0` (the installers kept in `apps/dist/` are 0.1.0) | The app's Settings and About; the pages' foot names the app's version ([docs/desktop-app.md](desktop-app.md)) |
 | Mac app | `MARKETING_VERSION` in `apps/macos/project.yml` | [`apps/macos/CHANGELOG.md`](../apps/macos/CHANGELOG.md) | 0.4.2; no tag yet | The app's Settings and About ([docs/mac-app.md](mac-app.md)) |
 
@@ -68,9 +68,10 @@ what the apps show without a new app version, and the app's settings say which c
 | 2026-11-28 | | 0.9.10 | | Android: with two DKs on the phone's USB cable, every connect asks which board, Board setup's second port included, and another board is busy while one is open (#348); the iPhone app only takes the number. 0.9.8 and 0.9.9 were skipped: the pull requests that had them took numbers after 0.9.10 |
 | 2026-11-28 | 2.31.5 | | | The rollout tick cancels, within a minute, any open golden promotion of a revoked release (#347, #344); revoking again answers 200 when it still cancelled something (#346) |
 | 2026-11-28 | 2.31.7 | | | A golden promotion a board has taken never reads as stopped: the revocation answers `revoke_incomplete`, the tick logs it as unconfirmed and Make golden names the boards (#376, part of #345) |
+| 2026-11-28 | | 0.9.13 | | Android: the classic Serial console's STATUS form offers the Bluetooth section, between certs and update, as firmware 1.19.4 lists the sections (#385); the iPhone app only takes the number. 0.9.11 and 0.9.12 were skipped: the pull requests that had them took numbers after 0.9.13 |
 | 2026-11-28 | 2.31.8 | | | The Serial page's STATUS offers the bluetooth section, all six of the nRF7002 DK's (#387); the tick warns about a board that had finished a promotion it cancels (#388) |
 
-The console's 2.18.0 to 2.28.0 and 2.31.0 to 2.31.3 are tagged `console-v<version>`, except 2.25.7 and 2.27.4, which have no tag (2.27.1 to 2.27.3 have no entry; 2.29.x and 2.30.x have no tags). The apps' 0.8.17 to 0.8.20, 0.9.2 to 0.9.7 and 0.9.10, and
+The console's 2.18.0 to 2.28.0 and 2.31.0 to 2.31.3 are tagged `console-v<version>`, except 2.25.7 and 2.27.4, which have no tag (2.27.1 to 2.27.3 have no entry; 2.29.x and 2.30.x have no tags, nor have 2.31.5, 2.31.7 and 2.31.8, not yet deployed). The apps' 0.8.17 to 0.8.20, 0.9.2 to 0.9.7, 0.9.10 and 0.9.13, and
 the desktop app's 0.1.1 to 0.1.21 have no tags (the app tags are `ios-v0.8.21`, `ios-v0.9.0`, `ios-v0.9.1` and the same for
 Android).
 
@@ -99,7 +100,7 @@ it: replay its commits onto a new branch from `main` and open a new pull request
    push is also the deploy: Actions runs `cloud/deploy.sh` for it.
 4. For a GitHub Release, `scripts/release/notes.sh <from> <to> <area>` writes the notes from the commits between two tags.
 
-Every version listed in a changelog with a commit should have its tag; most of the apps' 0.8.9 to 0.8.22, their 0.9.2 to 0.9.7 and 0.9.10, and the desktop
+Every version listed in a changelog with a commit should have its tag; most of the apps' 0.8.9 to 0.8.22, their 0.9.2 to 0.9.7, 0.9.10 and 0.9.13, and the desktop
 app's 0.1.1 to 0.1.21 have none, and nor has the Mac app. The firmware's 1.14.1 to 1.15.0, 1.18.0, 1.19.2 and 1.19.3 are tagged.
 
 **Console tags are deploy tags.** Pushing `console-v<version>` starts the Deploy console workflow, which deploys that commit
