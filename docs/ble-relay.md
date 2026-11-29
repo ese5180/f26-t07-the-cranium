@@ -256,7 +256,7 @@ windows show a new passkey on the serial console for each pairing, until a new o
 
 ## The apps
 
-The iPhone and Android apps have the same relay (draft #363, paired with this one):
+The iPhone and Android apps have the same relay (draft #373, paired with this one; it replaces #363):
 
 - `RelayProtocol` (frames, a streaming reader, the host check) and `RelayPump` (the state machine and the
   bounded pipe), with no Bluetooth or sockets in them, tested with a fake channel and a fake socket.
