@@ -629,7 +629,9 @@ class TestPiLink(Scenario):
         self.assertTrue(pi.send('{"t":"hb","n":2}'))
 
     def needs(self, version, level="delta"):
-        if PI_LEVEL != level or built_version() < version:
+        # By what the simulator was built with, not the number: a Pi branch rebuilt on main can take a
+        # number above 1.20.2 without pi_os.c (#321 as 1.22.1 fails these).
+        if PI_LEVEL != level or "file" not in self.sim.state()["pi"]:
             self.skipTest(f"the Pi link of firmware {'.'.join(map(str, version))} with {level}")
 
     def test_no_file_is_offered_on_a_new_card(self):
@@ -691,7 +693,8 @@ class TestPiUpdates(Scenario):
         return module
 
     def needs(self, version):
-        if built_version() < version:
+        # By what the simulator was built with (the state's file area), not the number: see TestPiLink.
+        if "file" not in self.sim.state()["pi"]:
             self.skipTest(f"the Pi link of firmware {'.'.join(map(str, version))}")
 
     def refused(self, ask):
@@ -831,6 +834,9 @@ class TestPiUpdates(Scenario):
         self.assertEqual((info["state"], info["generation"], info["size"], info["sha256"]),
                          (FILE_OFFERED, reply["generation"], len(data), hashlib.sha256(data).digest()))
         self.assertEqual((info["version"], info["from"]), ("1.1.0", "1.0.0"))
+        # FILE_READ's own bounds: more than a frame carries, and past the file's end.
+        self.assertEqual(self.refused(lambda: self.pi.file_read(0, READ_MAX + 1)), BAD_REQUEST)
+        self.assertEqual(self.refused(lambda: self.pi.file_read(len(data) - 10, 16)), OUT_OF_RANGE)
 
         transport = SimTransport(self.sim, flip_every=13)
         messages = pi_os_sim.MessageSender(transport)
@@ -857,7 +863,8 @@ class TestPiUpdates(Scenario):
         self.assertEqual((file["result"], file["read"], file["watch"]), ("refused", 0, "failed"))
         self.assertTrue(file["reason"].startswith("a delta from 1.0.0"), file["reason"])
 
-    def test_after_a_restart_the_file_is_held_and_not_read(self):
+    def test_after_a_restart_with_no_job_the_file_is_held_and_not_read(self):
+        # Until pi_delta_ota.c takes the job again and offers it again, which a board does and this does not.
         self.needs((1, 20, 2))
         _, reply = self.os_update()
         self.sim.ok("reset")
@@ -870,7 +877,7 @@ class TestPiUpdates(Scenario):
         self.assertEqual(self.refused(lambda: self.pi.file_read(0, 64)), NO_IMAGE)
 
     def test_a_file_that_is_not_the_jobs_is_never_offered(self):
-        # Read back twice with another SHA-256 than the job's: nothing of it counts, and the Pi is told
+        # Read back with another SHA-256 than the job's: nothing of it counts, and the Pi is told
         # it is still to come (DOWNLOADING), as pi_os.c leaves it for the job's next try.
         self.needs((1, 20, 2))
         _, reply = self.os_update(sha256="00" * 32)
@@ -901,6 +908,9 @@ class TestOwnDiagnostics(Scenario):
         super().setUp()
         reply = self.sim.send("own", op="record")
         if not reply["ok"]:
+            # Never a silent skip on a firmware that has them (the Makefile's SIM_OWN looks for own_crash.c).
+            self.assertFalse(os.path.isdir(os.path.join(FIRMWARE_SRC, "own")),
+                             "the firmware has src/own/, but the simulator was built without it")
             self.skipTest("this simulator is not built with our own diagnostics (src/own/)")
 
     def offline(self):
@@ -955,7 +965,9 @@ class TestOwnDiagnostics(Scenario):
         self.assertEqual(crash["boot"], 1)
         self.assertEqual(crash["v"], (1 << 24) | (22 << 16))
         self.assertEqual(crash["why"], 4)  # a usage fault
-        self.assertNotIn("lost", crash)
+        # From firmware 1.22.0 "lost" goes every time, 0 too, as AWS IoT merges a shadow update key by key
+        # (review of #401); before, only when it is not 0.
+        self.assertEqual(crash.get("lost", 0), 0)
         pc, lr, sp, psr, cfsr, far, f0, f1, f2, f3 = crash["r"]
         self.assertEqual((pc, lr, cfsr, far), (0x10080, 0x10101, 0x10000, 0))
         self.assertEqual(psr, 0x21000000)
@@ -1001,7 +1013,7 @@ class TestOwnDiagnostics(Scenario):
         self.assertFalse(first["acked"])
         self.assertFalse(self.record()["sent"])
         landed = sim.cloud("shadow")["shadow"]["reported"]["crash"]
-        self.assertNotIn("lost", landed)
+        self.assertEqual(landed.get("lost", 0), 0)
 
         sim.ok("wifi", up=False)
         sim.run(2)
