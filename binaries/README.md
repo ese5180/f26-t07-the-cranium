@@ -49,11 +49,11 @@ A published release on [GitHub](https://github.com/ese5180/f26-t07-the-cranium/r
 image, its `latest.json` and `SHA256SUMS`, made by whoever holds the signing key with
 `scripts/release/github-release.sh`. Firmware 1.19.2 and 1.19.3 were published this way on 2026-11-16 (`v1.19.2`,
 `v1.19.3`), each with its signed image, `latest.json` and `SHA256SUMS`; the firmware's other releases are on the
-console only. Its git tags mark their source: `v<version>` from 1.19.2, `firmware-v<version>` up to 1.18.0. A board and the
-console take such an image like one from this folder. To fetch one, for example `v1.7.0`:
+console, and up to 1.15.0 in this folder too. Its git tags mark their source: `v<version>` from 1.19.2, `firmware-v<version>`
+up to 1.18.0. A board and the console take such an image like one from this folder. To fetch one, for example `v1.19.3`:
 
 ```sh
-gh release download v1.7.0 --dir release && cd release && shasum -a 256 -c SHA256SUMS
+gh release download v1.19.3 --dir release && cd release && shasum -a 256 -c SHA256SUMS
 ```
 
 The artifacts of the workflow runs in the Actions tab (until 2026-11-21: Actions is off now, and

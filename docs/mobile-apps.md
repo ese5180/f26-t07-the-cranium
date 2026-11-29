@@ -1052,7 +1052,7 @@ can still go to TestFlight with an App Store Connect API key kept in `~/.cranium
 Android app is a signed APK, published on the console's Apps page by `apps/android/build-release.sh` (above) for the
 team to download. A published build of each app is also in git, in `apps/dist/` with `SHA256SUMS`, byte for byte what
 the console served (`apps/fetch-builds.sh`; [`apps/README.md`](../apps/README.md)): the phone apps' 0.8.16. Versions
-0.9.0 and 0.9.1 were published by the release workflow and never fetched into git, and no later version has a release
+0.8.21, 0.9.0 and 0.9.1 were published by the release workflow and never fetched into git, and no later version has a release
 tag. Those builds hold the
 configuration above: the console's address and its public client and pool IDs, which the console's own website serves
 to every visitor, and no password, key or token. Local builds stay out of git.

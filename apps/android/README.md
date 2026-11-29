@@ -267,7 +267,7 @@ USB host.
 The APK holds the console URL, the login domain, the client ID and the user pool of the account it
 was built for: no password, key or token, and nothing the console's own website does not serve to
 every visitor. Git ignores `*.apk` and `apps/dist/` for local builds; the build committed there, on purpose, by
-`apps/fetch-builds.sh`, byte for byte what the console served, is 0.8.16: 0.9.0 and 0.9.1 were published by the release
+`apps/fetch-builds.sh`, byte for byte what the console served, is 0.8.16: 0.8.21, 0.9.0 and 0.9.1 were published by the release
 workflow and never fetched into git, and no later version has a release tag. Never
 commit `apps/config/cranium.json`, the keystore or its passwords.
 

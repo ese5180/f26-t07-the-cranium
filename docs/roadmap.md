@@ -80,13 +80,14 @@ Open pull requests, in review; none of it is on `main` yet.
 - **Raspberry Pi updates, the board's side** (drafts #321, #322 and #323): the nRF7002 DK passes on only the changed blocks
   of a Pi image (firmware 1.20.0), sends each track the Pi plays as a play (1.20.1), and Demetrius's tryboot design
   (1.20.2), on top of his Pi link over SPI (#58), which is open for review.
-- **A Bluetooth relay for the cloud connection** (drafts #324 and #353): a board with no Wi-Fi for a minute carries its
-  own TLS connection to its own endpoint through a paired phone (firmware 1.21.0, and the apps).
+- **A Bluetooth relay for the cloud connection** (drafts #362 and #363, which replaced #324 and #353): a board with no
+  Wi-Fi for a minute carries its own TLS connection to its own endpoint through a paired phone (firmware 1.21.0, and the
+  apps).
 - **Our own Memfault, stage 3** (draft #342): coredumps and heartbeats read by the console.
-- **Firmware 1.19.4** (draft #330): HELP on the nRF7002 DK lists every STATUS section.
+- **Firmware 1.19.4** (#357, which replaced draft #330): HELP on the nRF7002 DK lists every STATUS section.
 - **The release flow** (#339): `main` holds reviewed work and a `prod` branch what is live.
-- **Mac app 0.4.2 and desktop app 0.1.21** (#341): Board setup reaches the board that was chosen when two are on the
-  cable.
+- **Mac app 0.4.2 and desktop app 0.1.21** (#360, which replaced #341): Board setup reaches the board that was chosen
+  when two are on the cable.
 - **Board setup and the Bluetooth update on a real board, in the Mac and desktop apps** (#220).
 - **Adam's CRANIUM Mix app import** (#272) is under review and not on main.
 

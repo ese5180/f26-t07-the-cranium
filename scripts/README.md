@@ -78,7 +78,7 @@ Setting up a blank board is `scripts/board/new-board.sh`, and by hand [`docs/new
 
 | Folder | What's in it | In git? |
 | --- | --- | --- |
-| `binaries/` | Every build's signed image, and `latest.*` pointing at the newest | Yes: the signed images and their records; only `latest.*` is ignored |
+| `binaries/` | Every build's signed image, and `latest.*` pointing at the newest | Yes, up to 1.15.0: the signed images and their records (later ones are on the console); only `latest.*` is ignored |
 | `binaries/golden/` | The frozen golden image. Irreplaceable: see `binaries/README.md` | Yes (`cranium-1.5.0-0.signed.bin`) |
 | `build/` | The last build's working files, and `last-build.log` | No |
 | `build-bench/` | Test images and their builds | No |

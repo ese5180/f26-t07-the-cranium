@@ -472,7 +472,7 @@ Both read an event log that AWS IoT feeds as the boards report.
   board ── shadow report ──▶ AWS IoT ── rule: $aws/things/+/shadow/update/documents ──┐
         ── MQTT connect / disconnect ──▶ AWS IoT ── rule: $aws/events/presence/+/+ ───┤
         ── console line (1.12.0) ──▶ AWS IoT ── rule: cranium/+/events ──────────────┤
-        ── session (2.23.0) ──▶ AWS IoT ── rule: cranium/+/session ──────────────────┤
+        ── session (1.18.0) ──▶ AWS IoT ── rule: cranium/+/session ──────────────────┤
                                                                                       ▼
             console API ◀── Query ── DynamoDB events table ◀── PutItem ── recorder (Lambda)
 ```
