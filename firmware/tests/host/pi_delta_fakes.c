@@ -74,11 +74,25 @@ static bool disk_present(void *ctx)
 	return !disk->absent;
 }
 
+static bool disk_lock_within(void *ctx, uint32_t wait_ms)
+{
+	struct fake_disk *disk = ctx;
+
+	(void)wait_ms;
+	disk->lock_waits++;
+	if (disk->held) {
+		disk->lock_timeouts++;
+		return false;
+	}
+	return true;
+}
+
 const struct pi_disk_ops fake_disk_ops = {
 	.read = disk_read,
 	.write = disk_write,
 	.open = disk_open,
 	.present = disk_present,
+	.lock_within = disk_lock_within,
 };
 
 void fake_disk_create(struct fake_disk *disk, uint64_t sectors)

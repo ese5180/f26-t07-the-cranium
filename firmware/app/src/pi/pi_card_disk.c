@@ -94,6 +94,12 @@ int pi_card_disk_lock_within(int32_t wait_ms)
 	return k_mutex_lock(&card_lock, K_MSEC(wait_ms));
 }
 
+static bool card_lock_within(void *ctx, uint32_t wait_ms)
+{
+	ARG_UNUSED(ctx);
+	return pi_card_disk_lock_within((int32_t)wait_ms) == 0;
+}
+
 const struct pi_disk_ops pi_card_disk_ops = {
 	.read = card_read,
 	.write = card_write,
@@ -101,6 +107,7 @@ const struct pi_disk_ops pi_card_disk_ops = {
 	.present = card_present,
 	.lock = card_lock_take,
 	.unlock = card_lock_give,
+	.lock_within = card_lock_within,
 };
 
 int pi_card_disk_init(void)

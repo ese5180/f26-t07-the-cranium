@@ -6,6 +6,8 @@
 
 #include <string.h>
 
+#include "pi_os.h"
+
 void pi_dlink_init(struct pi_dlink *link, struct pi_card *card)
 {
 	memset(link, 0, sizeof(*link));
@@ -66,7 +68,7 @@ static uint8_t file_state(const struct pi_dlink *link)
 
 static bool file_request(uint8_t type)
 {
-	return type >= PI_DLINK_FILE_INFO && type <= PI_DLINK_OS_STATUS;
+	return type >= PI_DLINK_FILE_INFO && type <= PI_DLINK_RESULT;
 }
 
 static size_t answer_error(struct pi_dlink *link, uint8_t *tx, const struct pi_rx *rx,
@@ -390,7 +392,7 @@ static uint8_t file_read(struct pi_dlink *link, const uint8_t *req, uint8_t *p, 
 	return PI_DLINK_OK;
 }
 
-/* The answer to RESULT and OS_STATUS: the file's generation and state, and whether it was kept. */
+/* The answer to RESULT: the file's generation and state, and whether it was kept. */
 static void ack(const struct pi_dlink *link, uint8_t *p, uint8_t taken)
 {
 	bool open = card_open(link);
@@ -456,43 +458,29 @@ static uint8_t file_result(struct pi_dlink *link, const struct pi_frame *request
 	return PI_DLINK_OK;
 }
 
-static bool slot_valid(uint8_t slot)
+/* The Pi's last status message into the card's record, under the card's lock. */
+static void keep_status(struct pi_dlink *link)
 {
-	return slot == 0 || slot == 'a' || slot == 'b';
+	if (link->os_waiting) {
+		link->card->os = link->os;
+		link->os_waiting = false;
+	}
 }
 
-/* OS_STATUS: kept in RAM for the heartbeat and the job, with a card in the slot or not. */
-static uint8_t os_status(struct pi_dlink *link, const struct pi_frame *request, uint8_t *p)
+/*
+ * The card was busy for PI_DLINK_CARD_WAIT_MS: ERROR 5, with state and generation 0, as nothing
+ * of the card may be read without its lock. The Pi asks again.
+ */
+static size_t answer_busy(struct pi_dlink *link, uint8_t *tx, const struct pi_rx *rx,
+			  const struct pi_frame *request)
 {
-	const uint8_t *req = request->payload;
-	struct pi_os_status *os;
-	char version[PI_VERSION_MAX + 1];
+	uint8_t *p = payload_of(tx);
 
-	if (request->length != PI_DLINK_OS_STATUS_SIZE || !slot_valid(req[0]) ||
-	    !slot_valid(req[1]) || req[2] > 1 || req[3] >= PI_OS_RESULT_COUNT) {
-		return PI_DLINK_BAD_REQUEST;
-	}
-	if (link->card == NULL) {
-		/* Not set up yet, at the board's start: the Pi sends it again. */
-		return PI_DLINK_CARD;
-	}
-	memcpy(version, req + 4, sizeof(version));
-	/* Anything but a version (1 to 31 of A-Z a-z 0-9 . _ + -, then zeros) is kept as not known. */
-	if (!pi_version_valid(version, sizeof(version))) {
-		memset(version, 0, sizeof(version));
-	}
-	os = &link->card->os;
-	os->known = true;
-	os->slot = req[0];
-	/*
-	 * On trial while the slot it runs is not the one it boots by default: `cranium-update status`
-	 * says trial for the whole boot that tryboot started, also once `confirm` has kept that slot.
-	 */
-	os->trial = req[2] != 0 && (req[1] == 0 || req[1] != req[0]) ? 1 : 0;
-	os->last = req[3];
-	memcpy(os->version, version, sizeof(version));
-	ack(link, p, 1);
-	return PI_DLINK_OK;
+	link->errors++;
+	memset(p, 0, 12);
+	p[0] = PI_DLINK_UPDATING;
+	p[8] = request->type;
+	return seal(tx, PI_DLINK_ERROR, rx, request, 12);
 }
 
 /* A delta request's answer, or ERROR. */
@@ -505,7 +493,11 @@ static size_t answer_request(struct pi_dlink *link, const struct pi_rx *rx,
 	size_t written;
 
 	if (link->card != NULL) {
-		pi_card_lock(link->card);
+		/* Not for longer: READY is low until the answer is armed, and the Pi waits 0.5 s. */
+		if (!pi_card_lock_within(link->card, PI_DLINK_CARD_WAIT_MS)) {
+			return answer_busy(link, tx, rx, request);
+		}
+		keep_status(link);
 	}
 	switch (request->type) {
 	case PI_DLINK_INFO:
@@ -544,10 +536,6 @@ static size_t answer_request(struct pi_dlink *link, const struct pi_rx *rx,
 		code = file_result(link, request, p);
 		length = PI_DLINK_ACK_SIZE;
 		break;
-	case PI_DLINK_OS_STATUS:
-		code = os_status(link, request, p);
-		length = PI_DLINK_ACK_SIZE;
-		break;
 	default:
 		code = PI_DLINK_UNKNOWN_TYPE;
 		break;
@@ -572,4 +560,22 @@ size_t pi_dlink_answer(struct pi_dlink *link, const struct pi_rx *rx, enum pi_rx
 		return pi_rx_status(rx, tx, size);
 	}
 	return answer_request(link, rx, frame, tx);
+}
+
+bool pi_dlink_message(struct pi_dlink *link, const uint8_t *text, size_t length)
+{
+	struct pi_os_status os;
+	bool status = pi_os_status_parse(text, length, &os);
+
+	if (status) {
+		link->os = os;
+		link->os_waiting = true;
+	}
+	/* A status kept from before goes too, now that the card may be free (one left by a busy card). */
+	if (link->os_waiting && link->card != NULL &&
+	    pi_card_lock_within(link->card, PI_DLINK_CARD_WAIT_MS)) {
+		keep_status(link);
+		pi_card_unlock(link->card);
+	}
+	return status;
 }

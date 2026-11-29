@@ -7,7 +7,8 @@
  * its SD card (pi_delta_fmt.h), resuming after a power cut or a lost connection, reads it back and
  * checks its SHA-256, and only then offers it to the Pi. The Pi takes it over its link (pi_dlink.c:
  * FILE_INFO and FILE_READ), applies it into its spare slot, boots it once on trial, and says how it
- * went (RESULT); it also says what it runs (OS_STATUS). The job ends with the Pi's result.
+ * went (RESULT); it also says what it runs, in a message on the link (pi_os_status_parse()). The job
+ * ends with the Pi's result.
  *
  * Next to the delta updates of pi_delta.c, on the same card, link, thread and downloader. Plain C:
  * the network and the card come in as operations, so that all of it runs on the host
@@ -113,6 +114,30 @@ enum pi_os_watch {
 
 /* The Pi said, in its last status, that it runs this version and not on trial. */
 bool pi_os_pi_runs(const struct pi_card *card, const char *version);
+
+/*
+ * The type of the Pi's status message. docs/pi-tryboot.md (feature/tryboot, phase 2, Pi item 3) asks
+ * for a new message type beside np and hb; its name is the Pi side's to pick, and "os" stands in for
+ * it until it does.
+ */
+#define PI_OS_STATUS_TYPE "os"
+
+/*
+ * The Pi's status message: the JSON line `cranium-update status` prints (cranium_ota.py status()),
+ * with "t" first, as the Pi's other messages start:
+ *
+ *   {"t":"os","default":"a","last":{"result":"confirmed","version":"1.1.0",...},"pending":null,
+ *    "slot":"b","trial":true,"version":"1.1.0"}
+ *
+ * True, with out filled, for a status of the Pi: "slot" 'a' or 'b', "trial" true or false, and
+ * "default" 'a', 'b' or null. The Pi is on trial while the slot it runs is not its default one
+ * (`status` says trial for the whole boot that tryboot started, also once `confirm` has kept the
+ * slot). "last" is its last result: his "confirmed" and "rolled back" (with a space) are
+ * PI_OS_CONFIRMED and PI_OS_ROLLED_BACK, anything else or null PI_OS_NONE. A "version" that is not
+ * one (pi_os_version_valid()), or null, is kept as "". False for any other message, and for a
+ * status that is not whole.
+ */
+bool pi_os_status_parse(const uint8_t *text, size_t length, struct pi_os_status *out);
 
 /*
  * Under the card's lock: where a job that offered `generation` of its file stands. Succeeded when

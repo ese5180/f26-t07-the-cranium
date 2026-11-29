@@ -26,7 +26,8 @@
  *       Be the board's end of the Pi's link, as pi_link.c is: each 512 bytes on stdin is what the
  *       Pi clocked in during a transfer; for each, the 512 bytes the board clocked out during it go
  *       to stdout (the answer it had armed, then 0xff), and then it takes what came in. DATA and POLL
- *       go to the message link's receiver (pi_rx.c), delta and OS requests to pi_dlink.c. With
+ *       go to the message link's receiver (pi_rx.c), delta and OS requests to pi_dlink.c, and a
+ *       delivered message to pi_dlink_message() (the Pi's status, {"t":"os",...}). With
  *       --offer, the file the card holds is offered to the Pi, as a "pi_os" job offers it once it is
  *       checked. At the end, one line of counts on stderr, then one of the file and of what the Pi
  *       said (its status, and its result, whose reason ends the line); the card, with what the
@@ -359,6 +360,11 @@ static int serve(int argc, char **argv)
 		fflush(stdout);
 		result = pi_rx_handle(&link_rx, rx, sizeof(rx), &frame);
 		memset(tx, 0xff, sizeof(tx));
+		if (result == PI_RX_DELIVER) {
+			/* As pi_link.c: cleaned, then the Pi's status, if it is one, to pi_dlink.c. */
+			pi_rx_clean_text((uint8_t *)frame.payload, frame.length);
+			(void)pi_dlink_message(&link, frame.payload, frame.length);
+		}
 		(void)pi_dlink_answer(&link, &link_rx, result, &frame, tx, sizeof(tx));
 	}
 	fprintf(stderr,

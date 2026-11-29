@@ -27,6 +27,10 @@
  * so the Pi never takes a half-written mirror. Each answer carries the generation, which goes up
  * with every finished update: a Pi that sees it change starts again.
  *
+ * The board waits at most PI_DLINK_CARD_WAIT_MS for the card, which the update's thread may be
+ * writing: READY stays low while it waits, and the Pi waits 0.5 s for READY (pi/cranium_link.py's
+ * READY_TIMEOUT). Past that it answers ERROR 5 with state and generation 0, and the Pi asks again.
+ *
  * Plain C over pi_card.h and pi_rx.h: the SPI peripheral, READY and the work queue are in
  * pi_link.c. Tested on the host (test_pi_delta.c) and driven by tools/pi_delta_sim.py through
  * pi_delta_harness.c.
@@ -60,13 +64,14 @@ enum pi_dlink_type {
 	 *                                       length bytes (1 to 480) of the file, while offered
 	 *   0x22 RESULT     code u8, n u8, generation u32, version, reason (n bytes)
 	 *                                       what the Pi did with that generation of the file
-	 *   0x23 OS_STATUS  slot, default, trial, last, version, last version
-	 *                                       what the Pi runs (cranium-update status)
+	 *
+	 * These are the three request types docs/pi-tryboot.md (feature/tryboot, phase 2, Pi item 2)
+	 * asks for. What the Pi runs is not a request: it is a message, as that doc's item 3 asks, the
+	 * line `cranium-update status` prints, which pi_dlink_message() takes (pi_os.h).
 	 */
 	PI_DLINK_FILE_INFO = 0x20,
 	PI_DLINK_FILE_READ = 0x21,
 	PI_DLINK_RESULT = 0x22,
-	PI_DLINK_OS_STATUS = 0x23,
 	/* The answers: the request's type | PI_DLINK_ANSWER. */
 	PI_DLINK_ANSWER = 0x80,
 	PI_DLINK_ERROR = 0xff,
@@ -91,9 +96,10 @@ enum pi_dlink_file_state {
  */
 #define PI_DLINK_RESULT_HEAD    40u
 #define PI_DLINK_REASON_MAX     255u
-#define PI_DLINK_OS_STATUS_SIZE 68u
-/* The answers to RESULT and OS_STATUS. */
+/* The answer to RESULT. */
 #define PI_DLINK_ACK_SIZE       8u
+/* The most the link waits for the card before it answers ERROR 5 (well within the Pi's 0.5 s). */
+#define PI_DLINK_CARD_WAIT_MS   150u
 
 enum pi_dlink_code {
 	PI_DLINK_OK = 0,
@@ -107,7 +113,10 @@ enum pi_dlink_code {
 	PI_DLINK_UNKNOWN_TYPE = 3,
 	/* The card holds no image. */
 	PI_DLINK_NO_IMAGE = 4,
-	/* The mirror is being written: ask INFO until it says ready. */
+	/*
+	 * The mirror is being written: ask INFO until it says ready. With state and generation 0: the
+	 * card was busy for PI_DLINK_CARD_WAIT_MS (the update's thread writing it): ask again.
+	 */
 	PI_DLINK_UPDATING = 5,
 	/* A block, an offset or an index past the end. */
 	PI_DLINK_OUT_OF_RANGE = 6,
@@ -150,6 +159,9 @@ struct pi_dlink {
 	/* Counts, for STATUS|pi and the tests: requests answered, and refused with ERROR. */
 	uint32_t answered;
 	uint32_t errors;
+	/* The Pi's last status message, until it is in the card's record (pi_dlink_message()). */
+	struct pi_os_status os;
+	bool os_waiting;
 };
 
 /* card may be NULL: then every request is answered as with no card in the slot. */
@@ -163,5 +175,13 @@ void pi_dlink_init(struct pi_dlink *link, struct pi_card *card);
  */
 size_t pi_dlink_answer(struct pi_dlink *link, const struct pi_rx *rx, enum pi_rx_result result,
 		       const struct pi_frame *frame, uint8_t *tx, size_t size);
+
+/*
+ * A message the link delivered (PI_RX_DELIVER), as pi_rx_clean_text() left it. The Pi's status
+ * ({"t":"os",...}, pi_os_status_parse()) is kept, and goes into the card's record (card->os) as soon
+ * as the card's lock comes within PI_DLINK_CARD_WAIT_MS: now, at the next message, or at the next
+ * request. Anything else is not for this. True if it was the Pi's status.
+ */
+bool pi_dlink_message(struct pi_dlink *link, const uint8_t *text, size_t length);
 
 #endif /* PI_DLINK_H_ */

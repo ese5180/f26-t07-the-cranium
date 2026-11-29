@@ -146,10 +146,10 @@ PI_DELTA_OTA_DEFINES := -DCONFIG_APP_PI_DELTA=1 -DCONFIG_APP_PI_DELTA_MAX_BLOCKS
 	-DCONFIG_APP_PI_DELTA_STACK_SIZE=5120 -DCONFIG_APP_PI_DELTA_PRIORITY=10 \
 	-DCONFIG_APP_DOWNLOAD_SEC_TAG=202 -DCONFIG_APP_LOG_LEVEL=0
 $(BUILD)/pi_delta_ota_tests: test_pi_delta_ota.c $(SRC)/pi/pi_delta_ota.c pi_delta_fakes.c $(PI_DELTA_SOURCES) \
-		$(PI_DELTA_HEADERS) stubs/zephyr/net/socket.h stubs/host_ota.h
+		$(PI_DELTA_HEADERS) stubs/zephyr/net/socket.h stubs/host_ota.h $(BUILD)/cJSON.o
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARNINGS) $(PI_DELTA_OTA_DEFINES) -o $@ test_pi_delta_ota.c pi_delta_fakes.c \
-		$(PI_DELTA_SOURCES)
+		$(PI_DELTA_SOURCES) $(BUILD)/cJSON.o -lm
 # The Pi message link's receiver (src/pi/pi_rx.c, docs/pi-link.md) sorting frames by type, as every build
 # without Pi delta updates has it, and with them, where their requests go to pi_dlink.c and everything else
 # stays as it was. (pi_rx_tests, above, is #58's test of the text in a message.)
@@ -171,10 +171,11 @@ TINYCRYPT_OBJECTS := $(patsubst $(TINYCRYPT)/source/%.c,$(BUILD)/tinycrypt/%.o,$
 $(BUILD)/tinycrypt/%.o: $(TINYCRYPT)/source/%.c
 	@mkdir -p $(BUILD)/tinycrypt
 	$(CC) $(CFLAGS) -I$(TINYCRYPT)/include -c -o $@ $<
-$(BUILD)/pi_delta_harness: pi_delta_harness.c pi_delta_fakes.c $(PI_DELTA_SOURCES) $(PI_DELTA_HEADERS) $(TINYCRYPT_OBJECTS)
+$(BUILD)/pi_delta_harness: pi_delta_harness.c pi_delta_fakes.c $(PI_DELTA_SOURCES) $(PI_DELTA_HEADERS) $(TINYCRYPT_OBJECTS) \
+		$(BUILD)/cJSON.o
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARNINGS) -DCONFIG_APP_PI_DELTA=1 -I$(TINYCRYPT)/include -o $@ pi_delta_harness.c \
-		pi_delta_fakes.c $(PI_DELTA_SOURCES) $(TINYCRYPT_OBJECTS)
+		pi_delta_fakes.c $(PI_DELTA_SOURCES) $(TINYCRYPT_OBJECTS) $(BUILD)/cJSON.o -lm
 
 $(BUILD)/host_tests: test_main.c $(SRC)/ota/ota_job.c $(SRC)/ota/ota_outcome.c $(SRC)/ota/version.c $(BUILD)/cJSON.o
 	$(CC) $(CFLAGS) $(WARNINGS) -o $@ $^ -lm

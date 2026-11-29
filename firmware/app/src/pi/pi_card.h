@@ -32,6 +32,11 @@ struct pi_disk_ops {
 	/* Around every use of the card, from either side. NULL on the host. */
 	void (*lock)(void *ctx);
 	void (*unlock)(void *ctx);
+	/*
+	 * The same lock, for the Pi's link, which must not hold READY low for long: true with it taken,
+	 * false if another thread still holds it after wait_ms. NULL: lock() is used, and never fails.
+	 */
+	bool (*lock_within)(void *ctx, uint32_t wait_ms);
 };
 
 struct pi_card {
@@ -72,8 +77,9 @@ struct pi_card {
 		char reason[PI_OS_REASON_MAX + 1];
 	} file;
 	/*
-	 * What the Pi last said about itself (OS_STATUS): kept here because the link and the reports
-	 * share the card's lock. Not the card's: an open or a close leaves it as it is.
+	 * What the Pi last said about itself (its status message, pi_os_status_parse()): kept here
+	 * because the link and the reports share the card's lock. Not the card's: an open or a close
+	 * leaves it as it is.
 	 */
 	struct pi_os_status {
 		bool known;
@@ -151,6 +157,16 @@ static inline void pi_card_unlock(struct pi_card *card)
 	if (card->ops->unlock != NULL) {
 		card->ops->unlock(card->ctx);
 	}
+}
+
+/* The card's lock if it comes within wait_ms: true with it taken (pi_card_unlock() then). */
+static inline bool pi_card_lock_within(struct pi_card *card, uint32_t wait_ms)
+{
+	if (card->ops->lock_within != NULL) {
+		return card->ops->lock_within(card->ctx, wait_ms);
+	}
+	pi_card_lock(card);
+	return true;
 }
 
 #endif /* PI_CARD_H_ */
