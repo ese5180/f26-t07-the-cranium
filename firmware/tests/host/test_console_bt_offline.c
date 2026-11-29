@@ -5,7 +5,8 @@
  * the board has, HELP lists all of it with every STATUS section, every change is an event for the
  * cloud without the passkey, and a factory reset takes the passkey with everything else. The console's
  * code runs as it is, against the fake board in console_fakes.c and a fake of src/bt/bt_passkey.c and
- * bt_offline.c.
+ * bt_offline.c. This file includes src/console_cmd.c, to get at HELP's row (help_row()), which it keeps
+ * static.
  */
 
 #include <errno.h>
@@ -21,6 +22,8 @@
 #include "console_fakes.h"
 #include "device.h"
 #include "identity.h"
+
+#include "console_cmd.c"
 
 static int failed_checks;
 static int checks;
@@ -312,25 +315,43 @@ static void test_status_bluetooth_says_what_the_board_has(void)
 	CHECK(strstr(final_line(), " bluetooth") != NULL);
 }
 
-static void test_help_lists_what_this_board_has(void)
+/*
+ * STATUS's arguments as HELP has to show them, "[<device or ... or update>]": the sections STATUS names
+ * when asked for one it lacks, in its order, and then more, if not NULL.
+ */
+static void status_arguments(char *out, size_t size, const char *more)
 {
 	static const char unknown[] = "ERR unknown section, use one of: ";
 	char sections[128] = "";
-	char usage[160] = "[<";
 
-	operating_board();
-
-	/* The sections STATUS has here, in its order: the ones it names when asked for one it lacks. */
 	command("STATUS|nothing");
 	CHECK(strncmp(final_line(), unknown, strlen(unknown)) == 0);
 	if (strncmp(final_line(), unknown, strlen(unknown)) == 0) {
 		snprintf(sections, sizeof(sections), "%s", final_line() + strlen(unknown));
 	}
+
+	snprintf(out, size, "[<");
 	for (char *name = strtok(sections, " "); name != NULL; name = strtok(NULL, " ")) {
-		strncat(usage, usage[2] != '\0' ? " or " : "", sizeof(usage) - strlen(usage) - 1);
-		strncat(usage, name, sizeof(usage) - strlen(usage) - 1);
+		strncat(out, out[2] != '\0' ? " or " : "", size - strlen(out) - 1);
+		strncat(out, name, size - strlen(out) - 1);
 	}
-	strncat(usage, ">]", sizeof(usage) - strlen(usage) - 1);
+	if (more != NULL) {
+		strncat(out, " or ", size - strlen(out) - 1);
+		strncat(out, more, size - strlen(out) - 1);
+	}
+	strncat(out, ">]", size - strlen(out) - 1);
+}
+
+static void test_help_lists_what_this_board_has(void)
+{
+	char usage[160];
+	size_t count;
+	const struct console_command *table = console_cmd_table(&count);
+
+	operating_board();
+
+	/* The sections STATUS has here, in its order. */
+	status_arguments(usage, sizeof(usage), NULL);
 
 	command("HELP");
 	CHECK_TEXT(final_line(), "OK");
@@ -343,6 +364,52 @@ static void test_help_lists_what_this_board_has(void)
 	CHECK_TEXT(help_arguments_of("STATUS"), usage);
 	CHECK(strstr(help_arguments_of("STATUS"), "certs") != NULL);
 	CHECK(strstr(help_arguments_of("STATUS"), "bluetooth") != NULL);
+
+	/* Every row has its arguments whole, as the nRF7002 DK ships (test_console.c has the plain build). */
+	for (size_t i = 0; i < count; i++) {
+		const char *rest = table[i].usage + strlen(table[i].name);
+		char expected[160];
+
+		if (rest[0] == '[') {
+			snprintf(expected, sizeof(expected), "[%s", rest + 2);
+		} else {
+			snprintf(expected, sizeof(expected), "%s", rest[0] == '|' ? rest + 1 : rest);
+		}
+		CHECK_TEXT(help_arguments_of(table[i].name), expected);
+	}
+}
+
+/*
+ * A section more still fits STATUS's row in HELP: the Pi link adds " or pi" to the nRF7002 DK's
+ * sections, which makes 65 characters. Up to 1.19.5 HELP put optional arguments together in 64 bytes,
+ * so that row lost its last two characters, ">]".
+ */
+static void test_help_has_room_for_one_more_status_section(void)
+{
+	const struct console_command *status = find_command("STATUS");
+	struct console_command longer;
+	char arguments[160];
+	char usage[170];
+
+	operating_board();
+	status_arguments(arguments, sizeof(arguments), "pi");
+	CHECK(strlen(arguments) >= 64);
+	CHECK(strlen(arguments) <= HELP_OPTIONAL_MAX);
+	snprintf(usage, sizeof(usage), "STATUS[|%s", arguments + 1);
+
+	CHECK(status != NULL);
+	if (status == NULL) {
+		return;
+	}
+	longer = *status;
+	longer.usage = usage;
+
+	/* HELP's header, which says where the columns are, then the row as the Pi branches will have it. */
+	fake_clear_log();
+	console_reply_line("  %-*s  %-*s  %s", HELP_COMMAND_WIDTH, "COMMAND", HELP_ARGS_WIDTH, "ARGUMENTS",
+			   "WHAT IT DOES");
+	help_row(&longer);
+	CHECK_TEXT(help_arguments_of("STATUS"), arguments);
 }
 
 static void test_bt_passkey_stores_it_and_never_shows_it(void)
@@ -503,6 +570,7 @@ int main(void)
 {
 	test_status_bluetooth_says_what_the_board_has();
 	test_help_lists_what_this_board_has();
+	test_help_has_room_for_one_more_status_section();
 	test_bt_passkey_stores_it_and_never_shows_it();
 	test_bt_passkey_refuses_what_is_not_a_passkey();
 	test_bt_passkey_waits_for_a_quiet_board();

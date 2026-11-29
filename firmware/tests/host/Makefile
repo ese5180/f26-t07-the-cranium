@@ -305,10 +305,12 @@ $(BUILD)/bt_ota_passkey_tests: test_bt_ota_passkey.c test_bt_ota.c $(SRC)/bt/bt_
 		$(SRC)/ota/version.c $(SRC)/ota/image_compat.c $(BUILD)/cJSON.o -lm
 
 # The console as every nRF7002 DK has it, with offline mode and the board's own passkey: BT_PASSKEY,
-# BT_OFFLINE|NEW, STATUS|bluetooth and a factory reset, against a fake of bt_passkey.c.
+# BT_OFFLINE|NEW, STATUS|bluetooth, HELP and a factory reset, against a fake of bt_passkey.c. The test
+# includes console_cmd.c, to get at HELP's row.
 $(BUILD)/console_bt_offline_tests: test_console_bt_offline.c $(CONSOLE_SOURCES) $(SRC)/policy/bt_passkey_policy.c \
 		$(BUILD)/base64.o $(CONSOLE_HEADERS)
-	$(CC) $(CFLAGS) $(WARNINGS) $(CONSOLE_DEFINES) $(PASSKEY_DEFINES) -DCONFIG_APP_BT_OFFLINE=1 -o $@ $(filter-out %.h,$^)
+	$(CC) $(CFLAGS) $(WARNINGS) $(CONSOLE_DEFINES) $(PASSKEY_DEFINES) -DCONFIG_APP_BT_OFFLINE=1 -o $@ \
+		$(filter-out %.h $(SRC)/console_cmd.c,$^)
 
 # bt_passkey.c, included by its test to get at its state, against a fake of TF-M's protected storage.
 $(BUILD)/bt_passkey_tests: test_bt_passkey.c $(SRC)/bt/bt_passkey.c $(SRC)/bt/bt_passkey.h $(SRC)/policy/bt_passkey_policy.c \

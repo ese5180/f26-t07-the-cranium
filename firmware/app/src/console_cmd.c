@@ -55,6 +55,12 @@
 #define HELP_WORDS_WIDTH   35
 #define HELP_WIDTH         (HELP_WORDS_AT + HELP_WORDS_WIDTH)
 
+/*
+ * The longest optional arguments HELP shows whole, as help_arguments() puts them together: "[<...>]".
+ * STATUS's on the nRF7002 DK take 59, and a section more, such as the Pi link's " or pi", has to fit.
+ */
+#define HELP_OPTIONAL_MAX 79
+
 /* What an on_main_guarded() function was not run for. No API here returns this. */
 #define REFUSED_BY_UPDATE (-EINPROGRESS)
 
@@ -1692,6 +1698,10 @@ static const struct console_command commands[] = {
 
 	{ "STATS", NULL, "STATS", "show state, id, firmware, wifi, uptime, memory, last reset",
 	  SECTION_STATUS, false, 0, 0, cmd_stats },
+	/*
+	 * The sections of status_sections, in its order. One that only some boards have goes into each row
+	 * whose board has it: every nRF7002 DK has the passkey, so not into an #elif after the first row.
+	 */
 #if defined(CONFIG_APP_BT_STATIC_PASSKEY)
 	{ "STATUS", NULL, "STATUS[|<device or wifi or cloud or certs or bluetooth or update>]",
 	  "print the configuration, or one section of it", SECTION_STATUS, false, 0, 1, cmd_status },
@@ -1780,7 +1790,7 @@ static const char *help_arguments(const struct console_command *command, char *b
 static void help_row(const struct console_command *command)
 {
 	char name[HELP_COMMAND_WIDTH + 1];
-	char optional[64];
+	char optional[HELP_OPTIONAL_MAX + 1];
 	const char *who = name;
 	const char *arguments = help_arguments(command, optional, sizeof(optional));
 	const char *words = command->description;
