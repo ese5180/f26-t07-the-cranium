@@ -65,7 +65,7 @@ struct SerialBoard: Equatable {
     static func group(_ ports: [SerialPortInfo]) -> [SerialBoard] {
         let usb = ports.filter { $0.vendorID == SerialPortInfo.seggerVendorID }
         let groups = Dictionary(grouping: usb, by: \.deviceKey)
-        return groups.map { key, members in
+        let boards: [SerialBoard] = groups.map { key, members in
             let sorted = members.sorted { $0.path < $1.path }
             let first = sorted[0]
             var title = first.product ?? "USB serial device"
@@ -73,6 +73,13 @@ struct SerialBoard: Equatable {
             return SerialBoard(key: key, title: title, ports: Array(sorted.prefix(maxPorts)))
         }
         .sorted { (left, right) in (left.title, left.key) < (right.title, right.key) }
+        // One line of the sheet per board, each with a name of its own: two J-Links of one name (no serial number,
+        // or the same one, as an older J-Link set to SEGGER's USB-address identification reports) get their first
+        // port's name too, so the person can tell them apart (#332).
+        return boards.map { board in
+            guard boards.contains(where: { $0.key != board.key && $0.title == board.title }) else { return board }
+            return SerialBoard(key: board.key, title: "\(board.title), \((board.ports[0].path as NSString).lastPathComponent)", ports: board.ports)
+        }
     }
 }
 

@@ -64,6 +64,23 @@ final class SerialPortsTests: XCTestCase {
         XCTAssertEqual(SerialBoard.group([first, second]).count, 2)
     }
 
+    /// Two J-Links with one name (no serial number, or the same one, as an older J-Link set to SEGGER's USB-address
+    /// identification has) are two lines of the sheet, each its own board's. NSPopUpButton's addItem(withTitle:)
+    /// drops a title it has already, and every line after it would then give the board after the one it names (#332).
+    func testEveryBoardHasATitleOfItsOwn() {
+        let ports = [
+            SerialPortInfo(path: "/dev/cu.usbmodem1001", vendorID: 0x1366, productID: 0x1051, product: "J-Link", locationID: 0x100),
+            SerialPortInfo(path: "/dev/cu.usbmodem2001", vendorID: 0x1366, productID: 0x1051, product: "J-Link", locationID: 0x200),
+            SerialPortInfo(path: "/dev/cu.usbmodem1234561", vendorID: 0x1366, productID: 0x0101, product: "J-Link", serialNumber: "000000123456"),
+            SerialPortInfo(path: "/dev/cu.usbmodem1234563", vendorID: 0x1366, productID: 0x0102, product: "J-Link", serialNumber: "000000123456"),
+            SerialPortInfo(path: "/dev/cu.usbmodem0010509999991", vendorID: 0x1366, productID: 0x1051, product: "J-Link", serialNumber: "001050999999"),
+        ]
+        let titles = SerialBoard.group(ports).map(\.title)
+        XCTAssertEqual(titles.count, 5)
+        XCTAssertEqual(Set(titles).count, titles.count, "two lines of the sheet would be one: \(titles)")
+        XCTAssertTrue(titles.contains("J-Link (001050999999)"), "a board with a name of its own keeps it")
+    }
+
     func testAtMostEightPortsOfABoardAreKept() {
         let ports = (0..<12).map { SerialPortInfo(path: String(format: "/dev/cu.m%02d", $0), vendorID: 0x1366, productID: 1, serialNumber: "S") }
         XCTAssertEqual(SerialBoard.group(ports)[0].ports.count, 8)
