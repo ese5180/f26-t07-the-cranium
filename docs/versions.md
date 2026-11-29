@@ -65,7 +65,7 @@ what the apps show without a new app version, and the app's settings say which c
 | 2026-11-27 | 2.31.2 | 0.9.6 | 0.1.20 | The nRF5340 DK on ice: the console and the apps know the nRF7002 DK alone, and the "Bluetooth only" board is gone from the pages (#314) |
 | 2026-11-28 | 2.31.3 | | | Revoking a release also cancels its golden promotions not yet taken (#328); a board's own word on its type comes before its thing's (#326) |
 | 2026-11-28 | 2.31.5 | | | The rollout tick cancels, within a minute, any open golden promotion of a revoked release (#347, #344); revoking again answers 200 when it still cancelled something (#346) |
-| 2026-11-28 | 2.32.0 | | | Simulate, under Developer: the board simulator, the firmware's own code as WebAssembly on a simulated board and cloud (#335, draft; renumber if another 2.32.0 merges first) |
+| 2026-11-28 | 2.32.0 | | | Simulate, under Developer: the board simulator, the firmware's own code as WebAssembly on a simulated board and cloud (#379, draft; renumber if another 2.32.0 merges first) |
 
 The console's 2.18.0 to 2.28.0 are tagged `console-v<version>`, except 2.25.7 and 2.27.4, which have no tag (2.27.1 to 2.27.3 have no entry). The apps' 0.8.17 to 0.8.20 and
 the desktop app's 0.1.1 to 0.1.15 have no tags (the app tags are `ios-v0.8.21`, `ios-v0.9.0`, `ios-v0.9.1` and the same for
