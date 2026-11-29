@@ -428,9 +428,12 @@ config APP_MEMFAULT
 	depends on MEMFAULT
 	default y
 	help
-	  From 1.14.0 (docs/memfault.md). The Memfault SDK keeps a coredump of the last crash in RAM,
-	  the reason of each reboot and an hourly heartbeat of metrics. The board never talks to
-	  Memfault itself: src/mflt/mflt.c sends the SDK's chunks one at a time on its own AWS IoT
+	  From 1.14.0 (docs/memfault.md), and from 1.22.0 only in a build that asks for it: the
+	  Memfault SDK (CONFIG_MEMFAULT) is off by default, and firmware/app/memfault.conf with
+	  memfault.overlay, which scripts/firmware/build.sh --memfault adds, turns both on. The default
+	  build has our own crash record and heartbeat line instead (APP_OWN_CRASH_RECORD,
+	  APP_OWN_HEARTBEAT). The SDK keeps a coredump of the last crash in RAM, the reason of each
+	  reboot and an hourly heartbeat of metrics. The board never talks to Memfault itself: src/mflt/mflt.c sends the SDK's chunks one at a time on its own AWS IoT
 	  connection to cranium/<thing name>/memfault, and a function in AWS posts each one to
 	  Memfault and answers on the commands topic, after which the next goes. No project key is
 	  in the image. The device policy in AWS IoT has to allow publishing there.
@@ -454,6 +457,48 @@ config APP_MEMFAULT_ACK_SECONDS
 	  gets no answer, up to an hour. A chunk that the cloud answers resets it.
 
 endif # APP_MEMFAULT
+
+# Our own diagnostics, from 1.22.0: the default build's (src/own/own.h). The Memfault SDK, when it is in
+# the build, wraps the whole fatal error path and has its own heartbeat, so these are for a build without it.
+config APP_OWN_CRASH_RECORD
+	bool "Our own record of a crash, sent with the boot diary"
+	depends on APP_BOOT_DIARY && !MEMFAULT
+	# NCS's handler of the same name, which only restarts.
+	depends on !RESET_ON_FATAL_ERROR
+	depends on CPU_CORTEX_M && ARCH_HAS_EXTRA_EXCEPTION_INFO
+	depends on $(dt_nodelabel_enabled,sram0_ns_crash_record)
+	select EXTRA_EXCEPTION_INFO
+	default y
+	help
+	  From 1.22.0, stage 3 of our own diagnostics (docs/memfault.md, "Our own crash record and
+	  heartbeat"). Zephyr's fatal error hook, k_sys_fatal_error_handler() in src/own/own_crash.c,
+	  writes 56 bytes into RAM that outlives the reset (CRASH_RECORD in the board's overlay): why,
+	  the version and the boot that crashed, pc, lr, sp, psr, CFSR, the fault address and up to
+	  four return addresses from the stack, and restarts the board. The diary's report sends it to
+	  the shadow as "crash" on every connection. No Memfault code.
+
+# Before Zephyr's own definition, which defaults to y once EXTRA_EXCEPTION_INFO is on: its stack walker
+# for the fault log needs unwind tables in every function, about 26 KB of flash (.ARM.exidx and the
+# unwinder). The crash record finds its return addresses itself, so it is off, as the Memfault SDK has it.
+config ARCH_STACKWALK
+	default n if APP_OWN_CRASH_RECORD
+
+config APP_OWN_HEARTBEAT
+	bool "Our own hourly heartbeat line of this firmware's metrics"
+	depends on APP_CLOUD_EVENTS && !MEMFAULT
+	default y
+	help
+	  From 1.22.0. src/own/own_heartbeat.c counts what this firmware does (the links' time up,
+	  reconnects, reports, updates, the supply, the signal) and every
+	  APP_OWN_HEARTBEAT_SECONDS sends 17 values to the board log as one line with the tag
+	  "metrics" (src/own/heartbeat_line.h), which the cloud keeps as the board's own time series.
+	  No Memfault code.
+
+config APP_OWN_HEARTBEAT_SECONDS
+	int "Seconds between two of our own heartbeat lines"
+	depends on APP_OWN_HEARTBEAT
+	default 3600
+	range 60 86400
 
 config APP_CRASH_DEMO
 	bool "Crash once, on purpose, after the image is confirmed: for showing a coredump"
