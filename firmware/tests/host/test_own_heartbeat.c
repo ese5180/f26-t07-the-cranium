@@ -15,6 +15,22 @@
 #define BIT_MASK(n) (BIT(n) - 1UL)
 #endif
 
+/* The kernel's run-time statistics of the whole CPU, as CONFIG_SCHED_THREAD_USAGE_ALL has them. */
+#define CONFIG_SCHED_THREAD_USAGE_ALL 1
+typedef struct {
+	uint64_t execution_cycles;
+	uint64_t total_cycles;
+	uint64_t idle_cycles;
+} k_thread_runtime_stats_t;
+static int stats_result = -22;
+static k_thread_runtime_stats_t cpu_stats;
+
+int k_thread_runtime_stats_all_get(k_thread_runtime_stats_t *stats)
+{
+	*stats = cpu_stats;
+	return stats_result;
+}
+
 #include "own_heartbeat.c"
 #include "heartbeat_line.c"
 
@@ -121,7 +137,10 @@ static void test_an_hour_of_a_board(void)
 	mflt_on_net_down();
 	tick_until(11000);
 	mflt_on_net_up();
-	/* An update started and refused, one failed, one rolled back, one that succeeded. */
+	/*
+	 * A job refused, and three updates that ended: one failed, one rolled back, one that succeeded. An
+	 * update counts with its outcome, not when it starts: its restart would lose that.
+	 */
 	mflt_note_update_started();
 	mflt_note_update_end(MFLT_UPDATE_REFUSED, "incompatible_board", "job");
 	mflt_note_update_end(MFLT_UPDATE_FAILED, "digest_mismatch", "job");
@@ -135,10 +154,11 @@ static void test_an_hour_of_a_board(void)
 	CHECK_TEXT(last_tag, "metrics");
 	/*
 	 * An hour; AWS IoT 3 s then from 6 s on; Wi-Fi 9 s then from 11 s on; one disconnect, one
-	 * reconnect; 3 reports out, 1 not; the signal; no CPU and no stack reading here; the supply, USB;
-	 * 1 attempt, 2 failures, 1 refusal; not stuck; no Memfault chunks.
+	 * reconnect; 3 reports out, 1 not; the signal; no CPU (the kernel's statistics did not answer) and
+	 * no stack reading here; the supply, USB; 3 updates, 2 of them failed, 1 refusal; not stuck; no
+	 * Memfault chunks.
 	 */
-	CHECK_TEXT(last_line, "1 3600000,3597000,3598000,1,1,3,1,-58,,,5012,1,1,2,1,0,");
+	CHECK_TEXT(last_line, "1 3600000,3597000,3598000,1,1,3,1,-58,,,5012,1,3,2,1,0,");
 }
 
 static void test_the_next_hour_starts_at_zero(void)
@@ -259,6 +279,69 @@ static void test_a_signal_that_could_not_be_read_is_empty(void)
 	mflt_heartbeat_now();
 }
 
+static void test_an_update_that_restarts_counts_after_it(void)
+{
+	/* Wi-Fi is down since the last test: no time on it, no signal. */
+	/* The download starts, and the update restarts the board: nothing of it in this boot's hour. */
+	now_ms += 1000;
+	mflt_heartbeat_now();
+	mflt_note_update_started();
+	now_ms += 1000;
+	mflt_heartbeat_now();
+	CHECK_TEXT(last_line, "1 1000,0,0,0,0,0,0,,,,5012,1,0,0,0,0,");
+	/* After the restart, its outcome: one update, not failed. */
+	mflt_note_update_end(MFLT_UPDATE_SUCCEEDED, "succeeded", "1.22.0+0");
+	now_ms += 1000;
+	mflt_heartbeat_now();
+	CHECK_TEXT(last_line, "1 1000,0,0,0,0,0,0,,,,5012,1,1,0,0,0,");
+	/* One that was interrupted by the restart is an update that failed. */
+	mflt_note_update_end(MFLT_UPDATE_FAILED, "interrupted", "job");
+	now_ms += 1000;
+	mflt_heartbeat_now();
+	CHECK_TEXT(last_line, "1 1000,0,0,0,0,0,0,,,,5012,1,1,1,0,0,");
+}
+
+static void test_the_cpu_since_the_last_heartbeat(void)
+{
+	/* 1,000,000 cycles since the start, 250,000 of them not idle: 25.00 %. */
+	stats_result = 0;
+	cpu_stats.execution_cycles = 1000000u;
+	cpu_stats.total_cycles = 250000u;
+	now_ms += 1000;
+	mflt_heartbeat_now();
+	CHECK_TEXT(last_line, "1 1000,0,0,0,0,0,0,,2500,,5012,1,0,0,0,0,");
+
+	/* Only what came since: 3,000,000 more cycles, 30,000 more busy: 1.00 %, not the total's 7. */
+	cpu_stats.execution_cycles = 4000000u;
+	cpu_stats.total_cycles = 280000u;
+	now_ms += 1000;
+	mflt_heartbeat_now();
+	CHECK_TEXT(last_line, "1 1000,0,0,0,0,0,0,,100,,5012,1,0,0,0,0,");
+
+	/* All of it busy, past 32 bits of cycles: 100.00 %. */
+	cpu_stats.execution_cycles = 4000000u + 0x200000000ull;
+	cpu_stats.total_cycles = 280000u + 0x200000000ull;
+	now_ms += 1000;
+	mflt_heartbeat_now();
+	CHECK_TEXT(last_line, "1 1000,0,0,0,0,0,0,,10000,,5012,1,0,0,0,0,");
+
+	/* The counters did not move, or went back: no reading, and the next one from where they are. */
+	now_ms += 1000;
+	mflt_heartbeat_now();
+	CHECK_TEXT(last_line, "1 1000,0,0,0,0,0,0,,,,5012,1,0,0,0,0,");
+	cpu_stats.execution_cycles = 10u;
+	cpu_stats.total_cycles = 5u;
+	now_ms += 1000;
+	mflt_heartbeat_now();
+	CHECK_TEXT(last_line, "1 1000,0,0,0,0,0,0,,,,5012,1,0,0,0,0,");
+
+	/* Statistics that do not answer: empty. */
+	stats_result = -22;
+	now_ms += 1000;
+	mflt_heartbeat_now();
+	CHECK_TEXT(last_line, "1 1000,0,0,0,0,0,0,,,,5012,1,0,0,0,0,");
+}
+
 static void test_a_down_link_never_runs_backwards(void)
 {
 	/* Lost twice, and a Wi-Fi down with no up before it: nothing counted twice, nothing negative. */
@@ -280,6 +363,8 @@ int main(void)
 	test_readings_that_fail_are_empty();
 	test_wifi_up_again_does_not_start_its_time_again();
 	test_a_signal_that_could_not_be_read_is_empty();
+	test_an_update_that_restarts_counts_after_it();
+	test_the_cpu_since_the_last_heartbeat();
 	test_a_down_link_never_runs_backwards();
 
 	printf("own_heartbeat_tests: %d checks, %d failures\n", checks, failures);
