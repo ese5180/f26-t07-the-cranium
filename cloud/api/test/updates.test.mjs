@@ -464,6 +464,15 @@ test('a page cursor is opaque, and only a cursor of this list is taken back', ()
   const [record] = foldUpdates({ thing: THING, facts: factsOf(history()), executions: [], nowMs: NOW });
   const cursor = encodeUpdateCursor(record);
   assert.deepEqual(decodeUpdateCursor(cursor), { sortAt: record.sortAt, id: record.id });
+  // A page that ends on a simulated board's update hands out a cursor the next page takes (docs/board-simulator.md).
+  const [simulated] = foldUpdates({
+    thing: 'cranium-sim-deadbeef',
+    facts: factsOf(history('cranium-sim-deadbeef')),
+    executions: [],
+    nowMs: NOW,
+  });
+  assert.ok(simulated.id.includes(':cranium-sim-deadbeef:'), simulated.id);
+  assert.deepEqual(decodeUpdateCursor(encodeUpdateCursor(simulated)), { sortAt: simulated.sortAt, id: simulated.id });
   for (const text of [
     '',
     'not a cursor',

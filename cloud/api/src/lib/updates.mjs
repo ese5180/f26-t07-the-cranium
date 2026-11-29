@@ -630,7 +630,7 @@ export function decodeUpdateCursor(text) {
   const sortAt = new RegExp(`^${ISO}$`).test(at) ? Date.parse(at) : NaN;
   if (
     !Number.isFinite(sortAt) ||
-    !/^(?:deployment|bluetooth|usb_or_other):cranium-[0-9a-f]{16}:[\x21-\x7e]{1,120}$/.test(id)
+    !/^(?:deployment|bluetooth|usb_or_other):cranium-(?:[0-9a-f]{16}|sim-[0-9a-f]{8}):[\x21-\x7e]{1,120}$/.test(id)
   ) {
     return null;
   }
