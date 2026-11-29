@@ -54,6 +54,9 @@ CHANGELOGS='*CHANGELOG*.md'
 # another, so that a commit on neither branch looks like one of prod and main. None of them is used here: the grafts
 # file is one that cannot exist, as /dev/null is no folder (with /dev/null itself, git prints a hint at every call).
 while read -r variable; do unset "$variable"; done < <(git rev-parse --local-env-vars 2> /dev/null)
+# Nor the ones that change what a pathspec matches: with GIT_LITERAL_PATHSPECS, GIT_GLOB_PATHSPECS or
+# GIT_NOGLOB_PATHSPECS, '*CHANGELOG*.md' matches no changelog in a folder, so the changelogs went unchecked.
+unset GIT_LITERAL_PATHSPECS GIT_GLOB_PATHSPECS GIT_NOGLOB_PATHSPECS GIT_ICASE_PATHSPECS
 export GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null/none
 BOOTSTRAP_STACK=cranium-ota-bootstrap
 STACK=cranium-ota
@@ -61,8 +64,9 @@ STACK=cranium-ota
 IOT_LOG_GROUP=AWSIotLogsV2
 IOT_LOG_RETENTION_DAYS=90
 WORK=""
-# The commit check_prod passed, for still_checked.
+# The commit check_prod passed, for still_checked, and what had been deployed by then, for its message.
 PROD_CHECKED=""
+DEPLOYED_SO_FAR="nothing was deployed"
 
 export AWS_REGION="${AWS_REGION:-us-east-1}"
 export AWS_DEFAULT_REGION="$AWS_REGION"
@@ -166,13 +170,27 @@ changed_bytes() {
 }
 
 # prod_changes: what check_prod refuses, one per line. What source_changes lists, and anything else in cloud/ that
-# is not as committed, by git status and by its bytes: deploy.sh itself, and the scripts that write the JSON that is
-# packaged.
+# is not as committed, by git status, by its bytes and by its index entry: deploy.sh itself, and the scripts that
+# write the JSON that is packaged.
 prod_changes() {
   {
     git --no-optional-locks -C "$REPO_DIR" status --porcelain --untracked-files=all -- \
-      cloud firmware/keys "$CHANGELOGS" && source_changes && changed_bytes cloud firmware/keys "$CHANGELOGS"
+      cloud firmware/keys "$CHANGELOGS" && source_changes && changed_bytes cloud firmware/keys "$CHANGELOGS" &&
+      index_changes
   } | sort -u
+}
+
+# index_changes: the files in cloud/, firmware/keys/ or a changelog whose index entry is not the commit's, one per
+# line. git status (and git diff --cached, and git reset --hard) compares the index with the commit through the
+# index's cache-tree, which can say that a folder is the commit's whatever its entries are, and changed_bytes
+# compares the files with the index. So the entries themselves are compared with the commit's.
+index_changes() {
+  local tree index
+  tree="$(git --no-optional-locks -C "$REPO_DIR" ls-tree -r --full-tree \
+    --format='%(objectmode) %(objectname) %(path)' HEAD)" || return 1
+  index="$(git --no-optional-locks -C "$REPO_DIR" ls-files --format='%(objectmode) %(objectname) %(path)')" || return 1
+  LC_ALL=C comm -3 <(LC_ALL=C sort <<< "$tree") <(LC_ALL=C sort <<< "$index") | sed 's/^[^ ]* [^ ]* //' |
+    { grep -E '^"?(cloud/|firmware/keys/)|CHANGELOG.*\.md"?$' || true; }
 }
 
 # Things that would otherwise fail halfway through, checked before anything changes.
@@ -599,7 +617,7 @@ write_outputs() {
 # files (.deploy/, the generated JSON) do not. Both branches are fetched into their own refs, so nothing else that
 # fetches in this checkout can change what is compared. A work tree that config puts in another folder
 # (core.worktree) stops it, as git would check that folder instead. The commit it passed goes into PROD_CHECKED for
-# still_checked, which step 6 runs right before and after it packages.
+# still_checked, which runs again after the tests, before the first deploy, and right before and after step 6 packages.
 # Only a folder with no .git of its own (an unpacked copy, even one inside another checkout) deploys
 # unchecked, with a warning. A .git that git cannot read (a worktree whose main clone moved) stops it, and so
 # does one that is no checkout (an empty folder, say), which git would read as part of the checkout around it.
@@ -662,9 +680,9 @@ still_checked() {
   [ -n "${PROD_CHECKED:-}" ] || return 0
   local now changes
   now="$(source_commit)"
-  changes="$(prod_changes)" || die "git could not say what has changed in this checkout, so nothing was deployed"
+  changes="$(prod_changes)" || die "git could not say what has changed in this checkout, so $DEPLOYED_SO_FAR"
   [ "$now" = "$PROD_CHECKED" ] && [ "$1" = "$PROD_CHECKED" ] && [ -z "$changes" ] ||
-    die "the checkout changed after the prod check passed ${PROD_CHECKED:0:8}, so nothing was deployed" \
+    die "the checkout changed after the prod check passed ${PROD_CHECKED:0:8}, so $DEPLOYED_SO_FAR" \
       "It is now at ${now:0:8}${changes:+, with changes}. Deploy a checkout of prod that nothing else uses meanwhile."
 }
 
@@ -737,6 +755,8 @@ main() {
   step "2/9 Tests"
   run_tests api
   run_tests web
+  # The tests take a while, and step 3 deploys cloud/infra/bootstrap.yaml from the checkout as it is by then.
+  still_checked "$(source_commit)"
 
   umask 077
   mkdir -p "$DEPLOY_DIR"
@@ -750,6 +770,7 @@ main() {
   local artifacts_bucket
   prepare_stack "$BOOTSTRAP_STACK"
   deploy_stack "$BOOTSTRAP_STACK" "$CLOUD_DIR/infra/bootstrap.yaml"
+  DEPLOYED_SO_FAR="only the bootstrap stack ($BOOTSTRAP_STACK) was deployed"
   artifacts_bucket="$(stack_output "$BOOTSTRAP_STACK" ArtifactsBucketName)"
   case "$artifacts_bucket" in
     ""|None) die "$BOOTSTRAP_STACK has no ArtifactsBucketName output" ;;

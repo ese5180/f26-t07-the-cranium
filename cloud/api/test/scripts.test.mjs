@@ -4,6 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import {
   chmodSync,
   existsSync,
@@ -551,6 +552,21 @@ test('deploy.sh deploys only a commit of prod that is on main, with cloud/, firm
   rmSync(join(clone, '.git/info/grafts'));
   at(two);
   passes('the same checkout, with the replace ref and the grafts gone');
+  // git status compares the index with the commit through the index's cache-tree: one saved before a staged edit and
+  // put back after it says nothing of the edit, and the file on disk is what the index names.
+  const index = join(clone, '.git/index');
+  git(clone, 'read-tree', 'HEAD');
+  const saved = readFileSync(index);
+  place('cloud/web/src/site/index.html', 'staged, and hidden\n');
+  git(clone, 'add', 'cloud/web/src/site/index.html');
+  const start = saved.indexOf('TREE', 12);
+  const body = Buffer.concat([readFileSync(index).subarray(0, start), saved.subarray(start, saved.length - 20)]);
+  writeFileSync(index, Buffer.concat([body, createHash('sha1').update(body).digest()]));
+  assert.equal(git(clone, 'status', '--porcelain', '--', 'cloud'), '', 'git status sees the staged edit');
+  refused('not committed', 'a staged edit that the cache-tree hides from git status');
+  // git reset --hard goes by the cache-tree too and keeps the edit, so the index is read from the commit again.
+  git(clone, 'read-tree', 'HEAD');
+  git(clone, 'checkout', '--', 'cloud');
   // The tests run after the check, and the package is made from the checkout as it is then.
   const later = (line) => inScript('deploy.sh', `REPO_DIR='${clone}'; check_prod && ${line}`, quiet);
   const same = later(`still_checked ${two}`);
@@ -569,6 +585,12 @@ test('deploy.sh deploys only a commit of prod that is on main, with cloud/, firm
   // The changelogs: web/build-versions.mjs makes the console's notes and GET /api/apps from them.
   place('apps/ios/CHANGELOG.md', '## 0.9.99\n\nNot released.\n\n## 0.9.6\n');
   refused('not committed', 'an iPhone changelog entry that is in no commit');
+  // With these, '*CHANGELOG*.md' matches no changelog in a folder.
+  for (const variable of ['GIT_LITERAL_PATHSPECS', 'GIT_GLOB_PATHSPECS', 'GIT_NOGLOB_PATHSPECS']) {
+    const { status, err } = check({ [variable]: '1' });
+    assert.equal(status, 1, `an iPhone changelog entry that is in no commit, with ${variable}=1`);
+    assert.ok(err.includes('not committed'), err);
+  }
   git(clone, 'checkout', '--', 'apps');
   place('apps/macos/CHANGELOG.md', '## 0.4.9\n');
   refused('not committed', 'a changelog that is in no commit');
@@ -612,6 +634,86 @@ test('deploy.sh deploys only a commit of prod that is on main, with cloud/, firm
   // No origin to ask.
   git(clone, 'remote', 'rename', 'origin', 'upstream');
   refused('could not fetch prod and main', 'no origin');
+});
+
+// The tests take a while, and step 3 deploys cloud/infra/bootstrap.yaml from the checkout as it is after them: an
+// edit, or a switch to a commit that is on neither branch, while they run stops deploy.sh before any CloudFormation
+// call. The checkout's own tests make the change, as someone else would.
+test('deploy.sh checks the checkout again after the tests, before the bootstrap stack', () => {
+  const root = join(work, 'after-tests');
+  const origin = join(root, 'origin.git');
+  const clone = join(root, 'clone');
+  mkdirSync(root);
+  const quiet = { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', HOME: root };
+  const git = (dir, ...args) => {
+    const result = spawnSync(
+      'git',
+      ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@example.org', '-c', 'commit.gpgsign=false', ...args],
+      { encoding: 'utf8', env: { ...environment(), ...quiet } }
+    );
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.trim();
+  };
+  const place = (path, text = 'x\n') => {
+    const file = join(clone, path);
+    mkdirSync(join(file, '..'), { recursive: true });
+    writeFileSync(file, text);
+  };
+  const commit = (message) => {
+    git(clone, 'add', '-A');
+    git(clone, 'commit', '-q', '-m', message);
+    return git(clone, 'rev-parse', 'HEAD');
+  };
+
+  git(root, 'init', '-q', '--bare', '-b', 'main', origin);
+  git(root, 'clone', '-q', origin, clone);
+  place('.gitignore', '/cloud/.deploy/\n');
+  place('cloud/deploy.sh', readFileSync(join(CLOUD, 'deploy.sh'), 'utf8'));
+  place('cloud/api/src/index.mjs');
+  place('cloud/web/src/server.mjs');
+  place('cloud/infra/bootstrap.yaml', 'reviewed\n');
+  place('firmware/keys/fw_signing_pub.pem');
+  place(
+    'cloud/api/test/meanwhile.test.mjs',
+    [
+      "import { execFileSync } from 'node:child_process';",
+      "import { writeFileSync } from 'node:fs';",
+      "import { test } from 'node:test';",
+      "test('meanwhile', () => {",
+      '  const { MEANWHILE } = process.env;',
+      "  if (MEANWHILE === 'edit') writeFileSync(new URL('../../infra/bootstrap.yaml', import.meta.url), 'edited\\n');",
+      "  if (MEANWHILE?.startsWith('switch ')) execFileSync('git', ['switch', '-q', '--detach', MEANWHILE.slice(7)]);",
+      '});',
+      '',
+    ].join('\n')
+  );
+  place('cloud/web/test/web.test.mjs', "import { test } from 'node:test';\ntest('web', () => {});\n");
+  const reviewed = commit('reviewed');
+  git(clone, 'push', '-q', 'origin', 'HEAD:main', 'HEAD:prod');
+  place('cloud/infra/bootstrap.yaml', 'unreviewed\n');
+  const unreviewed = commit('unreviewed');
+  git(clone, 'switch', '-q', '--detach', reviewed);
+
+  // NODE_TEST_CONTEXT would have the checkout's node --test skip its files, as a run inside a test.
+  const deploy = (meanwhile) =>
+    bash([join(clone, 'cloud/deploy.sh')], { ...quiet, MEANWHILE: meanwhile, NODE_TEST_CONTEXT: undefined });
+  // Untouched, it goes on to the bootstrap stack, whose state the stand-in does not know.
+  const untouched = deploy('');
+  assert.equal(untouched.status, 1, untouched.out);
+  assert.ok(untouched.err.includes('cranium-ota-bootstrap is in an unexpected state'), untouched.err);
+  assert.ok(position(untouched.calls, 'describe-stacks --stack-name cranium-ota-bootstrap') >= 0, untouched.calls);
+  for (const [meanwhile, why] of [
+    ['edit', 'bootstrap.yaml edited during the tests'],
+    [`switch ${unreviewed}`, 'a switch to a commit on neither branch during the tests'],
+  ]) {
+    const changed = deploy(meanwhile);
+    assert.equal(changed.status, 1, `${why}: ${changed.out}`);
+    assert.ok(changed.err.includes('changed after the prod check passed'), `${why}: ${changed.err}`);
+    assert.ok(changed.err.includes('so nothing was deployed'), `${why}: ${changed.err}`);
+    assert.ok(!changed.calls.some((call) => call.startsWith('cloudformation')), `${why}: ${changed.calls}`);
+    git(clone, 'switch', '-q', '--detach', reviewed);
+    git(clone, 'checkout', '--', 'cloud');
+  }
 });
 
 test('deploy.sh does not take the commit from the command line', () => {
