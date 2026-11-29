@@ -1505,7 +1505,7 @@ static void test_http(void)
 
 /* The report is exactly `expected`, and JSON: an object with the six keys. */
 /*
- * The card's part of the report is expected; from 1.20.2 the report ends with the Pi's own system and
+ * The card's part of the report is expected; from 1.20.0 the report ends with the Pi's own system and
  * the file area ("os", test_pi_os.c), which here has nothing in it.
  */
 #define OS_NOTHING                                                                                 \

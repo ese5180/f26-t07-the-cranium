@@ -2,7 +2,7 @@
  * Host-side tests of src/cloud/sessions.c (from 1.18.0): the JSON of a listening session and of what is
  * on the decks now, the dates they carry, what is refused (the cloud drops what the contract does not
  * keep, cloud/api/src/lib/sessions.mjs), that a text with a quote or a control character is made safe,
- * and that nothing is ever written past the buffer it is given. From 1.20.1, a play: the Pi's np as it
+ * and that nothing is ever written past the buffer it is given. From 1.20.0, a play: the Pi's np as it
  * came, wrapped in place.
  */
 
@@ -243,7 +243,7 @@ static void test_sending_goes_through_the_cloud(void)
 	CHECK(fake.sent == 1);
 }
 
-/* A play (1.20.1): the Pi's np as it came, in place or not, and nothing that is not an np. */
+/* A play (1.20.0): the Pi's np as it came, in place or not, and nothing that is not an np. */
 static void test_a_play_wraps_the_np_as_it_came(void)
 {
 	static const char np[] = "{\"t\":\"np\",\"ti\":\"Can I \\\"Live\\\"\",\"ar\":\"Ja\xc3\xbf\",\"ge\":\"\","

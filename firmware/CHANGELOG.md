@@ -7,55 +7,15 @@ choosing a release, in at most 440 characters. Anything after it is detail for t
 
 A version without an entry here still gets a note: the subjects of the firmware commits since the previous version.
 
-## 1.20.2
-
-Raspberry Pi OS updates, Demetrius's A/B slots with tryboot, in the Pi build only (build.sh --pi), not yet tried on hardware: a "pi_os" job downloads the Pi's update file onto the board's SD card, resuming after a power cut, checks its SHA-256 as read back from the card, and offers it to the Pi, which reads it over its link and says whether it applied, kept or rolled back the update. Other builds are unchanged.
-
-Design and contract for the Pi's `cranium-update fetch`: `docs/pi-os-update.md`. Next to 1.20.0's delta updates on the
-same card, thread, range downloader and link. The job, `{"op":"pi_os","v":1,"pi":{"version","from","size","sha256",
-"url"}}`, names the tar that `cranium_ota.py make` writes; the board never looks inside it. It goes into a new file
-area at the end of the card (header copies in sectors 2050 and 2051, which no earlier layout uses; cards that 1.20.0
-laid out keep everything), past the mirror's images. The header counts the file every 64 sectors, so a power cut costs
-at most 32 KiB; the file is offered only once it hashes right off the card, and only while its job waits for the Pi.
-Four requests on the Pi's link, answered in the next transfer like every other: FILE_INFO (`0x20`), FILE_READ
-(`0x21`, 480 bytes a frame), RESULT (`0x22`: applied, confirmed, rolled back, refused, with a reason, kept on the card
-so a restart loses nothing) and OS_STATUS (`0x23`: what the Pi runs). The job reports the download, "offered",
-"fetched" (bytes the Pi has read) and "applied", and ends SUCCEEDED when the Pi confirms the update (or says it runs
-that version off trial), FAILED when it refuses or rolls it back, with its reason. The heartbeat's `pi` gains `os`:
-the Pi's version, slot and last result, and the file's state, result and progress. `tools/pi_os_sim.py` is a stand-in
-for the Pi's side, run against the board's code by `firmware/tests/hil/test_pi_os.py`.
-
-Checked against the Pi's own `pi/cranium_ota.py` (tryboot branch) by `firmware/tests/hil/test_pi_os_tryboot.py`:
-its `make` builds the file, its `apply` installs the bytes the board served. Two changes came of it. The Pi counts
-as on trial only while the slot it runs is not its default one, as `cranium-update status` says `trial` for the
-whole boot that tryboot started, also after `confirm` has kept the slot. And RESULT takes a reason of any length its
-*n* can say (255 bytes, from 64), as `apply`'s refusals run to about 100; the board still keeps the first 32.
-
-## 1.20.1
-
-Plays, not yet tried on hardware: each track Mixxx plays, as the Pi reports it (its `np` message: title, artist, genre, BPM, length), goes to the cloud, for the console's Plays card on each board's page and the customer site's Mixes. At most one every 5 seconds; when tracks change faster, the newest goes. Needs console 2.29.0.
-
-`CONFIG_APP_PI_PLAYS` (on where the Pi link is): `src/pi/pi_link.c` keeps the last `np` whole up to 255 bytes (128
-before) and marks it waiting; `pi_link_plays_on_tick()`, on the main loop once a second, sends it while the cloud is
-connected, as `{"v":1,"type":"play","ageS":<s>,"np":<the np as it came>}` on `cranium/<thing>/session` at QoS 0
-(`session_format_play()` in `src/cloud/sessions.c`, wrapping it in place in one 305-byte buffer on the main loop's
-stack). The board does not parse the `np`: the cloud checks every field, and a field the Pi adds later (the key)
-needs no new firmware. The board has no clock, so `ageS` says how long ago the `np` came in and the cloud dates the
-play from when AWS IoT took it. An `np` replaced before it went, or longer than 255 bytes, counts as skipped;
-`STATUS|pi` says `pi plays  <n> sent, <n> skipped, <n> failed`. While the board is offline the last `np` waits, with
-its age. The interval is `CONFIG_APP_PI_PLAYS_INTERVAL_SECONDS` (5).
-
-Tests: `tests/host/test_sessions.c` (the play's JSON from its own buffer and in place, the largest age, what is not an
-`np`, an `np` cut short, the exact size, no byte written past the end). Memory (local builds): the default build has
-32,674 bytes of flash and 1,708 of RAM free (552 and 152 more used than 1.20.0), a `--pi` build 97,906 and 18,800
-(536 and 144 more); both flash floors are one 512-byte step lower in `tools/memory_budgets.json`, as each had less
-than the feature takes (458 and 138 bytes to spare).
-
 ## 1.20.0
 
-Raspberry Pi delta updates, a build for boards wired to a Pi only (build.sh --pi, no Bluetooth), not yet tried on hardware: the board keeps the Pi's image on an SD card and brings it up to date by downloading only the blocks that changed, each checked against a signed manifest before it is written; the Pi takes them over its message link. Other builds are unchanged.
+Raspberry Pi updates and plays, in the build for boards wired to a Pi only (build.sh --pi, no Bluetooth), on Demetrius's Pi message link, not yet tried on hardware: the Pi's image kept on an SD card and updated with only the blocks that changed, the Pi's own A/B updates with tryboot offered to it over the link, and each track it plays sent to the cloud. The default build is unchanged.
 
-Design and protocol: `docs/pi-delta-update.md`. A `"op": "pi_delta"` job names one package (`tools/pi_image.py
+All of it is on PR #58, on top of Demetrius's message link (`src/pi/pi_frame.*`, `pi_rx.*`, `pi_link.*`,
+`pi/cranium_link.py`), which it uses as it is: none of his lines is changed, our code sits beside his under
+`CONFIG_APP_PI_DELTA` and `CONFIG_APP_PI_PLAYS`, and where the two disagreed ours was made to match his (below).
+
+**Delta updates.** Design and protocol: `docs/pi-delta-update.md`. A `"op": "pi_delta"` job names one package (`tools/pi_image.py
 package`): a 512-byte manifest header signed with the firmware signing key, a SHA-256 per 64 KiB block, then the
 image. The board checks the header's signature (PSA), downloads the table into the card slot the current image does
 not use, compares the two tables a sector at a time, and fetches only the blocks whose hash differs, with HTTP range
@@ -71,7 +31,8 @@ SPIS3 (D10 to D13, READY on D9) and its `pi_rx.c` handing the delta requests (`0
 rule for every frame: the board answers it in the next transfer, a delta request with its answer and anything else,
 POLL included, with STATUS. Requests INFO, MANIFEST, CHANGED and READ; each answer carries the card's generation, the
 message link's session and ack, and the request's seq. In a Pi build the link's transmit buffer is a whole frame and its
-work runs on a queue of its own, as a READ waits for the SD card. `tools/pi_delta_sim.py` is the protocol's executable
+work runs on a queue of its own, as a READ waits for the SD card (150 ms at most, then a retryable ERROR 5, so READY is
+back within the 0.5 s `pi/cranium_link.py` waits). `tools/pi_delta_sim.py` is the protocol's executable
 contract for the Pi's side. The Pi's own program is not part of this.
 
 The card in the shadow: a Pi build's heartbeat carries its SD card after the uptime, in the same report, as
@@ -83,16 +44,51 @@ card that stays busy (a failing one) leaves `pi` out of that heartbeat rather th
 the heartbeat's buffer is 548 bytes and the shadow document 576 (`CLOUD_REPORTED_MAX`, checked by a `BUILD_ASSERT`);
 other builds report exactly as before. Details: `docs/pi-delta-update.md`, "The card in the shadow".
 
-Tests: `firmware/tests/host/test_pi_delta.c` (the formats, the card, the update with a power cut at every write in
-turn, a card pulled out, lost connections, wrong blocks, every link request including malformed ones, the job document,
-the HTTP head, the card's report: no card, empty, ready, mid-update, a version that is not one, the longest),
-`test_app.c` built as a Pi build (`app_pi_tests`: the heartbeat with its card, and without it when the card cannot be
-read) and `firmware/tests/hil/test_pi_delta.py` (the tool, and the board's C code on the host with real
-ECDSA against packages the tool signed, with the stand-in Pi taking only the changed blocks, messages between its
-requests, and `pi/cranium_link.py` beside them), and `test_pi_rx_frames.c` (the message link's receiver with and without this). Memory (local builds): the default build is #58's to the byte, 33,194 bytes of flash and 1,860 of RAM free; a `--pi` build has
-98,338 of flash and 18,880 of RAM free, its floors in `tools/memory_budgets.json` (`Pi delta updates`); the card
-in the heartbeat (392 bytes of flash) is paid for by the SD stack's notes, which a Pi build leaves out (it logs their
-warnings and errors), and two of the update's log lines.
+**The Pi's own A/B updates with tryboot** (Demetrius's design, `docs/pi-tryboot.md` on `feature/tryboot`). Design and
+contract for the Pi's `cranium-update fetch`: `docs/pi-os-update.md`. On the same card, thread, range downloader and
+link. The job, `{"op":"pi_os","v":1,"pi":{"version","from","size","sha256","url"}}`, names the tar that
+`cranium_ota.py make` writes; the board never looks inside it, and refuses at once a version his `version_key()` would
+not take (whole numbers between dots). It goes into a file area at the end of the card (header copies in sectors 2050
+and 2051, which the delta layout never writes), past the mirror's images. The header counts the file every 64 sectors,
+so a power cut costs at most 32 KiB; the file is offered only once it hashes right off the card, and only while its job
+waits for the Pi. Three requests on the link, the three phase 2 asks for, answered in the next transfer like every
+other: FILE_INFO (`0x20`), FILE_READ (`0x21`, 480 bytes a frame) and RESULT (`0x22`: applied, confirmed, rolled back,
+refused, with a reason, kept on the card so a restart loses nothing; the reason cleaned and cut with #58's own
+`pi_rx_clean_text()` and `pi_rx_text_cut()`). What the Pi runs comes as a message, as phase 2 asks: the line
+`cranium-update status` prints, with `"t":"os"` first (the type's name is the Pi side's to pick). The job reports the
+download, "offered", "fetched" (bytes the Pi has read) and "applied", and ends SUCCEEDED when the Pi confirms the
+update (or says it runs that version off trial), FAILED when it refuses or rolls it back, with its reason. The
+heartbeat's `pi` gains `os`: the Pi's version, slot and last result, and the file's state, result and progress. The
+Pi counts as on trial only while the slot it runs is not its default one, as `cranium-update status` says `trial` for
+the whole boot that tryboot started; no new offer is taken in such a boot, as his `apply` refuses there.
+
+**Plays** (`CONFIG_APP_PI_PLAYS`: on in the Pi build, `pi_delta.conf`; off in the default build, whose `[PI]` lines stay
+on the serial console as `docs/pi-link.md` says). Each `np` the Pi reports goes to the cloud as
+`{"v":1,"type":"play","ageS":<s>,"np":<the np as it came>}` on `cranium/<thing>/session` at QoS 0, at most one every
+`CONFIG_APP_PI_PLAYS_INTERVAL_SECONDS` (5), for the console's Plays card and the customer site's Mixes (console 2.29.0).
+The play keeps the `np` whole, up to 255 bytes, in a buffer of its own beside #58's `last_np`, cut on a character with
+his `pi_rx_text_cut()`; `pi_link_plays_on_tick()` sends it from the main loop while the cloud is connected
+(`session_format_play()`, in place in one 305-byte buffer on the main loop's stack). The board does not parse the
+`np`; it has no clock, so `ageS` says how long ago it came in. An `np` replaced before it went, or longer than 255
+bytes, counts as skipped; `STATUS|pi` says `pi plays  <n> sent, <n> skipped, <n> failed`.
+
+**Matching #58.** `pi_frame.h`, `pi_link.c`, `docs/pi-link.md`, `firmware/README.md` and `src/README.md` keep his lines
+byte for byte; ours are beside them (`#if` branches, new comment blocks, new paragraphs and rows). His Makefile line 44
+is left as he wrote it: our host tests are a prerequisite-only `test:` line of their own. Nothing under `.github/`
+changes: the Pi build's floors are named as coming in `test_memory_budget.py`. The answers are built in place, the
+same bytes as his `pi_frame_encode()` (checked for every answer in `test_pi_delta.c`). `tools/pi_delta_sim.py` and
+`tools/pi_os_sim.py` use his `pi/cranium_link.py` (frames and `Link`) and, when it loads, his `cranium_ota.py`
+(`version_key()`), and the reasons in RESULT are his `UpdateError` texts.
+
+Tests: `firmware/tests/host/test_pi_delta.c`, `test_pi_os.c`, `test_pi_delta_ota.c`, `test_pi_rx_frames.c` (with and
+without this), `test_sessions.c` (the play) and `test_app.c` built as a Pi build (`app_pi_tests`), beside #58's
+`test_pi_rx.c`; `firmware/tests/hil/test_pi_delta.py`, `test_pi_os.py` and `test_pi_os_tryboot.py` (the board's C code
+on the host, against packages the tools signed and against the Pi's own `cranium_ota.py` and `cranium_link.py`).
+Memory (local builds, 2026-11-29): the default build has 33,194 bytes of flash and 1,860 of RAM free, #58's head alone
+33,178 and 1,860, so it pays nothing, and #58's floors (32,768 / 900) are unchanged. A `--pi` build has 90,282 of
+flash and 18,128 of RAM free; its floors in `tools/memory_budgets.json` (`Pi delta updates`, a build only this work
+makes) are proposed at 90,112 and 17,920, lowering a floor being the owner's call: details in
+`docs/pi-os-update.md`, "Memory".
 
 ## 1.19.3
 

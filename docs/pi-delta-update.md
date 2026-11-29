@@ -36,9 +36,9 @@ the console. Everything reaches it through the nRF7002 DK, which downloads onto 
 This replaces the firmware side of PR #196, where the board sent the whole image to the Pi, with
 the board as SPI controller.
 
-**From 1.20.2, the Pi's own A/B updates with tryboot** (Demetrius's design) run beside this on the same
+**From 1.20.0, the Pi's own A/B updates with tryboot** (Demetrius's design) run beside this on the same
 card, thread, downloader and link: a `"op": "pi_os"` job carries one update file into a file area at the
-end of the card, and the Pi reads it with requests `0x20` to `0x23`. That is
+end of the card, and the Pi reads it with requests `0x20` to `0x22` (what it runs comes as a message). That is
 [`docs/pi-os-update.md`](pi-os-update.md); the card's layout below gains two header sectors (2050, 2051)
 and that file area. A delta image that would reach the file takes its room when no job offers it,
 and fails with `too_large` when one does.
@@ -74,7 +74,7 @@ files (`pi_link.c`, `pi_rx.c`, `pi_frame.c`), which every build with `CONFIG_APP
 | `pi_delta_fmt.c` | The manifest header, the card's state header, the card's layout, the reasons | `test_pi_delta.c` |
 | `pi_card.c` | The card in raw sectors: the two copies of the state, the slots, the list, the mirror | `test_pi_delta.c`, a card in memory |
 | `pi_delta.c` | The update: manifest, comparison, blocks, resume; the card's report for the heartbeat | `test_pi_delta.c`, and `test_pi_delta.py` through `pi_delta_harness.c` |
-| `pi_dlink.c` | The delta requests' answers (and from 1.20.2 the Pi OS update's, [`docs/pi-os-update.md`](pi-os-update.md)), and STATUS for anything else | `test_pi_delta.c`, `test_pi_os.c`, and `tools/pi_delta_sim.py` and `tools/pi_os_sim.py` through the harness |
+| `pi_dlink.c` | The delta requests' answers (and the Pi OS update's, [`docs/pi-os-update.md`](pi-os-update.md)), and STATUS for anything else | `test_pi_delta.c`, `test_pi_os.c`, and `tools/pi_delta_sim.py` and `tools/pi_os_sim.py` through the harness |
 | `pi_http.c` | Range requests and the head of their answers | `test_pi_delta.c` |
 | `pi_sha256.c` | SHA-256 in plain C | Every test above |
 | `pi_frame.c` | The frames of the Pi's link, #58's file unchanged | Every link test |
@@ -406,9 +406,10 @@ every delta request only reads, so sending one again is always safe.
 
 **READY** (board to Pi, GPIO25) works as on the message link: high while the board is armed with its
 next answer; after each transfer the board takes it low at once, takes the frame, prepares the answer
-and raises it again. The Pi waits for READY before every transfer. A READ waits for the SD card, which
-the update may be writing, so READY can stay low for longer than the 0.5 s that `cranium-link` waits:
-a delta client should wait longer (the stand-in assumes nothing about it). While the board is not armed
+and raises it again. The Pi waits for READY before every transfer, at most 0.5 s (`cranium-link`'s
+`READY_TIMEOUT`). A READ waits for the SD card, which the update may be writing, but **at most 150 ms**
+(`PI_DLINK_CARD_WAIT_MS`): past that the board answers ERROR 5 (`updating`) with state 0 and generation 0,
+and the Pi sends the request again, so READY is back well within those 0.5 s. While the board is not armed
 it clocks out `0xff`, and after its answer the rest of the 512 bytes is `0xff` too, as after STATUS.
 
 **Frames** are #58's, unchanged (`pi_frame.h`):
@@ -476,7 +477,7 @@ written, with the progress. Until the board has read its card after starting, IN
 | 2 | `bad_request` | Wrong payload length, a count out of range, a reserved field not 0 |
 | 3 | `unknown_type` | Not sent: a type that is not a delta request goes to the message link, which answers STATUS |
 | 4 | `no_image` | The card is empty |
-| 5 | `updating` | The mirror is being written. Ask INFO every few seconds until it says ready. |
+| 5 | `updating` | The mirror is being written. Ask INFO every few seconds until it says ready. With state 0 and generation 0, the card was busy for 150 ms (the update writing it): send the same request again. |
 | 6 | `out_of_range` | A block, an offset or an index past the end |
 | 7 | `card` | The card cannot be read or is not there |
 | 8 | `no_list` | The list does not describe this image (a new manifest is downloading). Use MANIFEST. |
@@ -513,7 +514,8 @@ programs beside it, need:
    uses `--status` (as `docs/pi-tryboot.md` on `feature/tryboot` does) should try it twice before it
    calls the board away. A receiver that ends each request with the transfer that takes its answer,
    as the stand-in does, leaves STATUS next.
-4. **A longer wait for READY** on delta requests than `cranium-link`'s 0.5 s (see READY above).
+4. **ERROR 5 with state 0** is a busy card (READY above), not an update in progress: send the same
+   request again. With state 2 the mirror is being written: ask INFO until it says ready.
 
 ## What the Pi does
 
@@ -574,14 +576,15 @@ and without `--pi`), read with `tools/memory_budget.py`.
 | Build | App flash free (of 794,474) | App RAM free (of 405,504) | MCUboot flash free | TF-M flash / RAM free |
 | --- | --- | --- | --- | --- |
 | Default (Bluetooth, the message link, no delta updates), this branch | 33,194 | 1,860 | 12,484 | 552 / 12,532 |
-| Default, #58 alone, for comparison | 33,194 | 1,860 | 12,484 | 552 / 12,532 |
-| `--pi` (the message link with delta updates, no Bluetooth), this branch | 98,338 | 18,880 | 12,484 | 552 / 12,532 |
+| Default, #58's head alone (0e5f6da8, built 2026-11-29), for comparison | 33,178 | 1,860 | 12,484 | 552 / 12,532 |
+| `--pi` (the message link with delta updates, no Bluetooth), delta updates alone (before the OS updates and plays) | 98,338 | 18,880 | 12,484 | 552 / 12,532 |
+| `--pi` with the OS updates and plays too, as on #58 now ([`pi-os-update.md`](pi-os-update.md#memory)) | 90,282 | 18,128 | 12,484 | 552 / 12,532 |
 | `--pi` before the card went into the heartbeat, for comparison | 98,442 | 18,944 | 12,484 | 552 / 12,532 |
 | `--pi` with a link of its own (#276), for comparison | 100,210 | 19,808 | 12,484 | 552 / 12,532 |
 | No Bluetooth, 1.18.0, for comparison (`tools/memory_budgets.json`) | 128,410 | 36,104 | 15,212 | 552 / 12,532 |
 
-**The default build pays nothing:** 33,194 bytes of flash and 1,860 of RAM free, #58's own figures to the
-byte. Everything of this is behind `CONFIG_APP_PI_DELTA`, and the job record's Pi fields are only in a Pi
+**The default build pays nothing:** 33,194 bytes of flash and 1,860 of RAM free, 16 bytes of flash more than
+#58's own head and the same RAM (LTO places code between functions). Everything of this is behind `CONFIG_APP_PI_DELTA`, and the job record's Pi fields are only in a Pi
 build.
 
 **A Pi build** takes about 17 KiB of the RAM that turning Bluetooth off frees, roughly:
@@ -606,20 +609,22 @@ buffer is on the main loop's stack). To keep the flash floor, a Pi build trims 3
 stack and the SD host log at warning level (`pi_delta.conf`; their notes on power, the clock and legacy
 cards go, 176 bytes; their warnings and errors stay), and two of the update's log lines go (the "too
 long" line of a job report that cannot be too long, and whether a finished image was there already,
-which the job's `fetched` says), 144 bytes. That leaves 66 bytes above the floor. `tools/memory_budgets.json` holds the `Pi delta updates` configuration's
-floors (18 KiB of RAM and 96 KiB of flash for the application), and `.github/workflows/ci.yml` builds it
-when CI runs again. None of the stacks has been measured on a board
+which the job's `fetched` says), 144 bytes. `tools/memory_budgets.json` holds the `Pi delta updates`
+configuration's floors; it is built locally (`scripts/firmware/build.sh --pi`, then `tools/memory_budget.py
+--configuration "Pi delta updates"`), not by a job in `.github/workflows/ci.yml`, which this work leaves as #58
+has it (`test_memory_budget.py` names the configuration as coming). With the Pi OS updates and plays in the
+same build, its figures are in [`pi-os-update.md`](pi-os-update.md#memory). None of the stacks has been measured on a board
 ([Hardware test plan](#hardware-test-plan), step 9).
 
 ## Tests
 
 | Where | What | Count |
 | --- | --- | --- |
-| `make -C firmware/tests/host`: `pi_delta_tests` | The formats and every refusal; the card's two state copies, a save cut in half, a card too small; the first image onto an empty card; deltas, larger and smaller images; a bad signature, a changed header, a job that names another image, a table that is not the signed one, too many blocks (the card untouched); a block from the server wrong once and always (never written); a card that writes wrong; **the power cut at each of 215 writes of an update in turn**, each resuming to the new image with at most one block downloaded twice; lost connections in the blocks and in the table; the card pulled out and put back; a withdrawn job; another image half way, with the power cut between its state and its slot header; every link request, the malformed ones, a READ while updating, a cached sector after an update and after the card is opened again; **the shared link, a mixed sequence as `pi_link.c` takes it** (DATA, delta requests, POLL, a repeated DATA, unknown types, a bad CRC, nothing, a refusal, no card yet), each frame answered in the next transfer with its answer or STATUS; the job document; the HTTP head; **the card's report for the heartbeat**: no card, an absent one, an empty one, ready, five of twenty blocks into an update (with and without its job), `done` held to `total`, a version with a quote, a backslash and a control character or with no terminating zero (left out, the JSON intact), every field at its longest (exactly `PI_DELTA_REPORT_MAX`, a byte less refused); each report parsed back as JSON | 1041 checks |
-| `make -C firmware/tests/host`: `pi_rx_frames_tests`, `pi_rx_frames_delta_tests` | The message link's receiver (`pi_rx.c`) built as every other build has it, where `0x10` to `0x13` are unknown types, and as a Pi build has it, where they are delta requests; DATA, repeats, POLL, a bad CRC and nothing the same in both | 32 checks each |
+| `make -C firmware/tests/host`: `pi_delta_tests` | The formats and every refusal; the card's two state copies, a save cut in half, a card too small; the first image onto an empty card; deltas, larger and smaller images; a bad signature, a changed header, a job that names another image, a table that is not the signed one, too many blocks (the card untouched); a block from the server wrong once and always (never written); a card that writes wrong; **the power cut at each of 215 writes of an update in turn**, each resuming to the new image with at most one block downloaded twice; lost connections in the blocks and in the table; the card pulled out and put back; a withdrawn job; another image half way, with the power cut between its state and its slot header; every link request, the malformed ones, a READ while updating, a cached sector after an update and after the card is opened again; **the shared link, a mixed sequence as `pi_link.c` takes it** (DATA, delta requests, POLL, a repeated DATA, unknown types, a bad CRC, nothing, a refusal, no card yet), each frame answered in the next transfer with its answer or STATUS; the job document; the HTTP head; **the card's report for the heartbeat**: no card, an absent one, an empty one, ready, five of twenty blocks into an update (with and without its job), `done` held to `total`, a version with a quote, a backslash and a control character or with no terminating zero (left out, the JSON intact), every field at its longest (exactly `PI_DELTA_REPORT_MAX`, a byte less refused); each report parsed back as JSON; every answer the same bytes as #58's `pi_frame_encode()` writes; a READ on a card held longer than the link waits (ERROR 5, state 0) | 1046 checks |
+| `make -C firmware/tests/host`: `pi_rx_frames_tests`, `pi_rx_frames_delta_tests` | The message link's receiver (`pi_rx.c`) built as every other build has it, where `0x10` to `0x13` (and `0x20` to `0x22`) are unknown types, and as a Pi build has it, where they are requests; DATA, repeats, POLL, a bad CRC and nothing the same in both. Beside #58's own `test_pi_rx.c` | 45 and 46 checks |
 | `make -C firmware/tests/host`: `ota_pi_tests` | `ota.c` in a Pi build, against a fake of the Pi side: a Pi job goes to it, again for a fresh URL; a firmware job named while it runs, or no job at all, withdraws it; a Pi job waits while a firmware update runs; a bad Pi document is refused | 511 checks (21 of them new) |
 | `make -C firmware/tests/host`: `app_pi_tests` | `main.c` in a Pi build (`test_app.c` with `CONFIG_APP_PI_DELTA`), against a fake of the card's report: `pi` straight after the uptime, as the report's last key, in every heartbeat and in the last report before a restart, not in the diagnostics report; a card at its longest; a card that cannot be read now (busy, or too long), its buffer written over, leaving the heartbeat as it was; each heartbeat parsed back as JSON; the longest heartbeat with the longest card within `CLOUD_REPORTED_MAX`. The default `app_tests` run unchanged | 13,964 checks |
-| `firmware/tests/hil/test_pi_delta.py` | `tools/pi_image.py` (the package, its checks, the comparison, the records, the built-in key, the card's layout); the board's C code on the host with real ECDSA (tinycrypt, MCUboot's own) against packages the tool signed; `tools/pi_delta_sim.py` as the Pi taking only the changed blocks and ending with the new image's SHA-256: from the list, by comparison two versions behind, from an empty card, with power cuts, a lost connection, a wrong block, a noisy wire, 64 KiB blocks, and malformed requests; messages between the requests on the same link, each delivered once, on a clean and a noisy wire; and `pi/cranium_link.py` itself beside delta requests (a delta answer costs it a transfer; `--status` right after an untaken delta answer finds none, the next one finds STATUS) | 19 tests |
+| `firmware/tests/hil/test_pi_delta.py` | `tools/pi_image.py` (the package, its checks, the comparison, the records, the built-in key, the card's layout); the board's C code on the host with real ECDSA (tinycrypt, MCUboot's own) against packages the tool signed; `tools/pi_delta_sim.py` as the Pi taking only the changed blocks and ending with the new image's SHA-256: from the list, by comparison two versions behind, from an empty card, with power cuts, a lost connection, a wrong block, a noisy wire, 64 KiB blocks, and malformed requests; messages between the requests on the same link, each delivered once, on a clean and a noisy wire; and `pi/cranium_link.py` itself beside delta requests (a delta answer costs it a transfer; `--status` right after an untaken delta answer finds none, the next one finds STATUS); a card busy for every fifth request, asked again. The stand-in's frames and message sender are #58's own (`pi/cranium_link.py`) | 20 tests |
 
 **CI is off** (GitHub Actions is paused for billing). All of the above was run locally.
 

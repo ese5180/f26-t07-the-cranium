@@ -57,7 +57,7 @@ struct pi_card {
 	/* Goes up with each open: a copy of the card's sectors made under another count is stale. */
 	uint32_t opens;
 	/*
-	 * From 1.20.2, the file area (pi_os.h): what its header says, and two things only RAM knows.
+	 * From 1.20.0, the file area (pi_os.h): what its header says, and two things only RAM knows.
 	 * Changed under the lock, by the update's thread and by the Pi's link.
 	 */
 	struct pi_card_file {

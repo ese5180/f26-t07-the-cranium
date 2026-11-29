@@ -55,7 +55,7 @@ enum pi_dlink_type {
 	PI_DLINK_CHANGED = 0x12,
 	PI_DLINK_READ = 0x13,
 	/*
-	 * From 1.20.2, Pi OS updates (pi_os.h, docs/pi-os-update.md): the update file in the card's
+	 * From 1.20.0, Pi OS updates (pi_os.h, docs/pi-os-update.md): the update file in the card's
 	 * file area, and what the Pi says back.
 	 *
 	 *   0x20 FILE_INFO  no payload          whether a file is offered: its state, generation, size,

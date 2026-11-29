@@ -15,7 +15,7 @@
  *       --corrupt-at OFFSET    the byte at that offset of the package comes wrong, every time
  *
  *   pi_delta_harness os-update CARD FILE VERSION FROM SHA256 [options]
- *       From 1.20.2, a Pi OS update (pi_os.c): download FILE whole into the card's file area, as a
+ *       From 1.20.0, a Pi OS update (pi_os.c): download FILE whole into the card's file area, as a
  *       "pi_os" job does, and check it. FROM is the version it updates from, or "" for a full
  *       image. Prints one line: result=<reason> generation= bytes= requests= state= lba=.
  *       --job N                the job's tag (another tag offers the same file anew)

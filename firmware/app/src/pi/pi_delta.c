@@ -680,7 +680,7 @@ enum pi_err pi_delta_run(struct pi_delta *d, const struct pi_delta_job *job, boo
 	if (d->target.block_count > st->max_blocks) {
 		return PI_ERR_TOO_LARGE;
 	}
-	/* From 1.20.2: below the file area, or in place of a file no job offers (pi_os.h). */
+	/* From 1.20.0: below the file area, or in place of a file no job offers (pi_os.h). */
 	err = pi_card_make_room(card, d->target.image_size, d->table);
 	if (err != PI_OK) {
 		return err;
@@ -750,7 +750,7 @@ const char *pi_step_name(uint8_t step)
 }
 
 /*
- * From 1.20.2, the Pi's own system and the file area (pi_os.h), at buf + at: "os":{...} and the
+ * From 1.20.0, the Pi's own system and the file area (pi_os.h), at buf + at: "os":{...} and the
  * report's closing brace. The total length, or -ENOSPC.
  */
 static int report_os(const struct pi_card *card, char *buf, size_t len, int at)

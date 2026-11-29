@@ -217,7 +217,7 @@ void pi_card_state_encode(const struct pi_card_state *st, uint8_t raw[PI_SECTOR_
 bool pi_card_state_decode(const uint8_t raw[PI_SECTOR_SIZE], struct pi_card_state *st);
 
 /*
- * The file area, from 1.20.2 (docs/pi-os-update.md): one update file for the Pi's own A/B update with
+ * The file area, from 1.20.0 (docs/pi-os-update.md): one update file for the Pi's own A/B update with
  * tryboot, kept whole on the card for the Pi to read. Its header has two copies, as the state has, in
  * the two sectors after the state's, which no earlier layout uses (a card that tools/pi_image.py wrote
  * has zeros there). The file itself sits at the end of the card, on a 1 MiB boundary, and never below
