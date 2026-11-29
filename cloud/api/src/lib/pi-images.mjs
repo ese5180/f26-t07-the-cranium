@@ -43,6 +43,7 @@
 import { createHash, verify } from 'node:crypto';
 
 import { asciiJson } from './jobs.mjs';
+import { readPiOs } from './pi-os.mjs';
 import { strictVersion } from './validate.mjs';
 
 // The state table's partition of the Pi images (aws.mjs FLEET_PKS): one item per version.
@@ -84,7 +85,8 @@ export const MAX_TIMEOUT_MIN = 7 * 24 * 60;
 
 // The board parses the document in a small buffer, before the URL is substituted (lib/jobs.mjs).
 const DOCUMENT_LIMIT = 512;
-const PI_JOB_ID = /^pi-([A-Za-z0-9_-]{1,31})-(\d{8}T\d{6}Z)-[0-9a-f]{4}$/;
+// pi-os-... is a Pi OS update's (lib/pi-os.mjs), never a pi_delta deployment's.
+const PI_JOB_ID = /^pi-(?!os-)([A-Za-z0-9_-]{1,31})-(\d{8}T\d{6}Z)-[0-9a-f]{4}$/;
 const OBJECT_KEY = /^firmware\/pi-[A-Za-z0-9._~-]{1,31}-[0-9a-f]{64}\.cpd$/;
 const HEX64 = /^[0-9a-f]{64}$/;
 
@@ -341,7 +343,7 @@ export function readPi(reported, metadata) {
   }
   const version = own(pi, 'version');
   const step = own(pi, 'step');
-  return {
+  const result = {
     card,
     version: typeof version === 'string' && PI_VERSION.test(version) ? version : null,
     generation: whole(own(pi, 'generation'), 2 ** 32) ?? 0,
@@ -349,6 +351,10 @@ export function readPi(reported, metadata) {
     done: whole(own(pi, 'done'), 2 ** 32) ?? 0,
     total: whole(own(pi, 'total'), 2 ** 32) ?? 0,
   };
+  // What the Pi runs, once it has told the board (firmware 1.20.0, Pi OS updates, lib/pi-os.mjs): only then.
+  const os = readPiOs(pi);
+  if (os !== null) result.os = os;
+  return result;
 }
 
 // --- the estimate ----------------------------------------------------------------------------------

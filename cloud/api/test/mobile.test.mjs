@@ -319,6 +319,29 @@ const ROUTES = [
     phone: true,
     body: { force: false },
   },
+  // Raspberry Pi OS updates (handlers/pi-os.mjs): the same, for the A/B updates' files.
+  { route: 'GET /api/pi-os', status: 200, phone: true },
+  {
+    route: 'POST /api/pi-os',
+    status: 422,
+    phone: true,
+    body: { manifest: '{}', signature: '00'.repeat(64), size: 10240, sha256: '0'.repeat(64), notes: '' },
+  },
+  { route: 'POST /api/pi-os/{version}/verify', path: '/api/pi-os/1.3.0/verify', status: 404, phone: true },
+  {
+    route: 'POST /api/pi-os/{version}/deploy',
+    path: '/api/pi-os/1.3.0/deploy',
+    status: 404,
+    phone: true,
+    body: { things: [THING], note: '' },
+  },
+  {
+    route: 'POST /api/pi-os-deployments/{id}/cancel',
+    path: '/api/pi-os-deployments/pi-os-1-3-0-20261124T120000Z-beef/cancel',
+    status: 404,
+    phone: true,
+    body: { force: false },
+  },
   {
     route: 'POST /api/firmware/{version}/bluetooth',
     path: `/api/firmware/${V}/bluetooth`,

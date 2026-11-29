@@ -93,6 +93,7 @@ import { createDeviceHandlers } from './handlers/devices.mjs';
 import { createEventHandlers } from './handlers/events.mjs';
 import { UPLOAD_BODY_LIMIT, createFirmwareHandlers } from './handlers/firmware.mjs';
 import { createPiImageHandlers } from './handlers/pi-images.mjs';
+import { createPiOsHandlers } from './handlers/pi-os.mjs';
 import { createGoldenHandlers } from './handlers/golden.mjs';
 import { createFleetHandlers } from './handlers/fleet.mjs';
 import { createGroupHandlers } from './handlers/groups.mjs';
@@ -364,6 +365,7 @@ export function createApp({
   const golden = createGoldenHandlers(context, { devices, fleet });
   // Raspberry Pi images updated by blocks through the board (console 2.30.0, firmware 1.20.0 built with --pi).
   const piImages = createPiImageHandlers(context, { devices, deployments });
+  const piOs = createPiOsHandlers(context, { devices, deployments });
   const groups = createGroupHandlers(context, { devices, fleet });
   rollouts = createRolloutHandlers(context, { devices, deployments, fleet, audit, updates: () => updates });
   // Starts asked for later (console 2.20.0): made, edited and cancelled here, started by the schedule (tick.mjs).
@@ -510,6 +512,15 @@ export function createApp({
       maxBody: SMALL_BODY_LIMIT,
     }),
     route('POST', '/api/pi-deployments/{id}/cancel', piImages.cancel, {
+      action: 'deployment.pi_cancel',
+      maxBody: SMALL_BODY_LIMIT,
+    }),
+    // Raspberry Pi OS updates, A/B slots with tryboot (handlers/pi-os.mjs): the same actions, kind pi_os.
+    route('GET', '/api/pi-os', piOs.list),
+    route('POST', '/api/pi-os', piOs.upload, { action: 'firmware.pi_upload', maxBody: SMALL_BODY_LIMIT }),
+    route('POST', '/api/pi-os/{version}/verify', piOs.verify, { action: 'firmware.pi_verify', maxBody: SMALL_BODY_LIMIT }),
+    route('POST', '/api/pi-os/{version}/deploy', piOs.deploy, { action: 'deployment.pi_create', maxBody: SMALL_BODY_LIMIT }),
+    route('POST', '/api/pi-os-deployments/{id}/cancel', piOs.cancel, {
       action: 'deployment.pi_cancel',
       maxBody: SMALL_BODY_LIMIT,
     }),
