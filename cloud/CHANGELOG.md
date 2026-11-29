@@ -7,15 +7,24 @@ everything, the middle only for something big, never the first (docs/versions.md
 have been 1.11.0. The first paragraph of an entry is what the console shows under "What's new". Versions before 1.9.1
 were given later, from the history; each names its commit.
 
+## 2.31.10
+
+When the rollout tick cancels a golden image promotion of a revoked release, its log now names a board that has already made that release its golden image as an error, and a board that had only taken the promotion, and may still not seal it, as a warning: the certain case is the louder one.
+
+- Sweep (#399, from the review of #395): `handlers/golden-sweep.mjs` logs `golden_sweep_promotion_sealed` (a board that SUCCEEDED, so it has sealed the release) at error level, and `golden_sweep_cancel_unconfirmed` (a board that took the promotion, or executions that cannot be read, so a board may seal it) at warn level; 2.31.7 and 2.31.8 had them the other way round. Nothing filters on the level (there is no metric filter, and `cloud/logs.sh` shows every line), so only the reading changes. What the sweep counts and returns is as before. Its comment gives the time a board seals after taking the job for firmware 1.19.5 too: about 20 s, after its last look (1.19.4: about 10 s).
+- Tests: `golden.test.mjs`'s repeated-revoke case also checks that the board's execution ends CANCELED, which shows that the first cancel landed while the second revocation ran. Without it, a change in the fake's timing could leave the board IN_PROGRESS in the second read, and the case would pass with the guard removed (it then fails). `golden-sweep.test.mjs` checks the new levels.
+- Notes: the 2.31.8 entry says its warning is a line in the tick's log, and names apps 0.9.13 for Android's fix (#385). `docs/aws-iot.md` says the same, gives the levels, and says that a promotion every board finished (COMPLETED) is looked at by neither the revocation nor the tick, so no page marks a revoked golden image yet (#389). `docs/roadmap.md` has firmware 1.19.5 (#378) and console 2.31.8 (#395).
+- API only: the iPhone, Android and desktop apps host the same pages and do not change.
+
 ## 2.31.8
 
-The Serial page's STATUS now offers the bluetooth section, so all six that the nRF7002 DK has (device, wifi, cloud, certs, bluetooth and update) can be asked for one at a time. When the rollout tick cancels a golden image promotion of a revoked release that a board had already finished, it now warns that the board's golden image may be the revoked release.
+The Serial page's STATUS now offers the bluetooth section, so all six that the nRF7002 DK has (device, wifi, cloud, certs, bluetooth and update) can be asked for one at a time. When the rollout tick cancels a golden image promotion of a revoked release that a board had already finished, its log now names that board in a warning: the board's golden image may be the revoked release.
 
 - Serial page (#387): STATUS's Section choices in `site/assets/serial.js` are `status_sections` in `console_cmd.c`, in its order, `bluetooth` included. A board built with its own passkey has it, as the nRF7002 DK ships from firmware 1.19.0, and 1.19.4's HELP names all six; the page offered five (the gap #327 closed in HELP). A board built without one answers "unknown section" with its own list. Test: `serial.test.mjs` reads the firmware's table, the passkey build's rows too, and checks the choices against it; without the fix it fails.
 - Sweep (#388, from the review of #377): `handlers/golden-sweep.mjs` reads the executions once after each cancel and, beside the boards that took the promotion, names the boards that SUCCEEDED in a `warn` line, `golden_sweep_promotion_sealed` (`sealed`, and a note that the board most likely sealed it after the revocation, since the sweep sees only promotions the revocation missed). The promotion still counts as cancelled: no cancel undoes a sealed record, and the board is not at work on the job any more. Before, the only line was `golden_sweep_cancelled` at info level.
 - Tests: `golden.test.mjs` covers the repeated-revoke guard in `cancelUnfinished` (`boardsThatTook(before, { ownCancel: false })`): a board IN_PROGRESS when a second revocation looks, and CANCELED by the first cancel while that revocation runs, still answers 500 `revoke_incomplete` with no `enforcedAt`; it passes on 2.31.7 and fails with the guard removed. `golden-sweep.test.mjs` checks the warning.
 - `lib/golden.mjs`: `boardsThatTook`'s comment says that firmware 1.19.4 writes the record just before its IN_PROGRESS answer, so a cancel landing between the two leaves a CANCELED execution with no `startedAt` that the console cannot tell from one never taken; only 1.19.5's last look (#378) covers it. The 2.31.7 entry below names #378 as the firmware half, not the closed #371.
-- The iPhone, Android and desktop apps show the console's own pages, so they get the Serial page fix with this deploy and need no new version. Android's classic app has a list of its own, fixed in the apps (#385).
+- The iPhone, Android and desktop apps show the console's own pages, so they get the Serial page fix with this deploy and need no new version. Android's classic app has a list of its own, fixed in apps 0.9.13 (#385).
 
 ## 2.31.7
 
