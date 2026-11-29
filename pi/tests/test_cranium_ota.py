@@ -435,13 +435,17 @@ class Confirm(CardTest):
         state = self.card.load_state()
         self.assertIsNone(state["pending"])
         self.assertEqual((state["last"]["version"], state["last"]["result"]), ("1.1.0", "rolled back"))
+        self.assertEqual(state["last"]["reason"], "health check failed")
+        self.assertNotIn("failed", state["last"])
         self.assertEqual(ota.status(self.card)["version"], "1.0.0")
 
     def test_a_trial_that_never_got_to_confirm_is_rolled_back(self):
         self.trial()
         self.boot_from(partition=2, tryboot=False)            # B hung, the power was cut: A boots
         self.assertEqual(self.confirm(True), "normal")
-        self.assertEqual(self.card.load_state()["last"]["result"], "rolled back")
+        last = self.card.load_state()["last"]
+        self.assertEqual(last["result"], "rolled back")
+        self.assertEqual(last["reason"], "the trial ended before its health check passed")
 
     def test_a_normal_boot_with_nothing_on_trial_changes_nothing(self):
         before = self.autoboot()

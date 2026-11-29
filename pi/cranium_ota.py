@@ -574,7 +574,10 @@ def confirm(card, conf, reboot=True, log=print, check=None):
         if pending:
             # The trial is over and the old slot booted: the new one was not kept.
             log(f"# slot {pending['slot']} ({pending['version']}) was on trial and is not kept")
-            state["last"] = {**pending, "result": "rolled back", "at": int(time.time())}
+            # Why: confirm's own failed health check, or the trial never got that far (it hung, the
+            # power went, or it was restarted before confirm decided).
+            reason = pending.pop("failed", None) or "the trial ended before its health check passed"
+            state["last"] = {**pending, "result": "rolled back", "reason": reason, "at": int(time.time())}
             state["pending"] = None
             card.save_state(state)
         return "normal"
@@ -592,6 +595,8 @@ def confirm(card, conf, reboot=True, log=print, check=None):
         log(f"# slot {active} ({pending['version']}) confirmed: it boots from now on")
         return "confirmed"
     log(f"# slot {active} ({pending['version']}) failed its health check: going back")
+    state["pending"] = {**pending, "failed": "health check failed"}
+    card.save_state(state)
     if reboot:
         run(shlex.split(conf["CRANIUM_OTA_REBOOT"]))
     return "failed"
