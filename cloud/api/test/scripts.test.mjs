@@ -12,7 +12,9 @@ import {
   readFileSync,
   renameSync,
   rmSync,
+  statSync,
   symlinkSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs';
 import { createServer } from 'node:http';
@@ -327,15 +329,11 @@ test('deploy.sh tells the commit and which deployed files differ from it', () =>
     place(path, text);
     assert.ok(state('source_changes').out.includes(path), path);
   }
-  // New files count even with git set to hide untracked files.
-  const hidden = inScript('deploy.sh', `REPO_DIR=${repo}; source_changes`, {
-    GIT_CONFIG_GLOBAL: '/dev/null',
-    GIT_CONFIG_NOSYSTEM: '1',
-    GIT_CONFIG_COUNT: '1',
-    GIT_CONFIG_KEY_0: 'status.showUntrackedFiles',
-    GIT_CONFIG_VALUE_0: 'no',
-  });
-  assert.ok(hidden.out.includes('cloud/web/src/new.mjs'), hidden.out);
+  // New files count even with git set to hide untracked files (in the checkout's config: deploy.sh drops git's
+  // environment).
+  git('config', 'status.showUntrackedFiles', 'no');
+  assert.ok(state('source_changes').out.includes('cloud/web/src/new.mjs'), 'with git set not to show untracked files');
+  git('config', '--unset', 'status.showUntrackedFiles');
   // Except the history file, which this script writes from the commits themselves.
   const before = state('source_changes').out;
   place('cloud/web/src/site/assets/history.json', '{}\n');
@@ -350,6 +348,31 @@ test('deploy.sh tells the commit and which deployed files differ from it', () =>
     assert.ok(/^[hS] cloud\/infra\/template\.yaml$/m.test(state('source_changes').out), flag);
     git('update-index', flag.replace('--', '--no-'), 'cloud/infra/template.yaml');
   }
+  // Nor of an edit of the same size that a clean filter gives the commit's text, or that keeps the mtime as well
+  // with git set to look at little more (core.checkStat=minimal, core.trustctime=false): its bytes are hashed.
+  git('checkout', '--', 'cloud/infra/template.yaml');
+  writeFileSync(join(repo, '.git/info/attributes'), 'cloud/** filter=same\n');
+  git('config', 'filter.same.clean', 'git show HEAD:%f');
+  place('cloud/infra/template.yaml', 'y\n');
+  assert.equal(git('status', '--porcelain', '--', 'cloud/infra'), '', 'git status, through the filter');
+  assert.ok(/^cloud\/infra\/template\.yaml$/m.test(state('source_changes').out), 'an edit behind a clean filter');
+  rmSync(join(repo, '.git/info/attributes'));
+  git('config', '--unset', 'filter.same.clean');
+  git('checkout', '--', 'cloud/infra/template.yaml');
+  git('config', 'core.checkStat', 'minimal');
+  git('config', 'core.trustctime', 'false');
+  const template = join(repo, 'cloud/infra/template.yaml');
+  const old = new Date(Date.now() - 60_000);
+  utimesSync(template, old, old);
+  git('status');
+  const { atime, mtime } = statSync(template);
+  writeFileSync(template, 'y\n');
+  utimesSync(template, atime, mtime);
+  assert.equal(git('status', '--porcelain', '--', 'cloud/infra'), '', 'git status, by the stat data');
+  assert.ok(/^cloud\/infra\/template\.yaml$/m.test(state('source_changes').out), 'an edit of the same size and mtime');
+  git('config', '--unset', 'core.checkStat');
+  git('config', '--unset', 'core.trustctime');
+  git('checkout', '--', 'cloud/infra/template.yaml');
   // And none of this looked at the checkout in a way that changes it.
   assert.equal(git('rev-parse', 'HEAD'), head);
 });
@@ -439,12 +462,13 @@ test('deploy.sh deploys only a commit of prod that is on main, with cloud/, firm
   // ignored files in what is packaged. Other ignored files, the JSON deploy.sh writes itself, and the rest do not.
   place('cloud/web/src/site/notes.html');
   refused('not committed', 'an untracked file in cloud/');
-  const hide = { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'status.showUntrackedFiles', GIT_CONFIG_VALUE_0: 'no' };
-  assert.equal(check(hide).status, 1, 'an untracked file in cloud/web/src/, with git set not to show untracked files');
+  git(clone, 'config', 'status.showUntrackedFiles', 'no');
+  refused('not committed', 'an untracked file in cloud/web/src/, with git set not to show untracked files');
   rmSync(join(clone, 'cloud/web/src/site/notes.html'));
   place('firmware/keys/other_pub.pem');
-  assert.equal(check(hide).status, 1, 'an untracked key in firmware/keys/, with git set not to show untracked files');
+  refused('not committed', 'an untracked key in firmware/keys/, with git set not to show untracked files');
   rmSync(join(clone, 'firmware/keys/other_pub.pem'));
+  git(clone, 'config', '--unset', 'status.showUntrackedFiles');
   writeFileSync(join(clone, '.git/info/exclude'), '*.local.json\n/cloud/api/src/versions.json\n');
   place('cloud/web/src/site/assets/notes.local.json', '{}\n');
   refused('not committed', 'an ignored file in cloud/web/src/, which the package holds');
@@ -476,6 +500,72 @@ test('deploy.sh deploys only a commit of prod that is on main, with cloud/, firm
   refused('sparse checkout', 'a sparse checkout that left the site out');
   git(clone, 'sparse-checkout', 'disable');
   passes('the same checkout, full again');
+  // Nor of what config or the environment tells git: an fsmonitor that reports nothing, a GIT_DIR of another,
+  // clean checkout or a work tree that config puts there, and a replace ref that puts a commit under prod and main.
+  const hook = join(root, 'fsmonitor');
+  writeFileSync(hook, "#!/bin/sh\nprintf 'token\\0'\n");
+  chmodSync(hook, 0o755);
+  git(clone, 'config', 'core.fsmonitor', hook);
+  git(clone, 'status');
+  place('cloud/web/src/site/index.html', 'status says nothing\n');
+  refused('not committed', 'an edit an fsmonitor reports nothing of');
+  rmSync(join(clone, 'cloud/web/src/site/index.html'));
+  refused('not committed', 'a file gone that an fsmonitor reports nothing of');
+  place('cloud/web/src/site/index.html', 'two\n');
+  passes('the same file back, with the fsmonitor');
+  place('cloud/deploy.sh', 'not packaged, but in cloud/\n');
+  refused('not committed', 'an edit outside what is packaged that an fsmonitor reports nothing of');
+  git(clone, 'config', '--unset', 'core.fsmonitor');
+  git(clone, 'checkout', '--', 'cloud');
+  const other = join(root, 'other');
+  git(root, 'clone', '-q', origin, other);
+  git(other, 'switch', '-q', '--detach', two);
+  place('cloud/web/src/site/extra.js');
+  const elsewhere = check({ GIT_DIR: join(other, '.git'), GIT_WORK_TREE: other });
+  assert.equal(elsewhere.status, 1, `a new file, with GIT_DIR and GIT_WORK_TREE at a clean checkout: ${elsewhere.out}`);
+  git(clone, 'config', 'core.worktree', other);
+  refused('another folder (core.worktree)', 'a new file, with core.worktree at a clean checkout');
+  git(clone, 'config', '--unset', 'core.worktree');
+  rmSync(join(clone, 'cloud/web/src/site/extra.js'));
+  // And config from the environment that fetches prod and main from a copy, where main has the stray commit too.
+  const copyOfOrigin = join(root, 'copy.git');
+  git(root, 'clone', '-q', '--bare', origin, copyOfOrigin);
+  git(clone, 'push', '-q', copyOfOrigin, `${stray}:main`);
+  at(stray);
+  const fetchedElsewhere = check({
+    GIT_CONFIG_COUNT: '1',
+    GIT_CONFIG_KEY_0: `url.${copyOfOrigin}.insteadOf`,
+    GIT_CONFIG_VALUE_0: origin,
+  });
+  assert.equal(fetchedElsewhere.status, 1, `prod and main fetched from a copy: ${fetchedElsewhere.out}`);
+  assert.ok(fetchedElsewhere.err.includes('is on prod but not on main'), fetchedElsewhere.err);
+  at(two);
+  at(one);
+  place('cloud/web/src/site/index.html', 'grafted\n');
+  const grafted = commit('grafted');
+  git(clone, 'replace', '--graft', two, one, grafted);
+  refused('is not on the prod branch', 'a commit that a replace ref puts under prod and main');
+  git(clone, 'replace', '-d', two);
+  writeFileSync(join(clone, '.git/info/grafts'), `${two} ${one} ${grafted}\n`);
+  refused('is not on the prod branch', 'a commit that a grafts file puts under prod and main');
+  rmSync(join(clone, '.git/info/grafts'));
+  at(two);
+  passes('the same checkout, with the replace ref and the grafts gone');
+  // The tests run after the check, and the package is made from the checkout as it is then.
+  const later = (line) => inScript('deploy.sh', `REPO_DIR='${clone}'; check_prod && ${line}`, quiet);
+  const same = later(`still_checked ${two}`);
+  assert.equal(same.status, 0, same.err);
+  for (const [line, why] of [
+    [`git -C '${clone}' switch -q --detach ${grafted} && still_checked ${two}`, 'a checkout switched after the check'],
+    [`printf 'later\\n' > '${clone}/cloud/web/src/site/index.html' && still_checked ${two}`, 'an edit after the check'],
+    [`still_checked ${one}`, 'a commit for the stack that is not the one checked'],
+  ]) {
+    const moved = later(line);
+    assert.equal(moved.status, 1, `${why}: ${moved.out}`);
+    assert.ok(moved.err.includes('changed after the prod check'), `${why}: ${moved.err}`);
+    git(clone, 'checkout', '--', 'cloud');
+    at(two);
+  }
   // The changelogs: web/build-versions.mjs makes the console's notes and GET /api/apps from them.
   place('apps/ios/CHANGELOG.md', '## 0.9.99\n\nNot released.\n\n## 0.9.6\n');
   refused('not committed', 'an iPhone changelog entry that is in no commit');
