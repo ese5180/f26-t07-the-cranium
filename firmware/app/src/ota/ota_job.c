@@ -316,7 +316,7 @@ static enum ota_job_result parse_document(const cJSON *document, const char *all
 		return split_url(string_member(pi, "url"), allowed_url_prefix, job);
 	}
 	/*
-	 * From 1.20.2, a Pi OS update (src/pi/pi_os.h): one file, whole. "from" is the version it
+	 * From 1.20.0, a Pi OS update (src/pi/pi_os.h): one file, whole. "from" is the version it
 	 * updates from, or null for a full image; it has to be there either way.
 	 */
 	if (operation != NULL && strcmp(operation, "pi_os") == 0 &&

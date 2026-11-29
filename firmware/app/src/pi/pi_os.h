@@ -1,6 +1,6 @@
 /*
  * Raspberry Pi OS updates with A/B slots and tryboot (docs/pi-os-update.md; the Pi's side is
- * docs/pi-tryboot.md, on the Pi's owner's branch): the board's side, from 1.20.2.
+ * docs/pi-tryboot.md, on the Pi's owner's branch): the board's side, from 1.20.0.
  *
  * A "pi_os" job names one update file that `cranium_ota.py make` built: a tar of a signed manifest
  * and two deltas, usually a few MB. The board downloads it whole into the file area at the end of

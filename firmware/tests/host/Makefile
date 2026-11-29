@@ -126,7 +126,7 @@ $(BUILD)/pi_delta_tests: test_pi_delta.c pi_delta_fakes.c $(PI_DELTA_SOURCES) $(
 	$(CC) $(CFLAGS) $(WARNINGS) -DCONFIG_APP_PI_DELTA=1 -o $@ test_pi_delta.c pi_delta_fakes.c \
 		$(PI_DELTA_SOURCES) $(SRC)/ota/ota_job.c $(SRC)/ota/version.c $(BUILD)/cJSON.o -lm
 
-# From 1.20.2, Raspberry Pi OS updates with A/B slots and tryboot (src/pi/pi_os.c, docs/pi-os-update.md): the
+# From 1.20.0, Raspberry Pi OS updates with A/B slots and tryboot (src/pi/pi_os.c, docs/pi-os-update.md): the
 # file area's header and its place on the card, the download with a power cut at each write in turn, a lost
 # connection, a withdrawn job, a bad SHA-256, a card that fails; every file request of the Pi's link, the
 # malformed ones too; what a job decides and reports from the Pi's result and status; the heartbeat's "os"

@@ -4,7 +4,7 @@
  * image, downloading only the blocks that changed (pi_delta.c), and the Pi takes them over SPI
  * (pi_dlink.c) whenever it asks. ota.c hands such jobs here; this answers them.
  *
- * From 1.20.2, also a "pi_os" job (pi_os.h, docs/pi-os-update.md): the Pi's own update file, whole,
+ * From 1.20.0, also a "pi_os" job (pi_os.h, docs/pi-os-update.md): the Pi's own update file, whole,
  * offered to the Pi once it is on the card and checked; the job then waits for the Pi's result.
  *
  * Every function here runs on the main loop. The update runs on its own thread, and its outcome

@@ -1,5 +1,5 @@
 /*
- * Host tests of Raspberry Pi OS updates (firmware 1.20.2, docs/pi-os-update.md): the file area's
+ * Host tests of Raspberry Pi OS updates (firmware 1.20.0, docs/pi-os-update.md): the file area's
  * header (src/pi/pi_delta_fmt.c) and its place on the card (pi_card.c), the download into it
  * (pi_os.c), the Pi's requests for it (pi_dlink.c, behind the message link's pi_rx.c), what a job
  * decides and reports from what the Pi says (pi_os.c), the "os" part of the heartbeat's card report
@@ -1313,23 +1313,23 @@ static void test_details(void)
 	CHECK(pi_os_details_offer(buf, sizeof(buf), PI_OS_ON_TRIAL, 7, 9999, 5000) > 0);
 	CHECK(details_ok(buf, "step", "applied") && details_ok(buf, "read", "5000"));
 
-	CHECK(pi_os_details_succeeded(buf, sizeof(buf), "1.1.0", 7, 5000, 5000, "1.20.2") > 0);
+	CHECK(pi_os_details_succeeded(buf, sizeof(buf), "1.1.0", 7, 5000, 5000, "1.20.0") > 0);
 	CHECK(details_ok(buf, "pi_version", "1.1.0") && details_ok(buf, "generation", "7"));
-	CHECK(details_ok(buf, "bytes", "5000") && details_ok(buf, "running", "1.20.2"));
+	CHECK(details_ok(buf, "bytes", "5000") && details_ok(buf, "running", "1.20.0"));
 	CHECK(pi_os_details_succeeded(buf, sizeof(buf), "9999999999999999999999999999999", UINT32_MAX,
-				      UINT64_MAX, UINT32_MAX, "1.20.2+4294967295") > 0);
+				      UINT64_MAX, UINT32_MAX, "1.20.0+4294967295") > 0);
 	CHECK(details_ok(buf, "bytes", "18446744073709551615"));
 
-	CHECK(pi_os_details_failed(buf, sizeof(buf), PI_OS_ROLLED_BACK, "health check failed", "1.20.2") > 0);
+	CHECK(pi_os_details_failed(buf, sizeof(buf), PI_OS_ROLLED_BACK, "health check failed", "1.20.0") > 0);
 	CHECK(details_ok(buf, "reason", "rolled_back") && details_ok(buf, "pi_reason", "health check failed"));
 	CHECK(details_ok(buf, "step", "result"));
-	CHECK(pi_os_details_failed(buf, sizeof(buf), PI_OS_REFUSED, "a\"b\\c\nd", "1.20.2") > 0);
+	CHECK(pi_os_details_failed(buf, sizeof(buf), PI_OS_REFUSED, "a\"b\\c\nd", "1.20.0") > 0);
 	CHECK(details_ok(buf, "reason", "refused") && details_ok(buf, "pi_reason", "a?b?c?d"));
 	/* The longest reason. */
 	CHECK(pi_os_details_failed(buf, sizeof(buf), PI_OS_ROLLED_BACK,
-				   "0123456789012345678901234567890123456789", "1.20.2+4294967295") > 0);
+				   "0123456789012345678901234567890123456789", "1.20.0+4294967295") > 0);
 	CHECK(details_ok(buf, "pi_reason", "01234567890123456789012345678901"));
-	CHECK(pi_os_details_failed(buf, 20, PI_OS_REFUSED, "x", "1.20.2") == -ENOSPC);
+	CHECK(pi_os_details_failed(buf, 20, PI_OS_REFUSED, "x", "1.20.0") == -ENOSPC);
 }
 
 /* ------------------------------------------------------------------------------------------- */
