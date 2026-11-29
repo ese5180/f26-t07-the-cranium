@@ -1386,6 +1386,240 @@ export function readPiCard(raw) {
     step: Object.hasOwn(PI_STEP_WORDS, raw.step) ? raw.step : 'idle',
     done: whole(raw.done, 0, 2 ** 32) ?? 0,
     total: whole(raw.total, 0, 2 ** 32) ?? 0,
+    // What the Pi runs (Pi OS updates, firmware 1.20.0): only once the Pi has told the board.
+    ...(readPiOs(raw.os) ? { os: readPiOs(raw.os) } : {}),
+  };
+}
+
+// Raspberry Pi OS updates with A/B slots and tryboot (cloud/api/src/lib/pi-os.mjs, docs/pi-tryboot.md): the file
+// pi/cranium_ota.py make writes, which the board downloads whole and offers to its Pi; the Pi applies it into its
+// spare slot and keeps it only after a healthy trial.
+
+const PI_OS_VERSION = /^(?=.{1,31}$)\d+(\.\d+)*$/;
+
+export function isPiOsVersion(text) {
+  return typeof text === 'string' && PI_OS_VERSION.test(text);
+}
+
+/** Whether a is newer than b, as the Pi compares versions: whole numbers between dots. */
+export function piOsNewer(a, b) {
+  if (!isPiOsVersion(a) || !isPiOsVersion(b)) return false;
+  const x = a.split('.').map(Number);
+  const y = b.split('.').map(Number);
+  for (let i = 0; i < Math.max(x.length, y.length); i += 1) {
+    const p = x[i] ?? -1;
+    const q = y[i] ?? -1;
+    if (p !== q) return p > q;
+  }
+  return false;
+}
+
+/** The first members of a tar (as Python's tarfile writes it): [{ name, data }]. Throws an Error in words. */
+function tarHead(bytes, limit = 2) {
+  const out = [];
+  const latin = (from, to) => String.fromCharCode(...bytes.subarray(from, to)).replace(/\0.*$/s, '');
+  let at = 0;
+  while (out.length < limit && at + 512 <= bytes.length) {
+    if (bytes.subarray(at, at + 512).every((byte) => byte === 0)) break;
+    let sum = 0;
+    for (let i = 0; i < 512; i += 1) sum += i >= 148 && i < 156 ? 32 : bytes[at + i];
+    if (sum !== parseInt(latin(at + 148, at + 156).trim(), 8)) {
+      throw new Error('This is not an update file: make one with pi/cranium_ota.py make.');
+    }
+    const size = parseInt(latin(at + 124, at + 136).trim() || '0', 8);
+    const start = at + 512;
+    if (!Number.isSafeInteger(size) || start + size > bytes.length) break;
+    out.push({ name: latin(at, at + 100), data: bytes.subarray(start, start + size) });
+    at = start + Math.ceil(size / 512) * 512;
+  }
+  return out;
+}
+
+/**
+ * The start of a Pi OS update file, read as a preview so that a wrong file is noticed before anything is sent:
+ * { version, from, manifest, signature (hex) }. The server checks the manifest again, and its signature.
+ */
+export function readPiOsHead(bytes) {
+  if (!(bytes instanceof Uint8Array) || bytes.length < 1024) throw new Error('This file is too short to be an update.');
+  const [first, second] = tarHead(bytes);
+  if (first?.name !== 'manifest.json' || second?.name !== 'manifest.sig' || second.data.length !== 64) {
+    throw new Error('This is not an update file: it does not start with manifest.json and manifest.sig.');
+  }
+  const manifest = new TextDecoder().decode(first.data);
+  let parsed;
+  try {
+    parsed = JSON.parse(manifest);
+  } catch {
+    throw new Error('Its manifest.json cannot be read.');
+  }
+  if (!isPiOsVersion(parsed?.version)) throw new Error('Its version is not whole numbers between dots.');
+  const from = parsed.from === null || parsed.from === undefined ? null : parsed.from.version;
+  if (from !== null && !isPiOsVersion(from)) throw new Error('The version it starts from cannot be read.');
+  const signature = Array.from(second.data, (byte) => byte.toString(16).padStart(2, '0')).join('');
+  return { version: parsed.version, from, manifest, signature };
+}
+
+/** The SHA-256 of a file, hex, read in the browser (an update is at most 256 MiB). */
+export async function fileSha256(file) {
+  const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+/** What a board's Pi runs, as the board reports it, or null. */
+export function readPiOs(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const pick = (value, allowed) => (allowed.includes(value) ? value : 'none');
+  return {
+    version: isPiOsVersion(raw.version) ? raw.version : null,
+    slot: raw.slot === 'a' || raw.slot === 'b' ? raw.slot : null,
+    last: pick(raw.last, ['none', 'confirmed', 'rolled_back']),
+    file: pick(raw.file, ['none', 'downloading', 'ready', 'held']),
+    result: pick(raw.result, ['none', 'applied', 'confirmed', 'rolled_back', 'refused']),
+    done: whole(raw.done, 0, 2 ** 32) ?? 0,
+    size: whole(raw.size, 0, 2 ** 32) ?? 0,
+  };
+}
+
+/** What a board's Pi runs, in a few words: "Pi OS 1.2.1, slot a". */
+export function piOsWords(os) {
+  if (!os) return 'Its Pi has not said what it runs';
+  const parts = [os.version ? `Pi OS ${os.version}` : 'Pi OS unknown'];
+  if (os.slot) parts.push(`slot ${os.slot}`);
+  if (os.last === 'rolled_back') parts.push('last update rolled back');
+  return parts.join(', ');
+}
+
+/**
+ * Whether a board can take this Pi OS update now, or why not: null when it can, else the words. Its Pi must have
+ * said what it runs; a delta needs that version, and the update must be newer (the Pi refuses it otherwise).
+ */
+export function piOsRefusal(device, update) {
+  if (!takesPiImage(device)) return 'Needs firmware 1.20.0 or later built with --pi, and a card';
+  const os = device.pi.os;
+  if (!os) return 'Its Pi has not said what it runs yet';
+  if (os.version !== null && !piOsNewer(update.version, os.version)) return `Its Pi runs ${os.version} already`;
+  if (update.from !== null && os.version !== update.from) {
+    return `Its Pi runs ${os.version ?? 'an unknown version'}; this delta starts from ${update.from}`;
+  }
+  return null;
+}
+
+export const PI_OS_STEP_WORDS = Object.freeze({
+  download: 'Downloading the update',
+  verify: 'Checking what it downloaded',
+  offered: 'Offered to its Pi',
+  fetched: 'Its Pi is reading it',
+  applied: 'Its Pi applied it: on trial',
+  result: 'Its Pi answered',
+});
+
+export const PI_OS_REASON_WORDS = Object.freeze({
+  refused: 'its Pi refused it',
+  rolled_back: 'its Pi rolled the trial back',
+  download_failed: 'ten downloads in a row brought nothing new',
+  digest_mismatch: 'the file came wrong twice',
+  too_large: 'it does not fit on the card',
+  sd_absent: 'no SD card',
+  sd_io: 'the SD card failed',
+});
+
+/** Where one board is with a Pi OS deployment, in words. */
+export function piOsProgressWords(row) {
+  if (!row) return '';
+  if (row.status === 'SUCCEEDED') return `Done: its Pi runs ${row.piVersion ?? 'it'}, kept after its trial`;
+  if (row.status === 'FAILED' || row.status === 'REJECTED') {
+    const why = row.reason ? (PI_OS_REASON_WORDS[row.reason] ?? row.reason) : 'no reason given';
+    return `Failed: ${why}${row.piReason ? ` (“${row.piReason}”)` : ''}`;
+  }
+  if (row.status === 'IN_PROGRESS') {
+    const step = PI_OS_STEP_WORDS[row.step] ?? 'Started';
+    if (row.step === 'download' && row.progress !== null) return `${step} (${row.progress} %)`;
+    if (row.step === 'fetched' && row.read !== null && row.total !== null && row.total > 0) {
+      return `${step}: ${fileSize(row.read)} of ${fileSize(row.total)}`;
+    }
+    return step;
+  }
+  if (row.status === 'QUEUED') return 'Waiting for the board';
+  if (row.status === 'TIMED_OUT') return 'Ran out of time';
+  if (row.status === 'CANCELED') return 'Cancelled';
+  return row.status.toLowerCase().replaceAll('_', ' ');
+}
+
+function readPiOsUpdate(raw) {
+  const item = record(raw);
+  if (!isPiOsVersion(item.version)) return null;
+  return {
+    kind: 'pi_os',
+    version: item.version,
+    from: isPiOsVersion(item.from) ? item.from : null,
+    status: ['uploading', 'active', 'refused'].includes(item.status) ? item.status : 'refused',
+    size: whole(item.size, 1, Number.MAX_SAFE_INTEGER),
+    sha256: /^[0-9a-f]{64}$/.test(item.sha256 ?? '') ? item.sha256 : '',
+    signatureChecked: item.signatureChecked === true,
+    notes: text(item.notes, 500),
+    uploadedBy: person(item.uploadedBy),
+    uploadedAt: instant(item.uploadedAt),
+    verifiedAt: instant(item.verifiedAt),
+    refusedReason: text(item.refusedReason, 300),
+  };
+}
+
+function readPiOsExecution(raw) {
+  const item = record(raw);
+  if (!isThing(item.thing) || !PI_EXECUTION_STATUSES.includes(item.status)) return null;
+  const count = (value) => whole(value, 0, Number.MAX_SAFE_INTEGER);
+  return {
+    thing: item.thing,
+    status: item.status,
+    step: Object.hasOwn(PI_OS_STEP_WORDS, item.step) ? item.step : null,
+    progress: whole(item.progress, 0, 100),
+    total: count(item.total),
+    read: count(item.read),
+    generation: count(item.generation),
+    piVersion: isPiOsVersion(item.piVersion) ? item.piVersion : null,
+    reason: typeof item.reason === 'string' && /^[a-z][a-z0-9_]{0,31}$/.test(item.reason) ? item.reason : null,
+    piReason: text(item.piReason, 64) || null,
+    running: versionOrNull(item.running),
+    lastUpdatedAt: instant(item.lastUpdatedAt),
+  };
+}
+
+export function readPiOsDeployment(raw) {
+  const item = record(raw);
+  const id = text(item.id, 64);
+  if (!/^pi-os-[0-9A-Za-z_-]{1,57}$/.test(id)) return null;
+  const counts = record(item.counts);
+  return {
+    id,
+    version: isPiOsVersion(item.version) ? item.version : '',
+    status: text(item.status, 24),
+    createdAt: instant(item.createdAt),
+    createdBy: item.createdBy ? person(item.createdBy) : null,
+    note: text(item.note, 200),
+    things: list(item.things).filter(isThing),
+    counts: Object.fromEntries(
+      ['queued', 'inProgress', 'succeeded', 'failed', 'rejected', 'canceled', 'timedOut', 'removed'].map((name) => [
+        name,
+        whole(counts[name], 0, 1000) ?? 0,
+      ])
+    ),
+    executions: list(item.executions)
+      .map(readPiOsExecution)
+      .filter((row) => row !== null),
+  };
+}
+
+function readPiOsUpdates(body) {
+  const reply = record(body);
+  return {
+    updates: list(reply.updates)
+      .map(readPiOsUpdate)
+      .filter((update) => update !== null),
+    deployments: list(reply.deployments)
+      .map(readPiOsDeployment)
+      .filter((deployment) => deployment !== null),
+    maxUpdateSize: whole(reply.maxUpdateSize, 1, Number.MAX_SAFE_INTEGER),
+    signatureKey: reply.signatureKey === true,
   };
 }
 
@@ -3454,6 +3688,37 @@ export function createApi({
       const path = `/api/pi-deployments/${checked((value) => /^pi-[A-Za-z0-9_-]{1,60}$/.test(value), id)}/cancel`;
       return readPiDeployment(record(await post(path, { force: force === true })).deployment);
     },
+    // Raspberry Pi OS updates (cloud/api/src/handlers/pi-os.mjs). The file goes to S3 with sendPiPackage.
+    piOs: async () => readPiOsUpdates(await get('/api/pi-os')),
+    /** Describe an update file by its manifest and signature, its size and SHA-256: { update, upload }. */
+    async describePiOs({ manifest, signature, size, sha256, notes = '' }) {
+      const reply = record(await post('/api/pi-os', { manifest, signature, size, sha256, notes }));
+      const upload = record(reply.upload);
+      const url = typeof upload.url === 'string' && upload.url.startsWith('https://') ? upload.url : null;
+      if (url === null) throw new ApiError(0, 'bad_response', 'The server gave no address to send the file to.');
+      const headers = {};
+      for (const [name, value] of Object.entries(record(upload.headers))) {
+        if (/^[a-z0-9-]{1,64}$/.test(name) && typeof value === 'string') headers[name] = value;
+      }
+      return {
+        update: readPiOsUpdate(reply.update),
+        upload: { url, headers, size: whole(upload.size, 1, Number.MAX_SAFE_INTEGER), expiresAt: instant(upload.expiresAt) },
+      };
+    },
+    async verifyPiOs(version) {
+      const path = `/api/pi-os/${checked(isPiOsVersion, version)}/verify`;
+      return readPiOsUpdate(record(await post(path, {})).update);
+    },
+    /** A pi_os job to these boards. */
+    async deployPiOs({ version, things, note = '' }) {
+      const path = `/api/pi-os/${checked(isPiOsVersion, version)}/deploy`;
+      const body = { things: things.map((thing) => checked(isThing, thing)), note };
+      return readPiOsDeployment(record(await post(path, body)).deployment);
+    },
+    async cancelPiOsDeployment(id, force = false) {
+      const path = `/api/pi-os-deployments/${checked((value) => /^pi-os-[0-9A-Za-z_-]{1,57}$/.test(value), id)}/cancel`;
+      return readPiOsDeployment(record(await post(path, { force: force === true })).deployment);
+    },
     /** A release's note, changed after its upload: the whole note, '' for none. */
     async setNotes(version, notes) {
       const path = `/api/firmware/${encodeURIComponent(checked(isVersion, version))}/notes`;
@@ -5306,6 +5571,18 @@ export const REFUSAL_WORDS = {
   pi_package_mismatch: 'What arrived in S3 was not the package that was checked',
   pi_image_refused: 'That Pi image was refused when its package was checked',
   pi_unsupported: 'A chosen board does not report a Pi image card: it needs firmware 1.20.0 built with --pi',
+  // Raspberry Pi OS updates (handlers/pi-os.mjs).
+  invalid_manifest: 'The update’s manifest was not sent as text',
+  invalid_signature: 'The update’s signature was not 64 bytes in hex',
+  invalid_size: 'The update’s size was not a whole number of bytes',
+  invalid_sha256: 'The update’s SHA-256 was not 64 hex digits',
+  bad_update: 'That is not an update file the Pi takes',
+  pi_os_too_large: 'The update is larger than the console takes: send a delta',
+  unknown_pi_os_update: 'There is no such Raspberry Pi OS update',
+  pi_os_refused: 'That Pi OS update was refused when its file was checked',
+  pi_os_mismatch: 'What arrived in S3 was not the file that was described',
+  pi_os_not_newer: 'A chosen board’s Pi runs that version or a newer one already',
+  pi_os_wrong_start: 'A chosen board’s Pi does not run the version this delta starts from',
   internal_error: 'Something went wrong on the server',
   invalid_body: 'The request could not be read',
   invalid_deployment: 'Not a valid deployment ID',

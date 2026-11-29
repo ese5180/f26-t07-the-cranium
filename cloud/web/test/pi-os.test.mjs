@@ -1,0 +1,248 @@
+/**
+ * Raspberry Pi OS updates on the console: the Firmware page's part for them, its deploy dialog, what a board's Pi
+ * runs, the words for progress, and the start of an update file read in the browser. The files are the ones the
+ * Pi's own cranium_ota.py make wrote (cloud/api/test/fixtures/pi-os.json).
+ */
+
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+
+import { CORE, VIEWS, all, createDocument, one, textOf } from './page.mjs';
+
+const core = await import(CORE);
+const views = await import(VIEWS);
+globalThis.document = createDocument();
+
+const FIXTURE = JSON.parse(readFileSync(new URL('../../api/test/fixtures/pi-os.json', import.meta.url), 'utf8'));
+const NOW = Date.parse('2026-11-29T12:00:00Z');
+const at = (msAgo) => new Date(NOW - msAgo).toISOString();
+const loaded = (value) => ({ value, error: null, loadedAt: NOW, loading: false });
+const A = 'cranium-00000000000000aa';
+const B = 'cranium-00000000000000bb';
+const C = 'cranium-00000000000000cc';
+const D = 'cranium-00000000000000dd';
+
+function draw(node) {
+  const box = document.createElement('div');
+  views.render(box, node);
+  return box;
+}
+
+const os = (version, changes = {}) => ({
+  version,
+  slot: 'a',
+  last: 'confirmed',
+  file: 'none',
+  result: 'none',
+  done: 0,
+  size: 0,
+  ...changes,
+});
+const card = (pios) => ({
+  card: 'ready',
+  version: null,
+  generation: 1,
+  step: 'idle',
+  done: 0,
+  total: 0,
+  ...(pios ? { os: pios } : {}),
+});
+const board = (thing, fw, pi) => ({ thing, fw: { version: fw, confirmed: true }, ...(pi ? { pi } : {}) });
+
+const update = (changes = {}) => ({
+  kind: 'pi_os',
+  version: '1.3.0',
+  from: '1.2.1',
+  status: 'active',
+  size: 10240,
+  sha256: 'e'.repeat(64),
+  signatureChecked: true,
+  notes: 'tryboot demo',
+  uploadedBy: { sub: 's', email: 'manager@example.invalid' },
+  uploadedAt: at(60_000),
+  verifiedAt: at(50_000),
+  refusedReason: '',
+  ...changes,
+});
+
+function page({ canWrite = true, updates = [update()], deployments = [], devices = [], app = null } = {}) {
+  const calls = [];
+  const box = draw(
+    views.firmwareView({
+      state: {
+        now: NOW,
+        me: { canWrite },
+        app,
+        route: { view: 'firmware' },
+        upload: { stage: 'idle', over: false },
+        firmware: loaded({ releases: [], fingerprint: 'd'.repeat(64), slotSize: 933888, goldenKey: false }),
+        deployments: loaded([]),
+        devices: loaded({ devices }),
+        pi: loaded({ images: [], deployments: [], firstFirmware: '1.20.0', maxPackageSize: 5 * 1024 ** 3 }),
+        piUpload: { stage: 'idle', file: null, header: null, notes: '', sent: 0, error: null, image: null },
+        piOs: loaded({ updates, deployments, maxUpdateSize: 256 * 1024 ** 2, signatureKey: true }),
+        piOsUpload: { stage: 'idle', file: null, head: null, sha256: null, notes: '', sent: 0, error: null, update: null },
+      },
+      actions: new Proxy(
+        {},
+        {
+          get:
+            (target, name) =>
+            (...args) =>
+              calls.push([name, ...args]),
+        }
+      ),
+    })
+  );
+  return { box, calls };
+}
+
+// --- the file, read in the browser -----------------------------------------------------------------
+
+test('the start of a file cranium_ota.py make wrote reads as its manifest and signature say', () => {
+  const bytes = new Uint8Array(Buffer.from(FIXTURE.delta.file, 'base64'));
+  const head = core.readPiOsHead(bytes);
+  assert.equal(head.version, '1.3.0');
+  assert.equal(head.from, '1.2.1');
+  assert.equal(head.signature.length, 128);
+  assert.match(head.manifest, /"version": "1.3.0"/);
+  assert.equal(core.readPiOsHead(new Uint8Array(Buffer.from(FIXTURE.full.file, 'base64'))).from, null);
+  assert.throws(() => core.readPiOsHead(new Uint8Array(4096).fill(7)), /not an update file/);
+  assert.throws(() => core.readPiOsHead(new Uint8Array(10)), /too short/);
+});
+
+test('its SHA-256 is the whole file’s, as the board checks it', async () => {
+  const bytes = Buffer.from(FIXTURE.delta.file, 'base64');
+  assert.equal(await core.fileSha256(new Blob([bytes])), FIXTURE.delta.sha256);
+});
+
+// --- what a board's Pi runs, and who takes an update -----------------------------------------------
+
+test('what a board reports of its Pi comes through, and which boards take an update, and why not', () => {
+  assert.deepEqual(core.readPiCard(card(os('1.2.1'))).os, os('1.2.1'));
+  assert.equal(core.readPiCard(card(null)).os, undefined);
+  assert.equal(core.readPiOs({ version: 'x', slot: 'q' }).version, null);
+  const delta = update();
+  assert.equal(core.piOsRefusal(board(A, '1.20.0+0', card(os('1.2.1'))), delta), null);
+  assert.match(core.piOsRefusal(board(B, '1.20.0+0', card(os('1.1.0'))), delta), /starts from 1.2.1/);
+  assert.match(core.piOsRefusal(board(B, '1.20.0+0', card(os('1.3.0'))), delta), /runs 1.3.0 already/);
+  assert.match(core.piOsRefusal(board(C, '1.20.0+0', card(null)), delta), /not said what it runs/);
+  assert.match(core.piOsRefusal(board(D, '1.19.3+0', card(os('1.2.1'))), delta), /1.20.0 or later/);
+  // A full image goes to any older version.
+  assert.equal(core.piOsRefusal(board(B, '1.20.0+0', card(os('1.1.0'))), update({ from: null })), null);
+  assert.equal(core.piOsNewer('1.10.0', '1.9.0'), true);
+  assert.equal(core.piOsNewer('1.3', '1.3.0'), false);
+});
+
+test('the words for each step and each end', () => {
+  const row = (changes) => ({ status: 'IN_PROGRESS', step: null, progress: null, read: null, total: null, ...changes });
+  assert.equal(core.piOsProgressWords(row({ step: 'download', progress: 40 })), 'Downloading the update (40 %)');
+  assert.match(core.piOsProgressWords(row({ step: 'fetched', read: 4800, total: 10240 })), /Its Pi is reading it: /);
+  assert.equal(core.piOsProgressWords(row({ step: 'applied' })), 'Its Pi applied it: on trial');
+  assert.equal(
+    core.piOsProgressWords({ status: 'SUCCEEDED', piVersion: '1.3.0' }),
+    'Done: its Pi runs 1.3.0, kept after its trial'
+  );
+  assert.equal(
+    core.piOsProgressWords({ status: 'FAILED', reason: 'rolled_back', piReason: 'health check failed' }),
+    'Failed: its Pi rolled the trial back (“health check failed”)'
+  );
+});
+
+// --- the page --------------------------------------------------------------------------------------
+
+test('the Firmware page lists the Pi OS updates, and a release manager deploys an active one', () => {
+  const { box, calls } = page({
+    updates: [
+      update(),
+      update({ version: '1.2.9', status: 'uploading' }),
+      update({ version: '1.2.8', status: 'refused', refusedReason: 'The SHA-256 of what arrived is not the one.' }),
+      update({ version: '2.0.0', from: null, signatureChecked: false }),
+    ],
+    devices: [board(A, '1.20.0+0', card(os('1.2.1')))],
+  });
+  const words = textOf(box);
+  assert.match(words, /Raspberry Pi OS updates/);
+  assert.match(words, /1 board reports what its Pi runs/);
+  const rows = all(box, 'li.pi-os-update');
+  assert.equal(rows.length, 4);
+  assert.match(textOf(rows[0]), /Delta from 1.2.1/);
+  assert.match(textOf(rows[1]), /Not checked yet/);
+  assert.match(textOf(rows[2]), /Refused/);
+  assert.match(textOf(rows[3]), /Full image/);
+  assert.match(textOf(rows[3]), /Signature not checked/);
+  one(rows[0], 'button', 'Deploy').dispatchEvent({ type: 'click' });
+  assert.deepEqual(
+    calls.filter(([name]) => name === 'openPiOsDeploy').map(([, item]) => item.version),
+    ['1.3.0']
+  );
+  for (const item of rows.slice(1, 3)) assert.equal(all(item, 'button').some((el) => textOf(el) === 'Deploy'), false);
+  assert.ok(all(box, 'input').some((el) => (el.getAttribute('accept') ?? '').includes('.update')));
+});
+
+test('a viewer reads them and deploys nothing; in the apps the file goes from the website', () => {
+  const viewer = page({ canWrite: false });
+  assert.equal(all(viewer.box, 'li.pi-os-update button').length, 0);
+  const inApp = page({ app: { name: 'iPhone' } });
+  assert.match(textOf(inApp.box), /A Pi OS update file is sent from the console’s website/);
+  assert.equal(all(inApp.box, 'input').some((el) => (el.getAttribute('accept') ?? '').includes('.update')), false);
+});
+
+test('a Pi OS deployment shows each board, then its end, and a release manager can cancel it', () => {
+  const deployment = {
+    id: 'pi-os-1-3-0-20261129T110000Z-beef',
+    version: '1.3.0',
+    status: 'IN_PROGRESS',
+    createdAt: at(3_600_000),
+    createdBy: { sub: 's', email: 'manager@example.invalid' },
+    note: '',
+    things: [A, B],
+    counts: { queued: 0, inProgress: 1, succeeded: 0, failed: 1, rejected: 0, canceled: 0, timedOut: 0, removed: 0 },
+    executions: [
+      { thing: A, status: 'IN_PROGRESS', step: 'fetched', progress: null, read: 4800, total: 10240 },
+      { thing: B, status: 'FAILED', step: 'result', reason: 'refused', piReason: '1.3.0 is not newer than the runn' },
+    ],
+  };
+  const { box, calls } = page({ deployments: [deployment] });
+  const item = one(box, 'li.pi-os-deployment');
+  assert.match(textOf(item), /Its Pi is reading it/);
+  assert.match(textOf(item), /Failed: its Pi refused it \(“1.3.0 is not newer than the runn”\)/);
+  one(item, 'button', 'Cancel').dispatchEvent({ type: 'click' });
+  assert.deepEqual(
+    calls.filter(([name]) => name === 'openPiOsCancel').map(([, value]) => value.id),
+    [deployment.id]
+  );
+});
+
+test('the deploy dialog ticks only the boards that take it, and says why the others do not', () => {
+  const boards = [
+    board(A, '1.20.0+0', card(os('1.2.1'))),
+    board(B, '1.20.0+0', card(os('1.1.0'))),
+    board(C, '1.20.0+0', card(null)),
+  ];
+  const model = {
+    update: update(),
+    boards,
+    chosen: new Set([A]),
+    note: '',
+    sending: false,
+    error: null,
+    close() {},
+    submit() {},
+    toggle() {},
+    setNote() {},
+  };
+  const box = draw(views.piOsDeployDialog(model));
+  const boxes = all(box, 'input').filter((el) => el.getAttribute('type') === 'checkbox');
+  assert.equal(boxes.length, 3);
+  assert.deepEqual(
+    boxes.map((el) => el.disabled === true || el.getAttribute('disabled') !== null),
+    [false, true, true]
+  );
+  const words = textOf(box);
+  assert.match(words, /Pi OS 1.2.1, slot a/);
+  assert.match(words, /this delta starts from 1.2.1/);
+  assert.match(words, /not said what it runs yet/);
+  assert.match(words, /Deploy to 1 board/);
+});

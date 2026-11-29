@@ -66,6 +66,8 @@ import {
 } from './core.js';
 // Raspberry Pi images (console 2.30.0): the package's header, read before it is sent; boards that take one.
 import { PI_HEADER_SIZE, piUnderWay, readPiHeader, takesPiImage } from './core.js';
+// Raspberry Pi OS updates: the start of the file read before it is sent, its SHA-256, boards that take one.
+import { fileSha256, piOsRefusal, readPiOsHead } from './core.js';
 import {
   accountView,
   activityView,
@@ -83,6 +85,7 @@ import {
   goldenDialog,
   piCancelDialog,
   piDeployDialog,
+  piOsDeployDialog,
   overviewView,
   render,
   revokeDialog,
@@ -171,6 +174,9 @@ const state = {
     error: null,
     image: null,
   },
+  // Raspberry Pi OS updates: GET /api/pi-os, and the update file being sent from this tab.
+  piOs: resource(),
+  piOsUpload: { stage: 'idle', file: null, head: null, sha256: null, notes: '', sent: 0, error: null, update: null },
   // The map, commands and alerts (docs/fleet.md): each board's last positions, by thing; the last
   // command sent to each board from this tab and what became of it; the caller's own e-mail alerts.
   positions: new Map(),
@@ -638,11 +644,20 @@ const pages = {
         state.upload.stage === 'done' ? load(state.deployments, api.deployments) : null,
         // The Raspberry Pi images and their deployments, and which boards report a Pi (console 2.30.0).
         load(state.pi, api.piImages),
+        // The Raspberry Pi OS updates and their deployments.
+        load(state.piOs, api.piOs),
         full || state.devices.loadedAt === 0 ? load(state.devices, api.devices) : null,
       ]),
-    interval: () => ((state.pi.value?.deployments ?? []).some(piUnderWay) ? PI_ACTIVE_REFRESH_MS : IDLE_REFRESH_MS),
+    interval: () =>
+      [...(state.pi.value?.deployments ?? []), ...(state.piOs.value?.deployments ?? [])].some(piUnderWay)
+        ? PI_ACTIVE_REFRESH_MS
+        : IDLE_REFRESH_MS,
     // A release that changes under an open dialog or a file in hand can wait for a moment.
-    holdStill: () => dialogOpen() || uploadInHand(state.upload.stage) || PI_SENDING.has(state.piUpload.stage),
+    holdStill: () =>
+      dialogOpen() ||
+      uploadInHand(state.upload.stage) ||
+      PI_SENDING.has(state.piUpload.stage) ||
+      PI_SENDING.has(state.piOsUpload.stage),
   },
   deployments: {
     title: 'Deployments',
@@ -2675,6 +2690,155 @@ function openPiCancel(deployment) {
   self = openDialog(() => piCancelDialog(model));
 }
 
+// Raspberry Pi OS updates (docs/pi-tryboot.md): the file goes from this tab straight to S3, with a URL the console
+// gives once its manifest (and signature) are checked; then the console reads back what arrived, whole.
+
+async function choosePiOsFile(file) {
+  const upload = state.piOsUpload;
+  if (!state.me.canWrite || PI_SENDING.has(upload.stage)) return;
+  Object.assign(upload, { stage: 'idle', file: null, head: null, sha256: null, error: null, update: null, sent: 0 });
+  if (!file) {
+    draw();
+    return;
+  }
+  upload.stage = 'reading';
+  draw();
+  try {
+    const most = state.piOs.value?.maxUpdateSize ?? null;
+    if (most !== null && file.size > most) {
+      throw piFileProblem(`This file is larger than the console takes (${most} bytes): send a delta.`);
+    }
+    let head;
+    try {
+      head = readPiOsHead(new Uint8Array(await file.slice(0, 8192).arrayBuffer()));
+    } catch (error) {
+      throw piFileProblem(error.message);
+    }
+    const sha256 = await fileSha256(file);
+    Object.assign(upload, { stage: 'idle', file, head, sha256 });
+  } catch (error) {
+    Object.assign(upload, { stage: 'failed', error: asProblem(error) });
+  }
+  draw();
+}
+
+function setPiOsNotes(text) {
+  state.piOsUpload.notes = String(text ?? '').slice(0, 500);
+}
+
+async function uploadPiOs() {
+  const upload = state.piOsUpload;
+  if (!state.me.canWrite || !upload.file || !upload.head || PI_SENDING.has(upload.stage)) return;
+  upload.error = null;
+  upload.update = null;
+  try {
+    upload.stage = 'describing';
+    draw();
+    const described = await api.describePiOs({
+      manifest: upload.head.manifest,
+      signature: upload.head.signature,
+      size: upload.file.size,
+      sha256: upload.sha256,
+      notes: upload.notes.trim(),
+    });
+    upload.stage = 'sending';
+    upload.sent = 0;
+    draw();
+    let shown = 0;
+    await api.sendPiPackage(described.upload, upload.file, (sent) => {
+      upload.sent = sent;
+      if (Math.floor(sent * 100) !== shown) {
+        shown = Math.floor(sent * 100);
+        draw();
+      }
+    });
+    upload.stage = 'verifying';
+    draw();
+    upload.update = await api.verifyPiOs(upload.head.version);
+    upload.stage = 'done';
+    notify(`The Pi OS update ${upload.head.version} is checked and can be deployed.`);
+  } catch (error) {
+    upload.stage = 'failed';
+    upload.error = asProblem(error);
+  }
+  await load(state.piOs, api.piOs);
+}
+
+function openPiOsDeploy(update) {
+  if (!state.me.canWrite || dialogOpen() || !update) return;
+  let self = null;
+  const boards = () => (state.devices.value?.devices ?? []).filter((device) => device.pi);
+  const able = (device) => piOsRefusal(device, update) === null;
+  const model = {
+    update,
+    get boards() {
+      return boards();
+    },
+    // Every board that can take it, ticked.
+    chosen: new Set(boards().filter(able).map((device) => device.thing)),
+    note: '',
+    sending: false,
+    error: null,
+    close: () => self.close(),
+    signIn: beginSignIn,
+    toggle(thing) {
+      if (model.chosen.has(thing)) model.chosen.delete(thing);
+      else model.chosen.add(thing);
+      model.error = null;
+      self.redraw();
+    },
+    setNote(text) {
+      model.note = String(text ?? '').slice(0, 200);
+      self.redraw();
+    },
+    submit: () =>
+      submitFrom(self, model, async () => {
+        const things = model.boards
+          .filter((device) => model.chosen.has(device.thing) && able(device))
+          .map((device) => device.thing);
+        await api.deployPiOs({ version: update.version, things, note: model.note.trim() });
+        self.close(true);
+        notify(
+          `The Pi OS update ${update.version} goes to ${things.length === 1 ? '1 board' : `${things.length} boards`}. ` +
+            'Each one’s progress is under Pi OS deployments.'
+        );
+        await load(state.piOs, api.piOs);
+      }),
+  };
+  self = openDialog(() => piOsDeployDialog(model));
+  if (state.devices.loadedAt === 0) {
+    load(state.devices, api.devices).then(() => {
+      for (const device of boards().filter(able)) model.chosen.add(device.thing);
+      if (self.isOpen()) self.redraw();
+    });
+  }
+}
+
+function openPiOsCancel(deployment) {
+  if (!state.me.canWrite || dialogOpen() || !deployment) return;
+  let self = null;
+  const model = {
+    deployment,
+    force: false,
+    sending: false,
+    error: null,
+    close: () => self.close(),
+    signIn: beginSignIn,
+    setForce(force) {
+      model.force = force;
+      self.redraw();
+    },
+    submit: (force) =>
+      submitFrom(self, model, async () => {
+        await api.cancelPiOsDeployment(deployment.id, force);
+        self.close(true);
+        notify(force ? 'The Pi OS deployment is cancelled, boards at work too.' : 'The Pi OS deployment is cancelled.');
+        await load(state.piOs, api.piOs);
+      }),
+  };
+  self = openDialog(() => piCancelDialog(model));
+}
+
 // API tokens. A new token is shown once, in the dialog that made it, and is gone with
 // the dialog: nothing else on the page ever holds it.
 
@@ -3052,6 +3216,12 @@ const actions = {
   setPiNotes,
   uploadPi,
   openPiDeploy,
+  // Raspberry Pi OS updates.
+  choosePiOsFile,
+  setPiOsNotes,
+  uploadPiOs,
+  openPiOsDeploy,
+  openPiOsCancel,
   openPiCancel,
   signIn: beginSignIn,
   redraw: draw,
