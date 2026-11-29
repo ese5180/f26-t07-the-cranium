@@ -82,6 +82,14 @@ export function createBundleStore({ root, builtIn, fetch: fetchIt = globalThis.f
   // What each caller of the update under way asked to keep: a bundle, or a function that gives it.
   let keepers = [];
   let needsNewerApp = false;
+  // launch() and the deletion of files take turns: a launch() under way may have checked a bundle that the
+  // update is about to drop (the previous one, when the current is bad) and give it once its files are gone.
+  let turn = Promise.resolve();
+  function inTurn(work) {
+    const run = turn.then(work);
+    turn = run.catch(() => {});
+    return run;
+  }
 
   async function loadState() {
     if (state) return state;
@@ -266,13 +274,13 @@ export function createBundleStore({ root, builtIn, fetch: fetchIt = globalThis.f
     }
     if (current) await rename(join(root, 'current.json'), join(root, 'previous.json'));
     await writeAtomically(join(root, 'current.json'), text);
-    await collectGarbage(kept);
+    await inTurn(() => collectGarbage(kept));
     log({ update: 'new', bundle: manifest.id, console: manifest.consoleVersion });
     return { status: 'new', id: manifest.id, console: manifest.consoleVersion };
   }
 
   return Object.freeze({
-    launch,
+    launch: () => inTurn(() => launch()),
     ready,
     read,
     /**

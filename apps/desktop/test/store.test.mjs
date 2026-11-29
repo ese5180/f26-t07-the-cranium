@@ -225,6 +225,57 @@ test('keeping read when the files are deleted: a Reload during the update is the
   assert.notEqual(await store.read(a, 'admin/index.html'), null, 'the bundle on screen when the files went is kept');
 });
 
+test('a Reload still checking the previous bundle when an update drops it gets its files kept (#331)', async (t) => {
+  const { createRequire, syncBuiltinESMExports } = await import('node:module');
+  const fs = createRequire(import.meta.url)('node:fs/promises');
+  const root = await folder(t);
+  let serving = bundleOf('A');
+  let hold = null;
+  const fetch = async (url) => {
+    if (hold && url.includes('/app/files/')) await hold;
+    return consoleServing(serving).fetch(url);
+  };
+  const store = createBundleStore({ root, builtIn: null, fetch });
+  await store.update(CONSOLE);
+  let launched = await store.launch(); // A, and its pages started
+  const a = launched;
+  await store.ready(a.manifest.id);
+  serving = bundleOf('B');
+  await store.update(CONSOLE, { keeping: () => launched }); // current B, previous A
+  launched = await store.launch();
+  await store.launch(); // B started twice without app.ready: the next launch() passes over it, to A
+  serving = bundleOf('C');
+  let release;
+  hold = new Promise((resolve) => (release = resolve));
+  const running = store.update(CONSOLE, { keeping: () => launched });
+  // Reload: launch() checks A and is writing state.json (A's start) when C's files arrive and A is dropped.
+  const writeFile = fs.writeFile;
+  let atState;
+  const reached = new Promise((resolve) => (atState = resolve));
+  let go;
+  const held = new Promise((resolve) => (go = resolve));
+  fs.writeFile = async (path, ...rest) => {
+    if (String(path).includes('state.json')) {
+      atState();
+      await held;
+    }
+    return writeFile(path, ...rest);
+  };
+  syncBuiltinESMExports();
+  t.after(() => {
+    fs.writeFile = writeFile;
+    syncBuiltinESMExports();
+  });
+  const reload = store.launch().then((next) => (launched = next));
+  await reached;
+  release();
+  await new Promise((resolve) => setTimeout(resolve, 200)); // the update renames, writes current.json and deletes
+  go();
+  await Promise.all([reload, running]);
+  assert.equal(launched.manifest.id, a.manifest.id, 'Reload shows A');
+  assert.notEqual(await store.read(launched, 'admin/index.html'), null, 'the bundle Reload shows lost its files: /admin answers 404');
+});
+
 test('built-in pages of a newer console win over an older download; a newer, equal or unversioned one still wins', async (t) => {
   const root = await folder(t);
   const builtIn = join(root, 'built-in');
