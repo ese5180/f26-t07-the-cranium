@@ -4,7 +4,7 @@
  * firmware does, with no Memfault code, and once an hour sends it to the board log as one line with the
  * tag "metrics", which the cloud keeps as a time series of the board's:
  *
- *   1 3600000,3598012,3600000,0,0,120,0,-58,,1024,5012,1,0,0,0,0,
+ *   1 3600000,3598012,3600000,0,0,120,0,-58,312,1024,5012,1,0,0,0,0,
  *
  * The format number, a space, then the values in the order of enum heartbeat_metric, comma-separated,
  * each empty when there is none this hour (a reading that failed, or one this build does not take). A
@@ -38,13 +38,17 @@ enum heartbeat_metric {
 	HB_SYNC_FAILED,
 	/* The Wi-Fi signal, dBm, at the last reading: HEARTBEAT_RSSI_MIN to HEARTBEAT_RSSI_MAX. */
 	HB_WIFI_RSSI,
-	/* CPU in use, hundredths of a percent: none from 1.22.0, which keeps no run-time statistics. */
+	/*
+	 * CPU in use since the last heartbeat, hundredths of a percent: the kernel's run-time statistics
+	 * (CONFIG_SCHED_THREAD_USAGE_ALL), the cycles not spent in the idle thread.
+	 */
 	HB_CPU_PCT_X100,
 	/* The least free stack of the system work queue's thread, bytes. */
 	HB_TIMER_STACK_FREE,
 	/* Supply voltage, mV, and whether USB powers the board. */
 	HB_SUPPLY_MV,
 	HB_USB_POWER,
+	/* Updates that ended in the hour, then those that failed or rolled back, and jobs refused. */
 	HB_OTA_ATTEMPTS,
 	HB_OTA_FAILURES,
 	HB_OTA_REFUSALS,

@@ -4,8 +4,8 @@
  * The calls of mflt.h that a build with Memfault counts for its metrics, this counts itself, with no
  * Memfault code, and once every CONFIG_APP_OWN_HEARTBEAT_SECONDS it sends them to the board log as one
  * line with the tag "metrics": the same 17 values, in the same order and with the same meaning as the
- * SDK's heartbeat had them in 1.22.0's first version. Each heartbeat starts at zero; the times are how
- * long, of this heartbeat, the link was up. Everything is on the main loop, except the connection's own
+ * SDK's heartbeat had them in 1.22.0's first version, with CPU from the kernel's run-time statistics. Each
+ * heartbeat starts at zero; the times are how long, of this heartbeat, the link was up. Everything is on the main loop, except the connection's own
  * two calls, which come from the MQTT library's thread: one lock covers it all.
  */
 
@@ -36,6 +36,7 @@ static struct {
 	uint32_t mqtt_reconnects;
 	uint32_t sync_ok;
 	uint32_t sync_failed;
+	/* Updates that ended this hour (counted with their outcome, which may come after the update's restart). */
 	uint32_t ota_attempts;
 	uint32_t ota_failures;
 	uint32_t ota_refusals;
@@ -96,6 +97,31 @@ static void take(struct heartbeat_value values[HB_METRICS])
 	k_spin_unlock(&lock, key);
 }
 
+#if defined(CONFIG_SCHED_THREAD_USAGE_ALL)
+/*
+ * The share of the CPU's cycles since the last heartbeat that went to threads other than the idle one, in
+ * hundredths of a percent: the kernel counts both (THREAD_RUNTIME_STATS, SCHED_THREAD_USAGE_ALL), and only
+ * the difference is taken here. Empty when the counters did not move.
+ */
+static void cpu_in_use(struct heartbeat_value *value)
+{
+	static uint64_t last_all;
+	static uint64_t last_busy;
+	k_thread_runtime_stats_t stats;
+
+	if (k_thread_runtime_stats_all_get(&stats) != 0 || stats.execution_cycles <= last_all ||
+	    stats.total_cycles < last_busy) {
+		return;
+	}
+	uint64_t all = stats.execution_cycles - last_all;
+	uint64_t busy = MIN(stats.total_cycles - last_busy, all);
+
+	last_all = stats.execution_cycles;
+	last_busy = stats.total_cycles;
+	set(value, (int32_t)((busy * 10000U) / all));
+}
+#endif
+
 static void send_heartbeat(void)
 {
 	struct heartbeat_value values[HB_METRICS] = { 0 };
@@ -121,6 +147,9 @@ static void send_heartbeat(void)
 			set(&values[HB_TIMER_STACK_FREE], (int32_t)unused);
 		}
 	}
+#endif
+#if defined(CONFIG_SCHED_THREAD_USAGE_ALL)
+	cpu_in_use(&values[HB_CPU_PCT_X100]);
 #endif
 	if (mv != 0) {
 		set(&values[HB_SUPPLY_MV], (int32_t)mv);
@@ -206,12 +235,12 @@ void mflt_note_report(bool sent)
 	k_spin_unlock(&lock, key);
 }
 
+/*
+ * Not counted at its start: an update restarts the board, usually within the hour, and that boot's counts
+ * are never sent. It counts with its outcome instead, which comes after the restart.
+ */
 void mflt_note_update_started(void)
 {
-	k_spinlock_key_t key = k_spin_lock(&lock);
-
-	counts.ota_attempts++;
-	k_spin_unlock(&lock, key);
 }
 
 void mflt_note_update_end(enum mflt_update_end end, const char *reason, const char *detail)
@@ -223,12 +252,15 @@ void mflt_note_update_end(enum mflt_update_end end, const char *reason, const ch
 	key = k_spin_lock(&lock);
 	switch (end) {
 	case MFLT_UPDATE_SUCCEEDED:
+		counts.ota_attempts++;
 		break;
 	case MFLT_UPDATE_REFUSED:
+		/* A job the board would not take: no update was tried. */
 		counts.ota_refusals++;
 		break;
 	default:
 		/* Failed, or rolled back: as the SDK's ota_failure_count had it. */
+		counts.ota_attempts++;
 		counts.ota_failures++;
 		break;
 	}
