@@ -43,7 +43,8 @@ test: $(BUILD)/host_tests $(BUILD)/console_tests $(BUILD)/console_output_tests $
 		$(BUILD)/console_bt_offline_tests $(BUILD)/console_more_sections_tests $(BUILD)/sessions_tests \
 		$(BUILD)/bt_offline_tests $(BUILD)/golden_record_tests \
 		$(BUILD)/golden_promote_tests $(BUILD)/golden_promote_bt_tests \
-		$(BUILD)/crash_record_tests $(BUILD)/own_crash_tests $(BUILD)/heartbeat_line_tests $(BUILD)/own_heartbeat_tests
+		$(BUILD)/crash_record_tests $(BUILD)/own_crash_tests $(BUILD)/heartbeat_line_tests $(BUILD)/own_heartbeat_tests \
+		$(BUILD)/boot_diary_tests
 	./$(BUILD)/host_tests
 	./$(BUILD)/console_tests
 	./$(BUILD)/console_output_tests
@@ -55,6 +56,7 @@ test: $(BUILD)/host_tests $(BUILD)/console_tests $(BUILD)/console_output_tests $
 	./$(BUILD)/golden_promote_bt_tests
 	./$(BUILD)/crash_record_tests
 	./$(BUILD)/own_crash_tests
+	./$(BUILD)/boot_diary_tests
 	./$(BUILD)/heartbeat_line_tests
 	./$(BUILD)/own_heartbeat_tests
 	./$(BUILD)/bt_ota_policy_tests
@@ -187,6 +189,14 @@ $(BUILD)/own_crash_tests: test_own_crash.c $(SRC)/own/own_crash.c $(SRC)/own/cra
 		$(SRC)/own/own.h $(SRC)/boot_diary.h
 	@mkdir -p $(BUILD)
 	$(CC) -Istubs/own_crash $(CFLAGS) $(WARNINGS) -o $@ test_own_crash.c
+
+# The boot diary (src/boot_diary.c), from 1.22.0 the one that numbers a crash from before main() and sends the
+# crash record, marking it sent once AWS IoT acknowledges it: included by its test, against fakes of storage,
+# the shadow and own.h's record.
+$(BUILD)/boot_diary_tests: test_boot_diary.c $(SRC)/boot_diary.c $(SRC)/boot_diary.h $(SRC)/own/own.h \
+		$(SRC)/own/crash_record.h $(SRC)/cloud/cloud.h $(SRC)/store.h
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARNINGS) -DCONFIG_APP_OWN_CRASH_RECORD=1 -DCONFIG_APP_LOG_LEVEL=0 -o $@ test_boot_diary.c
 
 $(BUILD)/heartbeat_line_tests: test_heartbeat_line.c $(SRC)/own/heartbeat_line.c $(SRC)/own/heartbeat_line.h
 	@mkdir -p $(BUILD)
