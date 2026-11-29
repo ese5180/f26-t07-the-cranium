@@ -17,7 +17,11 @@ test('the board log takes every tag the firmware sends its lines under, location
   const table = /static const struct source sources\[\] = \{([\s\S]*?)\n\};/.exec(firmware('cloud/cloud_events.c'))[1];
   const tags = [...table.matchAll(/\{ "([A-Za-z_]+)", RULE_/g)].map((match) => match[1]);
   assert.ok(tags.includes('location'));
-  for (const tag of tags) assert.ok(core.LINE_TAGS.includes(tag), tag);
+  // From firmware 1.22.0 the hourly heartbeat line, which the cloud keeps as metrics, never as a log line
+  // (cloud/api/src/lib/metrics.mjs): not a board-log tag.
+  assert.ok(tags.includes('metrics'));
+  assert.equal(core.LINE_TAGS.includes('metrics'), false);
+  for (const tag of tags.filter((one) => one !== 'metrics')) assert.ok(core.LINE_TAGS.includes(tag), tag);
 });
 
 test('a cloud update the board refused for another board or flash layout is said in words', () => {
