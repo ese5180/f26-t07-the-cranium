@@ -233,6 +233,17 @@ export function repliesFor(world, { viewer = false } = {}) {
         maxPackageSize: 5 * 1024 ** 3,
       },
     ],
+    // Raspberry Pi OS updates: what a world says it holds, else none.
+    [
+      '/api/pi-os',
+      {
+        updates: world.piOsUpdates ?? [],
+        deployments: world.piOsDeployments ?? [],
+        firstFirmware: '1.20.0',
+        maxUpdateSize: 256 * 1024 ** 2,
+        signatureKey: true,
+      },
+    ],
   ]);
   for (const [version, boards] of Object.entries(world.piEstimates ?? {})) {
     replies.set(`/api/pi-images/${encodeURIComponent(version)}/estimate`, { version, boards });
