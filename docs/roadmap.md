@@ -6,9 +6,13 @@ versions in the files are in [`versions.md`](versions.md); what each change did 
 
 ## Done recently
 
-Newest first. The ordered work list is the pinned issue #128. Console 2.31.3 is the version deployed; 2.31.5 and 2.31.7
-are merged and not deployed yet ([`versions.md`](versions.md)).
+Newest first. The ordered work list is the pinned issue #128. Console 2.31.3 is the version deployed; the 2.31 versions
+after it on `main` are merged and not deployed yet ([`versions.md`](versions.md)).
 
+- **Console 2.31.8** (#395; not deployed yet): the Serial page's STATUS offers the bluetooth section, and the rollout
+  tick's log names a board that had finished a promotion it cancels.
+- **Firmware 1.19.5** (#378, which replaced #371; not yet tried on a board): a golden promotion cancelled after the
+  board took it is not sealed, if AWS has applied the cancellation by the board's last look (the firmware half of #345).
 - **Console 2.31.7** (#377; not deployed yet): a golden promotion a board has taken never reads as stopped after a
   revocation, the rollout tick's sweep or Make golden (the console half of #345).
 - **Firmware 1.19.4** (#366, which replaced #357 and draft #330; not yet tried on a board): HELP on the nRF7002 DK
