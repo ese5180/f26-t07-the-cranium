@@ -18,6 +18,9 @@
 #     and overlayroot=tmpfs:recurse=0, Raspberry Pi OS's overlay file system (as raspi-config sets it,
 #     but leaving /data writable): the root is mounted read-only, so the slot stays byte for byte the
 #     release it was installed as, which is what lets a delta apply to it.
+#   - cmdline.txt: panic=10, so a slot whose kernel panics (no init, say) restarts after 10 s; a trial
+#     slot then gives way to the old one, as tryboot holds for one boot only. A hang once systemd runs
+#     is for its hardware watchdog (RuntimeWatchdogSec, on in Raspberry Pi OS).
 #   - the overlayroot package, which raspi-config installs for the same option.
 #   - fstab: /data, /boot/autoboot, and /home and the Wi-Fi connections from /data, as they must
 #     outlive a reboot; the root and boot partitions are not listed, as each slot has its own.
@@ -156,7 +159,7 @@ umount "$work/root/boot/firmware" "$work/root/dev" "$work/root/proc" "$work/root
 
 echo "# slot A: cmdline.txt"
 cmdline="$work/boot/cmdline.txt"
-sed -i -E 's/(^| )root=[^ ]+/\1root=PARTLABEL=root_a/; s/(^| )overlayroot=[^ ]+//; s/^/overlayroot=tmpfs:recurse=0 /' "$cmdline"
+sed -i -E 's/(^| )root=[^ ]+/\1root=PARTLABEL=root_a/; s/(^| )(overlayroot|panic)=[^ ]+//g; s/^/overlayroot=tmpfs:recurse=0 panic=10 /' "$cmdline"
 [ "$(grep -o 'root=PARTLABEL=root_' "$cmdline" | wc -l)" -eq 1 ] || die "cmdline.txt does not name root_a once: $(cat "$cmdline")"
 cat "$cmdline"; echo
 
