@@ -397,9 +397,11 @@ and its counts), and taking the Pi's status as a message (cJSON, his status line
 with a time limit and the busy answer about 1 KB of flash and 40 bytes of RAM (the status kept until the
 card is free), and the bound on what cJSON is given (112 bytes).
 
-**Floors:** the Pi build's floors in `tools/memory_budgets.json` stay as the OS updates left them,
-91,648 bytes of flash and 18,432 of RAM, and this build is below them, by 1,478 and
-304 bytes. The default build's are #58's and unchanged.
+**Floors:** in `tools/memory_budgets.json` the Pi build's flash floor goes from 91,648 to **90,112** (3
+steps of 512), and its RAM floor from 18,432 to **17,920** (one step), for plays and the status message; the
+build keeps 58 and 208 bytes above them. **Lowering a floor is the owner's call**: this proposes it and
+says why. Both floors are the Pi build's, which only this work builds; the default build's are #58's and
+unchanged.
 
 ## Tests
 
