@@ -41,7 +41,8 @@ test: $(BUILD)/host_tests $(BUILD)/console_tests $(BUILD)/console_output_tests $
 		$(BUILD)/command_mflt_tests $(BUILD)/mflt_link_tests $(BUILD)/reset_cause_tests \
 		$(BUILD)/bt_passkey_policy_tests $(BUILD)/bt_passkey_tests $(BUILD)/bt_ota_passkey_tests \
 		$(BUILD)/console_bt_offline_tests $(BUILD)/sessions_tests $(BUILD)/bt_offline_tests $(BUILD)/golden_record_tests \
-		$(BUILD)/golden_promote_tests $(BUILD)/ble_relay_tests $(BUILD)/app_relay_tests $(BUILD)/bt_ota_relay_tests
+		$(BUILD)/golden_promote_tests $(BUILD)/ble_relay_tests $(BUILD)/app_relay_tests $(BUILD)/bt_ota_relay_tests \
+		$(BUILD)/console_bt_offline_relay_tests
 	./$(BUILD)/host_tests
 	./$(BUILD)/console_tests
 	./$(BUILD)/console_output_tests
@@ -83,6 +84,7 @@ test: $(BUILD)/host_tests $(BUILD)/console_tests $(BUILD)/console_output_tests $
 	./$(BUILD)/ble_relay_tests
 	./$(BUILD)/app_relay_tests
 	./$(BUILD)/bt_ota_relay_tests
+	./$(BUILD)/console_bt_offline_relay_tests
 
 $(BUILD)/cJSON.o: $(CJSON_DIR)/cJSON.c
 	@mkdir -p $(BUILD)
@@ -360,6 +362,13 @@ $(BUILD)/bt_ota_relay_tests: test_bt_ota_relay.c test_bt_ota_passkey.c test_bt_o
 	$(CC) $(CFLAGS) $(WARNINGS) $(COMPAT_DEFINES) -o $@ test_bt_ota_relay.c $(SRC)/policy/bt_ota_policy.c \
 		$(SRC)/policy/bt_passkey_policy.c $(SRC)/bt/bt_status.c $(SRC)/ota/ota_job.c $(SRC)/ota/ota_outcome.c \
 		$(SRC)/ota/version.c $(SRC)/ota/image_compat.c $(BUILD)/cJSON.o -lm
+
+# The console of a relay build: every test of console_bt_offline_tests again, then that a passkey stored or erased
+# tells the relay (bt_ota_relay_passkey_changed()) once it is in storage, and never for a command that changed nothing.
+$(BUILD)/console_bt_offline_relay_tests: test_console_bt_offline_relay.c test_console_bt_offline.c $(CONSOLE_SOURCES) \
+		$(SRC)/policy/bt_passkey_policy.c $(BUILD)/base64.o $(CONSOLE_HEADERS)
+	$(CC) $(CFLAGS) $(WARNINGS) $(CONSOLE_DEFINES) $(PASSKEY_DEFINES) -DCONFIG_APP_BT_OFFLINE=1 -DCONFIG_APP_BLE_RELAY=1 \
+		-o $@ $(filter-out test_console_bt_offline.c %.h,$^)
 
 .PHONY: mutants
 mutants:
