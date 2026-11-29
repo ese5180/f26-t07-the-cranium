@@ -8,12 +8,13 @@
  * anew each time it is fetched. notify-next goes out when the list changes. An update with a
  * clientToken is answered on update/accepted or update/rejected, with AWS's codes.
  *
- * The console's rules are those of console 2.31.2 (cloud/api/src): a deployment is a cranium-* job
- * with a fw_update document (lib/jobs.mjs), a promotion a gold-* job with a golden_promote document
- * (lib/golden.mjs), and a revoke cancels with force the release's unfinished deployments, which
- * deployments.mjs's cancelUnfinished() finds among the cranium-* jobs only. So a promotion that a
- * board has not taken stays queued (#328). `rules` with revoke_cancels_golden models the fix of
- * console 2.31.3 (#329); when that is merged, its default here follows.
+ * The console's rules are those of main's console, 2.31.5 (cloud/api/src): a deployment is a cranium-*
+ * job with a fw_update document (lib/jobs.mjs), a promotion a gold-* job with a golden_promote
+ * document (lib/golden.mjs), and a revoke cancels with force the release's unfinished deployments and
+ * its open promotions, as deployments.mjs's cancelUnfinished() does since console 2.31.3 (#329); the
+ * rollout tick of 2.31.5 cancels any it missed, which here a revoke never does. `rules` with
+ * revoke_cancels_golden false models console 2.31.2, whose revoke found the cranium-* jobs only, so a
+ * promotion that a board had not taken stayed queued (#328).
  *
  * Everything here is a placeholder: no endpoint, bucket or account, and nothing reaches AWS.
  */
@@ -109,6 +110,8 @@ void sim_cloud_reset(void)
 	}
 	memset(&cloud, 0, sizeof(cloud));
 	cloud.shadow = cJSON_CreateObject();
+	/* Console 2.31.3 (#329) and later, as main has it: a revoke cancels the release's promotions too. */
+	cloud.revoke_cancels_golden = true;
 }
 
 static bool terminal(enum execution_status status)
@@ -522,6 +525,10 @@ static cJSON *add_release(const cJSON *command, const char **error_class, char *
 	release->layout = spec.legacy ? 0 : spec.layout;
 	sim_sha256(release->image, release->length, digest);
 	hex(digest, sizeof(digest), release->sha256);
+	/* What the bucket serves is not what the release recorded: a byte of the body changed after upload. */
+	if (cJSON_IsTrue(cJSON_GetObjectItem(command, "tampered"))) {
+		release->image[release->length / 2] ^= 0x01;
+	}
 
 	reply = cJSON_CreateObject();
 	cJSON_AddStringToObject(reply, "version", sim_version_text(&release->version));
@@ -599,7 +606,7 @@ static cJSON *revoke(const cJSON *command, const char **error_class, char *error
 		if (terminal(job->status) || fw_version_compare(&job->version, &version) != 0) {
 			continue;
 		}
-		/* cancelUnfinished(): the cranium-* jobs only, in console 2.31.2. */
+		/* cancelUnfinished(): the gold-* jobs too since console 2.31.3, the cranium-* ones only before. */
 		if (job->kind == JOB_FW || cloud.revoke_cancels_golden) {
 			cancel(job, cancelled);
 		}
