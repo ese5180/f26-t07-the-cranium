@@ -621,12 +621,12 @@ class TestProtocol(Scenario):
 
 
 class TestStandInPi(unittest.TestCase):
-    """The stand-in packs frames as the Pi does, when the firmware under test has pi/cranium_link.py."""
+    """The stand-in packs and reads frames as the Pi does, when the firmware under test has pi/cranium_link.py."""
 
     def test_the_stand_in_packs_frames_as_the_pi_does(self):
         import importlib.util
 
-        from stand_in_pi import DATA, FILE_READ, POLL
+        from stand_in_pi import DATA, FILE_READ, POLL, STATUS, decode
 
         root = os.path.join(os.path.dirname(os.path.abspath(VERSION_FILE)), "..", "..")
         path = os.path.join(root, "pi", "cranium_link.py")
@@ -635,8 +635,20 @@ class TestStandInPi(unittest.TestCase):
         spec = importlib.util.spec_from_file_location("cranium_link", path)
         pi = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(pi)
-        for kind, payload in ((DATA, b'{"t":"hb"}'), (POLL, b""), (FILE_READ, bytes(range(40)))):
-            self.assertEqual(encode(kind, 7, 9, payload, ack=3), pi.encode(pi.Frame(kind, 7, 9, 3, payload)))
+        # The same numbers for the frames both have, not only the same packing.
+        self.assertEqual((DATA, POLL, STATUS), (pi.DATA, pi.POLL, pi.STATUS))
+        for kind, payload in ((DATA, b'{"t":"hb"}'), (POLL, b""), (STATUS, b"\x01"), (FILE_READ, bytes(range(40)))):
+            raw = encode(kind, 7, 9, payload, ack=3)
+            self.assertEqual(raw, pi.encode(pi.Frame(kind, 7, 9, 3, payload)))
+            # Both read it back the same, and both refuse it with one bit changed.
+            frame, why = pi.decode(raw)
+            self.assertIsNone(why)
+            ours = decode(raw)
+            self.assertEqual((ours.kind, ours.session, ours.seq, ours.ack, ours.payload),
+                             (frame.type, frame.session, frame.seq, frame.ack, frame.payload))
+            damaged = raw[:12] + bytes([raw[12] ^ 1]) + raw[13:]
+            self.assertIsNone(decode(damaged))
+            self.assertEqual(pi.decode(damaged), (None, "crc"))
 
 
 if __name__ == "__main__":
