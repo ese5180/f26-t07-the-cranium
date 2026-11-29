@@ -206,8 +206,16 @@ ignored_files() {
 # there by hand goes first, and so does a folder in the place of one: it would hold files that no check sees (a test,
 # say), and it stops build-versions.mjs before it removes the others.
 remove_generated() {
-  (cd "$REPO_DIR" && rm -rf "${GENERATED[@]}") ||
-    die "could not remove the JSON files this script writes, so $DEPLOYED_SO_FAR"
+  local path
+  for path in "${GENERATED[@]}"; do
+    if [ -d "$REPO_DIR/$path" ] && [ ! -L "$REPO_DIR/$path" ]; then
+      die "$path is a directory, so refusing to remove it; $DEPLOYED_SO_FAR"
+    fi
+  done
+  for path in "${GENERATED[@]}"; do
+    rm -f -- "$REPO_DIR/$path" ||
+      die "could not remove $path, so $DEPLOYED_SO_FAR"
+  done
 }
 
 # index_changes: the files in cloud/, firmware/keys/ or a changelog whose index entry is not the commit's, one per

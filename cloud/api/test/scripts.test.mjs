@@ -491,15 +491,20 @@ test('deploy.sh deploys only a commit of prod that is on main, with cloud/, firm
   place('cloud/api/build/x.test.mjs');
   refused('not committed', 'an ignored test file, which node --test would run');
   rmSync(join(clone, 'cloud/api/build'), { recursive: true });
-  // A folder in the place of a JSON file deploy.sh writes would stop build-versions.mjs before it removes the others,
-  // and a release-notes.json put there by hand would be packaged.
-  mkdirSync(join(clone, 'cloud/api/src/versions.json'));
+  // A folder in the place of a JSON file deploy.sh writes would stop build-versions.mjs; do not recursively delete it.
+  const versionsDirectory = join(clone, 'cloud/api/src/versions.json');
+  mkdirSync(versionsDirectory);
+  writeFileSync(join(versionsDirectory, 'keep.json'), '{"keep":true}\n');
   place('cloud/web/src/site/assets/release-notes.json', '{"planted":true}\n');
+  const refusedCleanup = inScript('deploy.sh', `REPO_DIR='${clone}'; remove_generated`, quiet);
+  assert.equal(refusedCleanup.status, 1, refusedCleanup.out);
+  assert.ok(refusedCleanup.err.includes('cloud/api/src/versions.json is a directory'), refusedCleanup.err);
+  assert.ok(existsSync(join(versionsDirectory, 'keep.json')), 'a file in the directory was deleted');
+  assert.ok(existsSync(join(clone, 'cloud/web/src/site/assets/release-notes.json')), 'cleanup partially ran');
+  rmSync(versionsDirectory, { recursive: true });
   const removed = inScript('deploy.sh', `REPO_DIR='${clone}'; remove_generated`, quiet);
   assert.equal(removed.status, 0, removed.err);
-  for (const path of ['cloud/api/src/versions.json', 'cloud/web/src/site/assets/release-notes.json']) {
-    assert.ok(!existsSync(join(clone, path)), `${path} is still there`);
-  }
+  assert.ok(!existsSync(join(clone, 'cloud/web/src/site/assets/release-notes.json')));
   // A .git that is not a checkout: git reads the folder as part of the checkout around it.
   const nested = join(clone, 'nested');
   mkdirSync(join(nested, '.git'), { recursive: true });
