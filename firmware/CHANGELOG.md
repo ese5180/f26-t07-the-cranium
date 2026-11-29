@@ -85,7 +85,7 @@ without this), `test_sessions.c` (the play) and `test_app.c` built as a Pi build
 `test_pi_rx.c`; `firmware/tests/hil/test_pi_delta.py`, `test_pi_os.py` and `test_pi_os_tryboot.py` (the board's C code
 on the host, against packages the tools signed and against the Pi's own `cranium_ota.py` and `cranium_link.py`).
 Memory (local builds, 2026-11-29): the default build has 33,194 bytes of flash and 1,860 of RAM free, #58's head alone
-33,178 and 1,860, so it pays nothing, and #58's floors (32,768 / 900) are unchanged. A `--pi` build has 90,282 of
+33,178 and 1,860, so it pays nothing, and #58's floors (32,768 / 900) are unchanged. A `--pi` build has 90,170 of
 flash and 18,128 of RAM free; its floors in `tools/memory_budgets.json` (`Pi delta updates`, a build only this work
 makes) stay at 91,648 and 18,432, which it does not meet: details in
 `docs/pi-os-update.md`, "Memory".

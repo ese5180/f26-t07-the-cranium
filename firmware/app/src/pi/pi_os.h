@@ -123,6 +123,13 @@ bool pi_os_pi_runs(const struct pi_card *card, const char *version);
 #define PI_OS_STATUS_TYPE "os"
 
 /*
+ * The most a status may nest and hold before it is parsed: his status line is two levels deep
+ * ("last" and "pending" are objects inside it) and holds at most 16 values, the "t" among them.
+ */
+#define PI_OS_STATUS_DEPTH 2
+#define PI_OS_STATUS_VALUES 32
+
+/*
  * The Pi's status message: the JSON line `cranium-update status` prints (cranium_ota.py status()),
  * with "t" first, as the Pi's other messages start (with or without a space after the colons):
  *
@@ -134,8 +141,10 @@ bool pi_os_pi_runs(const struct pi_card *card, const char *version);
  * (`status` says trial for the whole boot that tryboot started, also once `confirm` has kept the
  * slot). "last" is its last result: his "confirmed" and "rolled back" (with a space) are
  * PI_OS_CONFIRMED and PI_OS_ROLLED_BACK, anything else or null PI_OS_NONE. A "version" that is not
- * one (pi_os_version_valid()), or null, is kept as "". False for any other message, and for a
- * status that is not whole.
+ * one (pi_os_version_valid()), or null, is kept as "". False for any other message, for a status
+ * that is not whole, and, without parsing it, for one nested deeper than PI_OS_STATUS_DEPTH or with
+ * more than PI_OS_STATUS_VALUES values (outside strings), which bounds cJSON's use of the link's
+ * stack and of the heap.
  */
 bool pi_os_status_parse(const uint8_t *text, size_t length, struct pi_os_status *out);
 

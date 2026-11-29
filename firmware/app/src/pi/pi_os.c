@@ -359,6 +359,43 @@ static bool starts_as_status(const uint8_t *text, size_t length)
 	return at < length && (text[at] == ',' || text[at] == ' ' || text[at] == '}');
 }
 
+/*
+ * cJSON parses an object or an array by calling itself, about 100 bytes of the link's stack a level
+ * in the Pi build, and takes an item from the heap for each value. A frame of brackets would go about
+ * 480 levels deep, far past the link's stack, so a message deeper than PI_OS_STATUS_DEPTH or with
+ * more than PI_OS_STATUS_VALUES values is never given to cJSON. Counted outside strings: each { and [
+ * is a level and a value, each comma a value more.
+ */
+static bool small_enough(const uint8_t *text, size_t length)
+{
+	unsigned int depth = 0;
+	unsigned int values = 1;
+	bool quoted = false;
+
+	for (size_t at = 0; at < length; at++) {
+		uint8_t c = text[at];
+
+		if (quoted) {
+			if (c == '\\') {
+				at++;
+			} else if (c == '"') {
+				quoted = false;
+			}
+		} else if (c == '"') {
+			quoted = true;
+		} else if (c == '{' || c == '[') {
+			if (++depth > PI_OS_STATUS_DEPTH || ++values > PI_OS_STATUS_VALUES) {
+				return false;
+			}
+		} else if (c == '}' || c == ']') {
+			depth = depth > 0 ? depth - 1 : 0;
+		} else if (c == ',' && ++values > PI_OS_STATUS_VALUES) {
+			return false;
+		}
+	}
+	return true;
+}
+
 bool pi_os_status_parse(const uint8_t *text, size_t length, struct pi_os_status *out)
 {
 	cJSON *doc;
@@ -370,8 +407,11 @@ bool pi_os_status_parse(const uint8_t *text, size_t length, struct pi_os_status 
 	int default_slot;
 	bool trial;
 
-	/* Only the Pi's status is parsed: it starts as the Pi's messages do, with its type. */
-	if (!starts_as_status(text, length)) {
+	/*
+	 * Only the Pi's status is parsed: it starts as the Pi's messages do, with its type, and is no
+	 * deeper or longer than his status line.
+	 */
+	if (!starts_as_status(text, length) || !small_enough(text, length)) {
 		return false;
 	}
 	doc = cJSON_ParseWithLengthOpts((const char *)text, length, &end, false);
