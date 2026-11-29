@@ -79,8 +79,9 @@ export function parseHeartbeatLine(text) {
   const list = METRIC_FORMATS[format];
   if (list === undefined) return null;
   const fields = match[2].split(',');
-  // At most the format's values; fewer from an older board of that format are fine.
-  if (fields.length > list.length) return null;
+  // The format's values by position: fewer from an older board of that format are fine, and a newer board's
+  // values after them (a metric added at the end) wait for a console that knows them, numbers all the same.
+  if (fields.slice(list.length).some((field) => field !== '' && !VALUE.test(field))) return null;
   const values = {};
   for (let i = 0; i < list.length; i++) {
     const metric = list[i];
