@@ -455,7 +455,8 @@ export function createFirmwareHandlers({ aws, config, now, log }, { deployments,
      * from this release's firmware, which scripts/firmware/build.sh uploads after the image. An active
      * release only, once: the same bytes again are 200, other bytes 409. Not a deployment and nothing a
      * board ever gets: the Simulate page runs it. Release managers, with a session or an API token,
-     * on record as firmware.simulator.
+     * on record as firmware.simulator. Only its shape is checked (SIMULATOR_EXPORTS), so it is any release
+     * manager's script: a page never imports it into the console's origin (docs/board-simulator.md, 3.3).
      */
     async simulator({ params, json, entry }) {
       const version = versionInPath(params.version);
