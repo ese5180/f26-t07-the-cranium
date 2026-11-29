@@ -253,10 +253,11 @@ uint16_t crash_record_check(const struct crash_record *record);
 bool crash_record_valid(const struct crash_record *record);
 
 /*
- * The record as {"crash":{"f":1,"boot":12,"v":18219008,"why":4,"r":[pc,lr,sp,psr,cfsr,far,f0,f1,f2,f3]}},
+ * The record as {"crash":{"f":1,"boot":12,"v":18219008,"why":4,"lost":0,"r":[pc,lr,sp,psr,cfsr,far,f0,f1,f2,f3]}},
  * for the shadow: its format, the boot that crashed, the version as one number (major << 24 | minor << 16
- * | revision << 8 | build), the reason's number and the ten words from pc on, in decimal, a frame
- * that was not found as 0, and "lost":N after "why" when N later crashes were not recorded. Numbers keep
+ * | revision << 8 | build), the reason's number, how many later crashes were not recorded ("lost", 0 too:
+ * AWS IoT merges an update into the shadow key by key, so a key left out keeps the record before's), and
+ * the ten words from pc on, in decimal, a frame that was not found as 0. Numbers keep
  * it short in flash and on the wire; the cloud turns them back into words and hex. Returns its length,
  * or -1 if it does not fit.
  */

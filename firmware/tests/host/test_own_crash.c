@@ -299,7 +299,7 @@ static void test_a_fault_is_recorded_and_the_board_restarts(void)
 	CHECK(log_panics == 1);
 	CHECK(reboots == 1);
 	CHECK(own_crash_json(json, sizeof(json)) > 0);
-	CHECK(strstr(json, "\"boot\":12,\"v\":18219008,\"why\":4,\"r\":[") != NULL);
+	CHECK(strstr(json, "\"boot\":12,\"v\":18219008,\"why\":4,\"lost\":0,\"r\":[") != NULL);
 	CHECK(!own_crash_unnumbered());
 	CHECK(own_crash_unsent());
 	CHECK(stray_reads == 0);
