@@ -47,6 +47,8 @@ CLOUD_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(dirname "$CLOUD_DIR")"
 DEPLOY_DIR="$CLOUD_DIR/.deploy"
 SIGNING_KEY_FILE="$REPO_DIR/firmware/keys/fw_signing_pub.pem"
+# The changelogs, as a pathspec: it matches the seven of RELEASE_CHANGELOGS in web/build-versions.mjs.
+CHANGELOGS='*CHANGELOG*.md'
 BOOTSTRAP_STACK=cranium-ota-bootstrap
 STACK=cranium-ota
 # The log group AWS IoT writes to. The name is AWS IoT's, one per account and Region.
@@ -106,14 +108,31 @@ source_commit() {
 # untracked files (status.showUntrackedFiles=no). Only what is deployed is looked at: the
 # firmware and the tools change all the time and are no part of the console. The history
 # file, the two versions files and the release notes are the exception, because this script
-# writes them from the commits and the changelogs themselves.
+# writes them from the commits and the changelogs themselves. So what it writes them from
+# counts instead: cloud/VERSION and the changelogs, which web/build-versions.mjs reads from
+# this checkout for the console's notes and GET /api/apps. The golden image's key counts
+# too, as a stack parameter. And so does a file git was told not to look at (hidden_files).
 # --no-optional-locks: somebody else may be working in this checkout.
 source_changes() {
   git --no-optional-locks -C "$REPO_DIR" status --porcelain --ignored --untracked-files=all -- \
     cloud/api/src cloud/web/src cloud/infra firmware/keys/fw_signing_pub.pem \
     ':(exclude)cloud/web/src/site/assets/history.json' \
     ':(exclude)cloud/web/src/site/assets/versions.json' ':(exclude)cloud/api/src/versions.json' \
-    ':(exclude)cloud/web/src/site/assets/release-notes.json'
+    ':(exclude)cloud/web/src/site/assets/release-notes.json' || return 1
+  # Not --ignored here: the changelogs in node_modules/ match the pattern as well.
+  git --no-optional-locks -C "$REPO_DIR" status --porcelain --untracked-files=all -- \
+    cloud/VERSION firmware/keys/golden_promote_pub.pem "$CHANGELOGS" || return 1
+  hidden_files cloud/api/src cloud/web/src cloud/infra cloud/VERSION firmware/keys "$CHANGELOGS"
+}
+
+# hidden_files PATH...: the files there that git was told not to look at, one per line. git status says
+# nothing of a file marked --assume-unchanged or --skip-worktree (as a sparse checkout marks the files it
+# leaves out), however it differs from the commit. ls-files -v shows those in lower case or as S, as
+# scripts/release/github-release.sh checks too.
+hidden_files() {
+  local listing
+  listing="$(git --no-optional-locks -C "$REPO_DIR" ls-files -v -- "$@")" || return 1
+  grep '^[a-zS]' <<< "$listing" || true
 }
 
 # Things that would otherwise fail halfway through, checked before anything changes.
@@ -533,16 +552,17 @@ write_outputs() {
 
 # Only a commit on the prod branch goes live (docs/release-flow.md): main holds reviewed work, prod what is
 # deployed, and prod moves only to a commit of main. The commit checked out must be prod's tip or an older
-# commit of prod (a roll back), and on main as well, with cloud/ and firmware/keys/ as committed: a changed or
-# untracked file there counts, even with git set to hide untracked files, and so does an ignored one that the
-# package holds (source_changes); other ignored files (.deploy/, the generated JSON) do not. Both branches are
+# commit of prod (a roll back), and on main as well, with cloud/, firmware/keys/ and the changelogs as committed:
+# a changed or untracked file there counts, even with git set to hide untracked files, and so does a file git
+# was told not to look at (hidden_files), a sparse checkout, and an ignored file that the package holds
+# (source_changes); other ignored files (.deploy/, the generated JSON) do not. Both branches are
 # fetched into their own refs, so nothing else that fetches in this checkout can change what is compared.
 # Only a folder with no .git of its own (an unpacked copy, even one inside another checkout) deploys
 # unchecked, with a warning. A .git that git cannot read (a worktree whose main clone moved) stops it, and so
 # does one that is no checkout (an empty folder, say), which git would read as part of the checkout around it.
 # CRANIUM_DEPLOY_ANY_COMMIT=1 skips the check, for an emergency the owner asked for.
 check_prod() {
-  local repo head prefix
+  local repo head prefix hidden changed
   if [ "${CRANIUM_DEPLOY_ANY_COMMIT:-}" = 1 ]; then
     echo "Note: CRANIUM_DEPLOY_ANY_COMMIT=1, so this deploys without checking that the commit is on prod."
     return 0
@@ -569,9 +589,23 @@ check_prod() {
   git -C "$repo" merge-base --is-ancestor "$head" refs/remotes/origin/main ||
     die "${head:0:8} is on prod but not on main, so nothing was deployed" \
       "prod moves only to a commit of main (docs/release-flow.md)."
-  [ -z "$(git --no-optional-locks -C "$repo" status --porcelain --untracked-files=all -- cloud firmware/keys)$(source_changes)" ] ||
-    die "cloud/ or firmware/keys/ has files that are not committed, so nothing was deployed" \
-      "Changed, new, or ignored but packaged: git status --ignored -- cloud firmware/keys. Deploy a clean checkout of prod."
+  # git status says nothing of what a sparse checkout leaves out, nor of a file git was told not to look at.
+  [ "$(git -C "$repo" config --bool core.sparseCheckout || true)" != true ] ||
+    die "this is a sparse checkout, so nothing was deployed" \
+      "git status says nothing of the files it leaves out. Deploy a full, clean checkout of prod."
+  hidden="$(hidden_files cloud firmware/keys "$CHANGELOGS")" ||
+    die "git could not list the files of this checkout, so nothing was deployed"
+  [ -z "$hidden" ] ||
+    die "git was told not to look at files in cloud/, firmware/keys/ or a changelog, so nothing was deployed" \
+      "git ls-files -v shows them in lower case (--assume-unchanged) or as S (--skip-worktree):" "$hidden" \
+      "Deploy a full, clean checkout of prod."
+  # The changelogs too: web/build-versions.mjs makes the console's notes and GET /api/apps from them.
+  changed="$(git --no-optional-locks -C "$repo" status --porcelain --untracked-files=all -- cloud firmware/keys "$CHANGELOGS")" ||
+    die "git could not say what has changed in this checkout, so nothing was deployed"
+  changed="$changed$(source_changes)" || die "git could not say what has changed in this checkout, so nothing was deployed"
+  [ -z "$changed" ] ||
+    die "cloud/, firmware/keys/ or a changelog has files that are not committed, so nothing was deployed" \
+      "Changed, new, or ignored but packaged:" "$changed" "Deploy a clean checkout of prod."
   echo "Deploying ${head:0:8}, which is on prod and main."
 }
 

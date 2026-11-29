@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import {
   chmodSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -285,12 +286,15 @@ test('deploy.sh tells the commit and which deployed files differ from it', () =>
     'cloud/web/src/server.mjs',
     'cloud/infra/template.yaml',
     'firmware/keys/fw_signing_pub.pem',
+    'firmware/keys/golden_promote_pub.pem',
     'firmware/app/src/main.c',
+    'cloud/VERSION',
+    'apps/ios/CHANGELOG.md',
     'README.md',
   ]) {
     place(path);
   }
-  place('.gitignore', '.DS_Store\n');
+  place('.gitignore', '.DS_Store\nnode_modules/\n');
   git('add', '-A');
   git('commit', '-q', '-m', 'first');
   const head = git('rev-parse', 'HEAD');
@@ -302,6 +306,8 @@ test('deploy.sh tells the commit and which deployed files differ from it', () =>
   place('firmware/app/src/main.c', 'changed\n');
   place('notes.pdf');
   place('scripts/new.sh');
+  // Nor a changelog in node_modules/, which is ignored.
+  place('cloud/web/node_modules/some-package/CHANGELOG.md');
   assert.equal(state('source_changes').out, '');
 
   // What is deployed does: changed, new, ignored but packaged, and the signing key.
@@ -311,6 +317,11 @@ test('deploy.sh tells the commit and which deployed files differ from it', () =>
     ['cloud/web/src/.DS_Store', 'ignored\n'],
     ['cloud/infra/template.yaml', 'changed\n'],
     ['firmware/keys/fw_signing_pub.pem', 'changed\n'],
+    // And what the versions files and the stack's parameters are made from.
+    ['firmware/keys/golden_promote_pub.pem', 'changed\n'],
+    ['cloud/VERSION', '9.9.9\n'],
+    ['apps/ios/CHANGELOG.md', '## 0.9.99\n'],
+    ['apps/macos/CHANGELOG.md', '## 0.4.9\n'],
   ];
   for (const [path, text] of changed) {
     place(path, text);
@@ -333,13 +344,20 @@ test('deploy.sh tells the commit and which deployed files differ from it', () =>
   place('cloud/web/src/site/assets/versions.json', '{}\n');
   place('cloud/api/src/versions.json', '{}\n');
   assert.equal(state('source_changes').out, before);
+  // A change git was told not to look at, of which status says nothing.
+  for (const flag of ['--assume-unchanged', '--skip-worktree']) {
+    git('update-index', flag, 'cloud/infra/template.yaml');
+    assert.ok(/^[hS] cloud\/infra\/template\.yaml$/m.test(state('source_changes').out), flag);
+    git('update-index', flag.replace('--', '--no-'), 'cloud/infra/template.yaml');
+  }
   // And none of this looked at the checkout in a way that changes it.
   assert.equal(git('rev-parse', 'HEAD'), head);
 });
 
-// docs/release-flow.md: only a commit of prod that is on main as well is deployed, with cloud/ and firmware/keys/
-// as committed. Against an origin of the test's own, a bare repository on disk: nothing here reaches GitHub.
-test('deploy.sh deploys only a commit of prod that is on main, with cloud/ and firmware/keys/ as committed', () => {
+// docs/release-flow.md: only a commit of prod that is on main as well is deployed, with cloud/, firmware/keys/ and
+// the changelogs as committed. Against an origin of the test's own, a bare repository on disk: nothing here reaches
+// GitHub.
+test('deploy.sh deploys only a commit of prod that is on main, with cloud/, firmware/keys/ and the changelogs as committed', () => {
   const root = join(work, 'prod-flow');
   const origin = join(root, 'origin.git');
   const clone = join(root, 'clone');
@@ -382,6 +400,7 @@ test('deploy.sh deploys only a commit of prod that is on main, with cloud/ and f
   place('cloud/web/src/site/index.html');
   place('firmware/keys/fw_signing_pub.pem');
   place('firmware/keys/golden_promote_pub.pem');
+  place('apps/ios/CHANGELOG.md', '## 0.9.6\n');
   place('.gitignore', '/cloud/.deploy/\n');
   // deploy.sh itself, as a checkout has it, and what its check_sources looks for.
   place('cloud/deploy.sh', readFileSync(join(CLOUD, 'deploy.sh'), 'utf8'));
@@ -444,6 +463,26 @@ test('deploy.sh deploys only a commit of prod that is on main, with cloud/ and f
   place('firmware/keys/golden_promote_pub.pem', 'changed\n');
   refused('not committed', 'an edited key in firmware/keys/');
   git(clone, 'checkout', '--', 'firmware/keys');
+  // git status says nothing of an edit git was told not to look at, nor of a file a sparse checkout left out.
+  for (const flag of ['--assume-unchanged', '--skip-worktree']) {
+    git(clone, 'update-index', flag, 'firmware/keys/golden_promote_pub.pem');
+    place('firmware/keys/golden_promote_pub.pem', 'changed\n');
+    refused('told not to look', `an edited key marked ${flag}`);
+    git(clone, 'update-index', flag.replace('--', '--no-'), 'firmware/keys/golden_promote_pub.pem');
+    git(clone, 'checkout', '--', 'firmware/keys');
+  }
+  git(clone, 'sparse-checkout', 'set', '--no-cone', '/*', '!/cloud/web/src/site/');
+  assert.ok(!existsSync(join(clone, 'cloud/web/src/site/index.html')));
+  refused('sparse checkout', 'a sparse checkout that left the site out');
+  git(clone, 'sparse-checkout', 'disable');
+  passes('the same checkout, full again');
+  // The changelogs: web/build-versions.mjs makes the console's notes and GET /api/apps from them.
+  place('apps/ios/CHANGELOG.md', '## 0.9.99\n\nNot released.\n\n## 0.9.6\n');
+  refused('not committed', 'an iPhone changelog entry that is in no commit');
+  git(clone, 'checkout', '--', 'apps');
+  place('apps/macos/CHANGELOG.md', '## 0.4.9\n');
+  refused('not committed', 'a changelog that is in no commit');
+  rmSync(join(clone, 'apps/macos'), { recursive: true });
   place('cloud/.deploy/outputs.json', '{}\n');
   place('notes.txt');
   passes('an ignored file in cloud/, and a new file outside it');
