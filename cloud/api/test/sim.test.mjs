@@ -38,8 +38,8 @@ test('a simulated board is a thing named cranium-sim-<8 hex>, marked simulated, 
     assert.equal(isThing(name), false, name);
   }
   const attributes = simulatedAttributes({ owner: ownerOf('a-sub'), nowMs: Date.UTC(2026, 10, 28, 12, 0, 0) });
+  // Three at most, as AWS IoT keeps on a thing with no thing type; no board attribute, so an nRF7002 DK's.
   assert.deepEqual(attributes, {
-    board: 'nrf7002dk',
     simulated: 'true',
     owner: ownerOf('a-sub'),
     expires: `2026-12-01T12:00:00Z`,
