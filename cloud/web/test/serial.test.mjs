@@ -561,8 +561,9 @@ test(
       .replace(/#if defined\(CONFIG_APP_(?:TEST_FAULT_\w+|SESSIONS)\)[\s\S]*?#endif/g, '')
       .replace(/#if defined\(CONFIG_APP_BT_STATIC_PASSKEY\)[\s\S]*?(?=#else|#endif)/g, '')
       .replace(/#if defined\(CONFIG_APP_BT_OFFLINE\)[\s\S]*?#endif/g, '');
+    // A usage is a string, or a macro that builds one, such as STATUS's STATUS_USAGE (firmware 1.19.7).
     const entry =
-      /\{\s*"([A-Z_]+)",\s*(NULL|"\?"),\s*"[^"]*",\s*(?:"[^"]*"\s*)+,\s*SECTION_\w+,\s*(true|false),\s*(\d+),\s*(\d+),\s*cmd_\w+\s*\}/g;
+      /\{\s*"([A-Z_]+)",\s*(NULL|"\?"),\s*(?:"[^"]*"|[A-Z_]+),\s*(?:"[^"]*"\s*)+,\s*SECTION_\w+,\s*(true|false),\s*(\d+),\s*(\d+),\s*cmd_\w+\s*\}/g;
     const firmware = new Map(
       [...source.matchAll(entry)].map(([, name, alias, factory, min, max]) => [
         name,
