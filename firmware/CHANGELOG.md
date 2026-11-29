@@ -23,8 +23,9 @@ relay gate next to the status one: the relay link pairs with the board's own pas
 window's; wrong passkeys count towards its lock, three failures end the offer), gets nothing of SMP or offline
 mode, and a window or the post-update status takes the radio from it (a window clears the relay link's pairing
 before it opens, and Button 1 opens one while a phone holds the relay link). An offer advertises the name of the
-passkey stored when it starts, and a passkey stored during an offer (`BT_OFFLINE|NEW`, `BT_PASSKEY|`) lets the
-relay's phone go and is offered in its place (`bt_ota_relay_passkey_changed()`). A channel on a link that has not
+passkey stored when it starts, and a passkey stored during an offer (`BT_OFFLINE|NEW`, `BT_PASSKEY|`), also one
+that three failures have ended while Wi-Fi is still down, lets the relay's phone go (the tick keeps disconnecting
+it, as for a window) and is offered in its place once it has gone (`bt_ota_relay_passkey_changed()`). A channel on a link that has not
 paired is let go with no HELLO. The DNS hook resolves only the board's own endpoint, exactly (`ble_relay_host_is_own()`). A job offer that comes over the relay stays queued in AWS IoT until the board is on Wi-Fi.
 
 An image on trial is not confirmed by a relayed connection, which takes no update: the trial passes on Wi-Fi, or
