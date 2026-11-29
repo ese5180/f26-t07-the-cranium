@@ -6,13 +6,13 @@
 #include <stdio.h>
 #include <string.h>
 
-/* The words of the record as they lie in RAM: 14, the second holding format, reason and check. */
+/* The words of the record as they lie in RAM: 15, the second holding format, reason and check. */
 #define RECORD_WORDS     (sizeof(struct crash_record) / sizeof(uint32_t))
 #define FORMAT_AND_REASON 0x0000ffffu
 /* The JSON's ten words, pc to the last frame, lie one after the other at the record's end. */
 #define FIRST_WORD        (offsetof(struct crash_record, pc) / sizeof(uint32_t))
 
-_Static_assert(sizeof(struct crash_record) == 56, "the record must fill its 56 bytes");
+_Static_assert(sizeof(struct crash_record) == 60, "the record must fill its 60 bytes");
 _Static_assert(offsetof(struct crash_record, pc) + CRASH_RECORD_WORDS * sizeof(uint32_t) ==
 		       sizeof(struct crash_record),
 	       "pc to the last frame must be the record's last ten words");
@@ -33,7 +33,8 @@ bool crash_is_call(uint32_t before)
 enum crash_reason crash_reason_of(unsigned int zephyr_reason, uint32_t vector, uint32_t cfsr,
 				  bool asserted)
 {
-	if (zephyr_reason == CRASH_ZEPHYR_STACK_CHK_FAIL || (cfsr & CRASH_CFSR_STKOF)) {
+	if (zephyr_reason == CRASH_ZEPHYR_STACK_CHK_FAIL ||
+	    zephyr_reason == CRASH_ZEPHYR_ARM_USAGE_STACKOVF || (cfsr & CRASH_CFSR_STKOF)) {
 		return CRASH_STACK_OVERFLOW;
 	}
 	if (asserted) {
@@ -42,6 +43,20 @@ enum crash_reason crash_reason_of(unsigned int zephyr_reason, uint32_t vector, u
 	if (zephyr_reason == CRASH_ZEPHYR_KERNEL_PANIC || zephyr_reason == CRASH_ZEPHYR_KERNEL_OOPS) {
 		return CRASH_PANIC;
 	}
+	/* Zephyr's class of a CPU fault, which it read from the status registers before it cleared them. */
+	if (zephyr_reason >= CRASH_ZEPHYR_ARM_MEM && zephyr_reason < CRASH_ZEPHYR_ARM_BUS) {
+		return CRASH_MEMMANAGE;
+	}
+	if (zephyr_reason >= CRASH_ZEPHYR_ARM_BUS && zephyr_reason < CRASH_ZEPHYR_ARM_USAGE) {
+		return CRASH_BUSFAULT;
+	}
+	if (zephyr_reason >= CRASH_ZEPHYR_ARM_USAGE && zephyr_reason < CRASH_ZEPHYR_ARM_SECURE) {
+		return CRASH_USAGEFAULT;
+	}
+	if (zephyr_reason >= CRASH_ZEPHYR_ARM_SECURE && zephyr_reason < CRASH_ZEPHYR_ARM_END) {
+		return CRASH_SECUREFAULT;
+	}
+	/* No class: the exception that is handled. */
 	switch (vector) {
 	case CRASH_VECTOR_NMI:
 		return CRASH_NMI;
@@ -53,6 +68,8 @@ enum crash_reason crash_reason_of(unsigned int zephyr_reason, uint32_t vector, u
 		return CRASH_BUSFAULT;
 	case CRASH_VECTOR_USAGEFAULT:
 		return CRASH_USAGEFAULT;
+	case CRASH_VECTOR_SECUREFAULT:
+		return CRASH_SECUREFAULT;
 	default:
 		return CRASH_UNKNOWN;
 	}
@@ -100,6 +117,17 @@ void crash_input_frame(struct crash_input *input, const struct crash_esf *esf, u
 	}
 }
 
+void crash_input_tfm(struct crash_input *input, uint32_t *vector, uint32_t vectactive, uint32_t cfsr,
+		     uint32_t sfsr, uint32_t mmfar, uint32_t bfar, uint32_t sfar)
+{
+	*vector = vectactive & CRASH_IPSR_VECTOR;
+	input->mmfar = mmfar;
+	input->bfar = bfar;
+	input->sfar = sfar;
+	/* A SecureFault's own status register; any other fault TF-M passes on has its CFSR. */
+	input->cfsr = *vector == CRASH_VECTOR_SECUREFAULT ? sfsr : cfsr;
+}
+
 static bool is_return_address(const struct crash_input *input, uint32_t word)
 {
 	uint32_t address = word & ~1u;
@@ -133,7 +161,12 @@ void crash_record_fill(struct crash_record *record, const struct crash_input *in
 	record->sp = input->sp;
 	record->psr = input->psr;
 	record->cfsr = input->cfsr;
-	if (input->cfsr & CRASH_CFSR_MMARVALID) {
+	if (record->reason == CRASH_SECUREFAULT) {
+		/* cfsr is SFSR here, whose bits mean other things. */
+		if (input->cfsr & CRASH_SFSR_SFARVALID) {
+			record->far = input->sfar;
+		}
+	} else if (input->cfsr & CRASH_CFSR_MMARVALID) {
 		record->far = input->mmfar;
 	} else if (input->cfsr & CRASH_CFSR_BFARVALID) {
 		record->far = input->bfar;
@@ -171,6 +204,29 @@ bool crash_record_valid(const struct crash_record *record)
 	       record->reason < CRASH_REASONS && record->check == crash_record_check(record);
 }
 
+bool crash_record_take(struct crash_record *record, const struct crash_input *input)
+{
+	if (crash_record_valid(record) && !record->sent) {
+		if (record->lost < UINT8_MAX) {
+			record->lost++;
+			record->check = crash_record_check(record);
+		}
+		return false;
+	}
+	crash_record_fill(record, input);
+	return true;
+}
+
+bool crash_record_sent(struct crash_record *record)
+{
+	if (!crash_record_valid(record) || record->sent) {
+		return false;
+	}
+	record->sent = 1;
+	record->check = crash_record_check(record);
+	return true;
+}
+
 bool crash_record_number(struct crash_record *record, uint32_t boot)
 {
 	if (boot == 0 || !crash_record_valid(record) || record->boot != 0) {
@@ -184,9 +240,16 @@ bool crash_record_number(struct crash_record *record, uint32_t boot)
 int crash_record_json(const struct crash_record *record, char *buf, size_t len)
 {
 	const uint32_t *words = (const uint32_t *)record + FIRST_WORD;
-	int used = snprintf(buf, len, "{\"crash\":{\"f\":%u,\"boot\":%lu,\"v\":%lu,\"why\":%u,\"r\":[",
+	int used = snprintf(buf, len, "{\"crash\":{\"f\":%u,\"boot\":%lu,\"v\":%lu,\"why\":%u,",
 			    (unsigned int)record->format, (unsigned long)record->boot,
 			    (unsigned long)record->version, (unsigned int)record->reason);
+
+	if (record->lost > 0 && used > 0 && (size_t)used < len) {
+		used += snprintf(buf + used, len - (size_t)used, "\"lost\":%u,", (unsigned int)record->lost);
+	}
+	if (used > 0 && (size_t)used < len) {
+		used += snprintf(buf + used, len - (size_t)used, "\"r\":[");
+	}
 
 	for (size_t i = 0; i < CRASH_RECORD_WORDS && used > 0 && (size_t)used < len; i++) {
 		used += snprintf(buf + used, len - (size_t)used, i == 0 ? "%lu" : ",%lu",
