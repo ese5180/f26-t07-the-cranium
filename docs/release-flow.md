@@ -161,3 +161,4 @@ the record.
 ## Where it started
 
 `prod` was created on 2026-11-28 at `16c5ffb2`, the commit console 2.31.2 was deployed from (`console-v2.31.2`).
+The console 2.31.3 deploy of the same day moved it to `021d2209` (`console-v2.31.3`).
