@@ -640,16 +640,21 @@ job_host_tests() {
 job_python_tests() {
   ensure_python
   ensure_zephyr_base
-  step "The console's real code, built for a pseudo-terminal"
-  make -C firmware/tests/host build/console_sim build/console_sim_fault
+  step "The console's real code, built for a pseudo-terminal, and the board's Pi delta code for the Pi's tests"
+  make -C firmware/tests/host build/console_sim build/console_sim_fault build/pi_delta_harness
   step "The tests of the new-board script"
   run_python_test test_new_board.py OK
-  # The tests of ci.yml's Python job, read from this branch's ci.yml, so that a branch that adds one is
-  # checked with it: the Pi's own (python3 pi/tests/...), then each run_test with its expected result.
-  local tests extra_test file want also
-  for extra_test in $(sed -n 's/^ *run: python3 \(pi\/tests\/[A-Za-z0-9_]*\.py\)$/\1/p' "$WORKFLOWS/ci.yml"); do
-    step "$extra_test"
-    python3 "$extra_test"
+  # The Pi's own tests: every pi/tests/test_*.py, not only those ci.yml lists (.github/ is never edited,
+  # so a new one could not be added there). test_cranium_fetch.py drives the board's real code through
+  # CRANIUM_PI_HARNESS and skips without it, so here none may skip.
+  local tests pi_test pi_log pi_result file want also
+  for pi_test in pi/tests/test_*.py; do
+    step "$pi_test"
+    pi_log="$(mktemp)"
+    CRANIUM_PI_HARNESS="$PWD/firmware/tests/host/build/pi_delta_harness" python3 "$pi_test" 2>&1 | tee "$pi_log"
+    pi_result="$(grep -E '^(OK|FAILED)' "$pi_log" | tail -n 1)"
+    rm -f "$pi_log"
+    [ "$pi_result" = OK ] || { echo "error: $pi_test ended with \"$pi_result\", expected \"OK\" with no skips" >&2; return 1; }
   done
   step "The tests, failing on any skip that ci.yml does not list"
   tests="$(sed -n "s/^ *run_test \([A-Za-z0-9_]*\.py\) '\([^']*\)'.*/\1|\2/p" "$WORKFLOWS/ci.yml")"
