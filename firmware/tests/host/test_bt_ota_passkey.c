@@ -226,7 +226,7 @@ static void test_a_proof_needs_the_passkey_to_be_readable(void)
 	CHECK(fake.confirms == 1);
 }
 
-int main(void)
+static void run_bt_ota_passkey_tests(void)
 {
 	/* test_bt_ota.c's, in this build, with no passkey stored. */
 	run_bt_ota_tests();
@@ -237,7 +237,14 @@ int main(void)
 	test_only_a_wrong_guess_at_the_boards_own_counts();
 	test_the_count_is_written_every_tick_and_a_lock_takes_the_passkey_away();
 	test_a_proof_needs_the_passkey_to_be_readable();
+}
 
+/* test_bt_ota_relay.c runs these again with the relay compiled in, then its own. */
+#if !defined(TEST_BT_OTA_PASSKEY_NO_MAIN)
+int main(void)
+{
+	run_bt_ota_passkey_tests();
 	printf("%d Bluetooth update checks with the board's own passkey, %d failed\n", checks, failures);
 	return failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }
+#endif /* TEST_BT_OTA_PASSKEY_NO_MAIN */
