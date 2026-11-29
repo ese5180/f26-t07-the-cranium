@@ -20,6 +20,8 @@ LOG_MODULE_REGISTER(boot_diary, CONFIG_APP_LOG_LEVEL);
 
 #define ENTRIES 8
 #define DIARY_MAGIC 0x44494152u
+/* The longest wait for AWS IoT's acknowledgement of a crash record not yet sent. */
+#define BOOT_DIARY_CRASH_ACK_MS 5000
 
 struct entry {
 	char version[16];
@@ -106,11 +108,18 @@ void boot_diary_report(void)
 #if defined(CONFIG_APP_OWN_CRASH_RECORD)
 	/*
 	 * From 1.22.0, the last crash right after it, in the same buffer (src/own/crash_record.h): on
-	 * every connection, as the diary is. The cloud makes one event of each crash, by its boot.
+	 * every connection, as the diary is. The cloud makes one event of each crash, by its boot. Until
+	 * AWS IoT has acknowledged a record, the next crash only counts itself in it as lost: so the first
+	 * time it waits for that (BOOT_DIARY_CRASH_ACK_MS, on the main loop, once per crash), and a record
+	 * that did not get there goes again with the next connection.
 	 */
 	BUILD_ASSERT(sizeof(json) >= CRASH_RECORD_JSON_MAX, "the crash record must fit the buffer");
 	if (own_crash_json(json, sizeof(json)) > 0) {
-		(void)cloud_shadow_report(json);
+		if (!own_crash_unsent()) {
+			(void)cloud_shadow_report(json);
+		} else if (cloud_shadow_report_acked(json, BOOT_DIARY_CRASH_ACK_MS) == 0) {
+			own_crash_sent();
+		}
 	}
 #endif
 }
