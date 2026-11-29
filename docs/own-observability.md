@@ -47,7 +47,8 @@ needs one, and the Database page, the backups and the permissions follow it with
   restart it goes to the shadow as `crash`, with the boot diary, on every connection
   (`firmware/app/src/own/crash_record.h`); a crash before `main()` gets its boot number from the next boot's diary.
   A record AWS IoT has not acknowledged is kept: a later crash only counts itself in it as lost (`lost`), so a crash
-  loop before the board reaches the cloud sends its first crash and how many came after.
+  loop before the board reaches the cloud sends its first crash and how many came after. `lost` goes every time, 0
+  too: AWS IoT merges an update into the shadow key by key, so a key left out would keep the record before's.
   A flash partition for whole coredumps does not fit, and our cloud does not decode Memfault's coredumps: a board
   built with Memfault sends them to Memfault only ([`memfault.md`](memfault.md#our-own-crash-record-and-heartbeat)).
 - **Later** (stage 6): the 4 KiB that Memfault's coredump held in images up to 1.21.x went back to the application
@@ -59,7 +60,7 @@ needs one, and the Database page, the backups and the permissions follow it with
   record names; an assert's `pc` is its call site, so two asserts are two issues. An issue's timeline shows the registers and return addresses. **Later**: with the release's symbols
   (below), the function the fault was in (`frame`) joins the signature in place of the address, and the return
   addresses become a backtrace.
-- **Retention**: 90 days, as the events. **Cost**: one event per crash, and about 110 bytes more in each
+- **Retention**: 90 days, as the events. **Cost**: one event per crash, and about 125 bytes more in each
   connection's shadow update.
 
 ### Symbol files per release
