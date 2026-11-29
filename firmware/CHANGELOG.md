@@ -13,8 +13,8 @@ HELP on the nRF7002 DK lists every section STATUS can show: device, wifi, cloud,
 
 `src/console_cmd.c`: STATUS's usage under `CONFIG_APP_BT_STATIC_PASSKEY` gives the sections in the order of
 `status_sections` (#327, from the review of #314). Test: `console_bt_offline_tests` reads HELP, built the way the
-nRF7002 DK ships, and checks that `BT_PASSKEY` and `BT_OFFLINE` are listed and that STATUS's arguments name `certs`
-and `bluetooth`; without the fix it fails.
+nRF7002 DK ships, and checks that `BT_PASSKEY` and `BT_OFFLINE` are listed and that STATUS's arguments are exactly
+the sections STATUS itself names, `certs` and `bluetooth` among them; without the fix it fails.
 
 Memory (nRF7002 DK, default): application 38,146 bytes of flash and 932 of RAM free (38,178 and 932 in 1.19.3, so the
 longer usage costs 32 bytes of flash), against floors of 37,888 and 900; TF-M, the network core and MCUboot unchanged.
