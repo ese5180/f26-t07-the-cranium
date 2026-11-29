@@ -275,8 +275,8 @@ static int os_update(int argc, char **argv)
 		return 2;
 	}
 	memset(&job, 0, sizeof(job));
-	if (!pi_version_valid(argv[4], strlen(argv[4]) + 1) ||
-	    (argv[5][0] != '\0' && !pi_version_valid(argv[5], strlen(argv[5]) + 1)) ||
+	if (!pi_os_version_valid(argv[4], strlen(argv[4]) + 1) ||
+	    (argv[5][0] != '\0' && !pi_os_version_valid(argv[5], strlen(argv[5]) + 1)) ||
 	    !parse_hex(argv[6], job.sha256, PI_HASH_SIZE)) {
 		fprintf(stderr, "bad arguments\n");
 		return 2;

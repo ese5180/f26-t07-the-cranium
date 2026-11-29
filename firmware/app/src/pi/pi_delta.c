@@ -769,7 +769,7 @@ static int report_os(const struct pi_card *card, char *buf, size_t len, int at)
 
 	if (os->known) {
 		slot[0] = os->slot == 'a' || os->slot == 'b' ? (char)os->slot : '\0';
-		if (pi_version_valid(os->version, PI_VERSION_MAX + 1)) {
+		if (pi_os_version_valid(os->version, PI_VERSION_MAX + 1)) {
 			version = os->version;
 		}
 	}

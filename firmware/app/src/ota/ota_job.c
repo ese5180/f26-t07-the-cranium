@@ -221,6 +221,40 @@ static enum ota_job_result split_url(const char *url, const char *allowed_prefix
 }
 
 #if defined(CONFIG_APP_PI_DELTA)
+/*
+ * A Pi OS version, as the Pi's cranium_ota.py takes one (version_key(): whole numbers between dots):
+ * digits in parts of at least one, separated by single dots, 1 to 31 characters (pi_delta_fmt.c,
+ * pi_os_version_valid()). A job for a version the Pi's apply would refuse is refused here at once.
+ */
+static bool copy_pi_os_version(const char *text, char *out)
+{
+	size_t length;
+	size_t part = 0;
+
+	if (text == NULL) {
+		return false;
+	}
+	length = strlen(text);
+	if (length == 0 || length > OTA_PI_VERSION_MAX) {
+		return false;
+	}
+	for (size_t i = 0; i < length; i++) {
+		if (isdigit((unsigned char)text[i])) {
+			part++;
+		} else if (text[i] == '.' && part > 0) {
+			part = 0;
+		} else {
+			return false;
+		}
+	}
+	if (part == 0) {
+		return false;
+	}
+	memset(out, 0, OTA_PI_VERSION_MAX + 1);
+	memcpy(out, text, length);
+	return true;
+}
+
 /* 1 to 31 of A-Z a-z 0-9 . _ + -: the same rule as the signed manifest's (pi_delta_fmt.c). */
 static bool copy_pi_version(const char *text, char *out)
 {
@@ -290,8 +324,9 @@ static enum ota_job_result parse_document(const cJSON *document, const char *all
 		const cJSON *pi = cJSON_GetObjectItemCaseSensitive(document, "pi");
 		const cJSON *from = cJSON_GetObjectItemCaseSensitive(pi, "from");
 
-		if (!cJSON_IsObject(pi) || !copy_pi_version(string_member(pi, "version"), job->pi_version) ||
-		    !(cJSON_IsNull(from) || copy_pi_version(string_member(pi, "from"), job->pi_from)) ||
+		if (!cJSON_IsObject(pi) ||
+		    !copy_pi_os_version(string_member(pi, "version"), job->pi_version) ||
+		    !(cJSON_IsNull(from) || copy_pi_os_version(string_member(pi, "from"), job->pi_from)) ||
 		    !integer_member(pi, "size", 1, UINT32_MAX, &job->size) ||
 		    !parse_sha256(string_member(pi, "sha256"), job->sha256)) {
 			return OTA_JOB_BAD_DOCUMENT;

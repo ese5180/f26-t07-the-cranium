@@ -295,14 +295,43 @@ bool pi_file_header_decode(const uint8_t raw[PI_SECTOR_SIZE], struct pi_file_hea
 
 	if (h->state > PI_FILE_READY || h->result >= PI_OS_RESULT_COUNT || h->size == 0 ||
 	    h->done > h->size || (h->done % PI_SECTOR_SIZE != 0 && h->done != h->size) ||
-	    !pi_version_valid(h->version, PI_VERSION_MAX + 1) ||
+	    !pi_os_version_valid(h->version, PI_VERSION_MAX + 1) ||
 	    !(all_zero(raw + PI_FILE_AT_FROM, PI_VERSION_MAX + 1) ||
-	      pi_version_valid(h->from, PI_VERSION_MAX + 1)) ||
+	      pi_os_version_valid(h->from, PI_VERSION_MAX + 1)) ||
 	    (h->state == PI_FILE_READY && h->done != h->size)) {
 		return false;
 	}
 	/* Written clean; cleaned again, as anything read from a card. */
 	pi_os_clean_text(h->reason, sizeof(h->reason));
+	return true;
+}
+
+bool pi_os_version_valid(const char *version, size_t field_size)
+{
+	size_t length = 0;
+	/* Digits since the start or the last dot. */
+	size_t part = 0;
+
+	while (length < field_size && version[length] != '\0') {
+		char c = version[length];
+
+		if (c >= '0' && c <= '9') {
+			part++;
+		} else if (c == '.' && part > 0) {
+			part = 0;
+		} else {
+			return false;
+		}
+		length++;
+	}
+	if (part == 0 || length > PI_VERSION_MAX || length >= field_size) {
+		return false;
+	}
+	for (size_t i = length; i < field_size; i++) {
+		if (version[i] != '\0') {
+			return false;
+		}
+	}
 	return true;
 }
 
