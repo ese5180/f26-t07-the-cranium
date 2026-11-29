@@ -84,7 +84,7 @@ Open pull requests, in review; none of it is on `main` yet.
 - **Raspberry Pi updates, the board's side** (drafts #321, #322 and #323): the nRF7002 DK passes on only the changed blocks
   of a Pi image (firmware 1.20.0), sends each track the Pi plays as a play (1.20.1), and Demetrius's tryboot design
   (1.20.2), on top of his Pi link over SPI (#58), which is open for review.
-- **A Bluetooth relay for the cloud connection** (drafts #381 and #382, which replaced #362 and #373): a board with no
+- **A Bluetooth relay for the cloud connection** (drafts #381 and #392, which replaced #362 and #382): a board with no
   Wi-Fi for a minute carries its own TLS connection to its own endpoint through a paired phone (firmware 1.21.0, and the
   apps).
 - **Our own Memfault, stage 3** (draft #342): coredumps and heartbeats read by the console.

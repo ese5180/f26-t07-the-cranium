@@ -131,7 +131,7 @@ import Testing
         #expect(throws: ConfigError.self) { try CraniumConfig.parse(json(object)) }
     }
 
-    // The AWS IoT endpoint (console 2.31.6): optional, and when it is there an ATS data endpoint in the user
+    // The AWS IoT endpoint (console 2.31.9): optional, and when it is there an ATS data endpoint in the user
     // pool's Region, since the Bluetooth relay opens TCP to it alone.
 
     @Test func theIoTEndpointIsTakenWhenItIsThereAndLeftOutWhenNot() throws {

@@ -9,7 +9,7 @@
 # The customer side of the apps (docs/mobile-apps.md, "Customers") needs the customer pool and the
 # phone apps' client of it, from console 2.0.1 on. A stack without them gets a file without the
 # four customer keys: the apps then sign in admins only, and say so. Likewise liveUrl, the live API
-# (console 2.4.0): without it the apps' pages poll; and iotEndpoint (console 2.31.6): without it the apps do not
+# (console 2.4.0): without it the apps' pages poll; and iotEndpoint (console 2.31.9): without it the apps do not
 # relay over Bluetooth.
 
 set -euo pipefail
@@ -47,7 +47,7 @@ if len(customer) == 2:
 else:
     print("note: the stack has no CustomerMobileClientId yet (console 2.0.1): the apps will sign in admins only."
           " Deploy the current cloud/infra/template.yaml, then run this again.", file=sys.stderr)
-# The account's AWS IoT data endpoint (console 2.31.6, docs/ble-relay.md), which cloud/deploy.sh adds to the
+# The account's AWS IoT data endpoint (console 2.31.9, docs/ble-relay.md), which cloud/deploy.sh adds to the
 # outputs: the only host the apps' Bluetooth relay opens TCP to for a board. Without it the apps do not relay.
 endpoint = outputs.get("IotEndpoint") or ""
 if endpoint:
