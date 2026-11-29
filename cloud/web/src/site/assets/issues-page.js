@@ -70,6 +70,36 @@ function instant(value) {
   return typeof value === 'string' && Number.isFinite(Date.parse(value)) ? value : null;
 }
 
+// From firmware 1.22.0, a fault's registers and return addresses, from the board's own crash record.
+const ADDRESS = /^0x[0-9a-f]{1,8}$/;
+const address = (value) => (typeof value === 'string' && ADDRESS.test(value) ? value : null);
+
+/** A fault's registers, or null: { pc, lr, sp, cfsr, far, frames }, null where not sent. */
+export function readFault(raw) {
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const fault = {};
+  for (const name of ['pc', 'lr', 'sp', 'cfsr', 'far']) fault[name] = address(raw[name]);
+  fault.frames = list(raw.frames).map(address).filter(Boolean).slice(0, 4);
+  return fault.pc === null && fault.lr === null && fault.frames.length === 0 ? null : fault;
+}
+
+/**
+ * A fault's addresses, to look up with the release's symbols: "pc 0x1a2b4 · lr 0x1a2a1 · called from 0x1b001,
+ * 0x1c011". The function names need the build's zephyr.elf (arm-zephyr-eabi-addr2line -f -e zephyr.elf ...).
+ */
+export function faultLine(fault) {
+  if (fault === null || fault === undefined) return null;
+  const parts = [];
+  for (const name of ['pc', 'lr', 'sp'])
+    if (fault[name]) parts.push(h('span', { key: name }, `${name} `, mono(fault[name])));
+  if (fault.cfsr && fault.cfsr !== '0x0') parts.push(h('span', { key: 'cfsr' }, 'CFSR ', mono(fault.cfsr)));
+  if (fault.far && fault.far !== '0x0') parts.push(h('span', { key: 'far' }, 'address ', mono(fault.far)));
+  if (fault.frames.length) {
+    parts.push(h('span', { key: 'frames' }, 'called from ', mono(fault.frames.join(', '))));
+  }
+  return parts.length ? h('span', { class: 'row-note dotted own-issue-fault', key: 'fault' }, parts) : null;
+}
+
 /** An issue as the list and the page both have it, or null. */
 export function readOwnIssue(raw) {
   const value = object(raw);
@@ -132,7 +162,13 @@ export function readOwnIssueDetail(raw) {
     timeline: list(detail.timeline)
       .map((one) => object(one))
       .filter((one) => isThing(one.thing) && instant(one.at))
-      .map((one) => ({ at: one.at, thing: one.thing, version: version(one.version), text: text(one.text, 200) })),
+      .map((one) => ({
+        at: one.at,
+        thing: one.thing,
+        version: version(one.version),
+        text: text(one.text, 200),
+        fault: readFault(one.fault),
+      })),
     timelineCut: detail.timelineCut === true,
     ...readWindow(value),
   };
@@ -469,7 +505,8 @@ export function ownIssueView(ctx) {
                   boardName(boardOf(ctx, one.thing), { short: true })
                 ),
                 one.version ? h('span', { key: 'version' }, 'on ', mono(one.version)) : null
-              )
+              ),
+              faultLine(one.fault)
             )
           )
         )

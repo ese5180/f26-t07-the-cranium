@@ -1,11 +1,23 @@
 # Console changes
 
 The console is the website at console.craniumiot.com (and the customer site at craniumiot.com), its API and its AWS
-stack: everything in `cloud/`. One entry per version, newest first; the version is in `cloud/VERSION`, and each version
-is tagged `console-v<version>` on the commit it was built from. The version goes up by the last number for almost
+stack: everything in `cloud/`. One entry per version, newest first; the version is in `cloud/VERSION`, and a deployed
+version is tagged `console-v<version>` on the commit it was built from The version goes up by the last number for almost
 everything, the middle only for something big, never the first (docs/versions.md, "Which number goes up"); 2.0.0 should
 have been 1.11.0. The first paragraph of an entry is what the console shows under "What's new". Versions before 1.9.1
 were given later, from the history; each names its commit.
+
+## 2.32.0
+
+Our own crashes and hourly metrics, from the board itself: stage 3 of our own Memfault. A board on firmware 1.22.0 keeps a small record of its last crash and sends it with its boot diary; each new crash becomes an issue under Crashes, grouped by its reason and address on the version that crashed, and its timeline shows the registers and the addresses it was called from. Every hour the board also sends what it counted itself, and a board's Vitals show it: time on AWS IoT and on Wi-Fi, Wi-Fi drops, reconnects, reports not sent, CPU and supply voltage, with a chart of each hour of the last 7 days.
+
+- The crash (`lib/crash.mjs`): the shadow's `crash`, `{ f, boot, v, why, r }` in numbers, read into its version, reason and registers in hex. A crash is new when its boot, version or pc differ from the shadow's before: then one `restart` event, what `fault`, with `reason`, `pc`, `lr`, `sp`, `cfsr`, `far`, `frames`, `boot` and `version` (`lib/events.mjs`). The text says the fault in words from the CFSR ("a usage fault (an undefined instruction) at 0x1a2b4 on 1.22.0+0, boot 12"), cut at 200 characters. A failed assert's pc is where it failed, which the board records. Reasons 7 and 10, which no board gives out, read as unknown.
+- Issues (`lib/issues.mjs`): a fault takes the version its record names, also when it is reported after an update or by an older image the bootloader put back. Its signature is `fault:<reason>@<pc>/<version>` until the console has the release's symbols. An occurrence carries `fault` with the registers; `issues-page.js` draws them under the line.
+- The heartbeat (`lib/metrics.mjs`): the board log's `metrics` line, `1 <17 values>`, is read by position and kept as `M#<time>` in the events table for 90 days, never as a log line; it has its claim like a line. An empty counter is 0, an empty reading unknown, and so is a value out of its range: one bad reading leaves the rest of the hour. Chunk retries, which only a board with Memfault counted, are a reading, not a counter: unknown when empty, and the window's total is null without them. The Database page lists it as Hourly metrics.
+- `GET /api/vitals/{thing}` adds `heartbeat` (the window's heartbeats in sum: hours, the shares on AWS IoT and Wi-Fi, drops, reconnects, reports, highest CPU, least timer stack, supply), `heartbeats` (each hour of the last 7 days) and `heartbeatsUnread`: one more Query of the board's `M#` items.
+- `vitals-page.js`: a board's page has the card "Every hour, from the board", with its tiles and four charts by the hour; without heartbeats it names the firmware that sends them.
+- Nothing in `cloud/infra`: the line comes on the board log's topic and the crash in the shadow, which the rules already take. The default build of firmware 1.22.0 has no Memfault SDK; a board built with it (`build.sh --memfault`, the course's demonstration) still has its chunks forwarded to Memfault by `MemfaultFn`, unchanged, and the console keeps no copy of them and decodes none.
+- Apps 0.9.12 (iPhone build 51, Android versionCode 49) and desktop 0.1.22 carry the web bundle; no page is new.
 
 ## 2.31.26
 

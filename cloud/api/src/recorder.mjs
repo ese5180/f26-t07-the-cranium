@@ -85,6 +85,10 @@ export function createRecorder({
       log({ level: 'error', event: 'record_failed', thing: made.thing, error: describeError(error) });
       throw error;
     }
+    if (made.metrics === true) {
+      log({ event: 'recorded', thing: made.thing, kinds: ['metrics'], samples: 0 });
+      return { recorded: 1 };
+    }
     log({ event: 'recorded', thing: made.thing, kinds: [line.kind], tag: line.tag, samples: 0 });
     return { recorded: 1 };
   }
