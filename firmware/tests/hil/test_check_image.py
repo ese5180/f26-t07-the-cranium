@@ -345,13 +345,15 @@ class FindRecordTest(unittest.TestCase):
 
 class CiTest(unittest.TestCase):
     """Built and tested: the local-ci commit status (scripts/ci/local-ci.sh --post), since GitHub Actions
-    stopped on 2026-11-20; its ci.yml runs only for a commit no local-ci status speaks for."""
+    stopped on 2026-11-20, from a run that built and tested the firmware; its ci.yml runs only for a commit
+    no such status speaks for."""
     COMMIT = "a" * 40
     HEAD = "b" * 40
     LAST = "c" * 40
 
-    def status_of(self, sha, state, where="the head of pull request #7 (bbbbbbb)", description="9 passed"):
-        return {"sha": sha, "state": state, "description": description, "where": where}
+    def status_of(self, sha, state, where="the head of pull request #7 (bbbbbbb)", description="9 passed",
+                  built=True):
+        return {"sha": sha, "state": state, "description": description, "where": where, "built": built}
 
     def verdict(self, statuses, same=True):
         return check_image.ci_verdict(self.COMMIT, statuses, lambda a, b: same)
@@ -379,8 +381,82 @@ class CiTest(unittest.TestCase):
     def test_a_run_still_going_is_a_warning_and_a_red_head_fails(self):
         self.assertEqual(self.verdict([self.status_of(self.HEAD, "pending")])[0], WARN)
         self.assertEqual(self.verdict([self.status_of(self.HEAD, "failure")])[0], FAIL)
-        self.assertEqual(self.verdict([self.status_of(self.HEAD, "failure"),
-                                       self.status_of(self.LAST, "success")])[0], PASS)
+
+    def test_a_red_on_the_same_firmware_counts_over_a_green(self):
+        # The firmware pull request merged red; a later run on the same firmware/ passing does not undo it.
+        for order in ((self.HEAD, self.LAST), (self.LAST, self.HEAD)):
+            statuses = [self.status_of(order[0], "failure"), self.status_of(order[1], "success")]
+            status, detail = self.verdict(statuses)
+            self.assertEqual(status, FAIL, order)
+            self.assertIn("failure", detail)
+        statuses = [self.status_of(self.HEAD, "pending"), self.status_of(self.LAST, "success")]
+        self.assertEqual(self.verdict(statuses)[0], PASS)
+
+    def test_a_run_that_built_no_firmware_does_not_count(self):
+        # A docs pull request's green says nothing of the firmware; the red of the one that changed it does.
+        docs = self.status_of(self.HEAD, "success", description="3 passed (changed, 1:10, macos)", built=False)
+        changed = self.status_of(self.LAST, "failure", "the head of pull request #8 (ccccccc)")
+        self.assertEqual(self.verdict([docs, changed])[0], FAIL)
+        self.assertIsNone(self.verdict([docs]))
+        # A run with no changes, on a commit of main itself, ran scan and lint alone.
+        own = self.status_of(self.COMMIT, "success", "this commit", "2 passed (changed, 0:09, macos)", built=False)
+        self.assertIsNone(self.verdict([own]))
+        self.assertIsNone(self.verdict([dict(own, state="failure")]))
+
+    def test_which_runs_built_and_tested_the_firmware(self):
+        base = "e" * 40
+
+        def git_of(changed):
+            # merge-base gives base; git diff --quiet exits 1 when one of the paths changed from it.
+            def git(*args, timeout=30):
+                if args[0] == "merge-base":
+                    return subprocess.CompletedProcess(args, 0, stdout=base + "\n", stderr="")
+                self.assertEqual(args[:4], ("diff", "--quiet", base, self.HEAD))
+                paths = args[5:]
+                hit = any(name == path or name.startswith(path + "/") for name in changed for path in paths)
+                return subprocess.CompletedProcess(args, 1 if hit else 0, stdout="", stderr="")
+            return git
+
+        def built(changed, state="success", description="7 passed (changed, 5:01, macos)"):
+            with mock.patch.object(check_image, "git", git_of(changed)):
+                return check_image.built_and_tested(self.HEAD, state, description)
+
+        self.assertTrue(built(["firmware/app/src/main.c"]))
+        self.assertTrue(built(["tools/store_binary.py", "firmware/tests/hil/test_x.py"]))
+        self.assertTrue(built([".github/workflows/ci.yml"]))
+        # Docs alone, tests alone (no build) or tools alone (no host tests) are not enough.
+        self.assertFalse(built(["docs/ci.md"]))
+        self.assertFalse(built(["firmware/tests/hil/test_memory_budget.py", "scripts/ci/local-ci.sh"]))
+        self.assertFalse(built(["tools/check_image.py"]))
+        self.assertFalse(built([]))
+        # A red that says it was a run of the changes is judged by them as well.
+        red = "failed: cloud-tests; 6 passed (changed, 2:00, macos)"
+        self.assertTrue(built(["firmware/app/src/main.c"], "failure", red))
+        self.assertFalse(built(["docs/ci.md"], "failure", red))
+        # A run of every job counts whatever it changed, without asking git.
+        with mock.patch.object(check_image, "git", side_effect=AssertionError("git")):
+            self.assertTrue(check_image.built_and_tested(self.HEAD, "success", "18 passed (all, 31:12, macos)"))
+            # A red that does not say which run it was counts: its description was cut, or it is the
+            # error a run that changed the tree posts.
+            self.assertTrue(check_image.built_and_tested(self.HEAD, "failure", "failed: " + "x " * 70))
+            self.assertTrue(check_image.built_and_tested(self.HEAD, "error", "the run changed files in the tree: a"))
+        # A head that is not in the checkout has no merge base, and counts for nothing.
+        missing = subprocess.CompletedProcess([], 128, stdout="", stderr="bad object")
+        with mock.patch.object(check_image, "git", return_value=missing):
+            self.assertFalse(check_image.built_and_tested(self.HEAD, "success", "7 passed (changed, 5:01, macos)"))
+
+    def test_the_firmware_paths_are_the_ones_local_ci_builds_and_tests_for(self):
+        script = REPO / "scripts/ci/local-ci.sh"
+        shell = 'eval "$(sed -n "/^job_paths()/,/^}/p" "$1")"; job_paths "$2"'
+
+        def job_paths(job):
+            listing = subprocess.run(["bash", "-c", shell, "bash", str(script), job], capture_output=True,
+                                     text=True, check=True).stdout
+            return {path[:-2] if path.endswith("/*") else path for path in listing.split()}
+
+        for job in ("firmware-default", "firmware-no-bt", "firmware-pi"):
+            self.assertEqual(job_paths(job), set(check_image.FIRMWARE_JOB_PATHS), job)
+        self.assertEqual(job_paths("host-tests"), set(check_image.FIRMWARE_TEST_PATHS))
 
     def test_no_status_at_all_is_none(self):
         self.assertIsNone(self.verdict([]))
@@ -413,26 +489,83 @@ class CiTest(unittest.TestCase):
         with mock.patch.object(check_image, "gh_api", self.answers({path: pulls})):
             self.assertEqual(check_image.merged_pull_heads(self.COMMIT), [(7, self.HEAD)])
 
-    def test_the_statuses_are_the_commits_then_its_last_firmware_change_then_their_heads(self):
-        repo = check_image.GH_REPO
-        table = {
+    def statuses_table(self):
+        # The commit came in with a docs pull request (#7), whose local-ci built no firmware; the last
+        # change to firmware/ came in with #8, whose local-ci ran every job.
+        repo, firmware = check_image.GH_REPO, "d" * 40
+        return firmware, {
             f"repos/{repo}/commits/{self.COMMIT}/status": {"statuses": []},
             f"repos/{repo}/commits/{self.LAST}/status": {"statuses": []},
-            f"repos/{repo}/commits/{self.HEAD}/status": {
-                "statuses": [{"context": "local-ci", "state": "success"}]},
+            f"repos/{repo}/commits/{self.HEAD}/status": {"statuses": [
+                {"context": "local-ci", "state": "success", "description": "3 passed (changed, 1:10, macos)"}]},
+            f"repos/{repo}/commits/{firmware}/status": {"statuses": [
+                {"context": "local-ci", "state": "success", "description": "12 passed (all, 7:23, macos)"}]},
             f"repos/{repo}/commits/{self.COMMIT}/pulls": [
                 {"number": 7, "merged_at": "x", "base": {"ref": "main"}, "head": {"sha": self.HEAD}}],
             f"repos/{repo}/commits/{self.LAST}/pulls": [
-                {"number": 7, "merged_at": "x", "base": {"ref": "main"}, "head": {"sha": self.HEAD}}],
+                {"number": 8, "merged_at": "x", "base": {"ref": "main"}, "head": {"sha": firmware}}],
         }
+
+    def test_the_statuses_are_the_commits_then_its_last_firmware_change_then_their_heads(self):
+        firmware, table = self.statuses_table()
         log = subprocess.CompletedProcess([], 0, stdout=self.LAST + "\n", stderr="")
         with mock.patch.object(check_image, "gh_api", self.answers(table)), \
                 mock.patch.object(check_image, "git", return_value=log), \
                 mock.patch.object(check_image, "have_commit", return_value=True):
             statuses = check_image.ci_statuses(self.COMMIT)
-        self.assertEqual([entry["sha"] for entry in statuses], [self.COMMIT, self.LAST, self.HEAD])
-        self.assertEqual([entry["state"] for entry in statuses], [None, None, "success"])
-        self.assertEqual(check_image.ci_verdict(self.COMMIT, statuses, lambda a, b: True)[0], PASS)
+        self.assertEqual([entry["sha"] for entry in statuses], [self.COMMIT, self.LAST, self.HEAD, firmware])
+        self.assertEqual([entry["state"] for entry in statuses], [None, None, "success", "success"])
+        self.assertEqual([entry["built"] for entry in statuses], [False, False, False, True])
+        status, detail = check_image.ci_verdict(self.COMMIT, statuses, lambda a, b: True)
+        self.assertEqual(status, PASS)
+        self.assertIn("#8", detail)
+
+    def test_a_head_that_is_not_here_is_fetched_from_its_pull_request(self):
+        firmware, table = self.statuses_table()
+        calls = []
+
+        def git(*args, timeout=30):
+            calls.append(args)
+            return subprocess.CompletedProcess(args, 0, stdout=self.LAST + "\n", stderr="")
+
+        with mock.patch.object(check_image, "gh_api", self.answers(table)), \
+                mock.patch.object(check_image, "git", git), \
+                mock.patch.object(check_image, "have_commit", lambda sha: sha != firmware):
+            check_image.ci_statuses(self.COMMIT)
+        fetches = [args for args in calls if args[0] == "fetch"]
+        self.assertEqual(fetches, [("fetch", "--quiet", "--no-tags", "origin", "refs/pull/8/head")])
+
+    def test_check_source_asks_actions_only_when_no_local_ci_status_speaks(self):
+        record = {"commit": self.COMMIT[:7]}
+        done = subprocess.CompletedProcess([], 0, stdout="", stderr="")
+        actions = [{"headSha": self.COMMIT, "status": "completed", "conclusion": "success", "databaseId": 7}]
+
+        def source(statuses, runs):
+            with mock.patch.object(check_image, "full_commit", return_value=self.COMMIT), \
+                    mock.patch.object(check_image, "git", return_value=done), \
+                    mock.patch.object(check_image.shutil, "which", return_value="/usr/bin/gh"), \
+                    mock.patch.object(check_image, "ci_statuses", return_value=statuses), \
+                    mock.patch.object(check_image, "actions_runs", return_value=runs) as asked:
+                results = dict((title, (status, detail)) for status, title, detail in
+                               check_image.check_source(record))
+                return results["Built and tested"], asked.called
+
+        none = [self.status_of(self.COMMIT, None, "this commit", "", built=False)]
+        (status, detail), asked = source(none, actions)
+        self.assertEqual((status, asked), (PASS, True))
+        self.assertIn("Actions run 7", detail)
+        self.assertEqual(source(none, [])[0][0], FAIL)
+        own = [self.status_of(self.COMMIT, "success", "this commit", "18 passed (all, 31:12, macos)")]
+        (status, detail), asked = source(own, actions)
+        self.assertEqual((status, asked), (PASS, False))
+        self.assertIn("local-ci passed on this commit", detail)
+
+    def test_a_call_to_github_that_takes_too_long_is_none(self):
+        late = subprocess.TimeoutExpired(["gh"], 60)
+        with mock.patch.object(check_image.subprocess, "run", side_effect=late):
+            self.assertIsNone(check_image.gh_api("repos/x/y"))
+            self.assertEqual(check_image.actions_runs(), [])
+            self.assertEqual(check_image.git("fetch", "origin").returncode, 124)
 
     def test_before_local_ci_a_passing_actions_run_still_counts(self):
         def run_of(sha, conclusion, status="completed"):
