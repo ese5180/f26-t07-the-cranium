@@ -45,7 +45,8 @@ repository.
 
 ```sh
 export GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null/none &&
-  unset GIT_LITERAL_PATHSPECS GIT_GLOB_PATHSPECS GIT_NOGLOB_PATHSPECS GIT_ICASE_PATHSPECS && git fetch origin &&
+  unset GIT_LITERAL_PATHSPECS GIT_GLOB_PATHSPECS GIT_NOGLOB_PATHSPECS GIT_ICASE_PATHSPECS &&
+  git fetch origin +refs/heads/main:refs/remotes/origin/main +refs/heads/prod:refs/remotes/origin/prod &&
   commit=$(git rev-parse --verify "refs/remotes/origin/main^{commit}") &&
   git merge-base --is-ancestor "$commit" refs/remotes/origin/main && git merge-base --is-ancestor refs/remotes/origin/prod "$commit" &&
   echo "$commit is on main, and prod can move to it" &&
@@ -57,6 +58,7 @@ export GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null/none &&
   [ -z "$(git -c core.fsmonitor=false -c core.checkStat=default -c core.trustctime=true status --porcelain --untracked-files=all -- cloud firmware/keys '*CHANGELOG*.md')" ] &&
   [ -z "$(git ls-files -v -- cloud firmware/keys '*CHANGELOG*.md' | grep '^[a-zS]')" ] &&
   [ -z "$(LC_ALL=C comm -3 <(git ls-tree -r --format='%(objectmode) %(objectname) %(path)' HEAD | LC_ALL=C sort) <(git ls-files --format='%(objectmode) %(objectname) %(path)' | LC_ALL=C sort) | grep -E ' "?(cloud/|firmware/keys/)|CHANGELOG.*\.md"?$')" ] &&
+  [ -z "$(git ls-files --others --ignored --exclude-standard --directory -- cloud | grep -Ev '^cloud/(\.deploy/|api/src/versions\.json|web/src/site/assets/(history|versions|release-notes)\.json)$')" ] &&
   echo "cloud/, firmware/keys/ and the changelogs are clean" &&
   echo "console $(cat cloud/VERSION); newest tag $(git ls-remote --tags --refs --sort=-v:refname origin 'console-v*' | head -1 | sed 's#.*/##')" &&
   (cd cloud/api && node --test) && (cd cloud/web && node --test) && echo "the tests pass" &&
@@ -69,7 +71,7 @@ pastes the same into bash and into any zsh, which takes a `#` after a command fo
 is set.
 
 - To stop short of the newest commit of `main`, put an older commit of `main` in place of
-  `refs/remotes/origin/main` on the second line only (the third line checks it against `main`): its id on `main`, not
+  `refs/remotes/origin/main` on the fourth line only (the fifth line checks it against `main`): its id on `main`, not
   a pull request's head, since a rebase-merge gives the commits new ids. The block stops when it is not on `main`.
 - `refs/remotes/origin/main` and `refs/remotes/origin/prod` are the full names of what was fetched. git reads a short
   `origin/main` as a branch or a tag of that name before the remote one, so a local branch `origin/main` could put a
@@ -79,11 +81,16 @@ is set.
   it to `prod`. `/dev/null/none` is a grafts file that cannot exist, as `/dev/null` is no folder (with `/dev/null`
   itself, git prints a hint at every command). Step 3 starts with the same line. The second line drops the variables
   that change what a pathspec matches: with `GIT_LITERAL_PATHSPECS=1`, say, `'*CHANGELOG*.md'` matches no changelog
-  in a folder, and the clean check would pass an edited one.
+  in a folder, and the clean check would pass an edited one. The third line fetches `main` and `prod` by name into the
+  refs the checks read, as `cloud/deploy.sh` does: with a plain `git fetch origin`, a `remote.origin.fetch` in the
+  clone's config can fill `refs/remotes/origin/main` from another branch, and step 3 would push that branch's tip to
+  `prod`. Step 3 fetches `main` the same way.
 - The clean check stops on a changed or untracked file in `cloud/`, `firmware/keys/` or a changelog (the console's
   notes and the apps the console offers are made from the changelogs as they are in the checkout), on a file git was
   told not to look at (`git update-index --assume-unchanged` or `--skip-worktree`, which `git status` does not show),
-  and on a sparse checkout. A reused `../cranium-prod` keeps such marks from one deploy to the next. The `-c` options
+  on a sparse checkout, and on an ignored file in `cloud/` other than `cloud/.deploy/` and the JSON `cloud/deploy.sh`
+  writes: the tests run every test file `node --test` finds, and the root `.gitignore` hides any `build/` folder. A
+  reused `../cranium-prod` keeps such marks from one deploy to the next. The `-c` options
   have `git status` look at each file itself, whatever an fsmonitor or `core.checkStat` in the clone's config says;
   `cloud/deploy.sh` compares the bytes as well, which a clean filter cannot hide. `git status` compares the index with
   the commit through the index's cache-tree, and an index whose saved cache-tree was put back after a `git add` hides
@@ -107,8 +114,9 @@ export GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null/none &&
   commit=$(git rev-parse --verify "${commit:?set commit to the commit in the package first}^{commit}") &&
   [ -s "${summary:?set summary to the file that holds the summary of the package first}" ] &&
   [ "$(git rev-parse HEAD)" = "$commit" ] &&
-  git fetch -q origin && git merge-base --is-ancestor "$commit" refs/remotes/origin/main &&
-  git push origin "$commit:prod" &&
+  git fetch -q origin +refs/heads/main:refs/remotes/origin/main &&
+  git merge-base --is-ancestor "$commit" refs/remotes/origin/main &&
+  git push origin "${commit}:refs/heads/prod" &&
   AWS_PROFILE=cranium AWS_REGION=us-east-1 cloud/deploy.sh &&
   AWS_PROFILE=cranium AWS_REGION=us-east-1 cloud/smoke.sh &&
   git tag -a "console-v$(cat cloud/VERSION)" -F "$summary" &&
@@ -119,28 +127,30 @@ In a new shell, set `commit` to the package's commit first (`commit=<the commit 
 file outside the checkout that holds the package's summary (`summary=<that file>`). The tag takes the summary from the
 file as it is, so nothing in it runs or expands, as backticks and `$` would inside `-m "..."`. The block stops before
 `prod` moves when either is not set, or when `commit` does not name a commit, is not what is checked out, or is not on
-`main`: an empty `commit` would otherwise make the push `git push origin :prod`, which deletes `prod`, and a commit that
-is not on `main` would leave `prod` where only a force push takes it back. The lines are joined, so the tag is made
-only after a good deploy and smoke test. When `cloud/deploy.sh` or `cloud/smoke.sh` fails, nothing is tagged and
-`prod` has already moved: see [Rolling back](#rolling-back).
+`main`: an empty `commit` would otherwise make the push `git push origin :refs/heads/prod`, which deletes `prod`, and a
+commit that is not on `main` would leave `prod` where only a force push takes it back. The lines are joined, so the tag
+is made only after a good deploy and smoke test. When `cloud/deploy.sh` or `cloud/smoke.sh` fails, nothing is tagged
+and `prod` has already moved: see [Rolling back](#rolling-back).
 
 - `prod` moves after the approval and after every check that can be made on the commit before it, and right before
   `cloud/deploy.sh`, which needs the commit to be on `prod` already.
 - The push to `prod` is refused unless it is a fast-forward. A fast-forward could still bring a commit that is not on
   `main` (a branch made from `prod`'s tip), so the block checks that the commit is on `main` before it pushes, and
-  `cloud/deploy.sh` checks it again.
+  `cloud/deploy.sh` checks it again. The push names `refs/heads/prod` in full, as a `prod` tag would make the short
+  name match two refs and the push fail after the approval, and `${commit}` keeps its braces, as zsh reads
+  `$commit:r...` as `$commit` with its `:r` modifier.
 - `cloud/deploy.sh` checks that the commit checked out is on `prod` (its tip, or an older commit of it to roll back)
   and on `main`, with `cloud/`, `firmware/keys/` and the changelogs as committed: a changed or an untracked file there
   stops it, even with git set to hide untracked files, and so does a file git was told not to look at
   (`--assume-unchanged` or `--skip-worktree`), a sparse checkout, a file whose bytes are not the commit's though
   `git status` says nothing (an fsmonitor, `core.checkStat`, a clean filter, or an index whose cache-tree hides a
-  staged change), and an ignored file in what is packaged (`cloud/api/src/`, `cloud/web/src/`, `cloud/infra/`), apart
-  from the JSON it writes itself; `cloud/.deploy/` does not. It leaves out git's environment (`GIT_DIR`,
-  `GIT_CONFIG_COUNT`, `GIT_NOGLOB_PATHSPECS`), replace refs and grafts, stops when config puts the work tree in another
-  folder (`core.worktree`), and checks again after the tests, before its first deploy (the bootstrap stack), and right
-  before and after it packages, so a checkout that was switched or edited while the tests ran stops it too. It deploys
-  nothing otherwise. A copy with no git (an unpacked archive) cannot be checked and deploys with a warning; a `.git`
-  that is not a checkout of its own
+  staged change), and an ignored file anywhere in `cloud/` (the tests run every test file `node --test` finds), apart
+  from `cloud/.deploy/` and the JSON it writes itself, which it removes first. It leaves out git's environment
+  (`GIT_DIR`, `GIT_CONFIG_COUNT`, `GIT_NOGLOB_PATHSPECS`), replace refs and grafts, stops when config puts the work
+  tree in another folder (`core.worktree`), and checks again after the tests, before its first deploy (the bootstrap
+  stack), and right before and after it packages, so a checkout that was switched or edited while the tests ran stops
+  it too. It deploys nothing otherwise. A copy with no git (an unpacked archive) cannot be checked and deploys with a
+  warning; a `.git` that is not a checkout of its own
   stops it. `CRANIUM_DEPLOY_ANY_COMMIT=1` skips the check, for an emergency the owner asked for; the deployment then
   records its tree as `dirty` when what is packaged, the keys, `cloud/VERSION` or a changelog differ from the commit.
   A commit from before this check (a branch older than it) runs its own `cloud/deploy.sh`, which has none.
