@@ -590,6 +590,21 @@ test(
   }
 );
 
+test(
+  "STATUS offers the firmware's sections in its order, bluetooth among them",
+  { skip: !existsSync(new URL('console_cmd.c', FIRMWARE)) },
+  () => {
+    // All of status_sections, the passkey build's too: the nRF7002 DK ships with a passkey of its own (offline
+    // mode), so its STATUS has a bluetooth section, and firmware 1.19.4's HELP names all six. The page offered five.
+    const source = readFileSync(new URL('console_cmd.c', FIRMWARE), 'utf8');
+    const table = /status_sections\[\]\s*=\s*\{([\s\S]*?)\n\};/.exec(source)[1];
+    const sections = [...table.matchAll(/\{\s*"([a-z]+)",\s*print_\w+\s*\}/g)].map(([, name]) => name);
+    assert.deepEqual(sections, ['device', 'wifi', 'cloud', 'certs', 'bluetooth', 'update']);
+    assert.deepEqual(command('STATUS').fields[0].choices, ['', ...sections]);
+    assert.equal(checkCommand(command('STATUS'), { section: 'bluetooth' }).line, 'STATUS|bluetooth');
+  }
+);
+
 // Secrets.
 
 test('a Wi-Fi command is masked however it was typed, and nothing of the password shows', () => {
