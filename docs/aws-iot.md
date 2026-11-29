@@ -349,7 +349,9 @@ function. `cloud/logs.sh signin` shows its invocations.
   From console 2.31.7 such a promotion never counts as stopped: the revocation answers
   `revoke_incomplete` and is not recorded as complete, the tick logs it as unconfirmed with
   the boards, and revoking again finishes once AWS has stopped the board. Whether the board
-  sealed it shows in that board's own golden image report.
+  sealed it shows in that board's own golden image report. A board that had already finished
+  a promotion the tick cancels has sealed it, most likely after the revocation; from console
+  2.31.8 the tick names such boards in a warning (`golden_sweep_promotion_sealed`).
 - **Activity.** Every upload, deployment, cancellation and revocation that reaches the API
   function, with the person it names and whether it was allowed, and every API token made or
   revoked. A change made with an API token names the token's owner and the token's ID. Entries
