@@ -64,7 +64,9 @@ export function createGoldenSweep({ aws, log }) {
    * and the sweep comes up to a minute later. No cancel undoes that and the board is not at work on the job
    * any more, so the promotion still counts as cancelled, but such a board is named at error level
    * (`golden_sweep_promotion_sealed`): its golden image may be the revoked release. A board that only took
-   * the promotion may still not seal it, so it is named at warn level (`golden_sweep_cancel_unconfirmed`).
+   * the promotion is named at warn level (`golden_sweep_cancel_unconfirmed`). From 1.19.5 it may still not
+   * seal it; up to 1.19.4 it seals it anyway, and that warn line is the only one the tick writes about it,
+   * since the job is CANCELED and no later run looks at it.
    */
   async function boardsOf(jobId) {
     let executions;
