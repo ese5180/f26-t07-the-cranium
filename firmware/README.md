@@ -989,7 +989,8 @@ of their own: the caller gives the buffer (`SESSION_JSON_MAX`, 448 bytes), and t
 each message. A text is made printable ASCII, with a quote and a backslash escaped, and cut to 48 characters; a
 message the cloud would refuse (a bad id, a time before 2024, an end before the start, a track outside its session, a
 length outside 1 to 14400 s) is not sent at all. The board has no clock of its own, so the times are Unix seconds that
-come with the data. What Mixxx plays comes in as plays (below), which need no clock on the board.
+come with the data. What Mixxx plays comes in over the Raspberry Pi link (below): in the build for a board wired to a
+Pi, each `np` goes to the cloud as a play, which needs no clock on the board.
 
 Until it is, `SESSION_TEST|<UTC time>` (in the Test bench section of `HELP`) sends a made-up session so the path can be
 tried over the air: `SESSION_TEST|2026-11-10T02:00:00Z` with the current UTC time sends three messages (the session with a
@@ -1008,7 +1009,7 @@ The console's rule `BoardSessionRule` is also in that release, and drops a messa
 
 `tests/host/test_sessions.c` checks the dates (leap days, the earliest time, every bad form), the JSON of each message
 against the cloud's contract, each refusal, the escaping, and with canary bytes on both sides that no buffer of any
-size is written past; from 1.20.1 also the play (below), from its own buffer and in place. `tests/host/test_console.c` checks `SESSION_TEST` (not connected, a bad time, the three messages)
+size is written past; from 1.20.0 also the play (below), from its own buffer and in place. `tests/host/test_console.c` checks `SESSION_TEST` (not connected, a bad time, the three messages)
 and `tests/host/test_cloud.c` the topic. On an nRF7002 DK, `SESSION_TEST` sent its three messages and the cloud kept the session, its tracks and now playing; RAM free in `STATS` was unchanged.
 
 ## Location by Wi-Fi
@@ -1138,25 +1139,32 @@ On the nRF7002 DK the board is the SPI peripheral of the Raspberry Pi: SPIS3 on 
 READY pin (D9) to the Pi (`CONFIG_APP_PI_LINK`, `src/pi/`, and the board's overlay). The Pi sends the collector's
 `np` and `hb` messages (`pi/`). Each message is printed on the serial console as `[PI] <message>`, and
 `STATUS|pi` shows the link's state, its counts, and the last `np` and `hb`. The `[PI]` message lines stay on the
-serial console; only `[PI] link up` goes to the cloud's events, and from 1.20.1 each `np` goes to the cloud as a play
-(below). The wiring, the frames and the tests are in
+serial console; only `[PI] link up` goes to the cloud's events. The wiring, the frames and the tests are in
 [`docs/pi-link.md`](../docs/pi-link.md).
 
-From 1.20.0, a build for a board wired to a Pi (`scripts/firmware/build.sh --pi`, `CONFIG_APP_PI_DELTA`, no
-Bluetooth) also keeps the Pi's image on an SD card and updates it with only the blocks that changed. The Pi
-takes them over this same link, with request types of their own (`0x10` to `0x13`), and `STATUS|pi` counts
-them under `pi delta`. The link's work then runs on a queue of its own, as a read from the card can wait.
-Not yet tried on hardware: [`docs/pi-delta-update.md`](../docs/pi-delta-update.md).
+### The Raspberry Pi updates and plays (from 1.20.0)
 
-From 1.20.2 the same build also carries the Pi's own A/B updates with tryboot: a `pi_os` job downloads the Pi's
-update file onto the card, checks it, and offers it to the Pi, which reads it over this link (`0x20` to `0x23`,
-counted under `pi delta` too) and says how the update went. Not yet tried on hardware:
-[`docs/pi-os-update.md`](../docs/pi-os-update.md).
+From 1.20.0, the build for a board wired to a Pi (`scripts/firmware/build.sh --pi`, `CONFIG_APP_PI_DELTA`, no
+Bluetooth) does three more things over the link above, which stays as it is (`docs/pi-link.md`, "In the build for a
+board wired to a Pi"). The default build has none of them.
+
+- **Delta updates:** it keeps the Pi's image on an SD card and updates it with only the blocks that changed. The Pi
+  takes them over the same link, with request types of their own (`0x10` to `0x13`), and `STATUS|pi` counts them
+  under `pi delta`. The link's work then runs on a queue of its own, as a read from the card can wait (150 ms at
+  most). [`docs/pi-delta-update.md`](../docs/pi-delta-update.md).
+- **The Pi's own A/B updates with tryboot:** a `pi_os` job downloads the Pi's update file onto the card, checks it,
+  and offers it to the Pi, which reads it over the link (`0x20` to `0x22`, counted under `pi delta` too), says what
+  it runs in an `{"t":"os",...}` message, and says how the update went.
+  [`docs/pi-os-update.md`](../docs/pi-os-update.md).
+- **Plays:** each `np` goes to the cloud (below).
+
+None of it has been tried on hardware yet.
 
 ### Plays
 
-From 1.20.1 (`CONFIG_APP_PI_PLAYS`, on wherever the link is), each `np` also goes to the cloud as a **play**, on
-`cranium/<thing name>/session` at QoS 0, for the console's Plays card and the customer site's Mixes:
+In the build for a board wired to a Pi (`CONFIG_APP_PI_PLAYS`, which `pi_delta.conf` turns on; off in the default
+build), each `np` also goes to the cloud as a **play**, on `cranium/<thing name>/session` at QoS 0, for the console's
+Plays card and the customer site's Mixes:
 
 ```json
 {"v":1,"type":"play","ageS":3,"np":{"t":"np","ti":"Strobe","ar":"deadmau5","ge":"House","bpm10":1280,"dur":600}}
@@ -1168,11 +1176,12 @@ brace, and the cloud checks every field (`cloud/api/src/lib/sessions.mjs`, and t
 firmware. The board has no clock: `ageS` is how long ago the `np` came in, and the cloud dates the play from when AWS
 IoT took it, less that. The time each track played is worked out in the cloud, from one play to the next.
 
-The link keeps the last `np` whole up to 255 bytes for it (`PI_LINK_NP_KEPT_MAX`; a longer one is printed but not
-sent) and marks it waiting. `pi_link_plays_on_tick()`, on the main loop once a second, sends it while the cloud is
-connected and at most one every `CONFIG_APP_PI_PLAYS_INTERVAL_SECONDS` (5): of several in that time the newest goes,
-and the others count as skipped. While the board is offline the last one waits, with its age. The message is built in
-one buffer on the main loop's stack (305 bytes); what stays in RAM is the larger `np` and the counts, about 150 bytes.
+The link keeps the last `np` for the play whole, up to 255 bytes, in a buffer of its own (`PI_LINK_PLAY_NP_MAX`; a
+longer one is printed but not sent), beside the first 128 bytes it keeps for `STATUS|pi` as without plays, and marks
+it waiting. `pi_link_plays_on_tick()`, on the main loop once a second, sends it while the cloud is connected and at
+most one every `CONFIG_APP_PI_PLAYS_INTERVAL_SECONDS` (5): of several in that time the newest goes, and the others
+count as skipped. While the board is offline the last one waits, with its age. The message is built in one buffer on
+the main loop's stack (305 bytes); what stays in RAM is the play's `np` and the counts, about 270 bytes.
 `STATUS|pi` counts them:
 
 ```

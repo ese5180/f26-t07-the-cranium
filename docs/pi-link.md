@@ -170,7 +170,6 @@ pi messages    12
 pi repeats     0
 pi polls       12
 pi bad frames  0 (crc 0)
-pi plays       1 sent, 0 skipped, 0 failed
 pi last np     {"t":"np","ti":"Can I Live","ar":"Jaÿ‐Z","ge":"","bpm10":1520,"dur":250}
 pi last hb     {"t":"hb","up":28,"mx":1,"pl":2,"bpm10":1520,...}
 ```
@@ -234,22 +233,56 @@ does.
 
 The link has no thread of its own: the SPI driver hands each transfer to the system work queue. RAM is short on
 the nRF7002 DK, so it keeps one frame's receive buffer, its STATUS frame, and the first 128 bytes of the last `np`
-and `hb` (from firmware 1.20.1, the last `np` whole up to 255 bytes, to go to the cloud). To fit it, the heap is 2 KB smaller in builds with Bluetooth updates (`firmware/app/bt_ota.conf`).
+and `hb`. To fit it, the heap is 2 KB smaller in builds with Bluetooth updates (`firmware/app/bt_ota.conf`).
 
 The `[PI]` message lines go to the serial console only, not to the cloud's event feed: one line per message
 would be too many there. `[PI] link up`, printed when frames start arriving after 30 s without any, does go
-to the cloud. From firmware 1.20.1 each `np` also goes to the cloud as a play, at most one every 5 seconds, for the
-console's Plays card and the customer site's Mixes (`firmware/README.md`, "Plays"); `STATUS|pi` counts them
-under `pi plays`.
+to the cloud.
 
 The pins are set in `firmware/app/boards/nrf7002dk_nrf5340_cpuapp_ns.overlay` (SPIS3, and `pi-ready-gpios`), and are
-free in `main`'s firmware. The Raspberry Pi delta updates ([`pi-delta-update.md`](pi-delta-update.md), a `--pi`
-build) share this link: their requests, types `0x10` to `0x13`, travel in the same frames on the same pins, and each
-gets its answer (`0x90` to `0x93`, or `0xff`) in the next transfer, as DATA gets STATUS; everything else still gets
-STATUS. From 1.20.2 the Pi OS updates ([`pi-os-update.md`](pi-os-update.md), the same build) add theirs the same
-way: `0x20` to `0x23`, answered with `0xa0` to `0xa3` or `0xff`. A build without them counts those types as unknown.
-`cranium-link --status` takes only STATUS, so right after a request whose answer nobody took it finds none; the next
-one does.
+free in `main`'s firmware. The Pi image updates (`docs/pi-ota.md` on `feature/pi-ota-console-4`, PR #196) are a
+separate link that stays clear of this one: SPIM2 on the analog header pins A0 to A4 with READY from the Pi on D2,
+and none of this link's pins, SPI instance, files or Pi GPIOs (8 to 11, 25). The two can be built together.
+
+### In the build for a board wired to a Pi (from firmware 1.20.0)
+
+The build for a board wired to a Raspberry Pi (`scripts/firmware/build.sh --pi`, which has no Bluetooth) does more
+on this link, from firmware 1.20.0. Everything above stays as it is in that build too; this section adds to it.
+
+**The link is shared.** The Pi's update requests travel in the same frames, on the same pins, and each gets its
+answer in the next transfer, as a DATA frame gets STATUS. Everything else still gets STATUS.
+
+| Types from the Pi | What | The board's answers |
+| --- | --- | --- |
+| `0x10` to `0x13` | Raspberry Pi delta updates ([`pi-delta-update.md`](pi-delta-update.md)) | `0x90` to `0x93`, or `0xff` |
+| `0x20` to `0x22` | Raspberry Pi OS updates with A/B slots and tryboot ([`pi-os-update.md`](pi-os-update.md)) | `0xa0` to `0xa2`, or `0xff` |
+
+An answer carries the session and ack of the board's STATUS, and the seq of the request it answers. A build
+without these updates counts their types as unknown. What the Pi runs (the line `cranium-update status` prints)
+is not a frame type: it is a message, a DATA frame like `np` and `hb`, `{"t":"os",...}`
+([`pi-os-update.md`](pi-os-update.md), "What the Pi runs"). `cranium-link --status` takes only STATUS, so right
+after a request whose answer nobody took it finds none; the next one does.
+
+In this build the link's work runs on a queue of its own (2 KB of stack) instead of the system work queue, since
+an answer can wait for the SD card. It waits at most 150 ms for the card and otherwise answers a retryable ERROR
+(5, the card is busy), so READY is back well within the Pi's 0.5 s.
+
+**It replaces #196's separate link.** The Pi image updates of PR #196 had a link of their own, with the board as
+SPI controller. That cannot run on the Pi, as Linux on a Pi cannot be an SPI target, and `docs/pi-tryboot.md` (on
+`feature/tryboot`, "What the nRF side needs", item 5) asks for the responder to be on this link's pins instead:
+this build does that. What stays of #196 is its SD card, which holds the updates: SPIM2 on the analog header pins
+A0 to A3, with the card-detect switch on D3 (`firmware/app/boards/pi_delta.overlay`). It keeps clear of this
+link's SPIS3 (D10 to D13) and READY (D9).
+
+**Plays.** In this build each `np` also goes to the cloud as a play, at most one every 5 seconds, for the
+console's Plays card and the customer site's Mixes ([`firmware/README.md`](../firmware/README.md), "Plays"). In
+the default build the `[PI]` lines stay on the serial console only, as above. In this build `STATUS|pi` has two
+more lines after `pi bad frames`:
+
+```
+pi delta       3 answered, 0 refused
+pi plays       1 sent, 0 skipped, 0 failed
+```
 
 ## Tested
 
