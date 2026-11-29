@@ -3319,6 +3319,8 @@ async function boot() {
       platform: appBridge.platform ?? null,
       device: bridgeScript.deviceName(appBridge.platform),
       example: appConfig?.example === true,
+      // Pi package uploads go only to the exact firmware bucket named by the app's policy.
+      piUpload: Boolean(appConfig?.piUploadOrigin),
     };
     // Five minutes in the background with Face ID or a fingerprint on: the app locked the sign-in again.
     appBridge.on('auth.locked', ({ pool }) => {

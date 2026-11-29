@@ -7,6 +7,12 @@ everything, the middle only for something big, never the first (docs/versions.md
 have been 1.11.0. The first paragraph of an entry is what the console shows under "What's new". Versions before 1.9.1
 were given later, from the history; each names its commit.
 
+## 2.31.11
+
+Pi image packages can now be selected and uploaded from the console inside the iPhone and Android apps. The page allows uploads only to the firmware bucket configured for each app; the existing signed PUT and server verification still apply.
+
+Closes #421
+
 ## 2.31.10
 
 When the rollout tick cancels a golden image promotion of a revoked release, its log now names a board that has already made that release its golden image as an error, and a board that had only taken the promotion as a warning: from firmware 1.19.5 such a board may still not seal it, though one on 1.19.4 or earlier seals it anyway.

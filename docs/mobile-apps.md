@@ -365,7 +365,7 @@ bridge; the share sheet, the file chooser and the quick actions; Scan board with
 
 ## Configuration
 
-The apps need eleven values from the deployed stack. They are not in git: the repository is public,
+The apps need the values from the deployed stack. They are not in git: the repository is public,
 and they name the AWS account. `apps/configure.sh` writes them from `cloud/.deploy/outputs.json`
 into `apps/config/cranium.json`, which git ignores, and each app reads that file at build time.
 
@@ -399,6 +399,10 @@ A stack from before 2.4.0 gets a file without it (`configure.sh` says so), and a
 not exactly `wss://<API id>.execute-api.<region>.amazonaws.com/<stage>`, in the user pool's Region, stops the build.
 The release workflow takes the configuration from the `CRANIUM_CONFIG_JSON` secret, so the secret needs the new key
 too: run `apps/configure.sh` after deploying 2.4.0 or later, then set the secret from the file again.
+
+`piUploadOrigin` is the exact firmware bucket origin, from the stack's `FirmwareBucketName` and `Region` outputs.
+Apps from 0.9.14 allow the Firmware page to PUT a signed Pi image package to that origin; it is not allowed in the
+customer site's policy. Older app configurations without it keep the website-upload fallback.
 
 `apps/config/cranium.example.json` has this shape with made-up values, for building without a stack.
 

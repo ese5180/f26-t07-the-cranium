@@ -27,6 +27,8 @@ data class CraniumConfig(
      * Empty for a configuration written before console 2.4.0 had it: then the pages poll.
      */
     val liveUrl: String = "",
+    /** The exact firmware bucket origin for Pi package uploads; empty for older configurations. */
+    val piUploadOrigin: String = "",
 ) {
     /** All four customer values are there: customers can sign in. The build takes all four or none. */
     val hasCustomer: Boolean
@@ -50,6 +52,7 @@ data class CraniumConfig(
             customerRegion = BuildConfig.CUSTOMER_REGION,
             customerUserPoolId = BuildConfig.CUSTOMER_USER_POOL_ID,
             liveUrl = BuildConfig.LIVE_URL,
+            piUploadOrigin = BuildConfig.PI_UPLOAD_ORIGIN,
         )
 
         private val REGION = Regex("^[a-z]{2}(-[a-z]+)+-[0-9]{1,2}$")

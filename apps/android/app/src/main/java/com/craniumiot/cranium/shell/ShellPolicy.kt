@@ -16,6 +16,7 @@ data class ShellConfig(
     val example: Boolean,
     /** The live API's WebSocket (docs/live.md), from the build's configuration; null without one, and the pages poll. */
     val liveUrl: String? = null,
+    val piUploadOrigin: String? = null,
 ) {
     val hasCustomer: Boolean get() = customerApiUrl != null && customerRegion != null && customerUserPoolId != null && customerClientId != null
 
@@ -34,6 +35,7 @@ data class ShellConfig(
             customerClientId = config.customerClientId.takeIf { config.hasCustomer },
             example = config.isExample,
             liveUrl = config.liveUrl.takeIf { it.isNotEmpty() },
+            piUploadOrigin = config.piUploadOrigin.takeIf { it.isNotEmpty() },
         )
     }
 }
@@ -49,10 +51,10 @@ object ShellPolicy {
 
     /** bridge.json's templates, word for word (ShellPolicyTest compares them). */
     const val CONSOLE_TEMPLATE = "default-src 'none'; script-src 'self' {self}; style-src 'self' {self}; " +
-        "img-src 'self' {self} data: https://tile.openstreetmap.org; connect-src 'self' {self} {console} {customer} {idp} {live}; " +
+        "img-src 'self' {self} data: https://tile.openstreetmap.org; connect-src 'self' {self} {console} {customer} {idp} {live} {upload}; " +
         "base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'"
     const val CUSTOMER_TEMPLATE = "default-src 'none'; script-src 'self' {self}; style-src 'self' {self}; " +
-        "img-src 'self' {self} data:; connect-src 'self' {self} {console} {customer} {idp} {live}; " +
+        "img-src 'self' {self} data:; connect-src 'self' {self} {console} {customer} {idp} {live} {upload}; " +
         "base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'; " +
         "require-trusted-types-for 'script'; trusted-types 'none'"
 
@@ -94,6 +96,7 @@ object ShellPolicy {
             .replace("{customer}", origin(config.customerApiUrl).orEmpty())
             .replace("{idp}", idp.joinToString(" "))
             .replace("{live}", liveOrigin(config.liveUrl, config.region).orEmpty())
+            .replace("{upload}", config.piUploadOrigin.orEmpty())
         // Each source once, and no space left where a value was left out.
         return filled.split(";").joinToString("; ") { directive -> directive.trim().split(Regex("\\s+")).distinct().joinToString(" ") }
     }

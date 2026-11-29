@@ -4,6 +4,10 @@ One entry per version, newest first. The version is `MARKETING_VERSION` in `apps
 `CURRENT_PROJECT_VERSION` counts the versions); each is tagged `ios-v<version>` on its commit. The two phone apps keep the
 same numbers for the same features. The first paragraph of an entry is what the console's Apps page shows.
 
+## 0.9.14
+
+Pi image packages can be selected and uploaded from the Firmware page in the app. The signed upload goes only to the firmware bucket configured for this build. (build 53)
+
 ## 0.9.13
 
 Nothing of the iPhone app changed but its version, which keeps the same number as the Android app: Android 0.9.13 offers STATUS's Bluetooth section in its classic Serial console (#385). The iPhone app has no serial console of its own; its pages are the console's. (build 52)

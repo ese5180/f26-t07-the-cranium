@@ -83,6 +83,14 @@ val liveUrl = if (craniumConfig["liveUrl"] != null) {
     ""
 }
 
+// The Firmware page's signed Pi package PUT goes only to this exact bucket origin (PR #288).
+val piUploadOrigin = (craniumConfig["piUploadOrigin"] as? String)?.trimEnd('/')?.also { origin ->
+    val bucketHost = Regex("^https://[a-z0-9](?:[a-z0-9.-]{1,61}[a-z0-9])?\\.s3\\.${Regex.escape(region)}\\.amazonaws\\.com$")
+    if (!bucketHost.matches(origin)) {
+        throw GradleException("Cranium: piUploadOrigin in apps/config/${configFile.name} is not the firmware bucket origin (the value is not printed)")
+    }
+} ?: ""
+
 // Help: apps/shared/help.json, the topics both phone apps show, goes into the app as an asset when
 // it is there. Without it the Help screen says that this build has none.
 val helpFile: File = rootDir.resolve("../shared/help.json").canonicalFile
@@ -206,6 +214,7 @@ android {
         buildConfigField("String", "CUSTOMER_USER_POOL_ID", "\"$customerUserPoolId\"")
         // Empty when the configuration has no live API: the pages poll.
         buildConfigField("String", "LIVE_URL", "\"$liveUrl\"")
+        buildConfigField("String", "PI_UPLOAD_ORIGIN", "\"$piUploadOrigin\"")
         buildConfigField("boolean", "EXAMPLE_CONFIG", usingExampleConfig.toString())
         // AppAuth's redirect receiver listens for this scheme: cranium://signin.
         manifestPlaceholders["appAuthRedirectScheme"] = redirectUri.substringBefore("://")

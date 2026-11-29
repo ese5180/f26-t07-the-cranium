@@ -27,6 +27,8 @@ public struct CraniumConfig: Equatable, Sendable {
     /// board's change shows at once. Nil for a `cranium.json` written before console 2.4.0 had it: then
     /// the pages poll, as they always did.
     public let liveURL: URL?
+    /// The exact S3 firmware bucket origin used for signed Raspberry Pi package uploads.
+    public let piUploadOrigin: URL?
 
     /// The only redirect URI the mobile app client allows.
     public static let expectedRedirectURI = "cranium://signin"
@@ -36,7 +38,7 @@ public struct CraniumConfig: Equatable, Sendable {
 
     public init(consoleURL: URL, loginDomain: URL, mobileClientId: String,
                 redirectURI: String = CraniumConfig.expectedRedirectURI, userPool: CognitoUserPool? = nil,
-                customer: CustomerConfig? = nil, liveURL: URL? = nil) {
+                customer: CustomerConfig? = nil, liveURL: URL? = nil, piUploadOrigin: URL? = nil) {
         self.consoleURL = consoleURL
         self.loginDomain = loginDomain
         self.mobileClientId = mobileClientId
@@ -44,6 +46,7 @@ public struct CraniumConfig: Equatable, Sendable {
         self.userPool = userPool
         self.customer = customer
         self.liveURL = liveURL
+        self.piUploadOrigin = piUploadOrigin
     }
 }
 
@@ -188,6 +191,7 @@ extension CraniumConfig {
         let customerRegion: String?
         let customerUserPoolId: String?
         let liveUrl: String?
+        let piUploadOrigin: String?
     }
 
     /// Parses and checks the JSON that `apps/configure.sh` writes.
@@ -210,7 +214,26 @@ extension CraniumConfig {
         let pool = try userPool(id: raw.userPoolId, region: raw.region)
         return CraniumConfig(consoleURL: console, loginDomain: login, mobileClientId: clientId,
                              redirectURI: raw.redirectUri, userPool: pool,
-                             customer: try customer(raw), liveURL: try live(raw.liveUrl, region: pool?.region))
+                             customer: try customer(raw), liveURL: try live(raw.liveUrl, region: pool?.region),
+                             piUploadOrigin: try piUpload(raw.piUploadOrigin, region: raw.region))
+    }
+
+    /// The only external write allowed by the app's page policy: the stack's exact firmware bucket host.
+    static func piUpload(_ text: String?, region: String?) throws -> URL? {
+        guard let text else { return nil }
+        guard let region, CognitoUserPool.isRegion(region), let url = URL(string: text),
+              let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              components.scheme == "https", components.user == nil, components.password == nil,
+              components.port == nil, components.query == nil, components.fragment == nil,
+              components.path.isEmpty || components.path == "/",
+              let host = components.host?.lowercased(), host.hasSuffix(".s3.\(region).amazonaws.com") else {
+            throw ConfigError.invalid(key: "piUploadOrigin", reason: "is not the firmware bucket's origin")
+        }
+        let bucket = String(host.dropLast(".s3.\(region).amazonaws.com".count))
+        guard bucket.range(of: #"^[a-z0-9](?:[a-z0-9.-]{1,61}[a-z0-9])?$"#, options: .regularExpression) != nil else {
+            throw ConfigError.invalid(key: "piUploadOrigin", reason: "is not the firmware bucket's origin")
+        }
+        return URL(string: "https://\(host)")
     }
 
     /// The live API's address, or nil when the file has none. It goes into the pages' policy, so it is
