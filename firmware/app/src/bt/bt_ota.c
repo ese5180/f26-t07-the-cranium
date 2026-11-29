@@ -1837,10 +1837,11 @@ void bt_ota_on_tick(void)
 			   (atomic_get(&connected) == 0 || atomic_get(&relay_link) != 0)) {
 			/*
 			 * Offered: advertised until a phone comes, and its link kept. Three failed pairings end
-			 * the offer, as they close a window; each wrong passkey also counts towards its lock.
+			 * the offer, as they close a window, also while the third phone is still there: the next
+			 * tick's `connected` branch then keeps disconnecting it. Each wrong passkey also counts
+			 * towards its lock.
 			 */
-			if (atomic_get(&failed_pairings) >= BT_OTA_MAX_FAILED_PAIRINGS &&
-			    atomic_get(&connected) == 0) {
+			if (atomic_get(&failed_pairings) >= BT_OTA_MAX_FAILED_PAIRINGS) {
 				relay_yield();
 				console_event("RELAY", "3 failed pairings: no longer offered until the next offer");
 			} else if (atomic_get(&connected) == 0 && atomic_get(&ready)) {

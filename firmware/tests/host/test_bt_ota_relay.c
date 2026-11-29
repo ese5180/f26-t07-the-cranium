@@ -337,6 +337,43 @@ static void test_the_phone_of_the_old_passkey_does_not_stay(void)
 	CHECK(strcmp(name, "Cranium-1A2B") == 0);
 }
 
+/*
+ * As test_the_phone_of_the_old_passkey_does_not_stay: the third failed pairing's phone cannot be disconnected (out
+ * of buffers, say). The offer ends at once with its passkey wiped, and the tick keeps at that phone until it has gone.
+ */
+static void test_a_phone_that_failed_three_times_does_not_stay(void)
+{
+	int disconnects;
+
+	relay_offered();
+	for (int i = 0; i < 3; i++) {
+		phone_connects();
+		CHECK(fake.auth->pairing_accept(&phone, NULL) == BT_SECURITY_ERR_SUCCESS);
+		if (i == 2) {
+			fake.disconnect_result = -ENOBUFS;
+		}
+		fake.auth_info->pairing_failed(&phone, BT_SECURITY_ERR_PAIR_NOT_ALLOWED);
+		connection_callbacks.security_changed(&phone, BT_SECURITY_L1, BT_SECURITY_ERR_PAIR_NOT_ALLOWED);
+		if (i < 2) {
+			phone_leaves();
+		}
+	}
+
+	disconnects = fake.disconnects;
+	bt_ota_on_tick();
+	bt_ota_on_tick();
+	CHECK((atomic_get(&gate) & GATE_RELAY) == 0);
+	CHECK(!own.loaded);
+	CHECK(strstr(fake.console, "3 failed pairings") != NULL);
+	CHECK(fake.disconnects >= disconnects + 2);
+
+	fake.disconnect_result = 0;
+	phone_leaves();
+	bt_ota_on_tick();
+	CHECK((atomic_get(&gate) & GATE_RELAY) == 0);
+	CHECK(fake.advertising == 0);
+}
+
 int main(void)
 {
 	run_bt_ota_passkey_tests();
@@ -354,6 +391,7 @@ int main(void)
 	test_a_passkey_stored_after_three_failures_is_offered();
 	test_a_later_offer_starts_with_no_failures();
 	test_the_phone_of_the_old_passkey_does_not_stay();
+	test_a_phone_that_failed_three_times_does_not_stay();
 
 	printf("%d Bluetooth update checks with the relay, %d failed\n", checks, failures);
 	return failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
