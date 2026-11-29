@@ -29,7 +29,7 @@ listing to `golden_promote.c` while one waits (`golden_promote_on_job()` now say
 Memory (nRF7002 DK, default): the application has 38,002 bytes of flash and 932 of RAM free (38,178 and 932 on
 1.19.3), so this takes 176 bytes of flash and no RAM; every floor holds. Tests:
 `firmware/tests/host/test_golden_promote.c` (the real `ota.c` and `golden_promote.c` on a fake of the two golden
-sectors; on 1.19.3's code 43 of its 92 checks fail), and the board simulator's scenario of a revoke after the board
+sectors; on 1.19.4's code 44 of its 93 checks fail), and the board simulator's scenario of a revoke after the board
 took the promotion.
 
 ## 1.19.4
