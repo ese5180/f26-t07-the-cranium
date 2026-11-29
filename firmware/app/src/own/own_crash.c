@@ -177,7 +177,11 @@ static void record(unsigned int reason, const struct arch_esf *esf)
 			.xpsr = esf->basic.xpsr,
 			.exc_return = esf->extra_info.exc_return,
 		};
-		/* A thread's frame is on the process stack, which the handler leaves as it was. */
+		/*
+		 * A thread's frame is on the process stack, which the handler leaves as it was. A k_panic() or a
+		 * failed __ASSERT() in an interrupt finds none: z_do_kernel_oops() hands no MSP (only z_arm_fault()
+		 * does), so its record has pc and lr, and no sp or frames.
+		 */
 		uint32_t at = crash_frame_at(regs.exc_return, __get_PSP(), esf->extra_info.msp,
 					     CRASH_RAM_START, CRASH_RAM_END);
 
