@@ -870,6 +870,22 @@ static bool is_status(const uint8_t *tx, uint16_t session, uint16_t ack)
 }
 
 /*
+ * The answer's n bytes are what #58's pi_frame_encode() writes for the same frame: pi_dlink.c builds
+ * its answers in place instead (seal()), so this checks every one of them against his encoder.
+ */
+static bool encoded_as_his(const uint8_t *tx, size_t n, const struct pi_frame *answer)
+{
+	static uint8_t payload[PI_FRAME_PAYLOAD_MAX];
+	static uint8_t his[PI_FRAME_SIZE];
+	struct pi_frame f = *answer;
+
+	memcpy(payload, answer->payload, answer->length);
+	f.payload = payload;
+	memset(his, 0xff, sizeof(his));
+	return pi_frame_encode(his, sizeof(his), &f) == n && memcmp(his, tx, n) == 0;
+}
+
+/*
  * Ask, and read the answer as the Pi would in the next transfer: its seq is the request's, and its
  * session and ack are the message link's, as in STATUS.
  */
@@ -884,7 +900,7 @@ static bool ask(struct pi_dlink *link, uint8_t type, const uint8_t *payload, uin
 	n = transfer(link, &link_rx, rx, sizeof(rx), tx, &result);
 	return result == PI_RX_DELTA && pi_frame_decode(tx, PI_FRAME_SIZE, answer) == PI_FRAME_OK &&
 	       n == PI_FRAME_HEADER + (size_t)answer->length + PI_FRAME_CRC &&
-	       answer->seq == request_seq &&
+	       encoded_as_his(tx, n, answer) && answer->seq == request_seq &&
 	       answer->session == (link_rx.accepted_any ? link_rx.session : 0) &&
 	       answer->ack == (link_rx.accepted_any ? link_rx.seq : 0);
 }
