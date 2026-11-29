@@ -4,6 +4,12 @@ One entry per version, newest first. The version is `craniumVersionName` in `app
 `craniumVersionCode` counts the versions); each is tagged `android-v<version>` on its commit. The two phone apps keep the
 same numbers for the same features. The first paragraph of an entry is what the console's Apps page shows.
 
+## 0.9.12
+
+Crashes and hourly metrics from the boards' own records (console 2.32.0 and later): a board on firmware 1.22.0 sends its last crash, and a crash is an issue under Crashes with its registers and the addresses it was called from; every hour it also sends what it counted itself, and a board's Vitals show it (time on AWS IoT and Wi-Fi, Wi-Fi drops, reconnects, reports not sent, CPU and supply voltage), with a chart of each hour of the last 7 days. (versionCode 49)
+
+Nothing of the app changed but its version and the web bundle it carries: the pages are the console's.
+
 ## 0.9.10
 
 Board setup and the Serial console with two DKs on the phone's USB cable (a hub): the app now asks which board on every connect, listing the J-Links by product name and serial number, Board setup's second port included. Before, it always took the J-Link Android numbered first, so setting up board B could write the golden image, seal or firmware to board A, and after a replug the next connect could go to the other board. While the page has a port of one board open, another board is refused as busy. The classic screens' Serial console asks the same way, and its "Try the other port" stays on the board that was open. With one board, nothing changed: Android asks once if the app may use it. (versionCode 47)
