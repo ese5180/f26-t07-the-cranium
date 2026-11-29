@@ -4,6 +4,12 @@ One entry per version, newest first. The version is `MARKETING_VERSION` in `apps
 `CURRENT_PROJECT_VERSION` counts the versions); each is tagged `ios-v<version>` on its commit. The two phone apps keep the
 same numbers for the same features. The first paragraph of an entry is what the console's Apps page shows.
 
+## 0.9.21
+
+Crashes and hourly metrics from the boards' own records (console 2.32.0 and later): a board on firmware 1.22.0 sends its last crash, and a crash is an issue under Crashes with its registers and the addresses it was called from; every hour it also sends what it counted itself, and a board's Vitals show it (time on AWS IoT and Wi-Fi, Wi-Fi drops, reconnects, reports not sent, CPU and supply voltage), with a chart of each hour of the last 7 days. (build 60)
+
+Nothing of the app changed but its version and the web bundle it carries: the pages are the console's. The Android app has the same as 0.9.20: the iPhone app is one number ahead since 0.9.19, which was its own.
+
 ## 0.9.20
 
 Nothing made up is left in customer mode: Mixes shows only the sessions your board sent or the ones you imported into your own journal, and says it is empty with neither. Explore demo, the Demo tags and Download a sample are gone, as on the website, and the Help answer about sessions and tracks says that a board sends its sessions from firmware 1.20.1 and that nothing is made up. (build 59)
