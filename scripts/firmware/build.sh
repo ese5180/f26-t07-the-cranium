@@ -346,8 +346,12 @@ built=true
 
 # The board simulator of this firmware (docs/board-simulator.md, phase 3.3): firmware/app's own update,
 # console and Bluetooth code, as WebAssembly for the console's Simulate page. Optional: it needs emcc.
+# Only for the default configuration, the one the simulator is built as (Bluetooth, offline mode, the
+# board's own passkey): an image with --cmake-arg (a Pi link, say) would get a simulator unlike itself.
 simulator=""
-if [ "$board_type" = nrf7002dk ]; then
+if [ "$board_type" = nrf7002dk ] && [ "${#cmake_args[@]}" -gt 0 ]; then
+  echo "No board simulator for this image: it has its own configuration (--cmake-arg), and the simulator has the default one."
+elif [ "$board_type" = nrf7002dk ]; then
   if command -v emcc > /dev/null 2>&1; then
     simulator="$REPO_DIR/binaries/${name%.signed.bin}.sim.js"
     if make -s -C "$REPO_DIR/firmware/tests/host" wasm WASM_OUT="$simulator" WASM_STAMP="${simulator%.js}.json" \
