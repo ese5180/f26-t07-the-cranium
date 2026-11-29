@@ -1903,6 +1903,15 @@ void bt_ota_relay_offer(bool on)
 	(void)atomic_or(&gate, GATE_RELAY);
 }
 
+void bt_ota_relay_passkey_changed(void)
+{
+	/* The phone paired with the old passkey goes, and the new one is loaded as for a new offer. */
+	if ((atomic_get(&gate) & GATE_RELAY) != 0) {
+		relay_yield();
+		bt_ota_relay_offer(true);
+	}
+}
+
 bool bt_ota_relay_link(void)
 {
 	return atomic_get(&relay_link) != 0;

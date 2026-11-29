@@ -1432,12 +1432,20 @@ struct bt_passkey_call {
 static int do_bt_passkey(void *arg)
 {
 	const struct bt_passkey_call *call = arg;
+	int err;
 
 	if (bt_ota_is_open()) {
 		return -EBUSY;
 	}
 
-	return call->clear ? bt_passkey_erase() : bt_passkey_store(call->passkey, call->tag);
+	err = call->clear ? bt_passkey_erase() : bt_passkey_store(call->passkey, call->tag);
+#if defined(CONFIG_APP_BLE_RELAY)
+	/* A relay on offer goes on under the passkey there is now: storing one wipes the one it had loaded. */
+	if (err == 0) {
+		bt_ota_relay_passkey_changed();
+	}
+#endif
+	return err;
 }
 
 /*
@@ -1496,8 +1504,14 @@ struct bt_offline_call {
 static int do_bt_offline_new(void *arg)
 {
 	struct bt_offline_call *call = arg;
+	int err = bt_offline_new_passkey(&call->passkey, &call->tag);
 
-	return bt_offline_new_passkey(&call->passkey, &call->tag);
+#if defined(CONFIG_APP_BLE_RELAY)
+	if (err == 0) {
+		bt_ota_relay_passkey_changed();
+	}
+#endif
+	return err;
 }
 
 /*
