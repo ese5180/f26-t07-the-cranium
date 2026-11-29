@@ -33,8 +33,9 @@ const LEDE = 'The board’s own firmware on a simulated board and cloud, in this
 const HOW = {
   title: 'How Simulate works',
   text: [
-    'The update manager, golden promotion, LED patterns, buttons and serial console are the firmware\u2019s own ' +
-      'code (firmware/app/src), built to WebAssembly. The flash, the bootloader, Wi-Fi and the cloud are simulated.',
+    'The update manager, golden promotion, LED patterns and serial console are the firmware\u2019s own code ' +
+      '(firmware/app/src), built to WebAssembly. The main loop, Bluetooth, the flash, the bootloader, Wi-Fi and ' +
+      'the cloud are simulated.',
     'A release from the firmware list goes into the simulated cloud as a test image with its version, size, ' +
       'board type and layout: deploying it here creates no deployment. docs/board-simulator.md says what is real ' +
       'and what is not.',
@@ -54,6 +55,12 @@ export async function loadEngine() {
 /** In the iPhone, Android, Mac or desktop app (views.js serialPagesHidden() has the same test, and bridge.js). */
 function inApp(win = globalThis) {
   return Boolean(win?.webkit?.messageHandlers?.cranium || win?.craniumNative || win?.cranium?.bridge);
+}
+
+/** In a browser, on a page other than the console's /simulate, the only one whose policy lets WebAssembly run. */
+function offSimulatePage(win = globalThis) {
+  const path = win?.location?.pathname;
+  return typeof path === 'string' && path !== '/simulate';
 }
 
 /** The simulator's output: one JSON object per line. A line that is not one is left out. */
@@ -220,7 +227,10 @@ export function createSimSession({ loadEngine: load, onChange = () => {}, timers
         // The apps' pages have a policy of their own, which does not let WebAssembly run.
         session.problem = inApp()
           ? 'The simulator could not start: it runs in a browser, not in the apps. Open the console in a browser.'
-          : `The simulator could not start: ${error?.message ?? error}`;
+          : offSimulatePage()
+            ? 'The simulator could not start on this page: it runs on the console\u2019s own address, under ' +
+              'Developer, Simulate. Open the console there.'
+            : `The simulator could not start: ${error?.message ?? error}`;
       }
       onChange();
     },

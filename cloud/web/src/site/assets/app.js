@@ -1963,7 +1963,9 @@ function showRoute() {
       return;
     }
     route = { view: 'simulate' };
-  } else if (route?.view === 'simulate' && !appBridge) {
+  } else if (route?.view === 'simulate' && !appBridge && location.pathname === '/') {
+    // Only from the console's own page: admin mode on the customer site (/admin) has no /simulate, so the page
+    // stays there and says where it runs (simulate.js).
     location.assign(`${SIMULATE_PATH}#/simulate`);
     return;
   }
