@@ -431,19 +431,22 @@ static uint8_t file_result(struct pi_dlink *link, const struct pi_frame *request
 	}
 	if (taken) {
 		char *reason = (char *)link->cache + PI_FILE_AT_REASON;
-		size_t keep = req[1] < PI_OS_REASON_MAX ? req[1] : PI_OS_REASON_MAX;
-
-		const uint8_t *zero = memchr(req + PI_DLINK_RESULT_HEAD, 0, keep);
-
+		/* In the frame it came in, as pi_link.c cleans a message: the receive buffer. */
+		uint8_t *text = (uint8_t *)req + PI_DLINK_RESULT_HEAD;
+		const uint8_t *zero = memchr(text, 0, req[1]);
 		/* Up to a zero in it, if there is one: nothing after it goes onto the card. */
-		if (zero != NULL) {
-			keep = (size_t)(zero - (req + PI_DLINK_RESULT_HEAD));
-		}
+		size_t n = zero != NULL ? (size_t)(zero - text) : req[1];
+		size_t keep;
 
+		/*
+		 * The Pi's text, as #58 takes a message's: cleaned with pi_rx_clean_text() (UTF-8 stays),
+		 * and cut on a character with pi_rx_text_cut(). Then " and \ become '?' for the reports.
+		 */
+		pi_rx_clean_text(text, n);
+		keep = pi_rx_text_cut(text, n, PI_OS_REASON_MAX);
 		link->cache[PI_FILE_AT_RESULT] = req[0];
 		memset(reason, 0, PI_OS_REASON_MAX);
-		memcpy(reason, req + PI_DLINK_RESULT_HEAD, keep);
-		/* The Pi's text: nothing but printable ASCII without " and \. */
+		memcpy(reason, text, keep);
 		pi_os_clean_text(reason, keep);
 		if (pi_card_file_store(card, link->cache) != PI_OK) {
 			return PI_DLINK_CARD;

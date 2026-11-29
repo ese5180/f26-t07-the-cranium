@@ -254,16 +254,23 @@ static void test_file_format(void)
 	pi_file_header_encode(&h, raw);
 	raw[200] ^= 1;
 	CHECK(!pi_file_header_decode(raw, &back));
-	/* A reason with what JSON cannot take, as from a card written elsewhere: cleaned. */
+	/*
+	 * A reason with what JSON cannot take, as from a card written elsewhere: cleaned as #58 cleans
+	 * a message (pi_rx_clean_text(): the newline goes, UTF-8 stays), and " and \ go too.
+	 */
 	pi_file_header_encode(&h, raw);
 	memset(raw + PI_FILE_AT_REASON, 0, PI_OS_REASON_MAX);
 	memcpy(raw + PI_FILE_AT_REASON, "a\"b\\c\nd\xc3\xa9", 9);
 	pi_file_header_seal(raw);
-	CHECK(pi_file_header_decode(raw, &back) && strcmp(back.reason, "a?b?c?d??") == 0);
+	CHECK(pi_file_header_decode(raw, &back) && strcmp(back.reason, "a?b?c?d\xc3\xa9") == 0);
 
 	strcpy(text, "ok \x01\x7f~");
 	pi_os_clean_text(text, sizeof(text));
 	CHECK(strcmp(text, "ok ??~") == 0);
+	/* UTF-8 stays; a C1 control (U+009B) and a byte that is not UTF-8 do not. */
+	strcpy(text, "/data/\xc3\xa9 \xc2\x9b \xff");
+	pi_os_clean_text(text, sizeof(text));
+	CHECK(strcmp(text, "/data/\xc3\xa9 ?? ?") == 0);
 	CHECK(strcmp(pi_os_result_name(PI_OS_NONE), "none") == 0);
 	CHECK(strcmp(pi_os_result_name(PI_OS_APPLIED), "applied") == 0);
 	CHECK(strcmp(pi_os_result_name(PI_OS_CONFIRMED), "confirmed") == 0);
@@ -970,9 +977,20 @@ static void test_link(void)
 		CHECK(sizeof(reason) - 1 <= PI_DLINK_REASON_MAX);
 		CHECK(ask(&link, PI_DLINK_RESULT, args, n, &a, tx) && a.payload[5] == 1);
 		CHECK(w.card.file.result == PI_OS_ROLLED_BACK);
-		CHECK(strcmp(w.card.file.reason, "health ?check?? failed??[31m?? a") == 0);
+		CHECK(strcmp(w.card.file.reason, "health ?check?? failed??[31m\xc3\xa9 a") == 0);
 		CHECK(strlen(w.card.file.reason) == PI_OS_REASON_MAX);
 		CHECK(strcmp(file_after_open(&w).reason, w.card.file.reason) == 0);
+		/* Kept to a character, with #58's pi_rx_text_cut(): a cut never falls inside one. */
+		{
+			char cut[PI_OS_REASON_MAX + 1];
+
+			memset(cut, 'x', PI_OS_REASON_MAX - 1);
+			memcpy(cut + PI_OS_REASON_MAX - 1, "\xc3\xa9", 2);
+			n = result_args(args, PI_OS_ROLLED_BACK, 1, "1.1.0", cut, sizeof(cut));
+			CHECK(ask(&link, PI_DLINK_RESULT, args, n, &a, tx) && a.payload[5] == 1);
+			CHECK(strlen(w.card.file.reason) == PI_OS_REASON_MAX - 1);
+			CHECK(strspn(w.card.file.reason, "x") == PI_OS_REASON_MAX - 1);
+		}
 		/* As long as n can say, as `apply`'s refusals are long: taken, its start kept. */
 		{
 			char lengthy[PI_DLINK_REASON_MAX];
