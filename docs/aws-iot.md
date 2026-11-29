@@ -343,7 +343,13 @@ function. `cloud/logs.sh signin` shows its invocations.
   From console 2.31.5 the rollout tick also cancels, once a minute, any promotion of a revoked
   release that is still open (one made in the same seconds as the revocation, or not yet in
   its listing), and revoking again answers 200, not `already_revoked`, when it still
-  cancelled something.
+  cancelled something. A promotion that a board has taken already (its execution is
+  IN_PROGRESS) may still be sealed at that board's restart: a cancellation does not stop
+  firmware 1.19.4 or earlier there, and stops 1.19.5 only before the board's last look.
+  From console 2.31.7 such a promotion never counts as stopped: the revocation answers
+  `revoke_incomplete` and is not recorded as complete, the tick logs it as unconfirmed with
+  the boards, and revoking again finishes once AWS has stopped the board. Whether the board
+  sealed it shows in that board's own golden image report.
 - **Activity.** Every upload, deployment, cancellation and revocation that reaches the API
   function, with the person it names and whether it was allowed, and every API token made or
   revoked. A change made with an API token names the token's owner and the token's ID. Entries

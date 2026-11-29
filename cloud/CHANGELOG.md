@@ -7,6 +7,17 @@ everything, the middle only for something big, never the first (docs/versions.md
 have been 1.11.0. The first paragraph of an entry is what the console shows under "What's new". Versions before 1.9.1
 were given later, from the history; each names its commit.
 
+## 2.31.7
+
+Revoking a release no longer says that a golden image promotion was stopped when a board had already taken it. Such a board may still make the revoked release its golden image at its restart, so the revocation now answers that it did not finish and names the promotion. Revoking again finishes once AWS has stopped the board. The rollout tick and Make golden say the same.
+
+- Revoke (#376, part of #345): `cancelUnfinished` (`handlers/deployments.mjs`) reads a `gold-*` job's executions after its forced cancel. A board whose execution is still IN_PROGRESS, or was started and then ended by this cancel (`lib/golden.mjs` `boardsThatTook`), has taken the promotion. Up to firmware 1.19.4 such a board seals it at its restart whatever the job says; from 1.19.5 (#371) it looks once more first. Such a job counts as failed, not as a cancelled promotion: the answer is 500 `revoke_incomplete` ("job gold-... could not be confirmed as stopped"), with the same response shape. `enforcedAt` is not written, `revoke_promotions_cancelled` does not list it, and `cancel_unconfirmed` names the boards (`taken`). The same holds for a job that is CANCELED already while a board is still IN_PROGRESS on it. Deployments (`cranium-*`) are counted as before.
+- Sweep: `handlers/golden-sweep.mjs` reads the executions after each cancel. A promotion that a board had taken, or whose executions cannot be read, goes into a new `unconfirmed` list instead of `cancelled`, and is logged at error level (`golden_sweep_cancel_unconfirmed`, with `taken` or `error`). `golden_sweep_cancelled` lists only the others. The next run leaves it alone because it is CANCELED; whether the board sealed it shows in the board's own report (Device.golden).
+- Make golden: a promotion made as its release is revoked, and taken by a board before its own cancel, answers 500 `revoke_incomplete` naming the boards, not 409 `release_revoked` ("the promotion was cancelled"). So does one whose executions cannot be read after that cancel.
+- IAM: `RolloutTickRole`'s `CancelRevokedPromotions` also allows `iot:ListJobExecutionsForJob` on `job/gold-*`; `infra.test.mjs` pins both actions.
+- Tests: `golden.test.mjs` (a revoke with a board at work on the promotion: 500 and no `enforcedAt`, then 200; the same while AWS is still applying the cancel; a promotion taken while it is being made; unreadable executions), and `golden-sweep.test.mjs` (a taken promotion with the cancel applied at once and 10 s later, unreadable executions, and a board that had already SUCCEEDED beside a queued one, which is still cancelled). The cases of a promotion a board had taken fail on 2.31.5.
+- API only: the iPhone, Android and desktop apps host the same pages and do not change.
+
 ## 2.31.5
 
 A revoked release now stays off every board's golden image even when the revocation missed one of its promotions. Every minute the console cancels any golden image promotion of a revoked release that is still open, so one that was being made in the same seconds as the revocation, or that the revocation did not see yet, is stopped within about a minute. Revoking a release again no longer answers "already revoked" when it still found something to cancel.
