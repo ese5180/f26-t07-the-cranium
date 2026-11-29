@@ -38,6 +38,7 @@ const CRASH = {
   boot: 12,
   version: '1.22.0+0',
   reason: 'usagefault',
+  lost: 0,
   pc: '0x1a2b4',
   lr: '0x1a2a1',
   sp: '0x2003f1c0',
@@ -66,6 +67,10 @@ test('the crash a board sends is read back in words and hex', () => {
     { ...BOARD_CRASH, r: [...BOARD_CRASH.r, 0] },
     { ...BOARD_CRASH, r: BOARD_CRASH.r.map((word, i) => (i === 3 ? -1 : word)) },
     { ...BOARD_CRASH, r: BOARD_CRASH.r.map((word, i) => (i === 3 ? '1' : word)) },
+    { ...BOARD_CRASH, lost: 256 },
+    { ...BOARD_CRASH, lost: -1 },
+    { ...BOARD_CRASH, lost: '3' },
+    { ...BOARD_CRASH, lost: 1.5 },
     'crash',
     null,
   ]) {
@@ -75,6 +80,9 @@ test('the crash a board sends is read back in words and hex', () => {
   assert.equal(readCrash(null), null);
   // A reason number past the list is an unknown fault, not a refusal: a later board may have more.
   assert.equal(readCrash({ crash: { ...BOARD_CRASH, why: 99 } }).reason, 'unknown');
+  // The later crashes a record that waited to be sent counted (firmware 1.22.0 keeps an unsent one).
+  assert.equal(readCrash({ crash: { ...BOARD_CRASH, lost: 3 } }).lost, 3);
+  assert.equal(readCrash({ crash: { ...BOARD_CRASH, lost: 255 } }).lost, 255);
   // The board's list, by number (firmware/app/src/own/crash_record.h): 7 and 10 are numbers it never gives.
   assert.deepEqual(CRASH_REASONS, [
     'unknown',
@@ -88,7 +96,9 @@ test('the crash a board sends is read back in words and hex', () => {
     'stack_overflow',
     'nmi',
     'unknown',
+    'securefault',
   ]);
+  assert.equal(readCrash({ crash: { ...BOARD_CRASH, why: 11 } }).reason, 'securefault');
   assert.equal(readCrash({ crash: { ...BOARD_CRASH, why: 7 } }).reason, 'unknown');
   // All four frames, and the largest words.
   const full = readCrash({ crash: { ...BOARD_CRASH, r: Array(10).fill(0xffffffff) } });
@@ -121,10 +131,44 @@ test('what the fault status register says, and the address it names', () => {
   for (const reason of new Set(CRASH_REASONS)) {
     assert.doesNotMatch(crashText({ ...CRASH, reason, cfsr: '0x0' }), /undefined/, reason);
   }
-  // The longest text is cut at 200 characters: every bit of the status register set says a lot.
-  const long = crashText({ ...CRASH, cfsr: '0xffffffff', far: '0x20001000' });
-  assert.equal(long.length, 200);
-  assert.ok(long.startsWith('Crashed: a usage fault (an instruction fetch the MPU forbids, '));
+  // A secure fault's register is SFSR, and its address SFAR when SFARVALID (bit 6) says so.
+  assert.deepEqual(cfsrWords('0x48', 'securefault'), ['an access the attribution unit forbids']);
+  assert.deepEqual(cfsrWords('0x80', 'securefault'), ['a lazy state error']);
+  assert.equal(faultAddress('0x48', '0x4', 'securefault'), '0x4');
+  // SFSR's bit 7 is no MMARVALID, and CFSR's bit 6 no SFARVALID.
+  assert.equal(faultAddress('0x88', '0x4', 'securefault'), null);
+  assert.equal(faultAddress('0x40', '0x4'), null);
+  assert.equal(
+    crashText({ ...CRASH, reason: 'securefault', cfsr: '0x48', far: '0x4' }),
+    'Crashed: a secure fault (an access of secure memory) (an access the attribution unit forbids) at 0x1a2b4, address 0x4 on 1.22.0+0, boot 12'
+  );
+  // Crashes lost while it waited to be sent.
+  assert.equal(
+    crashText({ ...CRASH, lost: 3 }),
+    'Crashed: a usage fault (an undefined instruction) at 0x1a2b4 on 1.22.0+0, boot 12, 3 more crashes before it was sent'
+  );
+  assert.match(crashText({ ...CRASH, lost: 1 }), /, 1 more crash before it was sent$/);
+  // At most 200 characters, and the status register's words give way first: where, on what and which
+  // boot always fit, even with every bit set and the longest of each.
+  const long = crashText({
+    ...CRASH,
+    cfsr: '0xffffffff',
+    far: '0x20001000',
+    pc: '0xffffffff',
+    version: '255.255.255+255',
+    boot: 4294967295,
+    lost: 255,
+  });
+  assert.ok(long.length <= 200, long);
+  assert.ok(long.startsWith('Crashed: a usage fault (an instruction fetch the MPU forbids, '), long);
+  assert.ok(
+    long.endsWith(
+      ' at 0xffffffff, address 0x20001000 on 255.255.255+255, boot 4294967295, 255 more crashes before it was sent'
+    ),
+    long
+  );
+  // With no words left to give, the reason and the tail alone.
+  assert.ok(crashText({ ...CRASH, cfsr: '0x0', lost: 255, boot: 4294967295 }).length <= 200);
   assert.equal(sameCrash(CRASH, { ...CRASH }), true);
   // The same crash is the same boot, version and pc: any one of them another is another crash.
   assert.equal(sameCrash(CRASH, { ...CRASH, boot: 13 }), false);
@@ -154,11 +198,18 @@ test('a crash is one fault event, and the same crash sent again with the next co
       pc: '0x1a2b4',
       lr: '0x1a2a1',
       sp: '0x2003f1c0',
+      psr: '0x61000000',
       cfsr: '0x10000',
       far: '0x0',
       frames: ['0x1b001', '0x1c011'],
     },
   });
+  // Lost crashes go with it, only when there were any.
+  const lost = changesBetween(before, { ...after, crash: { ...BOARD_CRASH, lost: 4 } }).find(
+    (change) => change.what === 'fault'
+  );
+  assert.equal(lost.fields.lost, 4);
+  assert.match(lost.text, /, 4 more crashes before it was sent$/);
   // After the restart and its diary.
   assert.deepEqual(
     changes.map((change) => change.what),
@@ -194,10 +245,15 @@ test('the fault event keeps its registers in the table and reads them back', () 
   assert.deepEqual(fault.frames, ['0x1b001', '0x1c011']);
   assert.equal(fault.boot, 12);
   assert.equal(fault.cfsr, '0x10000');
+  assert.equal(fault.psr, '0x61000000');
+  assert.equal(Object.hasOwn(fault, 'lost'), false);
   // What the table holds is checked again on the way out.
   const item = items.find((one) => one.what === 'fault');
   assert.equal(eventFromItem({ ...item, frames: ['0x1', 'x'] }).frames, undefined);
   assert.equal(eventFromItem({ ...item, frames: Array(5).fill('0x1') }).frames, undefined);
+  assert.equal(eventFromItem({ ...item, lost: 7 }).lost, 7);
+  for (const bad of [0, 256, -1, '7']) assert.equal(eventFromItem({ ...item, lost: bad }).lost, undefined, String(bad));
+  assert.equal(eventFromItem({ ...item, psr: 'x' }).psr, undefined);
 });
 
 test('a fault is an issue by its reason and pc, on the version that crashed even when it is reported later', () => {
@@ -228,10 +284,40 @@ test('a fault is an issue by its reason and pc, on the version that crashed even
     pc: '0x1a2b4',
     lr: '0x1a2a1',
     sp: '0x2003f1c0',
+    psr: '0x61000000',
     cfsr: '0x10000',
     far: '0x0',
     frames: ['0x1b001', '0x1c011'],
+    reason: 'usagefault',
   });
+  // Keyed by its pc on 1.22.0: the board runs 1.22.1 without it, and still it is not "fixed in 1.22.1",
+  // since the same bug there would have another pc.
+  assert.equal(issue.byAddress, true);
+  assert.equal(issue.status, 'open');
+  assert.equal(issue.fixedIn, null);
+  // Lost crashes are on the occurrence.
+  const [withLost] = groupIssues([{ thing: THING, current: '1.22.0+0', events: [{ ...fault, lost: 2 }] }]);
+  assert.equal(withLost.occurrences[0].fault.lost, 2);
+  // A stuck restart has its versions as before: fixed in the version that ran without it.
+  const stuck = {
+    kind: 'restart',
+    what: 'stuck',
+    level: 'warn',
+    text: 'x',
+    at: at(NOW - 2 * HOUR),
+    id: '000000',
+    reason: 'cloud',
+  };
+  const [stuckIssue] = groupIssues([
+    {
+      thing: THING,
+      current: '1.22.1+0',
+      events: [{ ...update, at: at(NOW - 3 * HOUR), from: '1.21.0+0', version: '1.22.0+0' }, stuck, update],
+    },
+  ]);
+  assert.equal(stuckIssue.byAddress, false);
+  assert.equal(stuckIssue.status, 'fixed');
+  assert.equal(stuckIssue.fixedIn, '1.22.1+0');
 });
 
 // The hourly heartbeat line.
@@ -283,11 +369,10 @@ test('a heartbeat line is read by position, an empty counter as 0 and an empty r
   ]) {
     assert.equal(parseHeartbeatLine(bad), null, String(bad));
   }
-  // Just under 200 characters is read.
-  assert.deepEqual(
-    Object.values(parseHeartbeatLine(`1 ${Array(17).fill('0000000000').join(',')}`).values),
-    Array(17).fill(0)
-  );
+  // Just under 200 characters is read; a 0 for the signal is no reading.
+  const zeros = parseHeartbeatLine(`1 ${Array(17).fill('0000000000').join(',')}`).values;
+  assert.equal(Object.hasOwn(zeros, 'rssi'), false);
+  assert.deepEqual(Object.values(zeros), Array(16).fill(0));
   // A value out of its range is unknown, and the rest of the hour stays: a signal above 0 dBm, a
   // supply of more than 10 V, a USB flag of 2, a negative length.
   const odd = parseHeartbeatLine('1 3600000,3598012,3600000,0,0,120,0,5,,1024,12000,2,0,0,0,0,');
@@ -297,6 +382,9 @@ test('a heartbeat line is read by position, an empty counter as 0 and an empty r
   for (const name of ['rssi', 'supplyMv', 'usb']) assert.equal(Object.hasOwn(odd.values, name), false, name);
   assert.equal(Object.hasOwn(parseHeartbeatLine('1 3600000,,,,,,,-128').values, 'rssi'), false);
   assert.equal(parseHeartbeatLine('1 3600000,,,,,,,-127').values.rssi, -127);
+  assert.equal(parseHeartbeatLine('1 3600000,,,,,,,-1').values.rssi, -1);
+  // 0 dBm is the board's failed reading, which it leaves empty: from any board, unknown.
+  assert.equal(Object.hasOwn(parseHeartbeatLine('1 3600000,,,,,,,0').values, 'rssi'), false);
   assert.deepEqual(parseHeartbeatLine('1 -1,10').values, { cloudMs: 10 });
   assert.equal(METRIC_FORMATS[1].length, 17);
   assert.equal(METRIC_NAMES.length, 17);
@@ -320,6 +408,7 @@ test('the recorder keeps a heartbeat line as metrics under M#, with its claim, a
   assert.equal(point.at, new Date(NOW - 6).toISOString());
   assert.equal(point.rssi, -58);
   assert.equal(metricsFromItem({ ...item, rssi: 5 }).rssi, undefined);
+  assert.equal(metricsFromItem({ ...item, rssi: 0 }).rssi, undefined);
   assert.equal(metricsFromItem({ ...item, format: 7 }), null);
   assert.equal(metricsFromItem({ ...item, sk: 'L#x' }), null);
 });
@@ -393,6 +482,28 @@ test("GET /api/vitals/{thing} has the board's own heartbeats, and the issue of i
   const page = await w.call('GET', `/api/issues/${fault.id}`, undefined, w.viewer);
   assert.equal(page.status, 200);
   assert.deepEqual(page.body.issue.timeline[0].fault.frames, ['0x1b001', '0x1c011']);
+});
+
+test('the hours listed are the last 7 days, the sum is the whole window', async () => {
+  const w = fleetConsole({ startMs: NOW - 9 * DAY });
+  await w.release('1.22.0+0');
+  w.fake.addThing(A);
+  w.fake.device(A).connect();
+  w.fake.device(A).report(report('1.22.0+0', { uptime: 3600 }));
+  w.advance(HOUR);
+  // 8 days before the end: in a 30-day window, not in the 7 days of hours.
+  w.fake.device(A).log('metrics', '1 3600000,3600000,3600000,2,0,0,0,-60,,,,1,0,0,0,0,');
+  w.advance(7 * DAY);
+  // 1 day before the end.
+  w.fake.device(A).log('metrics', '1 3600000,3600000,3600000,1,0,0,0,-60,,,,1,0,0,0,0,');
+  w.advance(DAY - HOUR);
+
+  const response = await w.call('GET', `/api/vitals/${A}?days=30`, undefined, w.viewer);
+  assert.equal(response.status, 200);
+  assert.equal(response.body.heartbeat.heartbeats, 2);
+  assert.equal(response.body.heartbeat.wifiDrops, 3);
+  assert.equal(response.body.heartbeats.length, 1);
+  assert.equal(response.body.heartbeats[0].wifiDrops, 1);
 });
 
 test('a board without heartbeats answers with none, and one whose heartbeats cannot be read says so', async () => {

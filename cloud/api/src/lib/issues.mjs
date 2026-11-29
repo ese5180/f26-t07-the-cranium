@@ -151,6 +151,9 @@ export function withVersions(events, current = null) {
   });
 }
 
+const BY_ADDRESS = /@0x[0-9a-f]{1,8}\/[^/]+$/;
+const STILL_OPEN = Object.freeze({ status: 'open', fixedIn: null, regressedIn: null, regression: null });
+
 /** Where an issue stands across versions: { status, fixedIn, regressedIn }. */
 export function versionStanding(affected, seen) {
   const all = [...new Set([...seen, ...affected])].filter(Boolean).sort(versionOrder);
@@ -204,10 +207,15 @@ export function groupIssues(boards) {
       // A fault from the board's own crash record (firmware 1.22.0): its registers and return addresses.
       if (event.what === 'fault') {
         const fault = {};
-        for (const name of ['pc', 'lr', 'sp', 'cfsr', 'far'])
+        for (const name of ['pc', 'lr', 'sp', 'psr', 'cfsr', 'far'])
           if (typeof event[name] === 'string') fault[name] = event[name];
         if (Array.isArray(event.frames)) fault.frames = [...event.frames];
-        if (Object.keys(fault).length > 0) occurrence.fault = fault;
+        if (Object.keys(fault).length > 0) {
+          // For a secure fault, cfsr is SFSR and far SFAR; later crashes lost while it waited to be sent.
+          if (typeof event.reason === 'string') fault.reason = event.reason;
+          if (Number.isInteger(event.lost) && event.lost > 0) fault.lost = event.lost;
+          occurrence.fault = fault;
+        }
       }
       issues.get(id).occurrences.push(occurrence);
     }
@@ -232,7 +240,11 @@ export function groupIssues(boards) {
       perBoard.set(one.thing, board);
     }
     const seen = new Set([...perBoard.keys()].flatMap((thing) => [...(seenBy.get(thing) ?? [])]));
-    const standing = versionStanding(new Set(versions), seen);
+    // A fault grouped by its pc on one version (no function name before the console has the release's
+    // symbols, #336): the same bug on a later version has another pc and so another issue, and no
+    // version can show this one fixed. It stays open, and says why (byAddress).
+    const byAddress = issue.type === 'fault' && BY_ADDRESS.test(issue.signature);
+    const standing = byAddress ? STILL_OPEN : versionStanding(new Set(versions), seen);
     out.push({
       id: issue.id,
       signature: issue.signature,
@@ -250,6 +262,7 @@ export function groupIssues(boards) {
       regressedIn: standing.regressedIn,
       // Came back after a fix at least once, even if a newer fix holds now.
       regressed: standing.regression !== null,
+      byAddress,
       perBoard: [...perBoard.values()]
         .map((board) => ({ ...board, versions: [...board.versions].sort(versionOrder) }))
         .sort((a, b) => (a.lastSeen < b.lastSeen ? 1 : -1)),
