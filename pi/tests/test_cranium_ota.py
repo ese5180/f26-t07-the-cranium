@@ -3,6 +3,7 @@
 stand for the SD card's partitions (no Pi needed). Run with: python3 pi/tests/test_cranium_ota.py
 Needs the openssl command (OpenSSL 3), for Ed25519."""
 import io
+import errno
 import json
 import os
 import random
@@ -13,6 +14,7 @@ import sys
 import tarfile
 import tempfile
 import unittest
+from unittest import mock
 from contextlib import redirect_stdout
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
@@ -279,6 +281,32 @@ class Apply(CardTest):
         with self.assertRaisesRegex(ota.UpdateError, "trial"):
             self.apply(self.make("1.1.0", self.new_version("1.1.0")))
 
+    def test_no_update_while_one_is_pending(self):
+        # apply has run (its reboot not yet, or the power cut before confirm ran): no second one over it.
+        self.apply(self.make("1.1.0", self.new_version("1.1.0")))
+        with self.assertRaisesRegex(ota.UpdateError, "trial"):
+            self.apply(self.make("1.2.0", self.new_version("1.2.0", changed=(3,))))
+        self.assertEqual(self.card.load_state()["pending"]["version"], "1.1.0")
+
+    def test_a_file_that_is_not_a_tar_is_a_bad_file(self):
+        junk = self.path("junk.update")
+        with open(junk, "wb") as f:
+            f.write(b"not a tar at all" * 64)
+        with self.assertRaisesRegex(ota.UpdateError, "^bad_file: not an update tar"):
+            self.apply(junk)
+        self.assertIsNone(self.card.load_state()["pending"])
+
+    def test_a_full_disk_is_not_an_update_error(self):
+        # The Pi's own fault, not the file's: left an OSError, for fetch to try again.
+        update = self.make("1.1.0", self.new_version("1.1.0"))
+        full = OSError(errno.ENOSPC, "No space left on device")
+        with mock.patch.object(ota.tarfile.TarFile, "extract", side_effect=full):
+            with self.assertRaises(OSError) as caught:
+                self.apply(update)
+        self.assertNotIsInstance(caught.exception, ota.UpdateError)
+        self.assertEqual(caught.exception.errno, errno.ENOSPC)
+        self.assertIsNone(self.card.load_state()["pending"])
+
     def test_a_card_that_is_not_ab_is_said_so(self):
         self.boot_from(partition=1, tryboot=False)
         with self.assertRaisesRegex(ota.UpdateError, "A/B"):
@@ -366,6 +394,25 @@ class Confirm(CardTest):
         self.assertEqual(state["last"]["result"], "confirmed")
         self.boot_from(partition=3, tryboot=False)            # and from now on B boots
         self.assertEqual(ota.status(self.card)["version"], "1.1.0")
+
+    def test_the_next_update_goes_in_the_same_boot_once_the_trial_is_kept(self):
+        # The device tree says tryboot until the Pi restarts, but once confirm has kept slot B (nothing
+        # pending, B the default) the trial is decided: the next update writes slot A and arms tryboot for
+        # it, with no restart in between.
+        self.trial()
+        self.assertEqual(self.confirm(True), "confirmed")
+        self.assertTrue(self.card.is_tryboot())
+        self.slot_versions["b"] = "1.1.0"
+        self.boot_from(partition=3, tryboot=True)            # the same boot, its version file B's
+        self.assertEqual(self.apply(self.make("1.2.0", self.new_version("1.2.0", changed=(3,)),
+                                              delta_from=False)), "a")
+        self.assertIn("[all]\ntryboot_a_b=1\nboot_partition=3\n[tryboot]\nboot_partition=2", self.autoboot())
+        self.assertEqual(self.card.load_state()["pending"]["slot"], "a")
+
+    def test_no_update_in_a_trial_not_decided_yet(self):
+        self.trial()                                         # on trial, confirm not run yet
+        with self.assertRaisesRegex(ota.UpdateError, "trial"):
+            self.apply(self.make("1.2.0", self.new_version("1.2.0", changed=(3,)), delta_from=False))
 
     def test_an_unhealthy_trial_goes_back_to_the_old_slot(self):
         self.trial()

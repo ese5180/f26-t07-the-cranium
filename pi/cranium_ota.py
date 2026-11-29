@@ -295,7 +295,21 @@ def make_update(version, new_boot, new_root, key, out_path, old_boot=None, old_r
 
 
 def open_update(path, pubkey, workdir):
-    """Check the signature and unpack the parts into workdir. Returns the manifest."""
+    """Check the signature and unpack the parts into workdir. Returns the manifest.
+
+    A file that is not a tar, or a manifest that is not what `make` writes, is the file's fault and
+    an UpdateError ("bad_file: ..."): the same bytes fail the same way every time. An OSError (the
+    disk full, a read error) is the Pi's and is left as it is, for the caller to try again."""
+    try:
+        return _open_update(path, pubkey, workdir)
+    except tarfile.TarError as e:
+        raise UpdateError(f"bad_file: not an update tar ({e})") from None
+    except (ValueError, KeyError, TypeError, AttributeError) as e:
+        # json's errors are ValueErrors; a manifest without a key, or of the wrong shape, the rest.
+        raise UpdateError(f"bad_file: the manifest is not an update's ({type(e).__name__}: {e})") from None
+
+
+def _open_update(path, pubkey, workdir):
     with tarfile.open(path, "r") as tar:
         names = set(tar.getnames())
         for need in ("manifest.json", "manifest.sig", "boot.delta", "root.delta"):
@@ -416,11 +430,18 @@ def atomic_write(path, data):
 
 # ---- the commands on the Pi
 
+def trial_undecided(card, state, active):
+    """A trial that confirm has not kept or rolled back yet: an update pending, or a boot that tryboot
+    started into a slot that is not the default. Once confirm keeps the slot (nothing pending, and the
+    running slot is [all]'s), the next update can go in this same boot, before the Pi restarts."""
+    return bool(state.get("pending")) or (card.is_tryboot() and card.default_slot() != active)
+
+
 def apply_update(card, conf, update_path, reboot=True, log=print):
     state = card.load_state()
     active = card.active()
     spare = card.other(active)
-    if card.is_tryboot():
+    if trial_undecided(card, state, active):
         raise UpdateError("this boot is a trial: confirm or roll it back before the next update")
     running = card.running_version()
     with tempfile.TemporaryDirectory(dir=conf.get("CRANIUM_OTA_WORKDIR") or None) as work:

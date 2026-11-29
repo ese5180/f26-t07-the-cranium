@@ -147,7 +147,9 @@ The Pi starts slot B once. `cranium-update-confirm.service` runs the health chec
 
 To see a rollback on purpose, unplug the SPI wires before step 5.
 
-The next update goes the other way: from slot B into slot A.
+The next update goes the other way: from slot B into slot A. It can go in as soon as the trial is kept, in
+the same boot: `apply` refuses only while a trial is undecided (an update pending, or a tryboot into a slot
+that is not `[all]`'s), not merely because the device tree still says tryboot until the Pi restarts.
 
 ### If something goes wrong
 
@@ -156,6 +158,9 @@ The next update goes the other way: from slot B into slot A.
 | `apply`: the signature does not match | The update was signed with another key than `pi/ota/pi_os_signing_pub.pem` |
 | `apply`: this delta does not apply to it | The Pi does not run the delta's starting version: send a full image, or the delta from the version `status` shows |
 | `apply`: not newer | Updates only go forward. To go back to older contents, release them again under a higher version |
+| `apply`: this boot is a trial | A trial is not decided yet: wait for `cranium-update-confirm` to keep it or roll it back |
+| `apply`: `bad_file: ...` | The file is not an update tar, or its manifest is not what `make` writes: build and release it again |
+| `apply`: an `OSError` (no space left, an I/O error) | The Pi's own problem, not the file's: free `/data` (old `.part` files in `/data/cranium-ota/`) and run it again |
 | `status`: not a slot's boot partition | The Pi did not boot from an A/B card |
 | Neither slot boots | Put the old card back in: it was never changed |
 
@@ -169,7 +174,9 @@ gets the file from the nRF instead of a path. For that:
 1. A receiver, `cranium-update fetch`: asks the nRF over the message link (`docs/pi-link.md`) whether it has an
    update, reads the manifest first, and declines it if it is not for this Pi (wrong starting version, not
    newer); then pulls the file in chunks into `/data/cranium-ota/`, resuming where it stopped after a reset,
-   and runs `apply` on it. The Pi stays the SPI controller: Linux on a Pi cannot be an SPI target
+   and runs `apply` on it. An `UpdateError` from `apply` (its `bad_file:` ones included) is RESULT refused at
+   once: the same bytes fail the same way. Anything else (an `OSError` such as `/data` full) is tried again on
+   the next run, at most 3 times for one offer, then refused with `local: <the error>`. The Pi stays the SPI controller: Linux on a Pi cannot be an SPI target
    (`spi-dw`: "spi-slave is not yet supported").
 2. New frame types on the link, the Pi asking and the nRF answering: "what update do you have" (the
    manifest), "give me bytes from offset X" (a chunk with its CRC), and "here is the result" (applied,
@@ -180,9 +187,11 @@ gets the file from the nRF instead of a path. For that:
 
 **On the nRF (`firmware/app`)**
 
-1. **Storing the update.** A delta of a few MB fits the DK's external flash: per the poster, about 6 MB is
-   unused between the secondary slot and the golden image (it needs a partition there that keeps clear of
-   both). Larger ones need the SD card of PR #196.
+1. **Storing the update: on the SD card** (decided, #58). Every Pi build already has the delta updates' SD card
+   (`docs/pi-delta-update.md`), so the OS file goes in a file area at its end, of any size. External flash
+   was the first idea (per the poster, about 6 MB unused between the secondary slot and the golden image), but
+   a partition there changes a layout that boards in the field cannot change by an update, competes with the
+   firmware's own slots, and a size cap would still need the card for full images.
 2. **Getting it from the cloud.** An update job like the firmware's, with the update file's URL, size and
    SHA-256: download over HTTPS with resume, check the SHA-256, and only then offer it to the Pi (PR #196's
    `pi_dl` does this part).
