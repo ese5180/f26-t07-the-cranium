@@ -1631,15 +1631,20 @@ its build says so.
    board, a group or every board that runs the release. The console checks the record's signature with the
    stack's copy of the public key and that it names that release's image hash, size and version.
 4. Each board checks the record (format, its own running version, confirmed, a counter above the one in its
-   info sector), writes it into the **request sector**, answers the job IN_PROGRESS and restarts when it has had
-   no update and no Bluetooth session for 10 s.
+   info sector) and answers the job IN_PROGRESS (`"step":"settling"`). From 1.19.5 it writes nothing yet: after
+   20 s with no update and no Bluetooth session it looks at the job once more, as an update does before its
+   restart, and only if the job is still in progress does it write the record into the **request sector** and
+   restart. A promotion cancelled before that look, by a revoke for one, is never sealed (#345); a restart before
+   it seals nothing either. Up to 1.19.4 the board wrote the record as it answered and restarted 10 s later, so a
+   cancellation after it took the job changed nothing.
 5. At that start the bootloader checks it again: signature with the compiled-in key, counter above the floor it
    keeps, and the image in the primary slot good, the one the record names, and confirmed (a trailer with
    image_ok set, or none). It copies the image into `golden_partition`, checks the copy, stores the new pin and
    counter, writes the record to the **info sector**, answers `sealed` and restarts. A refusal is answered with its
    reason (`bad_signature`, `not_newer`, `not_running`, `not_confirmed`, `bad_record`, `flash_error`) and nothing
-   is written. The job ends SUCCEEDED, or FAILED with that reason, or `bootloader_unsupported` on a bootloader
-   without promotion. The board's page shows its golden version, counter and the last answer.
+   is written. The job ends SUCCEEDED (`"step":"sealed"` from 1.19.5), or FAILED with that reason, or
+   `bootloader_unsupported` on a bootloader without promotion. The board's page shows its golden version, counter
+   and the last answer.
 
 | Where | What | Who writes it |
 | --- | --- | --- |
