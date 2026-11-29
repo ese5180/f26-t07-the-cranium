@@ -63,7 +63,7 @@ static struct {
 	uint32_t golden_floor;
 } flash;
 
-/* The golden image's bytes: a second copy of a slot. */
+/* The golden image's bytes: a second copy of a slot, what the gesture would restore (not simulated). */
 static uint8_t golden_image[SIM_SLOT_SIZE];
 
 /* RAM and test controls, not flash. */
@@ -342,16 +342,11 @@ enum sim_boot_result sim_hal_boot(void)
 	}
 
 	if (!sim_image_inspect(flash.slot[0], SIM_SLOT_SIZE, &info) || !info.hash_ok) {
-		if (!flash.golden_present) {
-			bootloader_says("halted", NULL);
-			return SIM_BOOT_HALTED;
-		}
-		/* The golden image's restore: a plain copy, so no trailer. */
-		memcpy(flash.slot[0], golden_image, SIM_SLOT_SIZE);
-		memset(&flash.primary, 0, sizeof(flash.primary));
-		write_primary_trailer();
-		bootloader_says("golden_restore", NULL);
-		(void)sim_image_inspect(flash.slot[0], SIM_SLOT_SIZE, &info);
+		/* MCUboot finds nothing to boot. golden.c restores the golden image only on the gesture,
+		 * through golden_decide() (golden_policy.c), never by itself.
+		 */
+		bootloader_says("halted", NULL);
+		return SIM_BOOT_HALTED;
 	}
 
 	running = info.version;
