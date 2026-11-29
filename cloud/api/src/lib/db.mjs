@@ -47,12 +47,15 @@ export const TABLES = Object.freeze({
   }),
   events: Object.freeze({
     label: 'Events',
-    about: 'What the boards did: events, readings, log lines, the update history, positions and alerts.',
+    about:
+      'What the boards did: events, readings, log lines, hourly metrics, the update history, positions and alerts.',
     kinds: Object.freeze([
       { id: 'event', label: 'Events', prefix: 'E#', timed: true, board: true },
       { id: 'sample', label: 'Readings', prefix: 'S#', timed: true, board: true },
       { id: 'line', label: 'Log lines', prefix: 'L#', timed: true, board: true },
       { id: 'claim', label: 'Log line claims', prefix: 'K#', board: true },
+      // From firmware 1.22.0, each board's hourly heartbeat (lib/metrics.mjs).
+      { id: 'metrics', label: 'Hourly metrics', prefix: 'M#', timed: true, board: true },
       { id: 'update', label: 'Update history', pkPrefix: 'UPD#', board: true },
       { id: 'LOC', label: 'Positions', pk: 'LOC' },
       { id: 'ALERTS', label: 'Alerts', pk: 'ALERTS' },

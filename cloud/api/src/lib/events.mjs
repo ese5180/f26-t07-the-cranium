@@ -43,6 +43,7 @@
  * No AWS here, and no clock: the caller passes the time and the random digits.
  */
 
+import { CRASH_FRAMES_MAX, crashText, sameCrash } from './crash.mjs';
 import { BOARD_NAME, readReported } from './shadow.mjs';
 import { isThing, parseJobId, strictVersion } from './validate.mjs';
 
@@ -110,6 +111,17 @@ const FIELDS = Object.freeze({
   // the program counter in hex, and the function it was in. Read back and grouped now; sent later.
   pc: (value) => typeof value === 'string' && FAULT_PC.test(value),
   frame: (value) => typeof value === 'string' && FAULT_FRAME.test(value),
+  // From firmware 1.22.0, the rest of the board's own crash record (lib/crash.mjs): the registers, the
+  // return addresses found on the stack, and the boot that crashed.
+  lr: (value) => typeof value === 'string' && FAULT_PC.test(value),
+  sp: (value) => typeof value === 'string' && FAULT_PC.test(value),
+  cfsr: (value) => typeof value === 'string' && FAULT_PC.test(value),
+  far: (value) => typeof value === 'string' && FAULT_PC.test(value),
+  frames: (value) =>
+    Array.isArray(value) &&
+    value.length <= CRASH_FRAMES_MAX &&
+    value.every((frame) => typeof frame === 'string' && FAULT_PC.test(frame)),
+  boot: int(0, 2 ** 32),
 });
 
 /** An own property of a plain object, or undefined. */
@@ -335,6 +347,16 @@ export function changesBetween(previousReported, currentReported) {
     news = null;
   }
   if (news !== null) changes.push(news);
+
+  // From firmware 1.22.0, the board's own record of its last crash (lib/crash.mjs). It comes with
+  // every connection, so it is news only when it is another crash than the one before.
+  const crash = now.crash ?? null;
+  if (crash !== null && !sameCrash(before.crash ?? null, crash)) {
+    const { boot, version, reason, pc, lr, sp, cfsr, far, frames } = crash;
+    changes.push(
+      change('restart', 'fault', crashText(crash), { boot, version, reason, pc, lr, sp, cfsr, far, frames }, 'warn')
+    );
+  }
 
   if (now.fw !== null && before.fw?.version !== now.fw.version) {
     const { version, confirmed } = now.fw;
