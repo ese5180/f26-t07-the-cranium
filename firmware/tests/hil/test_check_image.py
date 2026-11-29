@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Tests of tools/check_image.py: what it decides from an image, its board type TLV, its record, CI's
-runs and the console's releases. The calls to git, gh, node and the console are thin and are not run
-here. Where the SDK's imgtool can run, an image it signs is read too."""
+"""Tests of tools/check_image.py: what it decides from an image, its board type TLV, its record, the
+local-ci commit status (and, before it, CI's runs) and the console's releases. The calls to git, gh, node
+and the console are thin and are not run here. Where the SDK's imgtool can run, an image it signs is read
+too."""
 
 import hashlib
 import json
@@ -343,37 +344,112 @@ class FindRecordTest(unittest.TestCase):
 
 
 class CiTest(unittest.TestCase):
+    """Built and tested: the local-ci commit status (scripts/ci/local-ci.sh --post), since GitHub Actions
+    stopped on 2026-11-20; its ci.yml runs only for a commit no local-ci status speaks for."""
     COMMIT = "a" * 40
-    LATER = "b" * 40
+    HEAD = "b" * 40
+    LAST = "c" * 40
 
-    def verdict(self, runs, ancestor=True, same=True):
-        return check_image.ci_verdict(self.COMMIT, runs, lambda a, b: ancestor, lambda a, b: same)
+    def status_of(self, sha, state, where="the head of pull request #7 (bbbbbbb)", description="9 passed"):
+        return {"sha": sha, "state": state, "description": description, "where": where}
 
-    def run_of(self, sha, conclusion, status="completed"):
-        return {"headSha": sha, "status": status, "conclusion": conclusion, "databaseId": 7}
+    def verdict(self, statuses, same=True):
+        return check_image.ci_verdict(self.COMMIT, statuses, lambda a, b: same)
 
-    def test_a_passing_run_on_the_commit_passes(self):
-        self.assertEqual(self.verdict([self.run_of(self.COMMIT, "success")])[0], PASS)
-
-    def test_a_failing_run_on_the_commit_fails(self):
-        self.assertEqual(self.verdict([self.run_of(self.COMMIT, "failure")])[0], FAIL)
-
-    def test_a_cancelled_run_is_covered_by_a_later_one_with_the_same_firmware(self):
-        runs = [self.run_of(self.LATER, "success"), self.run_of(self.COMMIT, "cancelled")]
-        status, detail = self.verdict(runs)
+    def test_a_green_status_on_the_commit_passes(self):
+        status, detail = self.verdict([self.status_of(self.COMMIT, "success", "this commit")], same=False)
         self.assertEqual(status, PASS)
-        self.assertIn("bbbbbbb", detail)
+        self.assertIn("9 passed", detail)
 
-    def test_a_later_run_does_not_count_if_the_firmware_changed_or_it_is_elsewhere(self):
-        runs = [self.run_of(self.LATER, "success"), self.run_of(self.COMMIT, "cancelled")]
-        self.assertEqual(self.verdict(runs, same=False)[0], FAIL)
-        self.assertEqual(self.verdict(runs, ancestor=False)[0], FAIL)
+    def test_a_red_status_on_the_commit_fails(self):
+        for state in ("failure", "error"):
+            statuses = [self.status_of(self.COMMIT, state, "this commit"), self.status_of(self.HEAD, "success")]
+            self.assertEqual(self.verdict(statuses)[0], FAIL, state)
 
-    def test_a_run_still_going_is_a_warning(self):
-        self.assertEqual(self.verdict([self.run_of(self.COMMIT, "", status="in_progress")])[0], WARN)
+    def test_a_rebase_merged_commit_has_its_pull_request_heads_status(self):
+        statuses = [self.status_of(self.COMMIT, None, "this commit", ""), self.status_of(self.HEAD, "success")]
+        status, detail = self.verdict(statuses)
+        self.assertEqual(status, PASS)
+        self.assertIn("pull request #7", detail)
 
-    def test_no_run_at_all_fails(self):
-        self.assertEqual(self.verdict([])[0], FAIL)
+    def test_a_head_with_other_firmware_does_not_count(self):
+        statuses = [self.status_of(self.COMMIT, None, "this commit", ""), self.status_of(self.HEAD, "success")]
+        self.assertIsNone(self.verdict(statuses, same=False))
+
+    def test_a_run_still_going_is_a_warning_and_a_red_head_fails(self):
+        self.assertEqual(self.verdict([self.status_of(self.HEAD, "pending")])[0], WARN)
+        self.assertEqual(self.verdict([self.status_of(self.HEAD, "failure")])[0], FAIL)
+        self.assertEqual(self.verdict([self.status_of(self.HEAD, "failure"),
+                                       self.status_of(self.LAST, "success")])[0], PASS)
+
+    def test_no_status_at_all_is_none(self):
+        self.assertIsNone(self.verdict([]))
+        self.assertIsNone(self.verdict([self.status_of(self.COMMIT, None, "this commit", "")]))
+
+    def answers(self, table):
+        return lambda path: table.get(path)
+
+    def test_the_local_ci_status_is_read_from_the_combined_status(self):
+        path = f"repos/{check_image.GH_REPO}/commits/{self.COMMIT}/status"
+        combined = {"state": "pending", "statuses": [
+            {"context": "other", "state": "failure", "description": "not this"},
+            {"context": "local-ci", "state": "success", "description": "5 passed (changed, 4:36, macos)"}]}
+        with mock.patch.object(check_image, "gh_api", self.answers({path: combined})):
+            self.assertEqual(check_image.local_ci_state(self.COMMIT),
+                             ("success", "5 passed (changed, 4:36, macos)"))
+        with mock.patch.object(check_image, "gh_api", self.answers({path: {"statuses": []}})):
+            self.assertEqual(check_image.local_ci_state(self.COMMIT), (None, ""))
+        with mock.patch.object(check_image, "gh_api", self.answers({})):
+            self.assertRaises(LookupError, check_image.local_ci_state, self.COMMIT)
+
+    def test_only_pull_requests_merged_into_main_speak_for_a_commit(self):
+        path = f"repos/{check_image.GH_REPO}/commits/{self.COMMIT}/pulls"
+        merged = "2026-11-28T00:00:00Z"
+        pulls = [
+            {"number": 7, "merged_at": merged, "base": {"ref": "main"}, "head": {"sha": self.HEAD}},
+            {"number": 8, "merged_at": None, "base": {"ref": "main"}, "head": {"sha": self.LAST}},
+            {"number": 9, "merged_at": merged, "base": {"ref": "prod"}, "head": {"sha": self.LAST}},
+        ]
+        with mock.patch.object(check_image, "gh_api", self.answers({path: pulls})):
+            self.assertEqual(check_image.merged_pull_heads(self.COMMIT), [(7, self.HEAD)])
+
+    def test_the_statuses_are_the_commits_then_its_last_firmware_change_then_their_heads(self):
+        repo = check_image.GH_REPO
+        table = {
+            f"repos/{repo}/commits/{self.COMMIT}/status": {"statuses": []},
+            f"repos/{repo}/commits/{self.LAST}/status": {"statuses": []},
+            f"repos/{repo}/commits/{self.HEAD}/status": {
+                "statuses": [{"context": "local-ci", "state": "success"}]},
+            f"repos/{repo}/commits/{self.COMMIT}/pulls": [
+                {"number": 7, "merged_at": "x", "base": {"ref": "main"}, "head": {"sha": self.HEAD}}],
+            f"repos/{repo}/commits/{self.LAST}/pulls": [
+                {"number": 7, "merged_at": "x", "base": {"ref": "main"}, "head": {"sha": self.HEAD}}],
+        }
+        log = subprocess.CompletedProcess([], 0, stdout=self.LAST + "\n", stderr="")
+        with mock.patch.object(check_image, "gh_api", self.answers(table)), \
+                mock.patch.object(check_image, "git", return_value=log), \
+                mock.patch.object(check_image, "have_commit", return_value=True):
+            statuses = check_image.ci_statuses(self.COMMIT)
+        self.assertEqual([entry["sha"] for entry in statuses], [self.COMMIT, self.LAST, self.HEAD])
+        self.assertEqual([entry["state"] for entry in statuses], [None, None, "success"])
+        self.assertEqual(check_image.ci_verdict(self.COMMIT, statuses, lambda a, b: True)[0], PASS)
+
+    def test_before_local_ci_a_passing_actions_run_still_counts(self):
+        def run_of(sha, conclusion, status="completed"):
+            return {"headSha": sha, "status": status, "conclusion": conclusion, "databaseId": 7}
+
+        def actions(runs, ancestor=True, same=True):
+            return check_image.actions_verdict(self.COMMIT, runs, lambda a, b: ancestor, lambda a, b: same)
+
+        self.assertEqual(actions([run_of(self.COMMIT, "success")])[0], PASS)
+        self.assertEqual(actions([run_of(self.COMMIT, "failure")])[0], FAIL)
+        later = [run_of(self.HEAD, "success"), run_of(self.COMMIT, "cancelled")]
+        self.assertEqual(actions(later)[0], PASS)
+        self.assertEqual(actions(later, same=False)[0], FAIL)
+        self.assertEqual(actions(later, ancestor=False)[0], FAIL)
+        status, detail = actions([])
+        self.assertEqual(status, FAIL)
+        self.assertIn("local-ci.sh --all --post", detail)
 
 
 class ConsoleTest(unittest.TestCase):
