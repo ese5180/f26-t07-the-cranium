@@ -1135,6 +1135,10 @@ static void test_link(void)
 	CHECK(w.card.os.version[0] == '\0' && w.card.os.slot == 'a');
 	CHECK(say(&link, status_of("\"a\"", "\"a\"", false, "null", "null")));
 	CHECK(w.card.os.version[0] == '\0' && w.card.os.known);
+	/* As json.dumps() writes it without separators, with a space after each colon and comma. */
+	CHECK(say(&link, "{\"t\": \"os\", \"default\": \"b\", \"last\": null, \"pending\": null, "
+			 "\"slot\": \"b\", \"trial\": false, \"version\": \"1.2.0\"}"));
+	CHECK(w.card.os.slot == 'b' && strcmp(w.card.os.version, "1.2.0") == 0);
 
 	/*
 	 * A new file of the same size goes where the last one was: a sector of the old one in the

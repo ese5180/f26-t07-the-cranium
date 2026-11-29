@@ -18,8 +18,14 @@ request gets its answer, and anything else STATUS. The Pi sends its next request
 that brings the last answer (pipelining), or a POLL when it has none. An answer is the Pi's when its
 type is the request's with 0x80 set (or ERROR naming the request's type) and its seq is the
 request's; anything else, STATUS above all, is not, and the request goes again: every request only
-reads. With --messages-every N, a stand-in for cranium-link sends a message (DATA, then a POLL whose
-STATUS must acknowledge it) before every Nth request, on the same link, as one process at a time.
+reads. With --messages-every N, the Pi's own sender, pi/cranium_link.py's Link, sends a message (DATA,
+then a POLL whose STATUS must acknowledge it) before every Nth request, on the same link, as one process
+at a time.
+
+The frames are #58's own (pi/cranium_link.py: encode(), decode(), Frame, DATA, POLL, STATUS), imported
+from the tree; only the update's requests and answers (0x10 to 0x13 here, 0x20 to 0x22 in pi_os_sim.py)
+are this file's. An ERROR 5 with state 0 says the board's card was busy (the update's thread writing
+it) for longer than the board waits: the request goes again.
 """
 
 from __future__ import annotations
@@ -29,14 +35,16 @@ import hashlib
 import struct
 import subprocess
 import sys
-import zlib
-from dataclasses import dataclass
 from pathlib import Path
 
-FRAME = 512
-HEADER = 12
-VERSION = 1
-DATA, POLL, STATUS = 0x01, 0x02, 0x81
+# The Pi's own link code (#58), read only: pi/ is the Pi side's. It needs nothing but the standard
+# library at import; spidev and gpiod are imported inside its hardware classes.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "pi"))
+
+from cranium_link import (DATA, FRAME_SIZE, HEADER, POLL, STATUS, VERSION, Frame, Link,  # noqa: E402,F401
+                          NoReady, decode, encode)
+
+FRAME = FRAME_SIZE
 INFO, MANIFEST, CHANGED, READ = 0x10, 0x11, 0x12, 0x13
 ANSWER = 0x80
 ERROR = 0xFF
@@ -47,34 +55,22 @@ INFO_LIST, INFO_PREPARING, INFO_NO_CARD = 1, 2, 4
 # reaches the Pi: a type that is not a delta request goes to the message link.
 CODES = {2: "bad_request", 3: "unknown_type", 4: "no_image", 5: "updating",
          6: "out_of_range", 7: "card", 8: "no_list"}
+UPDATING = 5
 
 
-def encode(kind: int, session: int, seq: int, payload: bytes = b"", ack: int = 0) -> bytes:
-    """One frame, padded with zeros to the transfer's 512 bytes."""
-    head = struct.pack("<2sBBHHHH", b"CL", VERSION, kind, session, seq, ack, len(payload))
-    body = head + payload
-    frame = body + struct.pack("<I", zlib.crc32(body))
-    return frame + bytes(FRAME - len(frame))
+def frame(kind: int, session: int, seq: int, payload: bytes = b"", ack: int = 0) -> bytes:
+    """One frame, padded with zeros to the transfer's 512 bytes, by #58's encode()."""
+    return encode(Frame(kind, session, seq, ack, payload))
 
 
-@dataclass
-class Frame:
-    kind: int
-    session: int
-    seq: int
-    ack: int
-    payload: bytes
+def parse(raw: bytes) -> Frame | None:
+    """#58's decode(): the frame, or None for anything that is not one."""
+    return decode(raw)[0]
 
 
-def decode(raw: bytes) -> Frame | None:
-    if len(raw) < HEADER + 4 or raw[:2] != b"CL" or raw[2] != VERSION:
-        return None
-    kind, session, seq, ack, length = struct.unpack_from("<BHHHH", raw, 3)
-    if HEADER + length + 4 > len(raw):
-        return None
-    if zlib.crc32(raw[:HEADER + length]) != struct.unpack_from("<I", raw, HEADER + length)[0]:
-        return None
-    return Frame(kind, session, seq, ack, raw[HEADER:HEADER + length])
+def message_link(transport, session: int = 0x4D4D) -> Link:
+    """#58's sender on this transport: no READY wire, and no pause between transfers."""
+    return Link(transport, NoReady(), session=session, sleep=lambda _: None)
 
 
 class BoardError(Exception):
@@ -84,6 +80,11 @@ class BoardError(Exception):
         self.name = CODES.get(code, str(code))
         self.state = state
         self.generation = generation
+
+    @property
+    def busy(self) -> bool:
+        """The card was busy for longer than the board waits for it: ask again."""
+        return self.code == UPDATING and self.state == 0 and self.generation == 0
 
 
 class LinkError(Exception):
@@ -127,35 +128,9 @@ class HarnessTransport:
         return board
 
 
-class MessageSender:
-    """The message link's sender, as pi/cranium_link.py sends: DATA, then a POLL whose STATUS names it."""
-
-    def __init__(self, transport, session: int = 0x4D4D, attempts: int = 5):
-        self.t = transport
-        self.session = session
-        self.seq = 0
-        self.attempts = attempts
-        self.sent = 0
-        self.not_status = 0
-
-    def send(self, payload: bytes) -> bool:
-        seq = (self.seq + 1) & 0xFFFF
-        for _ in range(self.attempts):
-            self.t.transfer(encode(DATA, self.session, seq, payload))
-            got = decode(self.t.transfer(encode(POLL, self.session, 0)))
-            if got is None or got.kind != STATUS:
-                self.not_status += 1
-                continue
-            if got.session == self.session and got.ack == seq:
-                self.seq = seq
-                self.sent += 1
-                return True
-        return False
-
-
 class PiClient:
     def __init__(self, transport, session: int = 0x5A5A, attempts: int = 5,
-                 messages: MessageSender | None = None, messages_every: int = 0):
+                 messages: Link | None = None, messages_every: int = 0):
         self.t = transport
         self.session = session
         self.seq = 0
@@ -166,6 +141,8 @@ class PiClient:
         self.messages = messages
         self.messages_every = messages_every
         self.asked = 0
+        # ERROR 5 from a busy card, each answered by asking again.
+        self.busy = 0
 
     def _between(self):
         """Before a request: now and then, a message on the same link, as cranium-link would send."""
@@ -184,23 +161,33 @@ class PiClient:
 
     def _answer(self, raw: bytes, seq: int, kind: int) -> Frame | None:
         """The answer to request seq of that kind, or None for anything else (STATUS, damage, another's)."""
-        frame = decode(raw)
+        got = parse(raw)
         # Session and ack are the message link's (pi_frame.h): not the Pi's to check here.
-        if frame is None or frame.seq != seq:
+        if got is None or got.seq != seq:
             return None
-        if frame.kind == ERROR and len(frame.payload) >= 12 and frame.payload[8] == kind:
-            code, state = frame.payload[0], frame.payload[1]
-            generation = struct.unpack_from("<I", frame.payload, 4)[0]
+        if got.type == ERROR and len(got.payload) >= 12 and got.payload[8] == kind:
+            code, state = got.payload[0], got.payload[1]
+            generation = struct.unpack_from("<I", got.payload, 4)[0]
             raise BoardError(code, state, generation)
-        return frame if frame.kind == (kind | ANSWER) else None
+        return got if got.type == (kind | ANSWER) else None
+
+    def _answer_or_lost(self, raw: bytes, seq: int, kind: int) -> Frame | None:
+        """As _answer(), with a busy card's ERROR 5 taken as lost: the piece goes again on its own."""
+        try:
+            return self._answer(raw, seq, kind)
+        except BoardError as e:
+            if not e.busy:
+                raise
+            self.busy += 1
+            return None
 
     def request(self, kind: int, payload: bytes = b"") -> Frame:
         """Send a request, then POLL for its answer, and the request again on anything else."""
         self._between()
         for _ in range(self.attempts):
             seq = self._next_seq()
-            self._xfer(encode(kind, self.session, seq, payload))
-            answer = self._answer(self._xfer(encode(POLL, self.session, 0)), seq, kind)
+            self._xfer(frame(kind, self.session, seq, payload))
+            answer = self._answer_or_lost(self._xfer(frame(POLL, self.session, 0)), seq, kind)
             if answer is not None:
                 return answer
             self.retries += 1
@@ -257,14 +244,14 @@ class PiClient:
             if i < len(pieces):
                 seq = self._next_seq()
                 off, n = pieces[i]
-                mosi = encode(READ, self.session, seq, struct.pack("<IIHH", block, off, n, 0))
+                mosi = frame(READ, self.session, seq, struct.pack("<IIHH", block, off, n, 0))
                 current = (seq, off, n)
             else:
-                mosi = encode(POLL, self.session, 0)
+                mosi = frame(POLL, self.session, 0)
                 current = None
             raw = self._xfer(mosi)
             if pending is not None:
-                answer = self._answer(raw, pending[0], READ)
+                answer = self._answer_or_lost(raw, pending[0], READ)
                 if answer is None:
                     # Damaged on the way: fetch that piece again on its own, then go on.
                     self.retries += 1
@@ -341,9 +328,12 @@ def main(argv=None) -> int:
     parser.add_argument("--flip-every", type=int, default=0, help="damage one transfer in this many")
     parser.add_argument("--messages-every", type=int, default=0,
                         help="send a message on the same link before every Nth request")
+    parser.add_argument("--busy-every", type=int, default=0,
+                        help="the board's card is busy for every Nth request (the harness's --busy-every)")
     args = parser.parse_args(argv)
-    transport = HarnessTransport(Path(args.harness), Path(args.card), args.flip_every)
-    messages = MessageSender(transport)
+    transport = HarnessTransport(Path(args.harness), Path(args.card), args.flip_every,
+                                 ("--busy-every", str(args.busy_every)) if args.busy_every else ())
+    messages = message_link(transport)
     try:
         image, stats = take_update(PiClient(transport, messages=messages, messages_every=args.messages_every),
                                    Path(args.image).read_bytes(), args.version)
@@ -351,7 +341,7 @@ def main(argv=None) -> int:
         board = transport.close()
     Path(args.out).write_bytes(image)
     print(f"took {stats['blocks']} of {stats['of']} blocks ({stats['how']}) in {stats['transfers']} transfers, "
-          f"{stats['retries']} again, {messages.sent} messages beside them; now {stats['version']}, "
+          f"{stats['retries']} again, {messages.stats['sent']} messages beside them; now {stats['version']}, "
           f"SHA-256 {hashlib.sha256(image).hexdigest()}; board: {board.strip()}")
     return 0
 

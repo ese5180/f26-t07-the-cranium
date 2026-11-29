@@ -323,9 +323,44 @@ static int slot_of(const cJSON *item, bool null_allowed)
 	return item->valuestring[0];
 }
 
+/*
+ * {"t":"os" at the start, with or without spaces around the colon (his collector writes its messages
+ * with separators=(",", ":"), json.dumps() without them puts a space after it), and then a comma,
+ * a space or the end of the object.
+ */
+static bool starts_as_status(const uint8_t *text, size_t length)
+{
+	static const char type[] = "\"" PI_OS_STATUS_TYPE "\"";
+	size_t at = 0;
+
+	if (length < 1 || text[at++] != '{') {
+		return false;
+	}
+	while (at < length && text[at] == ' ') {
+		at++;
+	}
+	if (length - at < 3 || memcmp(text + at, "\"t\"", 3) != 0) {
+		return false;
+	}
+	at += 3;
+	while (at < length && text[at] == ' ') {
+		at++;
+	}
+	if (at >= length || text[at++] != ':') {
+		return false;
+	}
+	while (at < length && text[at] == ' ') {
+		at++;
+	}
+	if (length - at < sizeof(type) - 1 || memcmp(text + at, type, sizeof(type) - 1) != 0) {
+		return false;
+	}
+	at += sizeof(type) - 1;
+	return at < length && (text[at] == ',' || text[at] == ' ' || text[at] == '}');
+}
+
 bool pi_os_status_parse(const uint8_t *text, size_t length, struct pi_os_status *out)
 {
-	static const char start[] = "{\"t\":\"" PI_OS_STATUS_TYPE "\"";
 	cJSON *doc;
 	const char *end = NULL;
 	const cJSON *version;
@@ -336,7 +371,7 @@ bool pi_os_status_parse(const uint8_t *text, size_t length, struct pi_os_status 
 	bool trial;
 
 	/* Only the Pi's status is parsed: it starts as the Pi's messages do, with its type. */
-	if (length < sizeof(start) - 1 || memcmp(text, start, sizeof(start) - 1) != 0) {
+	if (!starts_as_status(text, length)) {
 		return false;
 	}
 	doc = cJSON_ParseWithLengthOpts((const char *)text, length, &end, false);
