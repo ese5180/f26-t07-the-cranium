@@ -298,11 +298,11 @@ nRF7002 DK, application image, measured with `tools/memory_budget.py` on builds 
 
 | Build | Flash free | RAM free | Floors (flash / RAM) |
 | --- | ---: | ---: | --- |
-| default (no relay) | 38,178 | 932 | 37,888 / 900, unchanged; the same as main's |
-| BLE relay (`--cmake-arg -DSB_EXTRA_CONF_FILE=ble_relay_sysbuild.conf`) | 24,106 | 916 | 24,064 / 900, new |
+| default (no relay) | 38,146 | 932 | 37,888 / 900, unchanged; the same as main's (1.19.4) |
+| BLE relay (`--cmake-arg -DSB_EXTRA_CONF_FILE=ble_relay_sysbuild.conf`) | 24,082 | 916 | 24,064 / 900, new |
 
-The relay takes **14,072 bytes of flash and 2,576 bytes of RAM**; 496 bytes of the flash are the pairing, the
-exact endpoint and the offer's name and passkey (2026-11-28). The relay build is 42 bytes over its flash floor. The default build has none of the relay's code; it has 932 bytes of RAM free,
+The relay takes **14,064 bytes of flash and 2,576 bytes of RAM**; 496 bytes of the flash are the pairing, the
+exact endpoint and the offer's name and passkey (2026-11-28). The relay build is 18 bytes over its flash floor (on main 1.19.4, whose longer HELP takes 24 of it). The default build has none of the relay's code; it has 932 bytes of RAM free,
 so the relay cannot simply be switched on there: it is opt-in, and its build gives it 2,560 of the 4,096 bytes
 that `bt_ota.conf` adds to the kernel heap for Bluetooth (`CONFIG_HEAP_MEM_POOL_SIZE` 44,240 down to 41,680).
 That leaves the application 916 bytes of RAM free, about what the default build keeps; a larger cut would only
