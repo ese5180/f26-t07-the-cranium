@@ -45,7 +45,7 @@
 
 import { isDeepStrictEqual } from 'node:util';
 
-import { CRASH_FRAMES_MAX, crashText, sameCrash } from './crash.mjs';
+import { CRASH_FRAMES_MAX, CRASH_LOST_MAX, crashText, sameCrash } from './crash.mjs';
 import { BOARD_NAME, readReported } from './shadow.mjs';
 import { isThing, parseJobId, strictVersion } from './validate.mjs';
 
@@ -114,9 +114,12 @@ const FIELDS = Object.freeze({
   pc: (value) => typeof value === 'string' && FAULT_PC.test(value),
   frame: (value) => typeof value === 'string' && FAULT_FRAME.test(value),
   // From firmware 1.22.0, the rest of the board's own crash record (lib/crash.mjs): the registers, the
-  // return addresses found on the stack, and the boot that crashed.
+  // return addresses found on the stack, the boot that crashed, and how many later crashes were lost
+  // while it waited to be sent.
   lr: (value) => typeof value === 'string' && FAULT_PC.test(value),
   sp: (value) => typeof value === 'string' && FAULT_PC.test(value),
+  // The xPSR as stacked: its IPSR bits say which interrupt was running, 0 for a thread.
+  psr: (value) => typeof value === 'string' && FAULT_PC.test(value),
   cfsr: (value) => typeof value === 'string' && FAULT_PC.test(value),
   far: (value) => typeof value === 'string' && FAULT_PC.test(value),
   frames: (value) =>
@@ -124,6 +127,7 @@ const FIELDS = Object.freeze({
     value.length <= CRASH_FRAMES_MAX &&
     value.every((frame) => typeof frame === 'string' && FAULT_PC.test(frame)),
   boot: int(0, 2 ** 32),
+  lost: int(1, CRASH_LOST_MAX),
 });
 
 /** An own property of a plain object, or undefined. */
@@ -354,10 +358,10 @@ export function changesBetween(previousReported, currentReported) {
   // every connection, so it is news only when it is another crash than the one before.
   const crash = now.crash ?? null;
   if (crash !== null && !sameCrash(before.crash ?? null, crash)) {
-    const { boot, version, reason, pc, lr, sp, cfsr, far, frames } = crash;
-    changes.push(
-      change('restart', 'fault', crashText(crash), { boot, version, reason, pc, lr, sp, cfsr, far, frames }, 'warn')
-    );
+    const { boot, version, reason, pc, lr, sp, psr, cfsr, far, frames, lost } = crash;
+    const fields = { boot, version, reason, pc, lr, sp, psr, cfsr, far, frames };
+    if (lost > 0) fields.lost = lost;
+    changes.push(change('restart', 'fault', crashText(crash), fields, 'warn'));
   }
 
   if (now.fw !== null && before.fw?.version !== now.fw.version) {
