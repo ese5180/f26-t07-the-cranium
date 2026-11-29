@@ -239,7 +239,7 @@ enum pi_os_result {
 	PI_OS_RESULT_COUNT,
 };
 
-/* What the board keeps of the reason a Pi gives with a result: printable ASCII, no " or \. */
+/* What the board keeps of the reason a Pi gives with a result: pi_os_clean_text()'s, cut on a character. */
 #define PI_OS_REASON_MAX 32u
 
 /*
@@ -301,8 +301,10 @@ void pi_file_header_seal(uint8_t raw[PI_SECTOR_SIZE]);
 const char *pi_os_result_name(uint8_t result);
 
 /*
- * The Pi's text, made safe for JSON and for the console, in place: every byte up to the first zero
- * that is not printable ASCII, and every " and \, becomes '?'.
+ * The Pi's text, made safe for JSON and for the console, in place, up to the first zero (or size):
+ * #58's pi_rx_clean_text() first, so control characters and bytes that are not valid UTF-8 become
+ * '?' and valid UTF-8 stays as it is, as in the Pi's messages; then every " and \ becomes '?' as
+ * well, for the JSON reports. Cutting it shorter is the caller's, with pi_rx_text_cut().
  */
 void pi_os_clean_text(char *text, size_t size);
 

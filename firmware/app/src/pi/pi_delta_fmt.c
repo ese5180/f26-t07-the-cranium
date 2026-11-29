@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "pi_frame.h"
+#include "pi_rx.h"
 
 static const char *const reasons[PI_ERR_COUNT] = {
 	[PI_OK] = "ok",
@@ -320,10 +321,14 @@ const char *pi_os_result_name(uint8_t result)
 
 void pi_os_clean_text(char *text, size_t size)
 {
-	for (size_t i = 0; i < size && text[i] != '\0'; i++) {
-		unsigned char c = (unsigned char)text[i];
+	size_t length = 0;
 
-		if (c < 0x20 || c > 0x7e || c == '"' || c == '\\') {
+	while (length < size && text[length] != '\0') {
+		length++;
+	}
+	pi_rx_clean_text((uint8_t *)text, length);
+	for (size_t i = 0; i < length; i++) {
+		if (text[i] == '"' || text[i] == '\\') {
 			text[i] = '?';
 		}
 	}
