@@ -149,7 +149,12 @@ object SerialRules {
         hint = "$PASSWORD_MIN to $PASSWORD_MAX characters; open networks are not allowed. Cleared as soon as it is sent.",
     )
     val SECURITY_FIELD = Field("security", "Security", choices = listOf("WPA2_PSK", "WPA2_PSK_SHA256", "WPA3_SAE"))
-    val SECTION_FIELD = Field("section", "Section", optional = true, choices = listOf("", "device", "wifi", "cloud", "certs", "update"))
+    // The firmware's status_sections, in its order. 'bluetooth' is there on a board with its own passkey: every nRF7002 DK
+    // since offline mode (1.19.0), though HELP names it only from 1.19.4.
+    val SECTION_FIELD = Field(
+        "section", "Section", optional = true,
+        choices = listOf("", "device", "wifi", "cloud", "certs", "bluetooth", "update"),
+    )
     val HOST_FIELD = Field(
         "host", "Server", rule = Rule.HOST,
         hint = "The AWS IoT endpoint, such as xxxxxxxxxxxxxx-ats.iot.us-east-1.amazonaws.com. The download prefix stays as it is.",

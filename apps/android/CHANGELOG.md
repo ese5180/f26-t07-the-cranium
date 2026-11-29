@@ -4,6 +4,12 @@ One entry per version, newest first. The version is `craniumVersionName` in `app
 `craniumVersionCode` counts the versions); each is tagged `android-v<version>` on its commit. The two phone apps keep the
 same numbers for the same features. The first paragraph of an entry is what the console's Apps page shows.
 
+## 0.9.13
+
+The classic screens' Serial console offers STATUS's Bluetooth section in its form, between certs and update, as firmware 1.19.4 lists it: device, wifi, cloud, certs, bluetooth and update. Before, the form offered only the other five, and the Bluetooth section could only be typed. (versionCode 50)
+
+`core/Serial.kt`: `SECTION_FIELD` takes `bluetooth`. Test: `SerialRulesTest` reads `status_sections` in `firmware/app/src/console_cmd.c` and checks the form's sections against it, in its order (#385, the app's side of #327).
+
 ## 0.9.10
 
 Board setup and the Serial console with two DKs on the phone's USB cable (a hub): the app now asks which board on every connect, listing the J-Links by product name and serial number, Board setup's second port included. Before, it always took the J-Link Android numbered first, so setting up board B could write the golden image, seal or firmware to board A, and after a replug the next connect could go to the other board. While the page has a port of one board open, another board is refused as busy. The classic screens' Serial console asks the same way, and its "Try the other port" stays on the board that was open. With one board, nothing changed: Android asks once if the app may use it. (versionCode 47)
