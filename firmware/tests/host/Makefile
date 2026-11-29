@@ -379,7 +379,7 @@ $(BUILD)/bt_ota_relay_tests: test_bt_ota_relay.c test_bt_ota_passkey.c test_bt_o
 $(BUILD)/console_bt_offline_relay_tests: test_console_bt_offline_relay.c test_console_bt_offline.c $(CONSOLE_SOURCES) \
 		$(SRC)/policy/bt_passkey_policy.c $(BUILD)/base64.o $(CONSOLE_HEADERS)
 	$(CC) $(CFLAGS) $(WARNINGS) $(CONSOLE_DEFINES) $(PASSKEY_DEFINES) -DCONFIG_APP_BT_OFFLINE=1 -DCONFIG_APP_BLE_RELAY=1 \
-		-o $@ $(filter-out test_console_bt_offline.c %.h,$^)
+		-o $@ $(filter-out test_console_bt_offline.c %.h $(SRC)/console_cmd.c,$^)
 
 .PHONY: mutants
 mutants:
