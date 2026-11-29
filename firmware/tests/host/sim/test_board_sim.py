@@ -620,6 +620,25 @@ class TestProtocol(Scenario):
         self.assertEqual(self.error('{"cmd":"run","seconds":-1}'), "argument")
 
 
+class TestStandInPi(unittest.TestCase):
+    """The stand-in packs frames as the Pi does, when the firmware under test has pi/cranium_link.py."""
+
+    def test_the_stand_in_packs_frames_as_the_pi_does(self):
+        import importlib.util
+
+        from stand_in_pi import DATA, FILE_READ, POLL
+
+        root = os.path.join(os.path.dirname(os.path.abspath(VERSION_FILE)), "..", "..")
+        path = os.path.join(root, "pi", "cranium_link.py")
+        if not os.path.exists(path):
+            self.skipTest("this firmware has no pi/cranium_link.py")
+        spec = importlib.util.spec_from_file_location("cranium_link", path)
+        pi = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(pi)
+        for kind, payload in ((DATA, b'{"t":"hb"}'), (POLL, b""), (FILE_READ, bytes(range(40)))):
+            self.assertEqual(encode(kind, 7, 9, payload, ack=3), pi.encode(pi.Frame(kind, 7, 9, 3, payload)))
+
+
 if __name__ == "__main__":
     if not os.access(BOARD_SIM, os.X_OK):
         sys.exit(f"{BOARD_SIM} is not built: make -C firmware/tests/host build/board_sim")
