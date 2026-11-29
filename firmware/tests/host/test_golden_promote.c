@@ -344,6 +344,12 @@ bool cloud_is_connected(void)
 	return fake.cloud_up;
 }
 
+/* Over Wi-Fi: ota.c confirms a trial only on a connection that is not relayed over Bluetooth. */
+bool cloud_is_relayed(void)
+{
+	return false;
+}
+
 int cloud_jobs_request_next(void)
 {
 	if (!fake.cloud_up) {
