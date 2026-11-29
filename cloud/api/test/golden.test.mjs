@@ -488,6 +488,8 @@ test('a board at work on a promotion before a repeated revoke is named even when
     false
   );
   assert.deepEqual(logs.filter((line) => line.event === 'cancel_unconfirmed').at(-1).taken, [THING]);
+  // The first cancel landed while the second revocation ran, so only `before` still names the board.
+  assert.equal(fake.execution(id, THING).get().status, 'CANCELED');
 });
 
 test('a promotion a board takes while it is being made, as its release is revoked, is not said to be stopped (#345)', async () => {

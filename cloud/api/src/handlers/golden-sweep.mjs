@@ -18,9 +18,11 @@
  * release (up to firmware 1.19.4 it hands the record to its bootloader as it takes the job; from 1.19.5
  * it looks at the job once more first, issue #345). So after each cancel the job's executions are read,
  * and a promotion that a board took (lib/golden.mjs boardsThatTook) is not counted as cancelled: it is
- * `unconfirmed`, and logged at error level with the boards (`golden_sweep_cancel_unconfirmed`). So is one
- * whose executions cannot be read after the cancel. The next run does not look at it again: it is
- * CANCELED by then, and whether a board sealed it is in that board's own report (Device.golden).
+ * `unconfirmed`, and logged at warn level with the boards (`golden_sweep_cancel_unconfirmed`): such a
+ * board may seal it. So is one whose executions cannot be read after the cancel. A board that has sealed
+ * it already is logged at error level (`golden_sweep_promotion_sealed`, below). The next run does not look
+ * at it again: it is CANCELED by then, and whether a board sealed it is in that board's own report
+ * (Device.golden).
  *
  * One run lists the jobs once. Only the gold-* jobs that are still open (IN_PROGRESS, SCHEDULED) are
  * looked at: the console cancels a promotion only with force, which ends its boards' executions too, so a
@@ -58,22 +60,23 @@ export function createGoldenSweep({ aws, log }) {
    *
    * A board that SUCCEEDED has sealed the release already. The sweep cannot tell whether that was before
    * or after the revocation, but it only sees promotions that the revocation missed, so most likely after:
-   * a board seals about 10 s after it takes the job, and the sweep comes up to a minute later. No cancel
-   * undoes that and the board is not at work on the job any more, so the promotion still counts as
-   * cancelled, but such a board is named at warn level (`golden_sweep_promotion_sealed`): its golden image
-   * may be the revoked release.
+   * a board seals about 10 s (firmware 1.19.4) or 20 s (1.19.5, after its last look) after it takes the job,
+   * and the sweep comes up to a minute later. No cancel undoes that and the board is not at work on the job
+   * any more, so the promotion still counts as cancelled, but such a board is named at error level
+   * (`golden_sweep_promotion_sealed`): its golden image may be the revoked release. A board that only took
+   * the promotion may still not seal it, so it is named at warn level (`golden_sweep_cancel_unconfirmed`).
    */
   async function boardsOf(jobId) {
     let executions;
     try {
       executions = await aws.listJobExecutionsForJob(jobId);
     } catch (error) {
-      log({ level: 'error', event: 'golden_sweep_cancel_unconfirmed', promotion: jobId, error: message(error) });
+      log({ level: 'warn', event: 'golden_sweep_cancel_unconfirmed', promotion: jobId, error: message(error) });
       return null;
     }
     const taken = boardsThatTook(executions, { ownCancel: true });
     if (taken.length > 0) {
-      log({ level: 'error', event: 'golden_sweep_cancel_unconfirmed', promotion: jobId, taken });
+      log({ level: 'warn', event: 'golden_sweep_cancel_unconfirmed', promotion: jobId, taken });
     }
     const sealed = executions
       .filter((execution) => execution.status === 'SUCCEEDED')
@@ -81,7 +84,7 @@ export function createGoldenSweep({ aws, log }) {
       .sort();
     if (sealed.length > 0) {
       log({
-        level: 'warn',
+        level: 'error',
         event: 'golden_sweep_promotion_sealed',
         promotion: jobId,
         sealed,
