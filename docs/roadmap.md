@@ -86,7 +86,7 @@ after it on `main` are merged and not deployed yet ([`versions.md`](versions.md)
 
 Open pull requests, in review; none of it is on `main` yet.
 
-- **The board simulator** (#370, which replaced #335): the real firmware on a simulated nRF7002 DK, headless and in the console.
+- **The board simulator** (#379, which replaced #370 and #335): the real firmware on a simulated nRF7002 DK, headless and in the console.
 - **Raspberry Pi updates, the board's side** (drafts #321, #322 and #323): the nRF7002 DK passes on only the changed blocks
   of a Pi image (firmware 1.20.0), sends each track the Pi plays as a play (1.20.1), and Demetrius's tryboot design
   (1.20.2), on top of his Pi link over SPI (#58), which is open for review.
