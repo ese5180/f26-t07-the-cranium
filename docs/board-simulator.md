@@ -18,13 +18,13 @@ Simulated, in `firmware/tests/host/sim/`:
 
 | Part | How |
 | --- | --- |
-| Main loop | `sim_board.c` does what `main.c` does around those modules: the 1 s tick, the event queue, the UI state, the buttons, a cloud-up. `main.c` is not compiled in: it starts threads and the network stack. `test_app.c` tests it. |
+| Main loop | `sim_board.c` does what `main.c` does around those modules, in a copy of its own: the 1 s tick, the event queue, the UI state, the buttons (Button 2's factory reset among them), a cloud-up, and the board's side of `cloud.c`'s job flow. `main.c` is not compiled in: it starts threads and the network stack. `test_app.c` tests it, and a change to it gets nothing from a scenario run. |
 | Flash and MCUboot | Both slots as bytes. A trial swap sector by sector, the trailer (magic, `image_ok`), confirm, a revert at the next reset, a swap that resumes after a power cut. The hash TLV is checked; the signature is not. |
 | Golden image | The two external-flash sectors that `golden_promote.c` writes, and the bootloader's answer through the real `golden_promote_decide()`. A record's signature is not checked: the simulated cloud signs with a marker. |
 | Test images | A real MCUboot header, body, protected TLVs (board type 0xa1, layout 0xa2), SHA-256 TLV (`sim_image.c`) |
 | Downloader | Copies the release's bytes into the secondary slot at a set rate, with progress, and fails when the link goes |
 | Wi-Fi and MQTT | Up or down, joined in a second. No `net.c` or `cloud.c`; what the console shows comes from the fake board |
-| Bluetooth | `sim_bt.c`: what `bt_ota.c` and `bt_offline.c` do around the real policy and `bt_passkey.c`. Holding Button 1 opens the window (or says why not), Button 2 or the time closes it, and the protocol's `bluetooth` command is a phone that connects, pairs with a passkey, reads the image list and goes. TF-M's protected storage is one record that a restart and a power cut keep and a factory reset erases. No radio, GATT or MCUmgr: no image comes over Bluetooth, so a window never offers one. |
+| Bluetooth | `sim_bt.c`: what `bt_ota.c` and `bt_offline.c` do around the real policy and `bt_passkey.c`, in copies: neither file is compiled in, so a change to either (Button 1's window, `BT_OFFLINE NEW` refused while a window is open) gets nothing from a scenario run. Holding Button 1 opens the window (or says why not), Button 2 or the time closes it, and the protocol's `bluetooth` command is a phone that connects, pairs with a passkey, reads the image list and goes. TF-M's protected storage is one record that a restart and a power cut keep and a factory reset erases. No radio, GATT or MCUmgr: no image comes over Bluetooth, so a window never offers one. |
 | Cloud | AWS IoT jobs for one thing (queued, in progress, terminal states, forced cancel, notify-next, update acks, signed URLs) and the shadow, plus the console's rules: deploy, revoke, promote golden (`sim_cloud.c`) |
 | Time | Simulated. It moves only when the driver says `run`, so a 300 s trial takes milliseconds. A browser pumps it in real time. |
 
@@ -66,15 +66,15 @@ Error classes: `protocol` (not a JSON object, no or unknown `cmd`), `argument` (
 
 ## Scenarios
 
-`test_board_sim.py`: the update's happy path (download, swap, trial, confirm, SUCCEEDED), rollback when the trial is not confirmed, a power cut during the swap, an image for another board refused, Wi-Fi lost during a download and the update finishing after it, HELP and STATUS on the console, and a revoke during a golden promotion. Bluetooth: HELP names every section STATUS has (#327), the board's own passkey survives a restart and a power cut but not a factory reset, a phone pairs with it in the window and a wrong passkey counts, three wrong ones lock it (also after a restart) and close the window, a board with no passkey of its own shows a new one for each pairing, and the window closes by itself.
+`test_board_sim.py`: the update's happy path (download, swap, trial, confirm, SUCCEEDED), rollback when the trial is not confirmed, a power cut during the swap, an image for another board refused, an image whose hash TLV is wrong refused by the bootloader, a download that is not the release (its SHA-256 differs from the job's, `"tampered":true`) failed by the board's own check before any swap, Wi-Fi lost during a download and the update finishing after it, HELP and STATUS on the console, and a revoke during a golden promotion. Bluetooth: HELP names every section STATUS has (#327), the board's own passkey survives a restart and a power cut but not a factory reset, a phone pairs with it in the window and a wrong passkey counts, three wrong ones lock it (also after a restart) and close the window, a board with no passkey of its own shows a new one for each pairing, and the window closes by itself.
 
-A scenario of a bug that a firmware version fixes is an expected failure on firmware before that version, which the runner reads from the VERSION file of the firmware built in (`make sim` passes it, also with `SIM_SRC`). HELP's STATUS row is one: it names three of the six sections before 1.19.4 (#330).
+A scenario of a bug that a firmware version fixes is an expected failure on firmware before that version, which the runner reads from the VERSION file of the firmware built in (`make sim` passes it, also with `SIM_SRC`). HELP's STATUS row is one: it names three of the six sections before 1.19.4 (#366).
 
-The last one is #328: the console of 2.31.2 cancels only `cranium-*` jobs when a release is revoked, and the simulated cloud does the same (`revoke_cancels_golden` off), so the board seals the revoked release. The test is an expected failure until console 2.31.3 (#329) is merged and the simulated cloud's default follows it. With the rule on, the same scenario passes.
+The simulated cloud follows main's console: since 2.31.3 (#329) a revoke cancels the release's open golden promotions as well as its deployments, so a revoke during a promotion stops it (#328). The rule of console 2.31.2, which cancelled only `cranium-*` jobs so that the board sealed the revoked release, is still there as `{"cmd":"cloud","op":"rules","revoke_cancels_golden":false}`, and a scenario shows the bug with it.
 
 ## Another branch's firmware
 
-While no board can be connected, a run of the scenarios on a firmware pull request's own sources counts as its board test for merging into main; a test on a real board is still needed before it is deployed. With the pull request's worktree:
+While no board can be connected, a run of the scenarios on a firmware pull request's own sources counts as its board test for merging into main, for a change in the files the simulator compiles: the `firmware/app` files in `board-sim.json`'s `sources`. `main.c`, `bt/bt_ota.c`, `bt/bt_offline.c`, `cloud/cloud.c`, `cloud/command.c`, `net.c` and `stuck.c` are not among them (`sim_board.c` and `sim_bt.c` do what they do in copies of their own), so a change to one of those gets nothing from this run and still needs a board. A test on a real board is still needed before anything is deployed. With the pull request's worktree:
 
 ```
 make -C firmware/tests/host sim SIM_SRC=~/cranium-work/<worktree>
@@ -82,7 +82,7 @@ make -C firmware/tests/host sim SIM_SRC=~/cranium-work/<worktree>
 
 builds `build/<worktree>/board_sim` from that checkout's `firmware/app` (its update manager, golden code, console and the rest), with this checkout's stubs, fakes and simulator, and runs the scenarios on it. `make -C firmware/tests/host SIM_SRC=<root>` runs the host tests on it the same way. A branch that adds a module the simulator does not compile, or calls something its fakes do not have, fails to build: the simulator gets it first.
 
-The console is built with the board's Bluetooth options, so a change to HELP, STATUS or the passkey commands shows here: #330's firmware (HELP lists STATUS's six sections) passes the HELP scenario, which fails on 1.19.3.
+The console is built with the board's Bluetooth options, so a change to HELP, STATUS or the passkey commands shows here: #366's firmware (HELP lists STATUS's six sections) passes the HELP scenario, which fails on 1.19.3.
 
 ## The Pi link
 
