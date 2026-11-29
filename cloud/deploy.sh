@@ -49,6 +49,9 @@ DEPLOY_DIR="$CLOUD_DIR/.deploy"
 SIGNING_KEY_FILE="$REPO_DIR/firmware/keys/fw_signing_pub.pem"
 # The changelogs, as a pathspec: it matches the seven of RELEASE_CHANGELOGS in web/build-versions.mjs.
 CHANGELOGS='*CHANGELOG*.md'
+# What this script writes from the commit for the package (web/build-history.mjs and web/build-versions.mjs).
+GENERATED=(cloud/web/src/site/assets/history.json cloud/web/src/site/assets/versions.json cloud/api/src/versions.json
+  cloud/web/src/site/assets/release-notes.json)
 # git takes more than the checkout from the environment: where the repository is (a GIT_DIR or GIT_WORK_TREE that a
 # hook sets) and more config (GIT_CONFIG_COUNT). And a replace ref or a grafts file makes one commit stand in for
 # another, so that a commit on neither branch looks like one of prod and main. None of them is used here: the grafts
@@ -171,13 +174,33 @@ changed_bytes() {
 
 # prod_changes: what check_prod refuses, one per line. What source_changes lists, and anything else in cloud/ that
 # is not as committed, by git status, by its bytes and by its index entry: deploy.sh itself, and the scripts that
-# write the JSON that is packaged.
+# write the JSON that is packaged. And the ignored files in cloud/ (ignored_files).
 prod_changes() {
   {
     git --no-optional-locks -C "$REPO_DIR" status --porcelain --untracked-files=all -- \
       cloud firmware/keys "$CHANGELOGS" && source_changes && changed_bytes cloud firmware/keys "$CHANGELOGS" &&
-      index_changes
+      index_changes && ignored_files
   } | sort -u
+}
+
+# ignored_files: the ignored files in cloud/, one per line, apart from cloud/.deploy/ and the JSON this script writes
+# (GENERATED), each a file. Not only what is packaged counts: the tests run every test file node --test finds, with
+# the deploy's AWS profile in their environment, and the root .gitignore hides cloud/api/build/x.test.mjs, say.
+ignored_files() {
+  local listing path
+  listing="$(git --no-optional-locks -C "$REPO_DIR" ls-files --others --ignored --exclude-standard --directory \
+    -- cloud)" || return 1
+  for path in cloud/.deploy/ "${GENERATED[@]}"; do listing="$(grep -vxF -- "$path" <<< "$listing" || true)"; done
+  [ -z "$listing" ] || printf '%s\n' "$listing"
+}
+
+# remove_generated: removes the JSON this script writes, or stops. It is in no check, as it is written from the commit,
+# and a failure to write a file leaves none, so that its page says it has none. So one left from an earlier run or put
+# there by hand goes first, and so does a folder in the place of one: it would hold files that no check sees (a test,
+# say), and it stops build-versions.mjs before it removes the others.
+remove_generated() {
+  (cd "$REPO_DIR" && rm -rf "${GENERATED[@]}") ||
+    die "could not remove the JSON files this script writes, so $DEPLOYED_SO_FAR"
 }
 
 # index_changes: the files in cloud/, firmware/keys/ or a changelog whose index entry is not the commit's, one per
@@ -667,7 +690,7 @@ check_prod() {
   changed="$(prod_changes)" || die "git could not say what has changed in this checkout, so nothing was deployed"
   [ -z "$changed" ] ||
     die "cloud/, firmware/keys/ or a changelog has files that are not committed, so nothing was deployed" \
-      "Changed, new, or ignored but packaged:" "$changed" "Deploy a clean checkout of prod."
+      "Changed, new, or ignored:" "$changed" "Deploy a clean checkout of prod."
   PROD_CHECKED="$head"
   echo "Deploying ${head:0:8}, which is on prod and main."
 }
@@ -721,6 +744,7 @@ main() {
 
   check_tools
   check_sources
+  remove_generated
   check_prod
   # The link to a board in Memfault: from the arguments, else the environment or ~/.cranium/memfault.json.
   if [ "$slugs_given" = no ]; then
@@ -827,6 +851,7 @@ main() {
   fi
   echo "Built from commit $commit ($tree)"
   still_checked "$commit"
+  remove_generated
   # What the console's History page shows. It goes into the package, and without it the
   # page says that there is none: not a reason to stop a deployment.
   node "$CLOUD_DIR/web/build-history.mjs" --repo "$REPO_DIR" --commit "$commit" --tree "$tree" \
