@@ -473,14 +473,16 @@ def built_and_tested(sha: str, state, description: str) -> bool:
     as local-ci works them out (changed_files: from the merge base with origin/main to the commit); for a
     rebase-merged head that is still its fork point. A head merged with a merge commit is in main's history,
     so its merge base is itself. A red from it is judged from main as it was before that merge (the first
-    parent of the first commit on main's first-parent line after it), as its run before the merge compared
-    it with that. A green from it needs a run of every job: a run on it after the merge compared it with
-    itself and ran scan and lint alone, and its status does not say when it ran. A run on a commit of main
-    itself had no changes (that way its merge base is itself again), so it ran scan and lint alone; one on a
-    branch of docs, tools or tests alone built or tested only part of it. A red counts when its run built
-    the firmware or ran its tests, since either can fail on this firmware/, and a red status that does not
-    say which run it was (its description is cut at 140 characters, or it is local-ci's "the run changed
-    files" error) counts as well, so that a failure is never left out."""
+    parent of the first commit on main's first-parent line that has it in its history), as its run before the
+    merge compared it with that. That merge has the head as a parent when the head was the merged branch's
+    tip, and has it further back when the head came in through another branch's merge (a stacked pull
+    request) or was an earlier commit of the merged branch. A green from it needs a run of every job: a run
+    on it after the merge compared it with itself and ran scan and lint alone, and its status does not say
+    when it ran. A run on a commit of main itself had no changes (that way its merge base is itself again),
+    so it ran scan and lint alone; one on a branch of docs, tools or tests alone built or tested only part of
+    it. A red counts when its run built the firmware or ran its tests, since either can fail on this
+    firmware/, and a red status that does not say which run it was (its description is cut at 140 characters,
+    or it is local-ci's "the run changed files" error) counts as well, so that a failure is never left out."""
     if "(all, " in description:
         return True
     if state != "success" and "(changed, " not in description:
@@ -492,9 +494,13 @@ def built_and_tested(sha: str, state, description: str) -> bool:
         # so a green from it needs a run of every job; a red is judged from main as it was before the merge.
         if state == "success":
             return False
-        later = git("rev-list", "--first-parent", "--ancestry-path", "--reverse",
-                    f"{sha}..origin/main").stdout.split()
-        base = git("merge-base", f"{later[0]}^1", sha).stdout.strip() if later else ""
+        # The merge that brought it into main: the first commit on main's first-parent line after it that has
+        # it in its history. --first-parent with --ancestry-path would follow first parents alone, and find
+        # that merge only when the commit is one of its parents.
+        line = git("rev-list", "--first-parent", "--reverse", f"{sha}..origin/main").stdout.split()
+        holding = set(git("rev-list", "--ancestry-path", f"{sha}..origin/main").stdout.split())
+        merged = next((commit for commit in line if commit in holding), None)
+        base = git("merge-base", f"{merged}^1", sha).stdout.strip() if merged else ""
     if not base:
         return False
 

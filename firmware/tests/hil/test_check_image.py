@@ -471,22 +471,31 @@ class CiTest(unittest.TestCase):
                                                               "failed: host-tests; 4 passed (changed, 3:00, macos)"),
                                  code)
 
-    def history(self, merge_base, later, fork=None, changed_from=None):
-        """A git for built_and_tested: merge-base origin/main gives merge_base, rev-list gives later (main's
-        first-parent line after the commit, oldest first), merge-base <later[0]>^1 gives fork, and git diff
-        --quiet says changed (1) only from changed_from."""
+    def history(self, merge_base, later, fork=None, changed_from=None, holding=None, merged=None):
+        """A git for built_and_tested: merge-base origin/main gives merge_base, rev-list --first-parent gives
+        later (main's first-parent line after the commit, oldest first), rev-list --ancestry-path gives
+        holding (the commits after it that have it in their history; later by default), merge-base
+        <merged>^1 gives fork (merged is later[0] by default), and git diff --quiet says changed (1) only
+        from changed_from."""
         calls = []
+        holding = later if holding is None else holding
+        merged = merged or (later[0] if later else None)
+
+        def listing(commits):
+            return subprocess.CompletedProcess([], 0, stdout="".join(c + "\n" for c in commits), stderr="")
 
         def git(*args, timeout=30):
             calls.append(args)
             if args[0] == "merge-base" and args[1] == "origin/main":
                 return subprocess.CompletedProcess(args, 0, stdout=merge_base + "\n", stderr="")
+            if args[:2] == ("rev-list", "--first-parent"):
+                self.assertEqual(args, ("rev-list", "--first-parent", "--reverse", f"{self.HEAD}..origin/main"))
+                return listing(later)
             if args[0] == "rev-list":
-                self.assertEqual(args, ("rev-list", "--first-parent", "--ancestry-path", "--reverse",
-                                        f"{self.HEAD}..origin/main"))
-                return subprocess.CompletedProcess(args, 0, stdout="".join(c + "\n" for c in later), stderr="")
+                self.assertEqual(args, ("rev-list", "--ancestry-path", f"{self.HEAD}..origin/main"))
+                return listing(reversed(holding))
             if args[0] == "merge-base":
-                self.assertEqual(args, ("merge-base", later[0] + "^1", self.HEAD))
+                self.assertEqual(args, ("merge-base", merged + "^1", self.HEAD))
                 return subprocess.CompletedProcess(args, 0, stdout=fork + "\n", stderr="")
             self.assertEqual(args[:2], ("diff", "--quiet"))
             return subprocess.CompletedProcess(args, 1 if args[2] == changed_from else 0, stdout="", stderr="")
@@ -500,9 +509,12 @@ class CiTest(unittest.TestCase):
         merge, after, fork = "f" * 40, "d" * 40, "9" * 40
         green = "7 passed (changed, 5:01, macos)"
         red = "failed: host-tests; 4 passed (changed, 3:00, macos)"
+        error = "could not run here: host-tests; 4 passed (changed, 3:00, macos)"
         git, calls = self.history(self.HEAD, [merge, after], fork=fork, changed_from=fork)
         with mock.patch.object(check_image, "git", git):
             self.assertTrue(check_image.built_and_tested(self.HEAD, "failure", red))
+            # An error is a red too: only a green from such a head needs a run of every job.
+            self.assertTrue(check_image.built_and_tested(self.HEAD, "error", error))
         self.assertIn(("merge-base", merge + "^1", self.HEAD), calls)
         diffs = [args for args in calls if args[0] == "diff"]
         self.assertTrue(diffs and all(args[2:4] == (fork, self.HEAD) for args in diffs))
@@ -523,6 +535,82 @@ class CiTest(unittest.TestCase):
             self.assertFalse(check_image.built_and_tested(self.HEAD, "success", green))
             self.assertFalse(check_image.built_and_tested(self.HEAD, "failure", red))
         self.assertFalse([args for args in calls if args[0] == "diff"])
+
+    def test_a_head_that_came_in_through_another_branchs_merge_is_judged_from_main_before_it(self):
+        # A stacked pull request (the head merged into another branch, and that branch into main), or an earlier
+        # commit of a merged branch: the merge into main does not have the head as a parent. It is the first
+        # commit on main's first-parent line that has the head in its history, not that line's first commit.
+        before, merge, after = "1" * 40, "f" * 40, "d" * 40
+        into_other, other_tip, fork = "2" * 40, "3" * 40, "9" * 40
+        red = "failed: host-tests; 4 passed (changed, 3:00, macos)"
+        error = "could not run here: firmware-default; 4 passed (changed, 9:00, macos)"
+        green = "7 passed (changed, 5:01, macos)"
+        git, calls = self.history(self.HEAD, [before, merge, after], fork=fork, changed_from=fork,
+                                  holding=[into_other, other_tip, merge, after], merged=merge)
+        with mock.patch.object(check_image, "git", git):
+            self.assertTrue(check_image.built_and_tested(self.HEAD, "failure", red))
+            self.assertTrue(check_image.built_and_tested(self.HEAD, "error", error))
+            self.assertFalse(check_image.built_and_tested(self.HEAD, "success", green))
+        self.assertIn(("merge-base", merge + "^1", self.HEAD), calls)
+        self.assertNotIn(("merge-base", before + "^1", self.HEAD), calls)
+        # No commit on the line has it in its history (an --ancestry-path that failed): no merge base, so
+        # nothing to judge by.
+        git, calls = self.history(self.HEAD, [before, merge, after], changed_from=fork, holding=[])
+        with mock.patch.object(check_image, "git", git):
+            self.assertFalse(check_image.built_and_tested(self.HEAD, "failure", red))
+        self.assertFalse([args for args in calls if args[0] in ("diff", "merge-base") and args[1] != "origin/main"])
+
+    def test_the_merge_into_main_is_found_in_a_real_history(self):
+        # Real git: main forks, a branch x (firmware and its tests) goes into branch y with a merge commit,
+        # and y into main with another. Main also moves on before and after. Both of x's commits came in
+        # through y's merge into main, so their reds are judged from main before it, and its first parent
+        # had neither change; main's own commits and its tip still have no changes.
+        if not shutil.which("git"):
+            self.skipTest("no git")
+        with tempfile.TemporaryDirectory() as folder:
+            repo = Path(folder)
+
+            def run(*args):
+                return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True,
+                                      check=True).stdout.strip()
+
+            def commit(path, text):
+                (repo / path).parent.mkdir(parents=True, exist_ok=True)
+                (repo / path).write_text(text)
+                run("add", path)
+                run("commit", "-q", "-m", f"{path}: {text}")
+                return run("rev-parse", "HEAD")
+
+            run("init", "-q", "-b", "main")
+            run("config", "user.email", "test@example.com")
+            run("config", "user.name", "test")
+            run("config", "commit.gpgsign", "false")
+            commit("docs/a.md", "start")
+            run("checkout", "-q", "-b", "y")
+            commit("docs/y.md", "y1")
+            run("checkout", "-q", "-b", "x")
+            first = commit("firmware/app/src/main.c", "x1")
+            head = commit("firmware/tests/host/test_x.c", "x2")
+            run("checkout", "-q", "main")
+            on_main = commit("docs/b.md", "m1")
+            run("checkout", "-q", "y")
+            run("merge", "-q", "--no-ff", "-m", "x into y", "x")
+            commit("docs/y.md", "y2")
+            run("checkout", "-q", "main")
+            run("merge", "-q", "--no-ff", "-m", "y into main", "y")
+            commit("docs/b.md", "m2")
+            tip = run("rev-parse", "HEAD")
+            run("update-ref", "refs/remotes/origin/main", "main")
+            red = "failed: host-tests; 4 passed (changed, 3:00, macos)"
+            error = "could not run here: host-tests; 4 passed (changed, 3:00, macos)"
+            green = "7 passed (changed, 5:01, macos)"
+            with mock.patch.object(check_image, "REPO", repo):
+                for sha in (head, first):
+                    self.assertTrue(check_image.built_and_tested(sha, "failure", red), sha)
+                    self.assertTrue(check_image.built_and_tested(sha, "error", error), sha)
+                    self.assertFalse(check_image.built_and_tested(sha, "success", green), sha)
+                for sha in (on_main, tip):
+                    self.assertFalse(check_image.built_and_tested(sha, "failure", red), sha)
 
     def test_the_firmware_paths_are_the_ones_local_ci_builds_and_tests_for(self):
         script = REPO / "scripts/ci/local-ci.sh"
