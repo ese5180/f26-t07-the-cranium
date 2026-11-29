@@ -226,12 +226,16 @@ relay: with no cloud there is no other passkey a phone could know.
   pairings end the offer until the next one.
 - The relay is advertised under the name of the passkey stored when it is offered (`Cranium-` and its four hex
   digits), whatever a window earlier in the boot advertised. A passkey stored during an offer (`BT_OFFLINE|NEW`,
-  `BT_PASSKEY|`) lets the relay's phone go, since it paired with the old one, and the offer goes on under the
-  new passkey and its name; erasing the passkey ends the offer (`bt_ota_relay_passkey_changed()`).
+  `BT_PASSKEY|`), also one that three failures have ended while Wi-Fi is still down, lets the relay's phone go,
+  since it paired with the old one; the tick keeps disconnecting it, as for a window, and once it has gone the
+  offer goes on under the new passkey and its name. Erasing the passkey ends the offer
+  (`bt_ota_relay_passkey_changed()`).
 - Host tests of `bt_ota.c` with the relay compiled in (`test_bt_ota_relay.c`, which runs every test of
   `test_bt_ota_passkey.c` again first): the advertising and its name, pairing only while offered and only at full
   strength, no command for a paired relay link, Button 1 during a relay, three failures, no offer without the
-  board's own passkey, and a passkey stored or erased during an offer.
+  board's own passkey, a passkey stored or erased during an offer or after three failures, and a phone of the old
+  passkey that cannot be disconnected. `test_console_bt_offline_relay.c`: `BT_PASSKEY|` and `BT_OFFLINE|NEW` tell
+  the relay once the passkey is stored, and only then.
 - No bond is kept: bonds stay forbidden (`CONFIG_BT_BONDABLE`, `CONFIG_BT_SETTINGS` are `#error`s in
   `bt_ota.c`). Each new link pairs again, so a phone that lost the link asks for the passkey again.
 - A relay link gets nothing else that pairing opens: no SMP command (they need a window, `GATE_OPEN`, and a
@@ -325,7 +329,9 @@ some cost in throughput.
   whether cancelling the passkey box counts, on each phone; a phone relaying, then Button 1: the window opens and
   the relay link goes before the window's phone connects; the same with a phone that connected and never paired;
   `BT_OFFLINE|NEW` after a window, then Wi-Fi off: the phone finds the board under the new name; `BT_OFFLINE|NEW`
-  while a phone relays: that phone goes, and the next one pairs with the new passkey; Android's `createL2capChannel` on a link that is paired but not bonded (a
+  while a phone relays: that phone goes, and the next one pairs with the new passkey; three failed pairings with
+  fewer than three wrong passkeys (a passkey box left until it times out, say), then `BT_OFFLINE|NEW` with Wi-Fi
+  still off: the phone finds the board under the new name; Android's `createL2capChannel` on a link that is paired but not bonded (a
   second passkey box would draw on the same budget).
 - For the owner: the passkey's lock through the relay (Security). It could shrink to one try per outage (the first
   failed pairing ends the offer until Wi-Fi has come back), or the relay could have a passkey and budget of its
