@@ -438,13 +438,13 @@ config APP_OWN_CRASH_RECORD
 	help
 	  From 1.22.0, stage 3 of our own diagnostics (docs/memfault.md, "Our own crash record and
 	  heartbeat"). Zephyr's fatal error hook, k_sys_fatal_error_handler() in src/own/own_crash.c,
-	  writes 56 bytes into RAM that outlives the reset (CRASH_RECORD in the board's overlay): why,
+	  writes 60 bytes into RAM that outlives the reset (CRASH_RECORD in the board's overlay): why,
 	  the version and the boot that crashed, pc, lr, sp, psr, CFSR, the fault address and up to
 	  four return addresses from the stack, and restarts the board. The diary's report sends it to
 	  the shadow as "crash" on every connection. No Memfault code.
 
 # Before Zephyr's own definition, which defaults to y once EXTRA_EXCEPTION_INFO is on: its stack walker
-# for the fault log needs unwind tables in every function, about 26 KB of flash (.ARM.exidx and the
+# for the fault log needs unwind tables in every function, about 23 KB of flash (.ARM.exidx and the
 # unwinder). The crash record finds its return addresses itself, so it is off, as the Memfault SDK has it.
 config ARCH_STACKWALK
 	default n if APP_OWN_CRASH_RECORD
