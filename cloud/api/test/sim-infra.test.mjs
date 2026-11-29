@@ -109,3 +109,19 @@ test("the API function is told the simulated board's role, for the credentials i
   const variables = block(block(template, 'ApiFn'), 'Variables', 8);
   assert.ok(variables.includes('SIM_BOARD_ROLE_ARN: !GetAtt SimBoardRole.Arn'));
 });
+
+test("a simulated board's role has those four statements and nothing else: an Allow of one action on !Sub ARNs", () => {
+  const policy = block(block(template, 'SimBoardRole'), 'Policies', 6);
+  const lines = policy
+    .split('Statement:\n')[1]
+    .split('\n')
+    .filter((line) => line.trim() !== '' && !line.trim().startsWith('#'));
+  for (const line of lines) {
+    // No NotResource, NotAction, Condition, bare '*' or statement without a Sid can slip in beside them.
+    assert.match(
+      line.trim(),
+      /^(- Sid: \w+|Effect: Allow|Action: iot:(?:Connect|Publish|Subscribe|Receive)|Resource:(?: !Sub '[^'*]*cranium-sim-\*[^']*')?|- !Sub '[^'*]*cranium-sim-\*[^']*')$/,
+      line
+    );
+  }
+});
