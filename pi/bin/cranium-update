@@ -3,6 +3,7 @@
 #   sudo cranium-update apply <update file>   rebuild the spare slot, boot it once on trial (exit 3:
 #                                             audio is playing, nothing changed)
 #   sudo cranium-update confirm               at boot (cranium-update-confirm.service): keep or go back
+#   sudo cranium-update fetch                 take the update the nRF offers (cranium-update-fetch.timer)
 #   cranium-update status                     the running slot and version, as JSON
 set -euo pipefail
 # Under sudo, the settings (and the collector's latest.json, for the audio check) are the user's, not root's.
@@ -13,4 +14,9 @@ fi
 for name in "${!CRANIUM_OTA_@}"; do
     export "$name"
 done
+if [ "${1:-}" = fetch ]; then
+    shift
+    exec python3 "$CRANIUM_PI/cranium_fetch.py" --spi "$CRANIUM_SPI" --hz "$CRANIUM_SPI_HZ" \
+        --ready-gpio "$CRANIUM_READY_GPIO" "$@"
+fi
 exec python3 "$CRANIUM_PI/cranium_ota.py" "$@"

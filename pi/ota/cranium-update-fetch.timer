@@ -1,0 +1,11 @@
+# cranium-update-fetch.service a minute after boot (after confirm), then a minute after each run ends:
+# when nothing is offered, a run costs two SPI transfers and a status message.
+[Unit]
+Description=Cranium OS update: ask the nRF for an update every minute
+
+[Timer]
+OnBootSec=60
+OnUnitInactiveSec=60
+
+[Install]
+WantedBy=timers.target

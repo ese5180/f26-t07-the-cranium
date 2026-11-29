@@ -24,6 +24,7 @@
 #   - swap: zram only (/etc/rpi/swap.conf.d), as a swap file on an overlay root would be in RAM.
 #   - a udev rule so that the desktop never mounts a slot's partitions, which would change its bytes.
 #   - cranium-update-confirm.service, enabled: it keeps or rolls back a slot on trial at boot.
+#   - cranium-update-fetch.timer, enabled: every minute, takes an update the nRF offers over SPI.
 #   - /etc/cranium-os: the version, 1.0.0 unless --version says otherwise.
 set -euo pipefail
 
@@ -114,7 +115,7 @@ mkdir -p "$work/data/system-connections" "$work/data/cranium-ota"
 rsync -a /etc/NetworkManager/system-connections/ "$work/data/system-connections/"
 chmod 700 "$work/data/system-connections"
 
-echo "# slot A: fstab, swap, version, the confirm service"
+echo "# slot A: fstab, swap, version, the confirm and fetch services"
 mkdir -p "$work/root/boot/autoboot" "$work/root/data"
 cat > "$work/root/etc/fstab" <<'EOF'
 # Written by cranium-ab-setup (docs/pi-tryboot.md). The root is mounted by cmdline.txt (root_a or
@@ -139,6 +140,11 @@ sed "s#/home/cranium/cranium/pi#$PI#g" "$PI/ota/cranium-update-confirm.service" 
     > "$work/root/etc/systemd/system/cranium-update-confirm.service"
 mkdir -p "$work/root/etc/systemd/system/multi-user.target.wants"
 ln -sf ../cranium-update-confirm.service "$work/root/etc/systemd/system/multi-user.target.wants/"
+for unit in cranium-update-fetch.service cranium-update-fetch.timer; do
+    sed "s#/home/cranium/cranium/pi#$PI#g" "$PI/ota/$unit" > "$work/root/etc/systemd/system/$unit"
+done
+mkdir -p "$work/root/etc/systemd/system/timers.target.wants"
+ln -sf ../cranium-update-fetch.timer "$work/root/etc/systemd/system/timers.target.wants/"
 
 echo "# slot A: the overlayroot package, as raspi-config installs it (in slot A only)"
 mount "$(part 2)" "$work/root/boot/firmware" 2>/dev/null || mount --bind "$work/boot" "$work/root/boot/firmware"

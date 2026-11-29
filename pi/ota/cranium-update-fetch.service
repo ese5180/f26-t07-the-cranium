@@ -1,0 +1,14 @@
+# Takes the Pi OS update the nRF7002 DK offers over the SPI link, and tells it how the trial went
+# (pi/cranium_fetch.py, docs/pi-tryboot.md). Started by cranium-update-fetch.timer, after confirm at
+# boot and then every minute; bin/cranium-ab-setup installs both, with the paths of the card's cranium
+# user. HOME is that user's, so that the audio check reads the collector's latest.json.
+[Unit]
+Description=Cranium OS update: take an update the nRF offers
+After=cranium-update-confirm.service dev-spidev0.0.device data.mount
+
+[Service]
+Type=oneshot
+Environment=HOME=/home/cranium
+Environment=CRANIUM_CONF=/home/cranium/.config/cranium/cranium.conf
+ExecStart=/home/cranium/cranium/pi/bin/cranium-update fetch
+StandardOutput=journal
