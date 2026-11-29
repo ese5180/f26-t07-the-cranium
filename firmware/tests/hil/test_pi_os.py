@@ -208,6 +208,14 @@ class FetchTests(Base):
         self.assertEqual((outcome, board["result"], board["read"]), ("confirmed", "confirmed", str(len(data))))
         self.assertEqual((pi.state["version"], pi.state["slot"]), ("1.2.0", "a"))
 
+    def test_a_restart_during_a_trial_not_kept_is_refused(self):
+        """The stand-in does not model the rollback such a restart brings, so it refuses it."""
+        pi = sim.Pi(self.dir / "pi", "1.0.0")
+        pi.state.update(version="1.1.0", slot="b", trial=True, tryboot=True)
+        with self.assertRaises(RuntimeError):
+            pi.restart()
+        self.assertTrue(pi.state["tryboot"])
+
     def test_nothing_without_a_job(self):
         data = update_file(self.key, "1.1.0", "1.0.0")
         self.download(data, "1.1.0", "1.0.0")
@@ -300,10 +308,6 @@ class FetchTests(Base):
     def test_a_reason_longer_than_n_can_say(self):
         """RESULT's n is one byte: a reason's first 255 bytes go, cut on a character boundary."""
         self.download(update_file(self.key, "1.1.0", "1.0.0"), "1.1.0", "1.0.0")
-        pi = sim.Pi(self.dir / "pi", "1.0.0")
-        reason = "x" * 254 + "é" * 30            # 314 bytes; byte 255 is inside the first é
-        pi.state["pending"] = {"code": sim.REFUSED, "generation": 1, "version": "1.1.0", "reason": reason}
-        pi.save()
         sent, request = [], sim.OsClient.request
 
         def spy(client, kind, payload=b""):
@@ -311,13 +315,20 @@ class FetchTests(Base):
                 sent.append(payload[40:])          # after code, n, 0, generation and version
             return request(client, kind, payload)
 
-        sim.OsClient.request = spy
-        try:
-            outcome, _, board, _ = self.fetch(pi)
-        finally:
-            sim.OsClient.request = request
-        self.assertEqual(sent, [b"x" * 254])
-        self.assertEqual((outcome, board["result"], board["reason"]), ("handled already", "refused", "x" * 32))
+        # Byte 255 inside the first é: 254 bytes go. All ASCII: the 255 that n can say.
+        for i, (reason, want) in enumerate((("x" * 254 + "é" * 30, b"x" * 254), ("y" * 300, b"y" * 255))):
+            pi = sim.Pi(self.dir / f"pi-{i}", "1.0.0")
+            pi.state["pending"] = {"code": sim.REFUSED, "generation": 1, "version": "1.1.0", "reason": reason}
+            pi.save()
+            sent.clear()
+            sim.OsClient.request = spy
+            try:
+                outcome, _, board, _ = self.fetch(pi)
+            finally:
+                sim.OsClient.request = request
+            self.assertEqual(sent, [want])
+            self.assertEqual((outcome, board["result"], board["reason"]),
+                             ("handled already", "refused", want[:32].decode()))
 
     def test_malformed_requests(self):
         data = update_file(self.key, "1.1.0", "1.0.0", size=5000)
