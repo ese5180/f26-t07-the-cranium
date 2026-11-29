@@ -1634,9 +1634,10 @@ its build says so.
    info sector) and answers the job IN_PROGRESS (`"step":"settling"`). From 1.19.5 it writes nothing yet: after
    20 s with no update and no Bluetooth session it looks at the job once more, as an update does before its
    restart, and only if the job is still in progress does it write the record into the **request sector** and
-   restart. A promotion cancelled before that look, by a revoke for one, is never sealed (#345); a restart before
-   it seals nothing either. Up to 1.19.4 the board wrote the record as it answered and restarted 10 s later, so a
-   cancellation after it took the job changed nothing.
+   restart. A promotion whose cancellation AWS IoT has applied by that look, by a revoke for one, is never sealed
+   (#345). AWS IoT applies a forced cancellation 5 to 15 s after it is asked for, so one asked for less than about
+   15 s before the look can still be sealed. A restart before the look seals nothing. Up to 1.19.4 the board wrote
+   the record as it answered and restarted 10 s later, so a cancellation after it took the job changed nothing.
 5. At that start the bootloader checks it again: signature with the compiled-in key, counter above the floor it
    keeps, and the image in the primary slot good, the one the record names, and confirmed (a trailer with
    image_ok set, or none). It copies the image into `golden_partition`, checks the copy, stores the new pin and

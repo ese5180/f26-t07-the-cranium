@@ -453,10 +453,13 @@ config APP_GOLDEN_PROMOTE
 	default y if BOARD_NRF7002DK_NRF5340_CPUAPP_NS || BOARD_NRF7002DK_NRF5340_CPUAPP
 	help
 	  From 1.19.3. A golden_promote job carries a promotion record signed with the offline
-	  golden key: the application writes it into external flash past golden_partition, restarts
-	  when idle, and reports what the bootloader made of it, and which image is golden, in the
-	  shadow. The bootloader checks it: firmware/README.md, "Golden image". On the nRF7002 DK,
-	  whose bootloader has the golden image.
+	  golden key. The application checks it and answers the job IN_PROGRESS; from 1.19.5 it
+	  looks at the job once more after 20 s with no update and no Bluetooth session, and only
+	  if the job is still in progress writes the record into external flash past
+	  golden_partition and restarts; a promotion whose cancellation is applied by then is never
+	  sealed (#345). After the restart it reports what the bootloader made of it, and which
+	  image is golden, in the shadow. The bootloader checks it: firmware/README.md, "Golden
+	  image". On the nRF7002 DK, whose bootloader has the golden image.
 
 module = APP
 module-str = Cranium application

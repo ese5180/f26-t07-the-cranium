@@ -649,6 +649,8 @@ static void test_a_new_promotion_at_the_last_look_is_taken_afresh(void)
 
 static void test_an_update_listed_at_the_last_look_goes_ahead(void)
 {
+	int updates;
+
 	promotion_taken();
 
 	/* Meanwhile an update is listed: it waits for the promotion. */
@@ -657,7 +659,10 @@ static void test_an_update_listed_at_the_last_look_goes_ahead(void)
 
 	/* At the look the update is listed and the promotion is not: the promotion is gone, the update starts. */
 	ticks(LOOK_SECONDS);
+	updates = fake.job_updates;
 	update_listed("cranium-9");
+	/* One answer, the update's own start: golden_promote.c answers nothing for a job that is not its own. */
+	CHECK(fake.job_updates == updates + 1);
 	CHECK(!golden_promote_busy());
 	CHECK(fake.restarts == 0);
 	CHECK(fake.request_writes == 0);
