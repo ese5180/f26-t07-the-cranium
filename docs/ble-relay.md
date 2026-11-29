@@ -298,11 +298,11 @@ nRF7002 DK, application image, measured with `tools/memory_budget.py` on builds 
 
 | Build | Flash free | RAM free | Floors (flash / RAM) |
 | --- | ---: | ---: | --- |
-| default (no relay) | 38,146 | 932 | 37,888 / 900, unchanged; the same as main's (1.19.4) |
-| BLE relay (`--cmake-arg -DSB_EXTRA_CONF_FILE=ble_relay_sysbuild.conf`) | 24,082 | 916 | 24,064 / 900, new |
+| default (no relay) | 37,970 | 932 | 37,888 / 900, unchanged; the same as main's (1.19.5) |
+| BLE relay (`--cmake-arg -DSB_EXTRA_CONF_FILE=ble_relay_sysbuild.conf`) | 23,970 | 916 | 23,552 / 900, new |
 
-The relay takes **14,064 bytes of flash and 2,576 bytes of RAM**; 496 bytes of the flash are the pairing, the
-exact endpoint and the offer's name and passkey (2026-11-28). The relay build is 18 bytes over its flash floor (on main 1.19.4, whose longer HELP takes 24 of it). The default build has none of the relay's code; it has 932 bytes of RAM free,
+The relay takes **14,000 bytes of flash and 2,576 bytes of RAM**; 496 bytes of the flash are the pairing, the
+exact endpoint and the offer's name and passkey (2026-11-28). The relay build is 418 bytes over its flash floor of 23,552. That floor was 24,064 until main's 1.19.4 and 1.19.5 (the longer HELP, then the golden promotion's last look) took 136 bytes of flash from this build, which left it 94 bytes under; the relay's own code is unchanged, and the default build is 82 bytes over its own floor. The default build has none of the relay's code; it has 932 bytes of RAM free,
 so the relay cannot simply be switched on there: it is opt-in, and its build gives it 2,560 of the 4,096 bytes
 that `bt_ota.conf` adds to the kernel heap for Bluetooth (`CONFIG_HEAP_MEM_POOL_SIZE` 44,240 down to 41,680).
 That leaves the application 916 bytes of RAM free, about what the default build keeps; a larger cut would only
@@ -351,7 +351,8 @@ some cost in throughput.
 The owner left these to judgement for the best result; decided 2026-11-28:
 
 1. **The RAM cost:** the relay build keeps its 2,560 bytes of kernel heap for the relay, and its floors stay
-   24,064 bytes of flash and 900 of RAM. The default build is unchanged.
+   23,552 bytes of flash (24,064 until main's 1.19.5 took 112 bytes of it; for the owner to confirm) and 900 of RAM.
+   The default build is unchanged.
 2. **Pairing:** required, with the board's own passkey and LE Secure Connections, as for Bluetooth update and
    offline mode (Security). The apps pair before they open the channel and stop on a failed or wrong passkey.
 3. **The endpoint:** exact. The board resolves and names only its own endpoint from its provisioned settings,
