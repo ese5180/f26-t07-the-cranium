@@ -205,6 +205,12 @@ static atomic_t status_link;
  * offered, and only then (RELAY_PAIRS()): the relay's channel needs that pairing (docs/ble-relay.md).
  */
 static atomic_t relay_link;
+/*
+ * The main loop's. relay_wanted: ble_relay.c offers the relay, also when three failures have ended this offer.
+ * relay_again: a passkey stored during an offer is offered once the phone paired with the old one has gone.
+ */
+static bool relay_wanted;
+static bool relay_again;
 #define RELAY_LINK()  (atomic_get(&relay_link) != 0)
 #define RELAY_PAIRS() (RELAY_LINK() && (atomic_get(&gate) & (GATE_OPEN | GATE_RELAY)) == GATE_RELAY)
 #else
@@ -1818,6 +1824,11 @@ void bt_ota_on_tick(void)
 	}
 
 	if (window.phase == BT_OTA_CLOSED) {
+#if defined(CONFIG_APP_BLE_RELAY)
+		if (relay_again && atomic_get(&connected) == 0) {
+			bt_ota_relay_offer(true);
+		}
+#endif
 		if (status_window.open) {
 			tick_status_window();
 			refresh_status(false);
@@ -1884,6 +1895,8 @@ bool bt_ota_radio_taken(void)
 
 void bt_ota_relay_offer(bool on)
 {
+	relay_wanted = on;
+	relay_again = false;
 	if (!on) {
 		relay_yield();
 		return;
@@ -1905,10 +1918,13 @@ void bt_ota_relay_offer(bool on)
 
 void bt_ota_relay_passkey_changed(void)
 {
-	/* The phone paired with the old passkey goes, and the new one is loaded as for a new offer. */
-	if ((atomic_get(&gate) & GATE_RELAY) != 0) {
+	/*
+	 * The phone paired with the old passkey goes, and the tick keeps at it, as for a window. Once it has gone,
+	 * the new passkey is offered (bt_ota_on_tick()), also after three failures had ended the offer.
+	 */
+	if (relay_wanted) {
 		relay_yield();
-		bt_ota_relay_offer(true);
+		relay_again = true;
 	}
 }
 
