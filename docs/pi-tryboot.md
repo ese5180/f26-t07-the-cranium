@@ -27,7 +27,7 @@ enough to come from the nRF over SPI.
 | `pi/ota/cranium-update-fetch.timer`, `.service` | Pi | Runs `cranium-update fetch` a minute after boot, then every minute |
 | `pi/cranium.conf.default` | Pi | The health check and its time limit (`CRANIUM_OTA_HEALTH`, `CRANIUM_OTA_CONFIRM_SECONDS`); the audio check (`CRANIUM_OTA_AUDIO_SNAPSHOT`, `CRANIUM_OTA_AUDIO_MAX_AGE`) |
 | `pi/tests/test_cranium_ota.py` | PC, Pi, CI | 39 tests on files that stand for the card's partitions |
-| `pi/tests/test_cranium_fetch.py` | PC | 20 tests of `fetch` against the board's own C code (`pi_delta_harness` from #58's branch, `CRANIUM_PI_HARNESS`); skipped without it |
+| `pi/tests/test_cranium_fetch.py` | PC | 20 tests of `fetch` against the board's own C code (`pi_delta_harness`, `CRANIUM_PI_HARNESS`); skipped without it, and local CI sets it |
 | `pi/ota/pi_os_signing_pub.pem` | Pi | The public key updates are checked with (to be made: see Step 0) |
 
 ## The card
@@ -216,7 +216,7 @@ system, so:
 
 The console deploys an update file to a board as a `pi_os` job; the board downloads it onto its SD card,
 checks it and offers it to the Pi over the message link. The board's side and the contract for the Pi's side
-are in `docs/pi-os-update.md` (on #58's branch, firmware 1.20.0). The Pi stays the SPI controller: Linux on a
+are in `docs/pi-os-update.md` (on `main` since #58, firmware 1.20.0). The Pi stays the SPI controller: Linux on a
 Pi cannot be an SPI target (`spi-dw`: "spi-slave is not yet supported").
 
 **On the Pi: `cranium-update fetch`** (`pi/cranium_fetch.py`), from `cranium-update-fetch.timer` a minute after
@@ -264,23 +264,24 @@ update in the same boot once the trial is kept; an error of the Pi's own three t
 SPI link; the DK there runs 1.19.3, which does not know FILE_INFO yet, so the rest waits for a `--pi` build
 (1.20.0) with its SD card.
 
-**On the nRF (`firmware/app`)**
+**On the nRF (`firmware/app`): done in #58**, firmware 1.20.0, behind `CONFIG_APP_PI_DELTA` (a `--pi` build
+only). `docs/pi-os-update.md` is the contract, and its "What phase 2 asks, and where it is" maps each item
+below to the board's code:
 
-1. **Storing the update: on the SD card** (decided, #58). Every Pi build already has the delta updates' SD card
-   (`docs/pi-delta-update.md`), so the OS file goes in a file area at its end, of any size. External flash
-   was the first idea (per the poster, about 6 MB unused between the secondary slot and the golden image), but
-   a partition there changes a layout that boards in the field cannot change by an update, competes with the
-   firmware's own slots, and a size cap would still need the card for full images.
-2. **Getting it from the cloud.** An update job like the firmware's, with the update file's URL, size and
-   SHA-256: download over HTTPS with resume, check the SHA-256, and only then offer it to the Pi (PR #196's
-   `pi_dl` does this part).
-3. **Answering the Pi** on the message link (`src/pi/`): the manifest, and chunks from storage. RAM is short
-   (about 2 KB free), so a chunk is at most about 490 bytes per frame: roughly 100–300 KB/s, so a delta of a
-   few MB takes seconds to a minute; a full image would take hours.
-4. **Reporting** the Pi's version and each update's result to the cloud (shadow and job status), like its
-   own firmware's.
-5. **Agreeing with PR #196**, whose contract has the nRF as SPI controller and the Pi as target: that cannot
-   run on the Pi, so its SPI part becomes the responder above, on the message link's pins.
+1. **Storing the update:** in a file area at the end of the delta updates' SD card, of any size up to
+   4 GiB − 1. External flash was the first idea, but a partition there would change a layout that boards in
+   the field cannot change by an update.
+2. **Getting it from the cloud:** a `"op":"pi_os"` job with the file's URL, size and SHA-256, downloaded with
+   HTTPS range requests that resume. The SHA-256 is checked on the file as read back from the card before
+   the board offers it.
+3. **Answering the Pi:** FILE_INFO, FILE_READ (480 bytes a frame) and RESULT on the message link, plus the
+   Pi's `{"t":"os",...}` status message. The board is the SPI target and the Pi drives every transfer.
+4. **Reporting:** the job's progress, SUCCEEDED and FAILED, and `os` in the heartbeat's `pi` object
+   (`reported.pi.os.version` in the shadow).
+5. **Memory:** about 6.4 KB of flash and 432 bytes of RAM in a `--pi` build, which keeps about 90 KB of
+   flash and 18 KB of RAM free. The default build is unchanged. Figures are in the contract's "Memory".
+
+None of the board's side has run on hardware yet: see the contract's "Untested on hardware".
 
 **In the cloud and CI**
 
