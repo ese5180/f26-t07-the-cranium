@@ -6,6 +6,7 @@
  */
 
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
@@ -344,6 +345,8 @@ test(
     const stamp = JSON.parse(readFileSync(new URL('board-sim.json', BOARD_SIM_FILE), 'utf8'));
     assert.match(stamp.sha256, /^[0-9a-f]{64}$/);
     assert.ok(stamp.sources.includes('firmware/app/src/ota/ota.c'));
+    // The stamp was written for this board-sim.js (wasm_stamp.py): one changed without a build is found.
+    assert.equal(stamp.js_sha256, createHash('sha256').update(readFileSync(BOARD_SIM_FILE)).digest('hex'));
 
     const session = sim.createSimSession({ loadEngine: sim.loadEngine, timers: fakeTimers() });
     await session.start();
