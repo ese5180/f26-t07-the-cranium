@@ -1,0 +1,33 @@
+/*
+ * The nRF7002 DK with Memfault (docs/memfault.md): after the board's overlay, with memfault.conf.
+ * scripts/firmware/build.sh --memfault adds both. The default build, from 1.22.0, has neither.
+ *
+ * As from 1.14.0 to 1.21.x, the application has 396 KiB, and the next 4 KiB hold what the Memfault
+ * SDK keeps across a reset: the reason of the reboot and the coredump of a crash. They are their own
+ * memory regions, at these same addresses in every image with Memfault, so a coredump or a reason
+ * outlives a revert to another such image. Nothing initialises them: the linker gives them NOLOAD
+ * sections, and the SDK checks what it finds there for its own magic. The coredump's region covers
+ * the board overlay's CRASH_RECORD, so this build has no crash record (CONFIG_APP_OWN_CRASH_RECORD
+ * depends on the node): the Memfault SDK has its own.
+ */
+/delete-node/ &sram0_ns_crash_record;
+
+&sram0_ns_app {
+	reg = <0x0 0x63000>;
+};
+
+&sram0_ns {
+	/* 0x2006f000 */
+	sram0_ns_mflt_reboot: sram@63000 {
+		compatible = "zephyr,memory-region", "mmio-sram";
+		reg = <0x63000 0x40>;
+		zephyr,memory-region = "MFLT_REBOOT";
+	};
+
+	/* 0x2006f040 to 0x2006ffc0 */
+	sram0_ns_mflt_coredump: sram@63040 {
+		compatible = "zephyr,memory-region", "mmio-sram";
+		reg = <0x63040 0xf80>;
+		zephyr,memory-region = "MFLT_COREDUMP";
+	};
+};
