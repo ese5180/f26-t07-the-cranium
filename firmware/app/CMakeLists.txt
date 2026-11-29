@@ -117,20 +117,55 @@ if(CONFIG_APP_TEST_FAULT_WIFI_DEAD AND CONFIG_NRF_WIFI_RPU_RECOVERY)
   message(FATAL_ERROR "APP_TEST_FAULT_WIFI_DEAD needs -Dapp_CONFIG_NRF_WIFI_RPU_RECOVERY=n as well")
 endif()
 
-# Memfault, from 1.14.0 (docs/memfault.md). The SDK looks for its three configuration files on the
+# Memfault, from 1.14.0 (docs/memfault.md), and from 1.22.0 only with memfault.conf and memfault.overlay
+# (scripts/firmware/build.sh --memfault). The SDK looks for its three configuration files on the
 # include path of each of its libraries, so this directory goes on every one. What it keeps across a
-# reset has to be in the two memory regions of the board's overlay, at the same address in every
-# image; prj.conf names them, and this stops a build that would put them anywhere else.
+# reset has to be in the two memory regions of memfault.overlay, at the same address in every image;
+# memfault.conf names them, and this stops a build that would put them anywhere else.
 if(CONFIG_MEMFAULT)
   zephyr_include_directories(config)
 endif()
 target_sources_ifdef(CONFIG_APP_MEMFAULT app PRIVATE src/mflt/mflt.c src/mflt/mflt_link.c)
+# From 1.22.0 the default build has our own instead, with no Memfault code (src/own/own.h).
+target_sources_ifdef(CONFIG_APP_OWN_CRASH_RECORD app PRIVATE
+  src/own/crash_record.c
+  src/own/own_crash.c
+)
+target_sources_ifdef(CONFIG_APP_OWN_HEARTBEAT app PRIVATE
+  src/own/heartbeat_line.c
+  src/own/own_heartbeat.c
+)
+if(CONFIG_APP_MEMFAULT OR CONFIG_APP_OWN_HEARTBEAT)
+  target_sources(app PRIVATE src/own/supply.c)
+endif()
+# Each of the two depends on other options (the boot diary, the board log, the record's region in the
+# overlay, the fatal error path), so a change to one of those would leave it out of the image with the
+# build still passing. An image without the Memfault SDK has both, or this stops it.
+if(NOT CONFIG_MEMFAULT AND (NOT CONFIG_APP_OWN_CRASH_RECORD OR NOT CONFIG_APP_OWN_HEARTBEAT))
+  message(FATAL_ERROR "An image without Memfault must have our own crash record and heartbeat line "
+                      "(CONFIG_APP_OWN_CRASH_RECORD, CONFIG_APP_OWN_HEARTBEAT): one of the options they "
+                      "depend on is off. See firmware/app/Kconfig and docs/memfault.md.")
+endif()
+# The record's region is where crash_record_region.cmake says, which the bootloader's build checks.
+if(CONFIG_APP_OWN_CRASH_RECORD)
+  include(${CMAKE_CURRENT_LIST_DIR}/crash_record_region.cmake)
+  dt_nodelabel(crash_record_node NODELABEL sram0_ns_crash_record REQUIRED)
+  dt_reg_addr(crash_record_address PATH ${crash_record_node})
+  dt_reg_size(crash_record_bytes PATH ${crash_record_node})
+  math(EXPR crash_record_address "${crash_record_address}")
+  math(EXPR crash_record_want "${CRASH_RECORD_START}")
+  if(NOT crash_record_address EQUAL crash_record_want OR NOT crash_record_bytes EQUAL CRASH_RECORD_SIZE)
+    message(FATAL_ERROR "The crash record's region (sram0_ns_crash_record) must be the "
+                        "${CRASH_RECORD_SIZE} bytes at ${CRASH_RECORD_START} of crash_record_region.cmake, "
+                        "which the bootloader's build checks")
+  endif()
+endif()
 if(CONFIG_APP_MEMFAULT AND
    (NOT CONFIG_MEMFAULT_RAM_BACKED_COREDUMP OR
     NOT CONFIG_MEMFAULT_RAM_BACKED_COREDUMP_REGION STREQUAL "MFLT_COREDUMP" OR
     NOT CONFIG_MEMFAULT_REBOOT_TRACKING_REGION STREQUAL "MFLT_REBOOT"))
   message(FATAL_ERROR "Memfault's coredump and reboot reason must be in the regions MFLT_COREDUMP "
-                      "and MFLT_REBOOT of the board's overlay: see prj.conf")
+                      "and MFLT_REBOOT of memfault.overlay: see memfault.conf")
 endif()
 # The board never talks to Memfault itself, and its image carries no project key.
 if(CONFIG_APP_MEMFAULT AND (CONFIG_MEMFAULT_HTTP_ENABLE OR NOT CONFIG_MEMFAULT_NCS_PROJECT_KEY STREQUAL ""))
@@ -147,6 +182,7 @@ target_include_directories(app PRIVATE
   src/bt
   src/cloud
   src/mflt
+  src/own
   src/ota
   src/policy
   sysbuild/mcuboot/golden/src

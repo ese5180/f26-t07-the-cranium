@@ -40,6 +40,13 @@ if(SB_CONFIG_APP_BT_OTA)
   add_overlay_config(${DEFAULT_IMAGE} "${CMAKE_CURRENT_LIST_DIR}/bt_ota.conf")
 endif()
 
+# Memfault, off unless SB_CONFIG_APP_MEMFAULT is given (scripts/firmware/build.sh --memfault): from 1.22.0
+# the default application has our own crash record and heartbeat line instead (docs/memfault.md).
+if(SB_CONFIG_APP_MEMFAULT)
+  add_overlay_config(${DEFAULT_IMAGE} "${CMAKE_CURRENT_LIST_DIR}/memfault.conf")
+  add_overlay_dts(${DEFAULT_IMAGE} "${CMAKE_CURRENT_LIST_DIR}/memfault.overlay")
+endif()
+
 # The golden image is a module of MCUboot, not of this application: it has to live with the
 # bootloader's own code. With CONFIG_CRANIUM_GOLDEN off the golden image adds nothing to it, and
 # the module still holds the bootloader's check on serial recovery's image number.

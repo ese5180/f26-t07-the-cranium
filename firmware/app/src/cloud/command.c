@@ -404,7 +404,8 @@ static void run(void)
 	}
 
 	if (command.kind == COMMAND_MEMFAULT) {
-		if (!IS_ENABLED(CONFIG_APP_MEMFAULT)) {
+		/* From 1.22.0 our own heartbeat line too (src/own/own_heartbeat.c). */
+		if (!IS_ENABLED(CONFIG_APP_MEMFAULT) && !IS_ENABLED(CONFIG_APP_OWN_HEARTBEAT)) {
 			console_event("CMD", "memfault: not in this firmware (%s)", command.id);
 			return;
 		}
