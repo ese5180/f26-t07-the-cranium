@@ -96,6 +96,13 @@ const char *fw_version_running_string(void);
 #include "sim_bt.h"
 #include "sim_pi.h"
 
+#if defined(SIM_OWN)
+/* Our own diagnostics (#365), on a firmware with src/own: the boot diary, the crash record, the heartbeat. */
+#include "boot_diary.h"
+#include "mflt.h"
+#include "sim_own.h"
+#endif
+
 /* ---- the board ---------------------------------------------------------------------------------- */
 
 #define SIM_STEP_MS        25
@@ -139,6 +146,9 @@ static struct {
 	size_t echo_sent;
 	size_t output_sent;
 	size_t events_sent;
+#if defined(SIM_OWN)
+	size_t cloud_events_sent;
+#endif
 } board;
 
 static jmp_buf *reboot_target;
@@ -403,6 +413,10 @@ static void on_cloud_up(void)
 	console_event("app", "Connected to AWS IoT");
 	ota_on_cloud_up();
 	publish_report();
+#if defined(SIM_OWN)
+	boot_diary_stage(BOOT_DIARY_CLOUD_UP);
+	boot_diary_report();
+#endif
 }
 
 static void dispatch(const struct app_event *event)
@@ -460,6 +474,9 @@ static void cloud_down(void)
 {
 	if (fake.cloud_connected) {
 		console_event("app", "Disconnected from AWS IoT");
+#if defined(SIM_OWN)
+		mflt_note_cloud_lost();
+#endif
 	}
 	fake.cloud_connected = false;
 	sim_cloud_set_connected(false);
@@ -469,6 +486,9 @@ static void link_down(void)
 {
 	if (fake.link_up) {
 		console_event("WIFI", "disconnected");
+#if defined(SIM_OWN)
+		mflt_on_net_down();
+#endif
 	}
 	fake.link_up = false;
 	cloud_down();
@@ -499,6 +519,9 @@ static void on_tick(void)
 	if (ota_take_changed()) {
 		publish_report();
 	}
+#if defined(SIM_OWN)
+	mflt_on_tick();
+#endif
 }
 
 static void send_output(void)
@@ -509,6 +532,28 @@ static void send_output(void)
 	board.output_sent = strlen(fake.output);
 	sim_serial(fake.events + board.events_sent, strlen(fake.events + board.events_sent));
 	board.events_sent = strlen(fake.events);
+#if defined(SIM_OWN)
+	/* The board log's lines (cloud_events_add()), as "tag|text" lines: the heartbeat's among them. */
+	while (strchr(fake.cloud_events + board.cloud_events_sent, '\n') != NULL) {
+		const char *line = fake.cloud_events + board.cloud_events_sent;
+		const char *end = strchr(line, '\n');
+		const char *bar = memchr(line, '|', (size_t)(end - line));
+		cJSON *fields = cJSON_CreateObject();
+
+		if (bar != NULL) {
+			char tag[32];
+			char text[256];
+
+			(void)snprintf(tag, sizeof(tag), "%.*s", (int)(bar - line), line);
+			(void)snprintf(text, sizeof(text), "%.*s", (int)(end - bar - 1), bar + 1);
+			cJSON_AddStringToObject(fields, "tag", tag);
+			cJSON_AddStringToObject(fields, "text", text);
+		}
+		cJSON_AddBoolToObject(fields, "cloud_connected", fake.cloud_connected);
+		sim_emit("board_log", fields);
+		board.cloud_events_sent = (size_t)(end - fake.cloud_events) + 1;
+	}
+#endif
 
 	if (board.output_sent > FAKE_OUTPUT_MAX / 2 || board.events_sent > FAKE_OUTPUT_MAX / 2 ||
 	    board.echo_sent > FAKE_OUTPUT_MAX / 2) {
@@ -516,6 +561,9 @@ static void send_output(void)
 		board.echo_sent = 0;
 		board.output_sent = 0;
 		board.events_sent = 0;
+#if defined(SIM_OWN)
+		board.cloud_events_sent = 0;
+#endif
 	}
 }
 
@@ -556,6 +604,10 @@ static void clear_ram(void)
 	memset(host_gpio_value, 0, sizeof(host_gpio_value));
 	sim_bt_clear_ram();
 	sim_pi_clear_ram();
+#if defined(SIM_OWN)
+	sim_own_crash_restart();
+	sim_own_restart();
+#endif
 
 	board.queue_count = 0;
 	board.queue_head = 0;
@@ -603,6 +655,10 @@ static void boot(void)
 	board.reset_reason = NULL;
 
 	/* main.c's main(), in its order. */
+#if defined(SIM_OWN)
+	sim_own_reset_cause(fake.reset_reason);
+	FIRMWARE(boot_diary_begin());
+#endif
 	FIRMWARE({
 		(void)ui_init();
 		(void)identity_init();
@@ -616,6 +672,9 @@ static void boot(void)
 		if (ota_init() != 0) {
 			LOG_ERR("Update manager could not start");
 		}
+#if defined(SIM_OWN)
+		boot_diary_stage(BOOT_DIARY_OTA_READY);
+#endif
 		sim_pi_boot();
 		if (device_is_factory()) {
 			LOG_WRN("Factory mode: send INIT|<id> on the console");
@@ -684,6 +743,9 @@ void sim_board_power(bool on)
 		board.powered = false;
 		board.running = false;
 		clear_ram();
+#if defined(SIM_OWN)
+		sim_own_crash_power_lost();
+#endif
 		sim_emit("power", cJSON_CreateObject());
 	}
 }
@@ -733,6 +795,10 @@ static void step_once(void)
 		if (board.network_in_range && net_has_credentials()) {
 			fake.link_up = true;
 			console_event("WIFI", "connected ip=192.168.1.42 rssi=-51");
+#if defined(SIM_OWN)
+			boot_diary_stage(BOOT_DIARY_NET_UP);
+			mflt_on_net_up();
+#endif
 			if (can_connect_cloud()) {
 				board.connect_at = now + SIM_CONNECT_MS;
 			}
@@ -745,6 +811,9 @@ static void step_once(void)
 			fake.cloud_connected = true;
 			fake.cloud_stats.connects++;
 			sim_cloud_set_connected(true);
+#if defined(SIM_OWN)
+			mflt_note_cloud_connected();
+#endif
 			on_cloud_up();
 		}
 	}
@@ -818,6 +887,24 @@ void sim_board_step(void)
 		send_output();
 	}
 }
+
+#if defined(SIM_OWN)
+/* A usage fault at pc, through the firmware's own fatal error hook, which restarts the board. */
+int sim_board_crash(uint32_t pc)
+{
+	if (!board.running) {
+		return -EAGAIN;
+	}
+	FIRMWARE(sim_own_crash_usage_fault(pc));
+	if (board.restart) {
+		restart();
+	}
+	if (board.running) {
+		send_output();
+	}
+	return 0;
+}
+#endif
 
 int sim_board_step_ms(void)
 {
