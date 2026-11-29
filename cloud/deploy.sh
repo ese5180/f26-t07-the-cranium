@@ -61,6 +61,13 @@ while read -r variable; do unset "$variable"; done < <(git rev-parse --local-env
 # GIT_NOGLOB_PATHSPECS, '*CHANGELOG*.md' matches no changelog in a folder, so the changelogs went unchecked.
 unset GIT_LITERAL_PATHSPECS GIT_GLOB_PATHSPECS GIT_NOGLOB_PATHSPECS GIT_ICASE_PATHSPECS
 export GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null/none
+# Nor a hook or an fsmonitor: each runs a command that is in no commit, with the deploy's AWS profile in its
+# environment, and core.hooksPath can name a folder no check looks at (a main clone's own .githooks/, say).
+export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null \
+  GIT_CONFIG_KEY_1=core.fsmonitor GIT_CONFIG_VALUE_1=false
+# The repository whose prod and main count and where prod is pushed, GitHub's, by the names a clone gives it.
+ORIGIN_URLS=(git@github.com:ese5180/f26-t07-the-cranium.git https://github.com/ese5180/f26-t07-the-cranium.git
+  https://github.com/ese5180/f26-t07-the-cranium)
 BOOTSTRAP_STACK=cranium-ota-bootstrap
 STACK=cranium-ota
 # The log group AWS IoT writes to. The name is AWS IoT's, one per account and Region.
@@ -646,7 +653,7 @@ write_outputs() {
 # does one that is no checkout (an empty folder, say), which git would read as part of the checkout around it.
 # CRANIUM_DEPLOY_ANY_COMMIT=1 skips the check, for an emergency the owner asked for.
 check_prod() {
-  local repo head prefix hidden changed
+  local repo head prefix hidden changed url
   if [ "${CRANIUM_DEPLOY_ANY_COMMIT:-}" = 1 ]; then
     echo "Note: CRANIUM_DEPLOY_ANY_COMMIT=1, so this deploys without checking that the commit is on prod."
     return 0
@@ -667,6 +674,13 @@ check_prod() {
   [ "$(git -C "$repo" rev-parse --show-toplevel)" -ef "$repo" ] ||
     die "git's work tree for this checkout is another folder (core.worktree), so nothing was deployed" \
       "git would check that folder, and the package is made from this one. Deploy a checkout of prod."
+  # remote.origin.url, a pushurl or a url.*.insteadOf in config would have prod and main read from, or prod pushed to,
+  # another repository, where an unreviewed commit is on both.
+  for url in "$(git -C "$repo" ls-remote --get-url origin)" "$(git -C "$repo" remote get-url --push origin 2> /dev/null)"; do
+    printf '%s\n' "${ORIGIN_URLS[@]}" | grep -qxF -- "$url" ||
+      die "origin fetches from or pushes to $url, not the repository on GitHub, so nothing was deployed" \
+        "Check remote.origin.url, remote.origin.pushurl and url.*.insteadOf (docs/release-flow.md)."
+  done
   git -C "$repo" fetch -q origin +refs/heads/prod:refs/remotes/origin/prod +refs/heads/main:refs/remotes/origin/main ||
     die "could not fetch prod and main, so nothing was deployed" "Only a commit on prod is deployed (docs/release-flow.md)."
   git -C "$repo" merge-base --is-ancestor "$head" refs/remotes/origin/prod ||

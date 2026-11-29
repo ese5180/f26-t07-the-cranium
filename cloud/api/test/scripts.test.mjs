@@ -107,6 +107,14 @@ function inScript(name, line, env = {}) {
 
 const position = (calls, words) => calls.findIndex((call) => call.includes(words));
 
+/** deploy.sh as a clone of a test's own origin has it, with that origin as the repository whose prod and main count. */
+function deployFor(origin) {
+  const text = readFileSync(join(CLOUD, 'deploy.sh'), 'utf8');
+  const copy = text.replace(/^ORIGIN_URLS=\([^)]*\)$/m, `ORIGIN_URLS=('${origin}')`);
+  assert.notEqual(copy, text, 'ORIGIN_URLS in deploy.sh');
+  return copy;
+}
+
 test('every script parses', () => {
   for (const name of ['deploy.sh', 'teardown.sh', 'users.sh', 'smoke.sh', 'trail.sh', 'logs.sh']) {
     const { status, err } = bash(['-n', join(CLOUD, name)]);
@@ -407,7 +415,8 @@ test('deploy.sh deploys only a commit of prod that is on main, with cloud/, firm
     return git(clone, 'rev-parse', 'HEAD');
   };
   const at = (commitId) => git(clone, 'switch', '-q', '--detach', commitId);
-  const check = (env = {}, dir = clone) => inScript('deploy.sh', `REPO_DIR='${dir}'; check_prod`, { ...quiet, ...env });
+  const check = (env = {}, dir = clone) =>
+    inScript('deploy.sh', `REPO_DIR='${dir}'; ORIGIN_URLS=('${origin}'); check_prod`, { ...quiet, ...env });
   const passes = (why) => {
     const { status, out, err } = check();
     assert.equal(status, 0, `${why}: ${err}`);
@@ -427,7 +436,7 @@ test('deploy.sh deploys only a commit of prod that is on main, with cloud/, firm
   place('apps/ios/CHANGELOG.md', '## 0.9.6\n');
   place('.gitignore', '/cloud/.deploy/\n');
   // deploy.sh itself, as a checkout has it, and what its check_sources looks for.
-  place('cloud/deploy.sh', readFileSync(join(CLOUD, 'deploy.sh'), 'utf8'));
+  place('cloud/deploy.sh', deployFor(origin));
   place('cloud/api/src/index.mjs');
   place('cloud/web/src/server.mjs');
   const one = commit('one');
@@ -532,6 +541,25 @@ test('deploy.sh deploys only a commit of prod that is on main, with cloud/, firm
   refused('not committed', 'an edit outside what is packaged that an fsmonitor reports nothing of');
   git(clone, 'config', '--unset', 'core.fsmonitor');
   git(clone, 'checkout', '--', 'cloud');
+  // Nor a hook or an fsmonitor from a folder no check looks at (core.hooksPath, as a main clone's own .githooks/):
+  // each runs a command that is in no commit. The fetch runs reference-transaction once it has a ref to change.
+  const hooks = join(root, 'hooks');
+  const ran = join(root, 'ran');
+  mkdirSync(hooks);
+  for (const name of ['reference-transaction', 'fsmonitor']) {
+    writeFileSync(join(hooks, name), `#!/bin/sh\necho ${name} >> '${ran}'\nprintf 'token\\0'\n`);
+    chmodSync(join(hooks, name), 0o755);
+  }
+  for (const [key, value] of [
+    ['core.hooksPath', hooks],
+    ['core.fsmonitor', join(hooks, 'fsmonitor')],
+  ]) {
+    git(clone, 'update-ref', '-d', 'refs/remotes/origin/main');
+    git(clone, 'config', key, value);
+    passes(`${key} at a folder no check looks at`);
+    assert.ok(!existsSync(ran), `${key}: ${existsSync(ran) && readFileSync(ran, 'utf8')} ran`);
+    git(clone, 'config', '--unset', key);
+  }
   const other = join(root, 'other');
   git(root, 'clone', '-q', origin, other);
   git(other, 'switch', '-q', '--detach', two);
@@ -554,6 +582,24 @@ test('deploy.sh deploys only a commit of prod that is on main, with cloud/, firm
   });
   assert.equal(fetchedElsewhere.status, 1, `prod and main fetched from a copy: ${fetchedElsewhere.out}`);
   assert.ok(fetchedElsewhere.err.includes('is on prod but not on main'), fetchedElsewhere.err);
+  // The same from the clone's own config: a url (with the pushurl at the real origin), a pushurl, an insteadOf.
+  // Each would fetch prod and main from, or push prod to, the copy, where the stray commit is on both.
+  for (const [settings, why] of [
+    [
+      [
+        ['remote.origin.url', copyOfOrigin],
+        ['remote.origin.pushurl', origin],
+      ],
+      'remote.origin.url at a copy, with remote.origin.pushurl at origin',
+    ],
+    [[['remote.origin.pushurl', copyOfOrigin]], 'remote.origin.pushurl at a copy'],
+    [[[`url.${copyOfOrigin}.insteadOf`, origin]], "url.*.insteadOf in the clone's config"],
+  ]) {
+    for (const [key, value] of settings) git(clone, 'config', key, value);
+    refused('not the repository on GitHub', why);
+    for (const [key] of settings) git(clone, 'config', '--unset', key);
+    git(clone, 'config', 'remote.origin.url', origin);
+  }
   at(two);
   at(one);
   place('cloud/web/src/site/index.html', 'grafted\n');
@@ -582,7 +628,8 @@ test('deploy.sh deploys only a commit of prod that is on main, with cloud/, firm
   git(clone, 'read-tree', 'HEAD');
   git(clone, 'checkout', '--', 'cloud');
   // The tests run after the check, and the package is made from the checkout as it is then.
-  const later = (line) => inScript('deploy.sh', `REPO_DIR='${clone}'; check_prod && ${line}`, quiet);
+  const later = (line) =>
+    inScript('deploy.sh', `REPO_DIR='${clone}'; ORIGIN_URLS=('${origin}'); check_prod && ${line}`, quiet);
   const same = later(`still_checked ${two}`);
   assert.equal(same.status, 0, same.err);
   for (const [line, why] of [
@@ -647,7 +694,7 @@ test('deploy.sh deploys only a commit of prod that is on main, with cloud/, firm
 
   // No origin to ask.
   git(clone, 'remote', 'rename', 'origin', 'upstream');
-  refused('could not fetch prod and main', 'no origin');
+  refused('not the repository on GitHub', 'no origin');
 });
 
 // The tests take a while, and step 3 deploys cloud/infra/bootstrap.yaml from the checkout as it is after them: an
@@ -682,7 +729,7 @@ test('deploy.sh checks the checkout again after the tests, before the bootstrap 
   git(root, 'init', '-q', '--bare', '-b', 'main', origin);
   git(root, 'clone', '-q', origin, clone);
   place('.gitignore', '/cloud/.deploy/\n');
-  place('cloud/deploy.sh', readFileSync(join(CLOUD, 'deploy.sh'), 'utf8'));
+  place('cloud/deploy.sh', deployFor(origin));
   place('cloud/api/src/index.mjs');
   place('cloud/web/src/server.mjs');
   place('cloud/infra/bootstrap.yaml', 'reviewed\n');
