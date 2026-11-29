@@ -5,7 +5,7 @@
 // as indented text, as in infra.test.mjs.
 
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 const read = (name) => readFileSync(new URL(`../../${name}`, import.meta.url), 'utf8');
@@ -123,5 +123,19 @@ test("a simulated board's role has those four statements and nothing else: an Al
       /^(- Sid: \w+|Effect: Allow|Action: iot:(?:Connect|Publish|Subscribe|Receive)|Resource:(?: !Sub '[^'*]*cranium-sim-\*[^']*')?|- !Sub '[^'*]*cranium-sim-\*[^']*')$/,
       line
     );
+  }
+});
+
+test("the API assumes a simulated board's role only with a session policy of its own", () => {
+  // Phase 3.2's credentials route: every AssumeRole the API makes names a session policy where it is made,
+  // and never the role's own cranium-sim-*, so a page's credentials reach one thing (docs/board-simulator.md).
+  const src = new URL('../src/', import.meta.url);
+  for (const name of readdirSync(src, { recursive: true }).filter((file) => file.endsWith('.mjs'))) {
+    const code = readFileSync(new URL(name, src), 'utf8');
+    for (const match of code.matchAll(/new AssumeRoleCommand\(/g)) {
+      const call = code.slice(match.index, match.index + 600);
+      assert.match(call, /\bPolicy\b/, `${name}: an AssumeRole with no session policy`);
+      assert.doesNotMatch(call, /cranium-sim-\*/, `${name}: a session policy for every simulated board`);
+    }
   }
 });
