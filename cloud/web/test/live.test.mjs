@@ -110,13 +110,14 @@ test('the address is a WebSocket address of a host and a stage, and a message is
     readChange(
       JSON.stringify({
         type: 'changed',
-        things: [A, 'nope'],
+        things: [A, 'nope', 'cranium-sim-deadbeef', 'cranium-sim-DEADBEEF'],
         boards: ['0a1b2c3d4e5f6071', 'X'],
         what: ['board', 'Not A Kind'],
       })
     ),
     {
-      things: [A],
+      // A simulated board's thing too (docs/board-simulator.md).
+      things: [A, 'cranium-sim-deadbeef'],
       boards: ['0a1b2c3d4e5f6071'],
       what: ['board'],
     }

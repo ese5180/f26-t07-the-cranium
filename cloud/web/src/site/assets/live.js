@@ -30,7 +30,8 @@ const URL_SHAPE = /^wss?:\/\/[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?(?::[0-9]{1,5
 // What a subprotocol may hold, which a token is: the live function checks the rest.
 const TOKEN_SHAPE = /^[A-Za-z0-9._-]{1,8192}$/;
 const WHAT = /^[a-z]{1,20}$/;
-const THING = /^cranium-[0-9a-f]{16}$/;
+// A board's thing, a simulated board's too (docs/board-simulator.md), as the API's validate.mjs has it.
+const THING = /^cranium-(?:[0-9a-f]{16}|sim-[0-9a-f]{8})$/;
 const REF = /^[0-9a-f]{16}$/;
 
 /** The live API's address from a page's settings, or null when there is none or it is not one. */
