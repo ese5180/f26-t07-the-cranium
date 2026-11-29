@@ -2,9 +2,17 @@
 
 Course manual 3.11, from firmware 1.14.0 and console 2.1.0. AWS IoT stays the board's only cloud connection, and the
 console (or the phone app over Bluetooth) its only way to be updated: Memfault gets a copy of what the board knows about
-itself, through AWS. The Memfault project is the team's, in nRF Cloud. Console 2.1.0 is deployed with the project key
-in its secret, and the board runs 1.14.0: its first chunks reached Memfault on 2026-11-05. What has been shown and what
+itself, through AWS. The Memfault project is the team's, in nRF Cloud. The first deployment was console 2.1.0, with the
+project key in its secret, and a board on 1.14.0: its first chunks reached Memfault on 2026-11-05. The console deployed now
+is in [`versions.md`](versions.md). What has been shown and what
 has not: [What has run](#what-has-run).
+
+**From firmware 1.22.0 Memfault is opt-in.** The default build has no Memfault SDK: the board's side is ours, a crash
+record and an hourly heartbeat line of its own ([Our own crash record and heartbeat](#our-own-crash-record-and-heartbeat)),
+and it takes less flash than the SDK did. Everything below this paragraph, up to that section, describes a build with
+Memfault, for the course's 3.11 demonstration: `scripts/firmware/build.sh --memfault`, which adds
+`firmware/app/memfault.conf` and `firmware/app/memfault.overlay` (`SB_CONFIG_APP_MEMFAULT`). The cloud's side of it,
+the forwarder, is unchanged and serves only boards built that way.
 
 ## How it works
 
@@ -89,12 +97,13 @@ board (Memfault SDK 1.40.0)                       AWS                           
 
 | What | Where |
 | --- | --- |
-| SDK settings | `firmware/app/prj.conf` (Memfault block), `firmware/app/Kconfig` (version and hardware defaults), `firmware/app/config/` (the SDK's three configuration files and the reboot reasons) |
+| SDK settings | `firmware/app/memfault.conf` (from 1.22.0; the Memfault block of `prj.conf` before), `firmware/app/Kconfig` (version and hardware defaults), `firmware/app/config/` (the SDK's three configuration files and the reboot reasons) |
+| Turning it on | `SB_CONFIG_APP_MEMFAULT` in `firmware/app/Kconfig.sysbuild`, which `sysbuild.cmake` turns into the two files; `scripts/firmware/build.sh --memfault` |
 | Chunks over AWS IoT | `src/mflt/mflt_link.c` (no hardware, host-tested) and `src/mflt/mflt.c` (the SDK, the metrics, the reasons) |
 | The topic | `cloud_memfault_publish()` in `src/cloud/cloud.c`; a frame of 403 bytes fits the 512-byte MQTT buffer with its topic, which the build checks |
 | The commands | `memfault` and `memfault_ack` in `src/cloud/command.c` |
 | The reset cause | `src/reset_cause.c` |
-| The pinned RAM | `MFLT_REBOOT` and `MFLT_COREDUMP` in `boards/nrf7002dk_nrf5340_cpuapp_ns.overlay` |
+| The pinned RAM | `MFLT_REBOOT` and `MFLT_COREDUMP` in `firmware/app/memfault.overlay` (from 1.22.0; the board's overlay before) |
 
 - **The reset cause has one reader.** Zephyr's hwinfo reset cause keeps its bits until they are cleared. Up to 1.13.0
   the console read and cleared it as it started, and the SDK, which reads it later, would have found it empty, so
@@ -201,7 +210,7 @@ From console 2.11.0 the console also charts the metrics and shows the fleet:
 ## Symbols and releases
 
 Memfault turns a coredump into a backtrace only with the symbols of the build that crashed, found by its GNU build
-ID. `scripts/firmware/build.sh` runs `tools/memfault_upload.py` after each build, before the console upload:
+ID. `scripts/firmware/build.sh --memfault` runs `tools/memfault_upload.py` after the build, before the console upload:
 
 ```sh
 memfault upload-mcu-symbols --software-type app --software-version 1.14.0+0 build/app/zephyr/zephyr.elf
@@ -232,16 +241,17 @@ or a new machine. Never put the project key, the token or the slugs in the repos
 3. **The slugs**, from the address of the project in Memfault (`/organizations/<org>/projects/<project>`), in
    `~/.cranium/memfault.json`, which is not a secret: `{"org": "<org>", "project": "<project>"}`.
 4. **The command:** `pip install memfault-cli`.
-5. **The cloud first:** run the Deploy console workflow, with the project key as the repository secret
-   `MEMFAULT_PROJECT_KEY` and the slugs as the repository variables `MEMFAULT_ORG_SLUG` and `MEMFAULT_PROJECT_SLUG`
-   ([docs/ci.md](ci.md#deploying-the-console-from-github-actions)), or, on the owner's laptop,
-   `AWS_PROFILE=cranium cloud/deploy.sh`, which reads the files above. Either way it stores the project key in the secret (by the file's
+5. **The cloud first:** on the owner's laptop, `AWS_PROFILE=cranium cloud/deploy.sh`, which reads the files above. (The
+   Deploy console workflow, with the project key as the repository secret `MEMFAULT_PROJECT_KEY` and the slugs as the
+   repository variables `MEMFAULT_ORG_SLUG` and `MEMFAULT_PROJECT_SLUG`, [docs/ci.md](ci.md#deploying-the-console-from-github-actions),
+   is disabled while GitHub Actions is off, since 2026-11-24.) It stores the project key in the secret (by the file's
    SHA-256, so running it again adds no version, and it never prints the key), passes the slugs, and gives the device
    policy the memfault topic. Add `MemfaultChunksHost=chunks.memfault.com` if the project was not made through nRF
    Cloud. Every board needs that policy before it runs 1.14.0; without it the board stops sending after two tries and
    says so.
-6. **Commit, then build:** `scripts/firmware/build.sh --version 1.14.0`. It uploads the image to the console, and the symbols and
-   the release to Memfault.
+6. **Commit, then build:** `scripts/firmware/build.sh --memfault` (from 1.22.0 only a build with `--memfault` has the
+   SDK; 1.14.0 was built with `--version 1.14.0`). It uploads the image to the console, and the symbols and the release
+   to Memfault.
 7. **Deploy 1.14.0** on the console, as any release: over the air, through AWS IoT Jobs, or send it from the phone app
    over Bluetooth, as was done on 2026-11-05.
 
@@ -327,6 +337,66 @@ The checkoff, step by step, with what to show on each screen: [`fleet-demo.md`](
 - A chunk that Memfault got and whose answer was lost goes twice. The SDK deletes a message once its last chunk is
   taken, so a board that restarts after that and before the answer loses that one message.
 - A coredump that does not fit 3,968 bytes is cut short at the end: some threads that did not crash are left out.
+
+## Our own crash record and heartbeat
+
+From firmware 1.22.0 (nRF7002 DK; draft, not yet on a board), stage 3 of our own diagnostics
+([`own-observability.md`](own-observability.md)): **the default build's, with no Memfault code in it or under it.**
+The owner's call (2026-11-28): the board's side is ours, and it takes less flash than Memfault. The default image has
+no Memfault SDK at all; it sends, in formats of its own, what the console's own Issues and Vitals need from a crash and
+from an hourly heartbeat. A build with `--memfault` has the SDK as before and neither of these.
+
+**The licence.** The SDK's licence (clause 3 of `modules/lib/memfault-firmware-sdk/LICENSE`) allows the SDK only "with
+the Memfault services". The default build contains no SDK code, so that question no longer applies to it, and our
+cloud reads only our own formats: it keeps no copy of Memfault's chunks and decodes none of them. Only a build with
+`--memfault` has the SDK, and it sends what it collects to Memfault, through the forwarder, as before.
+
+| | Crash record | Heartbeat line |
+| --- | --- | --- |
+| What | Why (a number: hard, MemManage, bus or usage fault, assert, kernel panic or oops, stack overflow, NMI), the version and the boot diary's boot that crashed, `pc`, `lr`, `sp`, `psr`, CFSR, the fault address when CFSR says one is kept (MMFAR or BFAR), and up to four return addresses: words of the stack, from `sp` up (64 at most), that point just after a BL or BLX in the image's code. A failed assert's `pc` is where it failed (the return address of its call into `assert_post_action()`), since the exception's own `pc` is the same for every assert: each assert is an issue of its own | 17 values of the hour, counted by this firmware: its length, the time on AWS IoT and on Wi-Fi, Wi-Fi drops, MQTT reconnects, shadow reports sent and not, the signal, (CPU), the system work queue's least free stack, supply mV, USB power, updates tried, failed and refused, stuck restarts, (Memfault chunk retries). CPU needs Zephyr's run-time statistics and chunk retries need Memfault, so both are empty in the default build, and so is a signal `net_rssi()` could not read (it answers 0): only -127 to -1 dBm is sent |
+| Kept | 56 bytes of RAM that nothing initialises, `CRASH_RECORD` at 0x2006ff80, right after the application's RAM and 64 bytes below the 8 bytes MCUboot's heap marks at every boot; a magic number, a format and a check, so what an older image left there is never taken for one. Each boot's first crash takes its place: a fault while it is handled (the log's flush, the restart) goes straight to the restart and leaves it. The bootloader's build stops if MCUboot would clear its RAM (`MCUBOOT_CLEANUP_RAM`) or its heap's marker came within the 64 bytes, and the application's if the region is anywhere else (`firmware/app/crash_record_region.cmake`) | About 70 bytes of counters and a lock in the application's RAM; the values and the line are on the main loop's stack while the line is made |
+| Written | In `k_sys_fatal_error_handler()`, Zephyr's fatal error hook, which this firmware defines (`src/own/own_crash.c`; `CONFIG_RESET_ON_FATAL_ERROR` stays off): still in the exception, after Zephyr has logged the registers, for a CPU fault, `k_panic()`, `k_oops()`, a failed `__ASSERT()` (its `assert_post_action()` marks it) and a stack that ran into its limit. `pc` and `lr` come from the copy of the registers Zephyr hands it; `sp`, `psr` as stacked and the stack from the frame where `EXC_RETURN` says it is (`CONFIG_EXTRA_EXCEPTION_INFO`), taken only when its `pc` and `lr` are the copy's (Zephyr's copy rewrites the IPSR bits of its `psr`). The reason comes from Zephyr's, the exception being handled and CFSR. A crash before `main()` began the boot diary (a driver's start, a `SYS_INIT`) has boot 0 until the next boot's diary counts that boot and gives the record its number. Then it restarts the board, as the SDK did | The calls of `mflt.h` the firmware already makes (Wi-Fi up and down, AWS IoT connected and lost, a report sent or not, an update started and ended) count into `src/own/own_heartbeat.c`, on the main loop and the MQTT library's thread, under one lock. Every `CONFIG_APP_OWN_HEARTBEAT_SECONDS` (3,600) of main-loop seconds the line is made, and the counts start again |
+| Sent | In the shadow as `crash`, with the boot diary, at every connection (`boot_diary.c`), so a crash whose report was lost goes again; the cloud makes one event of each crash by its boot, version and pc | Once an hour, and when the `memfault` command takes one: one board-log line with the tag `metrics` on `cranium/<thing>/events`, which waits in the board log's ring while the board is offline |
+| Format | `{"crash":{"f":1,"boot":12,"v":18219008,"why":4,"r":[pc,lr,sp,psr,cfsr,far,f0,f1,f2,f3]}}`, numbers in decimal (`v` is major << 24 \| minor << 16 \| revision << 8 \| build: 1.22.0+0), a frame not found as 0 | `1 3600000,3597000,3598000,1,1,3,1,-58,,1024,5012,1,1,2,1,0,`: the format and the values by position, empty where there is none |
+| Size | About 110 bytes, 178 at most, per connection | About 70 characters, 160 at most (the board log's longest line; a longer one is not sent) |
+| Where | `src/own/crash_record.c`, `src/own/own_crash.c`, `boards/nrf7002dk_nrf5340_cpuapp_ns.overlay` | `src/own/heartbeat_line.c`, `src/own/own_heartbeat.c`, `src/own/supply.c`, `src/cloud/cloud_events.c` (the `metrics` source) |
+| Kconfig | `CONFIG_APP_OWN_CRASH_RECORD` (default y, off with Memfault); an image without Memfault that lost it, because an option it depends on changed, stops its build (`firmware/app/CMakeLists.txt`) | `CONFIG_APP_OWN_HEARTBEAT` (default y, off with Memfault; checked the same way), `CONFIG_APP_OWN_HEARTBEAT_SECONDS` |
+| Tests | `tests/host/test_crash_record.c`: the layout, the check against every one-bit change and an older image's leftovers, the return addresses, why it crashed, the JSON, an assert's site, the boot's number, where the frame is and the stack pointer before it; `test_own_crash.c`, the hook itself: the first record kept through a fault in the panic path, two asserts at two pcs, IPSR's exception number | `tests/host/test_own_heartbeat.c`: what an hour counts, the next hour from zero, reconnects, a Wi-Fi up again keeping its time, the `memfault` command starting the hour again, readings that fail, a signal that could not be read; `test_heartbeat_line.c`: the order, empty values, signed and unsigned, the longest line; `test_cloud_events.c`: the line goes out as it is |
+
+No new topic, rule or device policy: the shadow and the board log already go to AWS IoT, and a cloud before console
+2.32.0 keeps the crash in the shadow and drops the line (`unknown_tag`). Console 2.32.0 turns the crash into an issue
+and the line into the board's hourly metrics (`cloud/api/src/lib/crash.mjs`, `lib/metrics.mjs`): a value out of its
+range is left out as unknown, not the whole hour, and chunk retries left empty are unknown. The default build has
+no Memfault topic: `cranium/<thing>/memfault` and `memfault_ack` are only in a build with Memfault, and the forwarder,
+unchanged, only ever hears from such boards.
+
+**Flash and RAM**, from `tools/memory_budget.py` on `scripts/firmware/build.sh --keep --no-upload --without-key`, and the
+same with `--memfault`:
+
+| Build | Application flash free | Application RAM free |
+| --- | ---: | ---: |
+| `main` today: 1.19.3, with Memfault | 38,178 | 932 |
+| 1.22.0, the default: our own, no Memfault | 51,622 | 8,828 |
+| 1.22.0 with `--memfault` | 38,178 | 932 |
+
+The default build leaves 13,444 bytes more flash and 7,896 more RAM free than `main`. Flash: the SDK and
+`src/mflt/` are out and our own code is in (742,852 bytes used against 756,296), and no unwind tables:
+`CONFIG_EXTRA_EXCEPTION_INFO`, which the crash record needs, would turn on Zephyr's stack walker for the fault log
+(`CONFIG_ARCH_STACKWALK`) and with it `-funwind-tables`, 23 KB of `.ARM.exidx` and `.ARM.extab`; it is off, as the SDK
+has it, since the record finds its return addresses itself. RAM: the application's region is 3,968 bytes larger
+(409,472, up to the record, as Memfault's two regions are its own again) and uses 3,928 bytes less (400,644: the SDK's
+event storage, its coredump bookkeeping, its metrics and the thread names it turned on). The `--memfault` build is
+exactly `main`'s image of 1.19.3 in size. The floors in `tools/memory_budgets.json` (37,888 flash, 900 RAM) hold for
+both and are not changed here. MCUboot, TF-M and the network core's image are the same in all three.
+
+**Not yet**: the function names (the release's symbols in our cloud, stage 4), whole coredumps with every thread's
+stack (stage 6), and a log ring buffer with a crash. **On a board** (not run yet): a crash, for example a test image with a `k_oops()` (the
+crash demonstration, `CONFIG_APP_CRASH_DEMO`, is Memfault's and needs `--memfault`), shows the record in the shadow
+after the restart and an issue under Crashes; a heartbeat line
+comes an hour after a start, or at once with "Send Memfault data now" (the `memfault` command). To check on a board:
+that MCUboot and the golden image leave the 56 bytes at 0x2006ff80 alone, that the hook's reads of the stack and code
+never fault, that a fault in the panic path keeps the first record, and that the restart after it leaves the record
+for the next boot.
 
 ## Flash and RAM
 
