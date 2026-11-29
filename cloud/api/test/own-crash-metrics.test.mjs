@@ -32,6 +32,7 @@ const BOARD_CRASH = {
   boot: 12,
   v: 18219008,
   why: 4,
+  lost: 0,
   r: [107188, 107169, 537129408, 1627389952, 65536, 0, 110593, 114705, 0, 0],
 };
 const CRASH = {
@@ -204,7 +205,7 @@ test('a crash is one fault event, and the same crash sent again with the next co
       frames: ['0x1b001', '0x1c011'],
     },
   });
-  // Lost crashes go with it, only when there were any.
+  // Lost crashes go with the event, only when there were any.
   const lost = changesBetween(before, { ...after, crash: { ...BOARD_CRASH, lost: 4 } }).find(
     (change) => change.what === 'fault'
   );
@@ -497,6 +498,46 @@ test("GET /api/vitals/{thing} has the board's own heartbeats, and the issue of i
   const page = await w.call('GET', `/api/issues/${fault.id}`, undefined, w.viewer);
   assert.equal(page.status, 200);
   assert.deepEqual(page.body.issue.timeline[0].fault.frames, ['0x1b001', '0x1c011']);
+});
+
+test("a later crash's lost count is its own, through the shadow's merge", async () => {
+  // AWS IoT merges an update into the shadow key by key, so the board sends "lost" every time, 0 too: a
+  // key it left out would keep the count of the record before (red-team review of #401).
+  const w = fleetConsole({ startMs: NOW - DAY });
+  await w.release('1.22.0+0');
+  w.fake.addThing(A);
+  w.fake.device(A).connect();
+  w.fake.device(A).report(report('1.22.0+0', { uptime: 3600 }));
+  w.advance(HOUR);
+  // Boot 12 crashed, and two more crashes came before it was sent.
+  w.fake.device(A).report({ ...report('1.22.0+0', { uptime: 20 }), crash: { ...BOARD_CRASH, lost: 2 } });
+  w.advance(HOUR);
+  // AWS IoT acknowledged it, so boot 20's crash took its place, with none lost.
+  w.fake.device(A).report({ ...report('1.22.0+0', { uptime: 20 }), crash: { ...BOARD_CRASH, boot: 20 } });
+  w.advance(60_000);
+  assert.equal((await w.fake.getShadow(A)).state.reported.crash.lost, 0);
+
+  const issues = await w.call('GET', '/api/issues?days=7', undefined, w.viewer);
+  assert.equal(issues.status, 200);
+  const fault = issues.body.issues.find((issue) => issue.type === 'fault');
+  assert.ok(fault, 'the crashes are an issue');
+  assert.equal(fault.count, 2);
+  const page = await w.call('GET', `/api/issues/${fault.id}`, undefined, w.viewer);
+  assert.equal(page.status, 200);
+  const [later, first] = page.body.issue.timeline;
+  assert.match(first.text, /, boot 12, 2 more crashes before it was sent$/);
+  assert.equal(first.fault.lost, 2);
+  assert.match(later.text, /, boot 20$/);
+  assert.doesNotMatch(later.text, /before it was sent/);
+  assert.equal(Object.hasOwn(later.fault, 'lost'), false);
+
+  // Boot 20's record again, its acknowledgement lost, with one more crash: one more occurrence, at 1.
+  w.fake.device(A).report({ ...report('1.22.0+0', { uptime: 20 }), crash: { ...BOARD_CRASH, boot: 20, lost: 1 } });
+  w.advance(60_000);
+  const again = await w.call('GET', `/api/issues/${fault.id}`, undefined, w.viewer);
+  assert.equal(again.body.issue.count, 3);
+  assert.equal(again.body.issue.timeline[0].fault.lost, 1);
+  assert.match(again.body.issue.timeline[0].text, /, boot 20, 1 more crash before it was sent$/);
 });
 
 test('the hours listed are the last 7 days, the sum is the whole window', async () => {
