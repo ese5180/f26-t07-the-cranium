@@ -240,13 +240,15 @@ bool crash_record_number(struct crash_record *record, uint32_t boot)
 int crash_record_json(const struct crash_record *record, char *buf, size_t len)
 {
 	const uint32_t *words = (const uint32_t *)record + FIRST_WORD;
-	int used = snprintf(buf, len, "{\"crash\":{\"f\":%u,\"boot\":%lu,\"v\":%lu,\"why\":%u,",
+	/*
+	 * "lost" every time, 0 too: AWS IoT merges a shadow update key by key, so a "lost" left out would keep
+	 * the count of the record before this one in the shadow.
+	 */
+	int used = snprintf(buf, len, "{\"crash\":{\"f\":%u,\"boot\":%lu,\"v\":%lu,\"why\":%u,\"lost\":%u,",
 			    (unsigned int)record->format, (unsigned long)record->boot,
-			    (unsigned long)record->version, (unsigned int)record->reason);
+			    (unsigned long)record->version, (unsigned int)record->reason,
+			    (unsigned int)record->lost);
 
-	if (record->lost > 0 && used > 0 && (size_t)used < len) {
-		used += snprintf(buf + used, len - (size_t)used, "\"lost\":%u,", (unsigned int)record->lost);
-	}
 	if (used > 0 && (size_t)used < len) {
 		used += snprintf(buf + used, len - (size_t)used, "\"r\":[");
 	}

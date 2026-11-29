@@ -251,7 +251,7 @@ static void test_an_unsent_record_is_kept(void)
 	CHECK(record.sent == 0);
 	CHECK(record.lost == 0);
 	CHECK(crash_record_json(&record, json, sizeof(json)) > 0);
-	CHECK(strstr(json, "lost") == NULL);
+	CHECK(strstr(json, "\"why\":4,\"lost\":0,\"r\":[") != NULL);
 
 	/* What is no record is taken over at once, and is never "sent". */
 	memset(&record, 0x5a, sizeof(record));
@@ -450,17 +450,17 @@ static void test_the_json(void)
 	len = crash_record_json(&record, json, sizeof(json));
 	/* 1.22.0+0 is 0x01160000; pc, lr, sp, psr, cfsr, far, then the two frames found and two zeros. */
 	snprintf(want, sizeof(want),
-		 "{\"crash\":{\"f\":1,\"boot\":12,\"v\":%u,\"why\":4,\"r\":[%u,%u,%u,%u,%u,0,%u,%u,0,0]}}",
+		 "{\"crash\":{\"f\":1,\"boot\":12,\"v\":%u,\"why\":4,\"lost\":0,\"r\":[%u,%u,%u,%u,%u,0,%u,%u,0,0]}}",
 		 0x01160000u, 0x1a2b4u, 0x1a2a1u, 0x2003f1c0u, 0x61000000u, 0x10000u, 0x1b001u, 0x1c011u);
 	CHECK_TEXT(json, want);
-	CHECK_TEXT(json, "{\"crash\":{\"f\":1,\"boot\":12,\"v\":18219008,\"why\":4,\"r\":[107188,107169,"
+	CHECK_TEXT(json, "{\"crash\":{\"f\":1,\"boot\":12,\"v\":18219008,\"why\":4,\"lost\":0,\"r\":[107188,107169,"
 			 "537129408,1627389952,65536,0,110593,114705,0,0]}}");
 	CHECK(len == (int)strlen(json));
 
 	/* Nothing found and nothing read: zeros. */
 	crash_record_fill(&record, &(struct crash_input){ .reason = CRASH_ASSERT, .boot = 1 });
 	len = crash_record_json(&record, json, sizeof(json));
-	CHECK_TEXT(json, "{\"crash\":{\"f\":1,\"boot\":1,\"v\":0,\"why\":5,\"r\":[0,0,0,0,0,0,0,0,0,0]}}");
+	CHECK_TEXT(json, "{\"crash\":{\"f\":1,\"boot\":1,\"v\":0,\"why\":5,\"lost\":0,\"r\":[0,0,0,0,0,0,0,0,0,0]}}");
 	CHECK(len > 0);
 }
 
