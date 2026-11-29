@@ -55,17 +55,38 @@ export function createGoldenSweep({ aws, log }) {
   /**
    * The boards that had taken a promotion this run has just cancelled, or null when its executions cannot
    * be read. Boards, and an unreadable listing, are logged: the promotion is then not known to be stopped.
+   *
+   * A board that SUCCEEDED has sealed the release already. The sweep cannot tell whether that was before
+   * or after the revocation, but it only sees promotions that the revocation missed, so most likely after:
+   * a board seals about 10 s after it takes the job, and the sweep comes up to a minute later. No cancel
+   * undoes that and the board is not at work on the job any more, so the promotion still counts as
+   * cancelled, but such a board is named at warn level (`golden_sweep_promotion_sealed`): its golden image
+   * may be the revoked release.
    */
   async function boardsOf(jobId) {
-    let taken = null;
+    let executions;
     try {
-      taken = boardsThatTook(await aws.listJobExecutionsForJob(jobId), { ownCancel: true });
+      executions = await aws.listJobExecutionsForJob(jobId);
     } catch (error) {
       log({ level: 'error', event: 'golden_sweep_cancel_unconfirmed', promotion: jobId, error: message(error) });
       return null;
     }
+    const taken = boardsThatTook(executions, { ownCancel: true });
     if (taken.length > 0) {
       log({ level: 'error', event: 'golden_sweep_cancel_unconfirmed', promotion: jobId, taken });
+    }
+    const sealed = executions
+      .filter((execution) => execution.status === 'SUCCEEDED')
+      .map((execution) => execution.thing)
+      .sort();
+    if (sealed.length > 0) {
+      log({
+        level: 'warn',
+        event: 'golden_sweep_promotion_sealed',
+        promotion: jobId,
+        sealed,
+        note: 'finished before this cancel, most likely after the revocation: its golden image may be the revoked release',
+      });
     }
     return taken;
   }
