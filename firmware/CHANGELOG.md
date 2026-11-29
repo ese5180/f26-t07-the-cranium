@@ -7,6 +7,29 @@ choosing a release, in at most 440 characters. Anything after it is detail for t
 
 A version without an entry here still gets a note: the subjects of the firmware commits since the previous version.
 
+## 1.19.5
+
+A golden image promotion that is cancelled after the board took it is no longer sealed (#345): the board writes the record for the bootloader only after it has looked at the job once more, 20 s after answering it IN_PROGRESS, and only if the job is still in progress. A revoke now stops a promotion a board has already taken, if AWS IoT has applied the cancellation by that look.
+
+Up to 1.19.4 `src/ota/golden_promote.c` wrote the record into the request sector as it answered the job IN_PROGRESS,
+and restarted 10 s later; the bootloader seals whatever that sector holds at the start, so a cancellation in between
+changed nothing. Now the job is answered IN_PROGRESS with `"step":"settling"` and nothing is written. After
+`LAST_LOOK_SECONDS` (20) with no update and no Bluetooth session the board asks for the next job, as an update does
+before its restart (`ota.c`, `SETTLE_SECONDS`), and asks again every 20 s until it gets an answer. Listed and still in
+progress: the record goes into the request sector and the board restarts within a second. Listed as queued (the
+IN_PROGRESS answer was lost): answered again, and the wait starts again. Anything else, or nothing: the promotion is
+withdrawn, nothing is written, and an update listed instead goes ahead. A listing that arrives before the look, or
+during a Bluetooth session, counts for nothing. A restart before the look seals nothing: the job is listed in progress
+again and taken afresh. What is left is the time from the look to the restart, as for an update; AWS IoT applies a
+forced cancellation 5 to 15 s after it is asked for, so a revoke has to come about that long before the look. A
+promotion that is sealed is answered SUCCEEDED with `"step":"sealed"`.
+
+`ota.c` no longer closes a promotion it has only taken, so that the look's answer gets through, and hands every
+listing to `golden_promote.c` while one waits (`golden_promote_on_job()` now says whether its answer ended the job).
+Memory: see the pull request. Tests: `firmware/tests/host/test_golden_promote.c` (the real `ota.c` and
+`golden_promote.c` on a fake of the two golden sectors; on 1.19.3's code 43 of its 92 checks fail), and the board
+simulator's scenario of a revoke after the board took the promotion.
+
 ## 1.19.4
 
 HELP on the nRF7002 DK lists every section STATUS can show: device, wifi, cloud, certs, bluetooth and update. It listed only device, bluetooth and update, the nRF5340 DK's list, ever since offline mode brought the board's own passkey with it. Nothing else changes; not yet tried on a board.
