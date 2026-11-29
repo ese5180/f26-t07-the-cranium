@@ -31,9 +31,9 @@ paired is let go with no HELLO. The DNS hook resolves only the board's own endpo
 An image on trial is not confirmed by a relayed connection, which takes no update: the trial passes on Wi-Fi, or
 times out and the bootloader goes back. A phone whose L2CAP MTU cannot take OPEN is let go; frames never exceed it.
 
-Memory (`tools/memory_budgets.json`, new configuration "BLE relay"): the relay takes 14,008 bytes of flash (432 of
+Memory (`tools/memory_budgets.json`, new configuration "BLE relay"): the relay takes 14,072 bytes of flash (496 of
 them for the pairing, the exact endpoint and the offer's name and passkey) and 2,576 of RAM. Its build gives it
-2,560 of the 4,096 bytes that `bt_ota.conf` adds to the kernel heap (44,240 to 41,680): app 24,170 flash / 916 RAM
+2,560 of the 4,096 bytes that `bt_ota.conf` adds to the kernel heap (44,240 to 41,680): app 24,106 flash / 916 RAM
 free, over the floors of 24,064 / 900. The default build has none of the relay's code and is the same as main's: 38,178 / 932.
 
 ## 1.19.3
