@@ -494,27 +494,34 @@ class CiTest(unittest.TestCase):
         return git, calls
 
     def test_a_head_merged_with_a_merge_commit_is_judged_from_main_before_that_merge(self):
-        # The head is in main's history, so its merge base with origin/main is the head itself. Its run
-        # compared it with main as it was before the merge: the merge's first parent, the first commit on
-        # main's first-parent line after the head.
+        # The head is in main's history, so its merge base with origin/main is the head itself. A red from it
+        # is judged from main as it was before the merge, which its run before the merge compared it with: the
+        # first parent of the merge, the first commit on main's first-parent line after the head.
         merge, after, fork = "f" * 40, "d" * 40, "9" * 40
         green = "7 passed (changed, 5:01, macos)"
+        red = "failed: host-tests; 4 passed (changed, 3:00, macos)"
         git, calls = self.history(self.HEAD, [merge, after], fork=fork, changed_from=fork)
         with mock.patch.object(check_image, "git", git):
-            self.assertTrue(check_image.built_and_tested(self.HEAD, "success", green))
+            self.assertTrue(check_image.built_and_tested(self.HEAD, "failure", red))
         self.assertIn(("merge-base", merge + "^1", self.HEAD), calls)
         diffs = [args for args in calls if args[0] == "diff"]
         self.assertTrue(diffs and all(args[2:4] == (fork, self.HEAD) for args in diffs))
+        # A green from such a head may be from a run after the merge, which compared the head with itself and
+        # ran scan and lint alone ("2 passed, 1 skipped: codeql (changed, ...)"): it needs a run of every job.
+        with mock.patch.object(check_image, "git", git):
+            self.assertFalse(check_image.built_and_tested(self.HEAD, "success", green))
+            self.assertFalse(check_image.built_and_tested(self.HEAD, "success",
+                                                          "2 passed, 1 skipped: codeql (changed, 0:15, macos)"))
+            self.assertTrue(check_image.built_and_tested(self.HEAD, "success", "18 passed (all, 31:12, macos)"))
         # A commit of main itself: its first-parent child's first parent is the commit, so no changes.
         git, _ = self.history(self.HEAD, [merge], fork=self.HEAD, changed_from=fork)
         with mock.patch.object(check_image, "git", git):
-            self.assertFalse(check_image.built_and_tested(self.HEAD, "success", green))
+            self.assertFalse(check_image.built_and_tested(self.HEAD, "failure", red))
         # Main's tip has no later commit, and no changes either; nor does a rev-list that failed.
         git, calls = self.history(self.HEAD, [], changed_from=self.HEAD)
         with mock.patch.object(check_image, "git", git):
             self.assertFalse(check_image.built_and_tested(self.HEAD, "success", green))
-            self.assertFalse(check_image.built_and_tested(self.HEAD, "failure",
-                                                          "failed: host-tests; 4 passed (changed, 3:00, macos)"))
+            self.assertFalse(check_image.built_and_tested(self.HEAD, "failure", red))
         self.assertFalse([args for args in calls if args[0] == "diff"])
 
     def test_the_firmware_paths_are_the_ones_local_ci_builds_and_tests_for(self):

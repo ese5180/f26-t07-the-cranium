@@ -472,19 +472,26 @@ def built_and_tested(sha: str, state, description: str) -> bool:
     called for when those touched both FIRMWARE_JOB_PATHS and FIRMWARE_TEST_PATHS. The changes are worked out
     as local-ci works them out (changed_files: from the merge base with origin/main to the commit); for a
     rebase-merged head that is still its fork point. A head merged with a merge commit is in main's history,
-    so its merge base is itself; its run compared it with main as it was before that merge, the first parent
-    of the first commit on main's first-parent line after it. A run on a commit of main itself had no
-    changes (that way its merge base is itself again), so it ran scan and lint alone; one on a branch of
-    docs, tools or tests alone built or tested only part of it. A red counts when its run built the firmware
-    or ran its tests, since either can fail on this firmware/, and a red status that does not say which run
-    it was (its description is cut at 140 characters, or it is local-ci's "the run changed files" error)
-    counts as well, so that a failure is never left out."""
+    so its merge base is itself. A red from it is judged from main as it was before that merge (the first
+    parent of the first commit on main's first-parent line after it), as its run before the merge compared
+    it with that. A green from it needs a run of every job: a run on it after the merge compared it with
+    itself and ran scan and lint alone, and its status does not say when it ran. A run on a commit of main
+    itself had no changes (that way its merge base is itself again), so it ran scan and lint alone; one on a
+    branch of docs, tools or tests alone built or tested only part of it. A red counts when its run built
+    the firmware or ran its tests, since either can fail on this firmware/, and a red status that does not
+    say which run it was (its description is cut at 140 characters, or it is local-ci's "the run changed
+    files" error) counts as well, so that a failure is never left out."""
     if "(all, " in description:
         return True
     if state != "success" and "(changed, " not in description:
         return True
     base = git("merge-base", "origin/main", sha).stdout.strip()
     if base == sha:
+        # In main's history: a head merged with a merge commit, or a commit of main. A run on the head after the
+        # merge compared it with itself and ran scan and lint alone, and its status does not say when it ran,
+        # so a green from it needs a run of every job; a red is judged from main as it was before the merge.
+        if state == "success":
+            return False
         later = git("rev-list", "--first-parent", "--ancestry-path", "--reverse",
                     f"{sha}..origin/main").stdout.split()
         base = git("merge-base", f"{later[0]}^1", sha).stdout.strip() if later else ""
