@@ -621,7 +621,8 @@ class CiTest(unittest.TestCase):
 
         def source(statuses, runs, git=done):
             with mock.patch.object(check_image, "full_commit", return_value=self.COMMIT), \
-                    mock.patch.object(check_image, "git", return_value=git), \
+                    mock.patch.object(check_image, "git", side_effect=git if callable(git) else None,
+                                      return_value=git), \
                     mock.patch.object(check_image.shutil, "which", return_value="/usr/bin/gh"), \
                     mock.patch.object(check_image, "ci_statuses", return_value=statuses), \
                     mock.patch.object(check_image, "actions_runs", return_value=runs) as asked:
@@ -634,8 +635,12 @@ class CiTest(unittest.TestCase):
         self.assertEqual((status, asked), (PASS, True))
         self.assertIn("Actions run 7", detail)
         self.assertEqual(source(none, [])[0][0], FAIL)
-        # The advice names the last commit to change the firmware/ (git log -1 -- firmware ...).
-        log = subprocess.CompletedProcess([], 0, stdout=self.LAST + "\n", stderr="")
+        # The advice names the last commit to change the image's firmware/ (git log -1 <commit> -- firmware ...),
+        # not that of the checkout's HEAD.
+        def log(*args, timeout=30):
+            asked = args == ("log", "-1", "--format=%H", self.COMMIT, "--", *check_image.FIRMWARE_PATHS)
+            return subprocess.CompletedProcess(args, 0, stdout=self.LAST + "\n" if asked else "", stderr="")
+
         (status, detail), _ = source(none, [], log)
         self.assertEqual(status, FAIL)
         self.assertIn("worktree of ccccccc, the last commit to change firmware/", detail)
@@ -681,7 +686,7 @@ class CiTest(unittest.TestCase):
 
         self.assertIn("worktree of ccccccc, the last commit to change firmware/", advice(self.LAST))
         self.assertIn("worktree of this commit, the last to change firmware/", advice(self.COMMIT))
-        self.assertIn("git log -1 -- firmware tools/store_binary.py", advice(None))
+        self.assertIn("git log -1 aaaaaaa -- firmware tools/store_binary.py", advice(None))
 
 
 class ConsoleTest(unittest.TestCase):

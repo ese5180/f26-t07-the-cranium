@@ -384,7 +384,7 @@ def actions_verdict(commit: str, runs, is_ancestor, same_firmware, last=None):
     elif last:
         where = f"{last[:7]}, the last commit to change firmware/"
     else:
-        where = f"the last commit to change firmware/ (git log -1 -- {' '.join(FIRMWARE_PATHS)})"
+        where = f"the last commit to change firmware/ (git log -1 {commit[:7]} -- {' '.join(FIRMWARE_PATHS)})"
     return FAIL, ("no local-ci run that built and tested this commit's firmware passed: run "
                   f"scripts/ci/local-ci.sh --all --post in a worktree of {where}. A status there speaks "
                   "for every later commit with the same firmware/ as well")
