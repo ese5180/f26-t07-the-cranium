@@ -74,12 +74,18 @@ function instant(value) {
 const ADDRESS = /^0x[0-9a-f]{1,8}$/;
 const address = (value) => (typeof value === 'string' && ADDRESS.test(value) ? value : null);
 
-/** A fault's registers, or null: { pc, lr, sp, cfsr, far, frames }, null where not sent. */
+/**
+ * A fault's registers, or null: { pc, lr, sp, psr, cfsr, far, frames, secure, lost }, null where not sent.
+ * For a secure fault (`secure`) cfsr is SFSR and far SFAR; lost is how many later crashes were not
+ * recorded while this one waited to be sent.
+ */
 export function readFault(raw) {
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const fault = {};
-  for (const name of ['pc', 'lr', 'sp', 'cfsr', 'far']) fault[name] = address(raw[name]);
+  for (const name of ['pc', 'lr', 'sp', 'psr', 'cfsr', 'far']) fault[name] = address(raw[name]);
   fault.frames = list(raw.frames).map(address).filter(Boolean).slice(0, 4);
+  fault.secure = raw.reason === 'securefault';
+  fault.lost = Number.isInteger(raw.lost) && raw.lost > 0 && raw.lost <= 255 ? raw.lost : 0;
   return fault.pc === null && fault.lr === null && fault.frames.length === 0 ? null : fault;
 }
 
@@ -90,12 +96,17 @@ export function readFault(raw) {
 export function faultLine(fault) {
   if (fault === null || fault === undefined) return null;
   const parts = [];
-  for (const name of ['pc', 'lr', 'sp'])
+  for (const name of ['pc', 'lr', 'sp', 'psr'])
     if (fault[name]) parts.push(h('span', { key: name }, `${name} `, mono(fault[name])));
-  if (fault.cfsr && fault.cfsr !== '0x0') parts.push(h('span', { key: 'cfsr' }, 'CFSR ', mono(fault.cfsr)));
+  if (fault.cfsr && fault.cfsr !== '0x0') {
+    parts.push(h('span', { key: 'cfsr' }, fault.secure ? 'SFSR ' : 'CFSR ', mono(fault.cfsr)));
+  }
   if (fault.far && fault.far !== '0x0') parts.push(h('span', { key: 'far' }, 'address ', mono(fault.far)));
   if (fault.frames.length) {
     parts.push(h('span', { key: 'frames' }, 'called from ', mono(fault.frames.join(', '))));
+  }
+  if (fault.lost) {
+    parts.push(h('span', { key: 'lost' }, `${fault.lost} more ${fault.lost === 1 ? 'crash' : 'crashes'} not recorded`));
   }
   return parts.length ? h('span', { class: 'row-note dotted own-issue-fault', key: 'fault' }, parts) : null;
 }
@@ -120,6 +131,7 @@ export function readOwnIssue(raw) {
     fixedIn: version(value.fixedIn),
     regressedIn: version(value.regressedIn),
     regressed: value.regressed === true,
+    byAddress: value.byAddress === true,
   };
 }
 
@@ -473,6 +485,17 @@ export function ownIssueView(ctx) {
           'div',
           { class: 'page-notice', key: 'regressed' },
           notice('bad', 'restart', `Fixed in ${issue.fixedIn}, and back in ${issue.regressedIn}.`)
+        )
+      : null,
+    issue.byAddress
+      ? h(
+          'div',
+          { class: 'page-notice', key: 'by-address' },
+          notice(
+            'wait',
+            'chip',
+            'Grouped by its address on the version that crashed: a newer version moves the code, so the same fault there is another issue, and this one never shows as fixed.'
+          )
         )
       : null,
     tiles([
