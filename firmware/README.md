@@ -93,10 +93,13 @@ Internal flash (1 MiB) and the 8 MiB external SPI flash:
 | `slot1_partition` (external flash) | `0x0` | 912 KiB | downloaded image waiting to be installed, then the previous image kept for revert |
 | `golden_partition` (external flash, bootloader only) | `0x700000` | 912 KiB | the [golden image](#golden-image): the plain signed file, with no trailer |
 
-RAM of the application core (512 KiB): TF-M has the first 48 KiB, and the non-secure application the next 396 KiB
-from 1.14.0 (400 KiB before). Then come 64 bytes for Memfault's reboot reason (`MFLT_REBOOT`, `0x2006f000`), 3,968
-for its coredump (`MFLT_COREDUMP`, `0x2006f040`), 64 left unused, and the 64 KiB the two cores share, from
-`0x20070000`. See [Memfault](#memfault).
+RAM of the application core (512 KiB): TF-M has the first 48 KiB, and the non-secure application the next 400 KiB
+but 128 bytes from 1.22.0. Those hold our own crash record (`CRASH_RECORD`, 56 bytes at `0x2006ff80`), then 64 bytes
+kept free and the 8 where MCUboot's heap marks its end at every boot (`crash_record_region.cmake`; the bootloader's
+build checks that MCUboot leaves the record alone), and then come the 64 KiB the two cores share, from `0x20070000`. A build with Memfault
+(`scripts/firmware/build.sh --memfault`, `memfault.overlay`), as every image from 1.14.0 to 1.21.x, gives the
+application 396 KiB and puts 64 bytes for Memfault's reboot reason (`MFLT_REBOOT`, `0x2006f000`) and 3,968 for its
+coredump (`MFLT_COREDUMP`, `0x2006f040`) after it. See [Memfault](#memfault).
 
 Every CI build (`scripts/ci/local-ci.sh` since GitHub Actions is off, docs/ci.md) reports what each image (application, MCUboot, TF-M, network core) uses of its
 flash and RAM and what is left, and fails when an image keeps less than its floor in `tools/memory_budgets.json`:
@@ -948,7 +951,8 @@ them: they are for now. [`docs/fleet.md`](../docs/fleet.md), under Commands, has
   [location scan](#location-by-wi-fi), which that section's rules can hold: the 10-minute floor, an update, the
   Bluetooth window. From 1.14.0 it also sends what [Memfault](#memfault) data is waiting.
 - **memfault**, from 1.14.0, takes a heartbeat of Memfault's metrics now, instead of at the end of the hour, and
-  sends it with whatever else is waiting: `[CMD] memfault: heartbeat taken, sending (<id>)`.
+  sends it with whatever else is waiting: `[CMD] memfault: heartbeat taken, sending (<id>)`. From 1.22.0 the
+  default build, which has no Memfault, sends our own heartbeat line now instead, and the next an hour after it.
 - **memfault_ack**, `{"id": ..., "cmd": "memfault_ack", "seq": 4711}`, is not for people: the cloud's answer for one
   Memfault chunk ([Memfault](#memfault)). It goes past the one command that waits, and is never answered.
 
@@ -1092,8 +1096,11 @@ the guard. What a real scan does to a real link is for a board.
 
 ## Memfault
 
-From firmware 1.14.0 the board keeps what Memfault needs, with Memfault's SDK, and sends it over its own AWS IoT
-connection: why every boot ended, a coredump of a crash, an hourly heartbeat of metrics, and an event for each
+From firmware 1.22.0 only in a build that asks for it: `scripts/firmware/build.sh --memfault`, for the course's
+Memfault demonstration (`SB_CONFIG_APP_MEMFAULT`, which adds `memfault.conf` and `memfault.overlay`). The default
+build has our own crash record and hourly heartbeat line instead, with no Memfault code (`src/own/`, `docs/memfault.md`
+"Our own crash record and heartbeat"). From firmware 1.14.0, in a build with it, the board keeps what Memfault needs,
+with Memfault's SDK, and sends it over its own AWS IoT connection: why every boot ended, a coredump of a crash, an hourly heartbeat of metrics, and an event for each
 update that ends. It never talks to Memfault itself and carries no project key: a function in AWS posts each chunk
 to Memfault and answers on the commands topic. [`docs/memfault.md`](../docs/memfault.md) has how it works, what is
 sent, what the owner sets up, and the crash demonstration (`CONFIG_APP_CRASH_DEMO`).
@@ -1110,8 +1117,8 @@ cranium/<thing name>/commands     the cloud answers {"id": ..., "cmd": "memfault
   reasons this firmware knows (an update, a trial that ran out, the stuck timers, a factory reset, RESET), its
   metrics and the update events.
 - The coredump (3,968 bytes) and the reboot reason are in two RAM regions of their own, `MFLT_COREDUMP` and
-  `MFLT_REBOOT` in `boards/nrf7002dk_nrf5340_cpuapp_ns.overlay`, at the same address in every image from 1.14.0, so
-  they outlive a revert to another such image. A fault in the secure domain (TF-M) leaves no coredump.
+  `MFLT_REBOOT` in `memfault.overlay` (the board's overlay up to 1.21.x), at the same address in every image with
+  Memfault, so they outlive a revert to another such image. A fault in the secure domain (TF-M) leaves no coredump.
 
 ### The device policy for Memfault
 

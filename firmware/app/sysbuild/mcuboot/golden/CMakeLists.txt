@@ -52,3 +52,28 @@ if(CONFIG_CRANIUM_GOLDEN)
     COMMAND ${CMAKE_COMMAND} -DIMAGE=${ZEPHYR_BINARY_DIR}/${KERNEL_BIN_NAME} -DLIMIT=61440
             -P ${CMAKE_CURRENT_LIST_DIR}/check_size.cmake)
 endif()
+
+# From 1.22.0 the application keeps its crash record across the restart in RAM this bootloader runs
+# over first (crash_record_region.cmake, src/own/crash_record.h). MCUboot leaves it alone as long as
+# it does not clear its RAM before it starts the application, and its C library heap, which runs from
+# the end of its own data to the end of its RAM, keeps its end marker (the last 8 bytes) a margin
+# away from the record: its allocations start at the bottom, and no heap hardening level writes into
+# free memory (the canaries of SYS_HEAP_HARDENING_FULL are in the allocations). A change to either
+# would wipe the record at every boot with the builds still passing, so it stops here instead.
+include(${CMAKE_CURRENT_LIST_DIR}/../../../crash_record_region.cmake)
+math(EXPR crash_record_start "${CRASH_RECORD_START}")
+math(EXPR crash_record_end "${CRASH_RECORD_START} + ${CRASH_RECORD_SIZE}")
+math(EXPR mcuboot_ram_start "${CONFIG_SRAM_BASE_ADDRESS}")
+math(EXPR mcuboot_ram_end "${CONFIG_SRAM_BASE_ADDRESS} + ${CONFIG_SRAM_SIZE} * 1024")
+math(EXPR crash_record_room "${crash_record_end} + ${CRASH_RECORD_MARGIN} + 8")
+if(crash_record_start LESS mcuboot_ram_end AND crash_record_end GREATER mcuboot_ram_start)
+  if(CONFIG_MCUBOOT_CLEANUP_RAM)
+    message(FATAL_ERROR "MCUBOOT_CLEANUP_RAM clears the application's crash record at "
+                        "${CRASH_RECORD_START} before every start: see crash_record_region.cmake")
+  endif()
+  if(crash_record_room GREATER mcuboot_ram_end)
+    message(FATAL_ERROR "The bootloader's RAM ends ${mcuboot_ram_end}, so its heap's end marker would "
+                        "be less than ${CRASH_RECORD_MARGIN} bytes after the application's crash record "
+                        "at ${CRASH_RECORD_START}: see crash_record_region.cmake")
+  endif()
+endif()

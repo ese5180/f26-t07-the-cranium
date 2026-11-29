@@ -21,6 +21,9 @@
 #   scripts/firmware/build.sh --cmake-arg ARG   pass ARG to CMake as well, as a configuration of the CI firmware
 #                                      job does (-DSB_EXTRA_CONF_FILE=no_bt_sysbuild.conf); only with --without-key,
 #                                      so a check build never becomes a release (scripts/ci/local-ci.sh)
+#   scripts/firmware/build.sh --memfault       with the Memfault SDK, for the course's Memfault demonstration
+#                                      (firmware/app/memfault.conf and memfault.overlay, docs/memfault.md); from
+#                                      1.22.0 the default build has our own crash record and heartbeat instead
 #
 # Each build starts clean, and stores binaries/cranium-<version>-0.signed.bin, along with
 # binaries/latest.signed.bin and binaries/latest.json. For a board type other than nrf7002dk the type
@@ -33,9 +36,8 @@
 # only uploads, so no board gets it until it is deployed, and the console offers a release only to
 # boards of its type and layout. Without a token it says how to make one, and the image stays in
 # binaries/. A version can be uploaded only once, which is why each build takes a new one. Exit status
-# 3: built, but the upload failed. From 1.14.0 an nRF7002 DK's build also gives Memfault its symbols
-# and the image as a release (tools/memfault_upload.py, docs/memfault.md), when ~/.cranium has a
-# Memfault token.
+# 3: built, but the upload failed. A build with --memfault also gives Memfault its symbols and the
+# image as a release (tools/memfault_upload.py, docs/memfault.md), when ~/.cranium has a Memfault token.
 #
 # The next version is one above the highest in firmware/app/VERSION, binaries/ and ota-demo/, of any
 # board type: one version is one image, and a build for another type takes the next number
@@ -61,7 +63,7 @@ die() {
 }
 
 usage() {
-  sed -n '3,37p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '3,40p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 field() {
@@ -131,6 +133,7 @@ version=""
 board_type=nrf7002dk
 build_dir=""
 cmake_args=()
+memfault=false
 while [ $# -gt 0 ]; do
   case "$1" in
     --keep) keep=true ;;
@@ -145,6 +148,7 @@ while [ $# -gt 0 ]; do
       shift
       ;;
     --no-upload) upload=false ;;
+    --memfault) memfault=true ;;
     --without-key) without_key=true ;;
     --pi) pi=true ;;
     --board)
@@ -256,6 +260,9 @@ export CMAKE_BUILD_PARALLEL_LEVEL="$jobs"
 
 build_name="$(basename "$BUILD_DIR")"
 key_args=()
+# The application with the Memfault SDK (firmware/app/sysbuild.cmake adds memfault.conf and memfault.overlay).
+feature_args=()
+[ "$memfault" = false ] || feature_args=("-DSB_CONFIG_APP_MEMFAULT=y")
 if [ "$without_key" = true ]; then
   # A throwaway key for the application, which lives as long as this build, and the team's public key for the
   # bootloader (firmware/app/sysbuild.cmake). What the build puts in binaries/ is put back as it was.
@@ -274,10 +281,12 @@ open(sys.argv[1], "wb").write(key.private_bytes(serialization.Encoding.PEM, seri
   touch "$work/binaries.complete"
   echo "No signing key: the bootloader takes the team's public key, and the application a throwaway key."
 fi
-echo "Building firmware $expected for the $board_type with $jobs jobs. This takes a minute or two."
+with=""
+[ "$memfault" = false ] || with=", with Memfault,"
+echo "Building firmware $expected for the $board_type$with with $jobs jobs. This takes a minute or two."
 if ! (cd "$NCS_DIR" && nice -n 5 west build -p always -d "$BUILD_DIR" -b "$BOARD" \
     --sysbuild "$REPO_DIR/firmware/app" -- ${key_args[@]+"${key_args[@]}"} ${pi_args[@]+"${pi_args[@]}"} \
-    ${cmake_args[@]+"${cmake_args[@]}"} ) > "$log" 2>&1; then
+    ${feature_args[@]+"${feature_args[@]}"} ${cmake_args[@]+"${cmake_args[@]}"} ) > "$log" 2>&1; then
   mkdir -p "$BUILD_DIR"
   cp "$log" "$BUILD_DIR/last-build.log"
   grep -E "error:|FATAL_ERROR|CMake Error" "$log" | head -10 >&2 || true
@@ -389,16 +398,16 @@ fi
 
 if [ "$upload" = false ]; then
   echo "Next: upload binaries/$name on the console's Firmware page, or run scripts/firmware/upload-to-console.sh."
-  if [ "$board_type" = nrf7002dk ]; then
+  if [ "$memfault" = true ]; then
     echo "Memfault gets nothing either: while build/ holds this image, run tools/memfault_upload.py --build build."
   fi
   exit 0
 fi
 
-# From 1.14.0 (docs/memfault.md): the ELF's symbols, without which Memfault cannot read a coredump of
-# this image, and the image as a release there. Only with an organization token and the project's
+# A build with Memfault (docs/memfault.md): the ELF's symbols, without which Memfault cannot read a coredump
+# of this image, and the image as a release there. Only with an organization token and the project's
 # slugs; without them it says so in one line. A failure here leaves the console's upload as it is.
-if [ "$board_type" = nrf7002dk ]; then
+if [ "$memfault" = true ]; then
   echo
   if ! python3 -I "$REPO_DIR/tools/memfault_upload.py" --build "$BUILD_DIR"; then
     echo "warning: Memfault did not get all of this build: see above. Run tools/memfault_upload.py --build build" \
