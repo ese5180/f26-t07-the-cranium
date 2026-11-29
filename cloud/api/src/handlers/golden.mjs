@@ -25,6 +25,7 @@ import { change } from '../lib/audit.mjs';
 import {
   GOLDEN_FIRST_VERSION,
   RecordError,
+  boardsThatTook,
   buildGoldenDocument,
   buildGoldenJobId,
   mismatch,
@@ -303,6 +304,26 @@ export function createGoldenHandlers({ aws, config, now, randomHex }, { devices,
             'revoke_incomplete',
             `Release ${version.text} was revoked just now, but promotion ${id} could not be cancelled. ` +
               'Revoke it again to finish.'
+          );
+        }
+        // A board that took the job in the moment it was open may seal it all the same (#345, lib/golden.mjs
+        // boardsThatTook). The job is this request's own, so whichever cancellation ended it came after.
+        let taken = null;
+        try {
+          taken = boardsThatTook(await aws.listJobExecutionsForJob(id), { ownCancel: true });
+        } catch {
+          // Left null: said below.
+        }
+        if (taken === null || taken.length > 0) {
+          const who =
+            taken === null
+              ? 'its boards could not be read, and one may have taken it already'
+              : `${taken.length === 1 ? 'board' : 'boards'} ${taken.join(', ')} had taken it already`;
+          throw new HttpError(
+            500,
+            'revoke_incomplete',
+            `Release ${version.text} was revoked just now and promotion ${id} was cancelled, but ${who}: ` +
+              'it may still make this release its golden image.'
           );
         }
         throw conflict('release_revoked', `Release ${version.text} was revoked just now; the promotion was cancelled.`);

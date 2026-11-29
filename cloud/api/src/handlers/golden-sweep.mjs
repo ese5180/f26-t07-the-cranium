@@ -14,8 +14,13 @@
  *     promise that it does), and the promotion's own re-read saw the release still active.
  *
  * This is the backstop for both, outside any request. It is not instant: such a promotion is cancelled
- * by the next run, within about a minute. A board that took the job in that time and handed the record
- * to its bootloader still seals the release at its restart; that is the firmware's part (issue #345).
+ * by the next run, within about a minute. A board that took the job in that time may still seal the
+ * release (up to firmware 1.19.4 it hands the record to its bootloader as it takes the job; from 1.19.5
+ * it looks at the job once more first, issue #345). So after each cancel the job's executions are read,
+ * and a promotion that a board took (lib/golden.mjs boardsThatTook) is not counted as cancelled: it is
+ * `unconfirmed`, and logged at error level with the boards (`golden_sweep_cancel_unconfirmed`). So is one
+ * whose executions cannot be read after the cancel. The next run does not look at it again: it is
+ * CANCELED by then, and whether a board sealed it is in that board's own report (Device.golden).
  *
  * One run lists the jobs once. Only the gold-* jobs that are still open (IN_PROGRESS, SCHEDULED) are
  * looked at: the console cancels a promotion only with force, which ends its boards' executions too, so a
@@ -27,7 +32,7 @@
  * Nothing goes in the activity log: the job itself keeps the reason code RELEASE_REVOKED and the comment.
  */
 
-import { parseGoldenJobId } from '../lib/golden.mjs';
+import { boardsThatTook, parseGoldenJobId } from '../lib/golden.mjs';
 import { strictVersion } from '../lib/validate.mjs';
 import { releaseFromItem, releaseKey } from './firmware.mjs';
 
@@ -42,10 +47,29 @@ function message(error) {
 
 /**
  * @param {{ aws: object, log: (line: object) => void }} context  the tick's adapter (paced) and log
- * @returns {{ sweep: () => Promise<{ open: number, cancelled: string[], failed: string[] }> }}
- *   one run: how many promotions were open, those it cancelled, and those it could not cancel
+ * @returns {{ sweep: () => Promise<{ open: number, cancelled: string[], unconfirmed: string[], failed: string[] }> }}
+ *   one run: how many promotions were open, those it cancelled, those it cancelled that a board had taken
+ *   (or whose boards it could not read), and those it could not cancel
  */
 export function createGoldenSweep({ aws, log }) {
+  /**
+   * The boards that had taken a promotion this run has just cancelled, or null when its executions cannot
+   * be read. Boards, and an unreadable listing, are logged: the promotion is then not known to be stopped.
+   */
+  async function boardsOf(jobId) {
+    let taken = null;
+    try {
+      taken = boardsThatTook(await aws.listJobExecutionsForJob(jobId), { ownCancel: true });
+    } catch (error) {
+      log({ level: 'error', event: 'golden_sweep_cancel_unconfirmed', promotion: jobId, error: message(error) });
+      return null;
+    }
+    if (taken.length > 0) {
+      log({ level: 'error', event: 'golden_sweep_cancel_unconfirmed', promotion: jobId, taken });
+    }
+    return taken;
+  }
+
   async function sweep() {
     const open = new Map(); // version -> ids of its open promotions
     let count = 0;
@@ -57,8 +81,9 @@ export function createGoldenSweep({ aws, log }) {
       count += 1;
     }
     const cancelled = [];
+    const unconfirmed = [];
     const failed = [];
-    if (count === 0) return { open: 0, cancelled, failed };
+    if (count === 0) return { open: 0, cancelled, unconfirmed, failed };
 
     const versions = [];
     for (const version of [...open.keys()].sort()) {
@@ -75,8 +100,11 @@ export function createGoldenSweep({ aws, log }) {
       for (const jobId of open.get(version).sort()) {
         try {
           const result = await aws.cancelJob({ jobId, force: true, reasonCode: SWEEP_REASON, comment: SWEEP_COMMENT });
-          if (result.ok) cancelled.push(jobId);
-          else if (result.reason !== 'not_found') {
+          if (result.ok) {
+            const taken = await boardsOf(jobId);
+            if (taken !== null && taken.length === 0) cancelled.push(jobId);
+            else unconfirmed.push(jobId);
+          } else if (result.reason !== 'not_found') {
             // Refused: over by now, or not; the next run's listing says which.
             failed.push(jobId);
             log({ level: 'error', event: 'golden_sweep_cancel_failed', promotion: jobId, reason: result.reason });
@@ -94,7 +122,7 @@ export function createGoldenSweep({ aws, log }) {
         promotions: cancelled,
       });
     }
-    return { open: count, cancelled, failed };
+    return { open: count, cancelled, unconfirmed, failed };
   }
 
   return { sweep };

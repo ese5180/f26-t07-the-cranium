@@ -29,7 +29,7 @@
 import { conflict, describeError, field, notFound, unprocessable } from '../http.mjs';
 import { boardsValue, change } from '../lib/audit.mjs';
 import { DEFAULT_CANARY_MINUTES, MAX_CANARY_MINUTES, MIN_CANARY_MINUTES, requireWhole } from '../lib/fleet.mjs';
-import { parseGoldenJobId } from '../lib/golden.mjs';
+import { boardsThatTook, parseGoldenJobId } from '../lib/golden.mjs';
 import {
   EXECUTION_STATUSES,
   IN_PROGRESS_TIMEOUT_MIN,
@@ -481,6 +481,14 @@ export function createDeploymentHandlers(
    * also holds for a job that someone cancelled with force a few seconds ago and
    * that AWS is still stopping: it cannot be told apart, and asking again later
    * settles it.
+   *
+   * A promotion is different in one way (issue #345): a board that has taken it (answered
+   * it IN_PROGRESS) may seal it all the same, since a forced cancellation does not reach a
+   * board that is about to restart into its bootloader (lib/golden.mjs boardsThatTook). So
+   * its executions are always read after the call, and one with such a board counts as
+   * failed, never as cancelled, and the log names the boards (`taken`). Revoking again
+   * settles it once AWS has applied the cancellation: the board is no longer at work on
+   * the job by then, and whether it sealed is in its own report (Device.golden).
    */
   async function cancelUnfinished(version, comment) {
     const jobs = (await aws.listJobs())
@@ -493,8 +501,10 @@ export function createDeploymentHandlers(
     await mapLimit(jobs, MAX_IN_FLIGHT, async (job) => {
       try {
         if (job.status === 'COMPLETED' || job.status === 'DELETION_IN_PROGRESS') return;
+        const promotion = parseGoldenJobId(job.jobId) !== null;
         const cancelledBefore = job.status === 'CANCELED';
-        if (cancelledBefore && (await openExecutions(job.jobId)).length === 0) return;
+        const before = cancelledBefore ? await openExecutions(job.jobId) : [];
+        if (cancelledBefore && before.length === 0) return;
 
         const result = await aws.cancelJob({
           jobId: job.jobId,
@@ -504,12 +514,28 @@ export function createDeploymentHandlers(
         });
         forget(job.jobId);
         if (!result.ok && result.reason === 'not_found') return;
-        if (result.ok && !cancelledBefore) {
+        const firstCancel = result.ok && !cancelledBefore;
+        if (firstCancel && !promotion) {
           done(job.jobId);
           return;
         }
-        const [after, left] = await Promise.all([aws.describeJob(job.jobId), openExecutions(job.jobId)]);
-        if ((after === null || OVER.includes(after.status)) && left.length === 0) {
+        const [after, executions] = await Promise.all([
+          firstCancel ? null : aws.describeJob(job.jobId),
+          aws.listJobExecutionsForJob(job.jobId),
+        ]);
+        const left = executions.filter((execution) => isActiveExecution(execution.status));
+        // A board that was at work on a promotion before this call, or that this call's
+        // cancellation ended while it was: it may still seal the release.
+        const taken = promotion
+          ? [
+              ...new Set([
+                ...boardsThatTook(before, { ownCancel: false }),
+                ...boardsThatTook(executions, { ownCancel: firstCancel }),
+              ]),
+            ].sort()
+          : [];
+        const stopped = firstCancel || ((after === null || OVER.includes(after.status)) && left.length === 0);
+        if (stopped && taken.length === 0) {
           if (result.ok) done(job.jobId);
           return;
         }
@@ -521,6 +547,7 @@ export function createDeploymentHandlers(
           accepted: result.ok,
           open: left.length,
           atWork: running(left),
+          ...(taken.length > 0 ? { taken } : {}),
         });
       } catch (error) {
         failed.push(job.jobId);

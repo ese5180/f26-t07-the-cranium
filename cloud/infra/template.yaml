@@ -2757,11 +2757,15 @@ Resources:
                   - iot:ListJobExecutionsForJob
                 Resource: !Sub 'arn:${AWS::Partition}:iot:${AWS::Region}:${AWS::AccountId}:job/cranium-*'
               # The sweep of golden image promotions (console 2.31.5, src/handlers/golden-sweep.mjs): an open
-              # promotion (gold-*) of a revoked release, cancelled with force. Only the cancel: the sweep finds
-              # them with ListJobs and reads their releases (REL) as above, and reads nothing else of the job.
+              # promotion (gold-*) of a revoked release, cancelled with force, and from console 2.31.7 its
+              # executions read after the cancel, for a board that had taken it and may still seal it (#345).
+              # The sweep finds them with ListJobs and reads their releases (REL) as above, and reads nothing
+              # else of the job.
               - Sid: CancelRevokedPromotions
                 Effect: Allow
-                Action: iot:CancelJob
+                Action:
+                  - iot:CancelJob
+                  - iot:ListJobExecutionsForJob
                 Resource: !Sub 'arn:${AWS::Partition}:iot:${AWS::Region}:${AWS::AccountId}:job/gold-*'
               - Sid: ReadOneExecution
                 Effect: Allow

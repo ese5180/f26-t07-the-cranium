@@ -154,7 +154,7 @@ test('an open promotion of a revoked release is cancelled by the next tick, with
   // The promotions page says so too, and nothing is left to cancel on the next run.
   const listed = await world.call('GET', '/api/golden/promotions', { as: world.manager });
   assert.equal(listed.body.promotions.find((promotion) => promotion.id === id)?.status, 'CANCELED');
-  assert.deepEqual(await world.sweep(), { open: 0, cancelled: [], failed: [] });
+  assert.deepEqual(await world.sweep(), { open: 0, cancelled: [], unconfirmed: [], failed: [] });
 });
 
 test('only promotions of a revoked release or of none are cancelled: other versions, look-alikes and deployments stay', async () => {
@@ -191,7 +191,7 @@ test('only promotions of a revoked release or of none are cancelled: other versi
   const start = world.fake.calls.length;
   const swept = await world.sweep();
   const cancelled = [promoted, ids.second, ids.noRelease].sort();
-  assert.deepEqual(swept, { open: 6, cancelled, failed: [] });
+  assert.deepEqual(swept, { open: 6, cancelled, unconfirmed: [], failed: [] });
   // Each version's release read once, and only the open promotions of the two without an active one cancelled.
   assert.deepEqual(
     world
@@ -220,7 +220,7 @@ test('only promotions of a revoked release or of none are cancelled: other versi
 
 test('with no promotion open, a run reads no release and cancels nothing', async () => {
   const world = setup();
-  assert.deepEqual(await world.sweep(), { open: 0, cancelled: [], failed: [] });
+  assert.deepEqual(await world.sweep(), { open: 0, cancelled: [], unconfirmed: [], failed: [] });
   await world.ready();
   // A promotion the revocation cancelled, a deployment still open, and a promotion that is over.
   const { id } = (await world.promote([THING])).body.promotion;
@@ -228,7 +228,7 @@ test('with no promotion open, a run reads no release and cancels nothing', async
   assert.equal(world.fake.jobs.get(id).status, 'CANCELED');
   assert.deepEqual(await world.rawJob(buildJobId(parseVersion(V), world.clock.ms, 'a1b2')), { ok: true });
   const start = world.fake.calls.length;
-  assert.deepEqual(await world.sweep(), { open: 0, cancelled: [], failed: [] });
+  assert.deepEqual(await world.sweep(), { open: 0, cancelled: [], unconfirmed: [], failed: [] });
   assert.deepEqual(
     world.fake.calls.slice(start).map((call) => call.method),
     ['listJobs']
@@ -243,7 +243,7 @@ test('a throttled or refused cancel is logged and counted as failed, and the nex
   await world.markRevoked();
 
   world.fake.failNext('cancelJob', { code: 'throttled', awsName: 'ThrottlingException' });
-  assert.deepEqual(await world.sweep(), { open: 1, cancelled: [], failed: [id] });
+  assert.deepEqual(await world.sweep(), { open: 1, cancelled: [], unconfirmed: [], failed: [id] });
   assert.equal(world.fake.device(THING).nextJob()?.jobId, id);
   const [throttled] = world.sweepLogs;
   assert.deepEqual(
@@ -255,7 +255,7 @@ test('a throttled or refused cancel is logged and counted as failed, and the nex
   // AWS refuses it: still open as far as this run knows, so it is a failure, not a cancel.
   const cancel = world.fake.cancelJob;
   world.fake.cancelJob = async () => ({ ok: false, reason: 'refused', detail: 'InvalidStateTransitionException' });
-  assert.deepEqual(await world.sweep(), { open: 1, cancelled: [], failed: [id] });
+  assert.deepEqual(await world.sweep(), { open: 1, cancelled: [], unconfirmed: [], failed: [id] });
   world.fake.cancelJob = cancel;
   assert.deepEqual(world.sweepLogs[1], {
     level: 'error',
@@ -264,9 +264,9 @@ test('a throttled or refused cancel is logged and counted as failed, and the nex
     reason: 'refused',
   });
 
-  assert.deepEqual(await world.sweep(), { open: 1, cancelled: [id], failed: [] });
+  assert.deepEqual(await world.sweep(), { open: 1, cancelled: [id], unconfirmed: [], failed: [] });
   assert.equal(world.fake.device(THING).nextJob(), null);
-  assert.deepEqual(await world.sweep(), { open: 0, cancelled: [], failed: [] });
+  assert.deepEqual(await world.sweep(), { open: 0, cancelled: [], unconfirmed: [], failed: [] });
 });
 
 test('a job that is gone by the time it is cancelled is neither cancelled nor failed', async () => {
@@ -276,7 +276,7 @@ test('a job that is gone by the time it is cancelled is neither cancelled nor fa
   await world.markRevoked();
   const cancel = world.fake.cancelJob;
   world.fake.cancelJob = async () => ({ ok: false, reason: 'not_found' });
-  assert.deepEqual(await world.sweep(), { open: 1, cancelled: [], failed: [] });
+  assert.deepEqual(await world.sweep(), { open: 1, cancelled: [], unconfirmed: [], failed: [] });
   world.fake.cancelJob = cancel;
   assert.deepEqual(world.sweepLogs, []);
 });
@@ -288,12 +288,12 @@ test('a release that cannot be read is left alone that run, and its promotion is
   await world.markRevoked();
   world.fake.failNext('getRelease');
   const start = world.fake.calls.length;
-  assert.deepEqual(await world.sweep(), { open: 1, cancelled: [], failed: [] });
+  assert.deepEqual(await world.sweep(), { open: 1, cancelled: [], unconfirmed: [], failed: [] });
   assert.deepEqual(world.callsFrom(start, 'cancelJob'), []);
   assert.equal(world.fake.device(THING).nextJob()?.jobId, id);
   const [unread] = world.sweepLogs;
   assert.deepEqual([unread.level, unread.event, unread.version], ['warn', 'golden_sweep_release_unread', V]);
-  assert.deepEqual(await world.sweep(), { open: 1, cancelled: [id], failed: [] });
+  assert.deepEqual(await world.sweep(), { open: 1, cancelled: [id], unconfirmed: [], failed: [] });
   assert.equal(world.fake.device(THING).nextJob(), null);
 });
 
@@ -389,4 +389,61 @@ test('a sweep that fails is logged and the rollouts still move on in the same ru
     world.tickLogs.some((line) => line.event === 'schedules_not_read'),
     false
   );
+});
+
+// Issue #345, the console's half: a board that answered the promotion IN_PROGRESS may seal it at its restart
+// all the same (up to firmware 1.19.4 it hands the record to its bootloader as it takes the job), so the sweep
+// must not count such a promotion as cancelled. Before console 2.31.7 it did, and logged it as cancelled.
+for (const { name, cancelDelayMs } of [
+  { name: 'AWS applies the cancel at once', cancelDelayMs: 0 },
+  { name: 'AWS applies the cancel 10 s later', cancelDelayMs: 10_000 },
+]) {
+  test(`a promotion that a board took before the tick cancelled it is not counted as cancelled (#345; ${name})`, async () => {
+    const world = setup({ cancelDelayMs });
+    await world.ready();
+    const { id } = (await world.promote([THING, OTHER_THING])).body.promotion;
+    // THING takes it, as firmware 1.19.3 does (no step); OTHER_THING has not asked yet.
+    assert.deepEqual(world.fake.execution(id, THING).update('IN_PROGRESS'), { accepted: true });
+    await world.markRevoked();
+
+    assert.deepEqual(await world.sweep(), { open: 1, cancelled: [], unconfirmed: [id], failed: [] });
+    const job = world.fake.jobs.get(id);
+    assert.deepEqual([job.status, job.forceCanceled, job.reasonCode], ['CANCELED', true, 'RELEASE_REVOKED']);
+    // Only the board that had taken it is named, and nothing says it was cancelled.
+    assert.deepEqual(world.sweepLogs, [
+      { level: 'error', event: 'golden_sweep_cancel_unconfirmed', promotion: id, taken: [THING] },
+    ]);
+    world.advance(cancelDelayMs);
+    assert.equal(world.fake.device(OTHER_THING).nextJob(), null);
+    // The job is CANCELED: the next run does not look at it again.
+    assert.deepEqual(await world.sweep(), { open: 0, cancelled: [], unconfirmed: [], failed: [] });
+  });
+}
+
+test('a promotion whose executions cannot be read after the tick cancelled it is not counted as cancelled', async () => {
+  const world = setup();
+  await world.ready();
+  const { id } = (await world.promote([THING])).body.promotion;
+  await world.markRevoked();
+  world.fake.failNext('listJobExecutionsForJob');
+  assert.deepEqual(await world.sweep(), { open: 1, cancelled: [], unconfirmed: [id], failed: [] });
+  assert.equal(world.fake.jobs.get(id).status, 'CANCELED');
+  const [line] = world.sweepLogs;
+  assert.deepEqual([line.level, line.event, line.promotion], ['error', 'golden_sweep_cancel_unconfirmed', id]);
+  assert.match(line.error, /listJobExecutionsForJob/i);
+  assert.equal(world.sweepLogs.length, 1);
+});
+
+test('a promotion that a board finished before the revocation, beside one still queued, is cancelled', async () => {
+  // A board that SUCCEEDED sealed it before the release was revoked: no cancel can undo that, and it is not at
+  // work on the job any more. The other board never took it.
+  const world = setup();
+  await world.ready();
+  const { id } = (await world.promote([THING, OTHER_THING])).body.promotion;
+  const board = world.fake.execution(id, THING);
+  assert.deepEqual(board.update('IN_PROGRESS'), { accepted: true });
+  assert.deepEqual(board.update('SUCCEEDED'), { accepted: true });
+  await world.markRevoked();
+  assert.deepEqual(await world.sweep(), { open: 1, cancelled: [id], unconfirmed: [], failed: [] });
+  assert.deepEqual(world.sweepLogs, [{ event: 'golden_sweep_cancelled', versions: [V], promotions: [id] }]);
 });
