@@ -28,6 +28,13 @@ int own_crash_json(char *buf, size_t len);
  */
 bool own_crash_unnumbered(void);
 bool own_crash_number(uint32_t boot);
+
+/*
+ * Whether there is a record that AWS IoT has not acknowledged yet, and, once it has (the diary's report),
+ * that it is sent: from then on the next crash may take its place.
+ */
+bool own_crash_unsent(void);
+void own_crash_sent(void);
 #endif
 
 #endif /* OWN_H_ */

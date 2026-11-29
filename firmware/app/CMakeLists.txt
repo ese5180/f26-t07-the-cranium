@@ -146,6 +146,12 @@ if(NOT CONFIG_MEMFAULT AND (NOT CONFIG_APP_OWN_CRASH_RECORD OR NOT CONFIG_APP_OW
                       "(CONFIG_APP_OWN_CRASH_RECORD, CONFIG_APP_OWN_HEARTBEAT): one of the options they "
                       "depend on is off. See firmware/app/Kconfig and docs/memfault.md.")
 endif()
+# Zephyr's fault handlers clear CFSR, MMARVALID and BFARVALID with it, before the fatal error hook runs:
+# src/own/own_crash.c's __wrap_z_arm_fault() keeps them first, as the Memfault SDK's
+# CONFIG_MEMFAULT_CACHE_FAULT_REGS does in a build with Memfault, which has no crash record of ours.
+if(CONFIG_APP_OWN_CRASH_RECORD)
+  zephyr_ld_options(-Wl,--wrap=z_arm_fault)
+endif()
 # The record's region is where crash_record_region.cmake says, which the bootloader's build checks.
 if(CONFIG_APP_OWN_CRASH_RECORD)
   include(${CMAKE_CURRENT_LIST_DIR}/crash_record_region.cmake)
