@@ -206,6 +206,13 @@ final class MacShellModel: ObservableObject {
             return
         }
         if let newest = await store.newest(), newest.id != bundle?.id {
+            // A board's window halfway through Board setup or a Bluetooth update would lose its ports or the radio
+            // to a reload it did not ask for: the newer pages wait until no other window holds either.
+            if others.contains(where: { shared.serial.holds(owner: $0.windowID) || shared.hub.owns($0.windowID) }) {
+                updateNote = "Newer pages are ready: Reload shows them once Board setup or the update in a board's window is done."
+                webView?.reload()
+                return
+            }
             phase = .ready(newest)
             // Every window follows `phase`, so each one's page is loaded again too: a board's window left on the
             // old pages would load setup.js and serial.js from a build folder the new bundle does not have.

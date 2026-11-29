@@ -831,6 +831,19 @@ final class MacSerialTests: XCTestCase {
         XCTAssertEqual(alone.itemTitles, ["J-Link (001050999999), 1 port"])
         XCTAssertEqual(MacSerialPicker.board(at: alone.indexOfSelectedItem, of: [three])?.key, "c")
     }
+
+    /// What Reload in the main window asks before it loads every window again: whether a window has a port open.
+    func testAWindowHoldsItsPortUntilItsPageIsLeft() async throws {
+        let pty = try Pty()
+        defer { pty.closeMaster(); pty.closeSlave() }
+        let serial = MacSerial(lister: FakeLister(ports: [info(pty.slavePath)]), choose: { $0.first })
+        XCTAssertFalse(serial.holds(owner: owner))
+        _ = try await open(serial)
+        XCTAssertTrue(serial.holds(owner: owner))
+        XCTAssertFalse(serial.holds(owner: "another window"), "a port is the window's that opened it")
+        serial.closeAll(owner: owner)
+        XCTAssertFalse(serial.holds(owner: owner))
+    }
 }
 
 final class MacRoutesTests: XCTestCase {

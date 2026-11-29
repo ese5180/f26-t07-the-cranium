@@ -155,6 +155,10 @@ final class MacSerial {
     /// The numbers of the ports open, in every window.
     var openPorts: [Int] { open.keys.map(\.port).sorted() }
 
+    /// Whether `owner`'s page has a port open: Reload in the main window keeps the current pages while a board's
+    /// window has one.
+    func holds(owner: String) -> Bool { open.keys.contains { $0.owner == owner } }
+
     private func handle(_ event: Event) {
         switch event {
         case .data(let key, let token, let bytes):
