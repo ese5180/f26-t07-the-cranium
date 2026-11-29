@@ -6,9 +6,13 @@ versions in the files are in [`versions.md`](versions.md); what each change did 
 
 ## Done recently
 
-Newest first. The ordered work list is the pinned issue #128. Console 2.31.3 is the version deployed; 2.31.5 is merged
-and not deployed yet ([`versions.md`](versions.md)).
+Newest first. The ordered work list is the pinned issue #128. Console 2.31.3 is the version deployed; 2.31.5 and 2.31.7
+are merged and not deployed yet ([`versions.md`](versions.md)).
 
+- **Console 2.31.7** (#377; not deployed yet): a golden promotion a board has taken never reads as stopped after a
+  revocation, the rollout tick's sweep or Make golden (the console half of #345).
+- **Firmware 1.19.4** (#366, which replaced #357 and draft #330; not yet tried on a board): HELP on the nRF7002 DK
+  lists every STATUS section.
 - **Console 2.31.5** (#355; not deployed yet): the rollout tick cancels open golden promotions of revoked releases, and
   revoking again answers 200 when it still cancelled something.
 - **Apps 0.9.10** (#351): with two J-Links on the cable, the Android app asks which board at every serial open; the
@@ -84,7 +88,6 @@ Open pull requests, in review; none of it is on `main` yet.
   Wi-Fi for a minute carries its own TLS connection to its own endpoint through a paired phone (firmware 1.21.0, and the
   apps).
 - **Our own Memfault, stage 3** (draft #342): coredumps and heartbeats read by the console.
-- **Firmware 1.19.4** (#357, which replaced draft #330): HELP on the nRF7002 DK lists every STATUS section.
 - **The release flow** (#339): `main` holds reviewed work and a `prod` branch what is live.
 - **Mac app 0.4.2 and desktop app 0.1.21** (#360, which replaced #341): Board setup reaches the board that was chosen
   when two are on the cable.
