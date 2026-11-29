@@ -101,6 +101,7 @@ Not yet: the Pi updates themselves. `pi_delta_ota.c` (the jobs, the downloads, w
 - **Memory limits.** The host has plenty. Stack, heap and flash budgets are `tools/memory_budget.py`'s check, on a real build.
 - **Other code in an image.** Every image runs this simulator's code; a test image's version and TLVs are real, its code is not. So a release that never confirms is made by keeping the cloud away from it, not by its code.
 - **A restart** clears the modules' RAM (their state structs) and keeps the slots, the records and the cloud. Static variables inside functions are not cleared.
+- **Kconfig.** No Kconfig is run: the values the modules read are set by hand, six of them as numbers (`sim_board.c`: download attempts, the self-test timeout, the watchdog; the host Makefile: the Bluetooth window, the trial minimum, the passkey's failure budget). `TestKconfig` fails when one is not the firmware's Kconfig default or a `.conf` of the firmware sets it, so a firmware pull request that changes one is told to change the simulator's too.
 
 ## Phases
 
