@@ -261,10 +261,15 @@ test("a fault from the board's own crash record (firmware 1.22.0) shows its regi
     pc: '0x1a2b4',
     lr: '0x1a2a1',
     sp: null,
+    psr: null,
     cfsr: null,
     far: null,
     frames: ['0x1b001', '0x1c011'],
+    secure: false,
+    lost: 0,
   });
+  for (const lost of [0, -1, 256, 1.5, '3']) assert.equal(issues.readFault({ pc: '0x1', lost }).lost, 0, String(lost));
+  assert.equal(issues.readFault({ pc: '0x1', reason: 'securefault' }).secure, true);
   const detail = issues.readOwnIssueDetail({
     issue: {
       ...ISSUE,
@@ -282,15 +287,26 @@ test("a fault from the board's own crash record (firmware 1.22.0) shows its regi
             pc: '0x1a2b4',
             lr: '0x1a2a1',
             sp: '0x2003f1c0',
+            psr: '0x61000000',
             cfsr: '0x10000',
             far: '0x0',
             frames: ['0x1b001', '0x1c011'],
+            reason: 'usagefault',
           },
+        },
+        // A secure fault TF-M passed on, the first of a loop: its SFSR, SFAR and the crashes lost.
+        {
+          at: ISSUE.lastSeen,
+          thing: A,
+          version: '1.22.0+0',
+          text: 'Crashed: a secure fault',
+          fault: { pc: '0x1a2b4', cfsr: '0x48', far: '0x4', frames: [], reason: 'securefault', lost: 3 },
         },
         // A restart without one: no line of registers.
         { at: ISSUE.firstSeen, thing: A, version: '1.21.0+0', text: 'Last boot ended by the watchdog' },
       ],
       timelineCut: false,
+      byAddress: true,
     },
     days: 30,
     boards: 1,
@@ -298,11 +314,18 @@ test("a fault from the board's own crash record (firmware 1.22.0) shows its regi
   const state = { list: loaded(null), issue: new Map([[ID, loaded(detail)]]) };
   const root = draw(issues.ownIssueView(ctx({ view: 'own-issue', id: ID }, state)));
   const faults = all(root, '.own-issue-fault');
-  assert.equal(faults.length, 1);
+  assert.equal(faults.length, 2);
   assert.equal(
     textOf(faults[0]).replace(/\s+/g, ' ').trim(),
-    'pc 0x1a2b4 lr 0x1a2a1 sp 0x2003f1c0 CFSR 0x10000 called from 0x1b001, 0x1c011'
+    'pc 0x1a2b4 lr 0x1a2a1 sp 0x2003f1c0 psr 0x61000000 CFSR 0x10000 called from 0x1b001, 0x1c011'
   );
+  assert.equal(
+    textOf(faults[1]).replace(/\s+/g, ' ').trim(),
+    'pc 0x1a2b4 SFSR 0x48 address 0x4 3 more crashes not recorded'
+  );
+  // Keyed by its address on one version: the page says why it never shows as fixed.
+  assert.match(textOf(root), /Grouped by its address on the version that crashed/);
+  assert.equal(detail.issue.byAddress, true);
   // "an undefined instruction" is the fault's own words; nothing else may be undefined.
   assert.doesNotMatch(textOf(root).replace('an undefined instruction', ''), /object Object|undefined|NaN/);
 });
