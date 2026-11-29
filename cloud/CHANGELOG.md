@@ -18,7 +18,7 @@ Our own crashes and hourly metrics, from the board itself: stage 3 of our own Me
 - `vitals-page.js`: a board's page has the card "Every hour, from the board", with its tiles and four charts by the hour; without heartbeats it names the firmware that sends them.
 - Nothing in `cloud/infra`: the line comes on the board log's topic and the crash in the shadow, which the rules already take. The default build of firmware 1.22.0 has no Memfault SDK; a board built with it (`build.sh --memfault`, the course's demonstration, which `binaries/*.json` marks `"memfault": true`) still has its chunks forwarded to Memfault by `MemfaultFn`, unchanged, and the console keeps no copy of them and decodes none.
 - Tests: `own-crash-metrics.test.mjs` (the crash read and its words, secure faults, lost crashes, the text's bound, the event's fields, issues by address left open, the signal's range, the 7 days of hours against a 30-day sum), `issues-page.test.mjs`.
-- Apps 0.9.12 (iPhone build 51, Android versionCode 49) and desktop 0.1.22 carry the web bundle; no page is new.
+- The iPhone app 0.9.21 (build 60), the Android app 0.9.20 (versionCode 57) and desktop 0.1.22 carry the web bundle; no page is new.
 
 ## 2.31.24
 
