@@ -29,9 +29,10 @@ The console checks the signature and the layout itself. This also checks where t
                      merged it or last changed its firmware/ when that head's firmware/ is the
                      same, since a rebase merge gives main new commits. Only a run that built
                      the firmware and ran its tests counts: one of every job (--all), or one
-                     whose changes called for both, and a red one counts over a green one. A
-                     commit no such status speaks for, from before Actions was turned off
-                     (2026-11-20), counts with a passing ci.yml run on main, as before
+                     whose changes called for both. A red counts when its run did either, and
+                     it counts over a green one. A commit no such status speaks for, from
+                     before Actions was turned off (2026-11-20), counts with a passing ci.yml
+                     run on main, as before
   Newer              newer than every release on the console, which refuses anything else. Needs a
                      console token (CRANIUM_TOKEN or ~/.cranium/console-token)
 
@@ -354,14 +355,16 @@ def ci_verdict(commit: str, statuses, same_firmware):
     return None
 
 
-def actions_verdict(commit: str, runs, is_ancestor, same_firmware):
+def actions_verdict(commit: str, runs, is_ancestor, same_firmware, last=None):
     """Whether GitHub Actions built and tested this commit's firmware, for a commit from before Actions was
     turned off (its last ci.yml run on main was on 2026-11-20) that no local-ci status speaks for.
 
     runs: [{"headSha", "status", "conclusion", "databaseId"}] of ci.yml on main, newest first.
     is_ancestor(a, b) says whether commit a is in b's history; same_firmware(a, b) whether the two have
     the same firmware/: a later run with the same firmware/ counts, since a push cancelled the run of the
-    one before. Returns (status, detail).
+    one before. last is the last commit to change the commit's firmware/, which the FAIL advice names:
+    ci_statuses reads its status for every later commit with the same firmware/, so one run there covers
+    them all. Returns (status, detail).
     """
     for run in runs:
         if run.get("headSha") == commit and run.get("status") == "completed":
@@ -376,8 +379,15 @@ def actions_verdict(commit: str, runs, is_ancestor, same_firmware):
         if is_ancestor(commit, head) and same_firmware(commit, head):
             return PASS, (f"Actions run {run.get('databaseId')} passed on {head[:7]}, a later commit on main "
                           "with the same firmware/")
+    if last == commit:
+        where = "this commit, the last to change firmware/"
+    elif last:
+        where = f"{last[:7]}, the last commit to change firmware/"
+    else:
+        where = f"the last commit to change firmware/ (git log -1 -- {' '.join(FIRMWARE_PATHS)})"
     return FAIL, ("no local-ci run that built and tested this commit's firmware passed: run "
-                  "scripts/ci/local-ci.sh --all --post in a worktree of this commit")
+                  f"scripts/ci/local-ci.sh --all --post in a worktree of {where}. A status there speaks "
+                  "for every later commit with the same firmware/ as well")
 
 
 def git(*args, timeout=30):
@@ -461,21 +471,31 @@ def built_and_tested(sha: str, state, description: str) -> bool:
     job ("(all, " in its description: summarize in scripts/ci/local-ci.sh), or a run of the jobs its changes
     called for when those touched both FIRMWARE_JOB_PATHS and FIRMWARE_TEST_PATHS. The changes are worked out
     as local-ci works them out (changed_files: from the merge base with origin/main to the commit); for a
-    rebase-merged head that is still its fork point. A run on a commit of main itself had no changes, so it
-    ran scan and lint alone; one on a branch of docs, tools or tests alone built or tested only part of it.
-    A red status that does not say which run it was (its description is cut at 140 characters, or it is
-    local-ci's "the run changed files" error) counts, so that a failure is never left out."""
+    rebase-merged head that is still its fork point. A head merged with a merge commit is in main's history,
+    so its merge base is itself; its run compared it with main as it was before that merge, the first parent
+    of the first commit on main's first-parent line after it. A run on a commit of main itself had no
+    changes (that way its merge base is itself again), so it ran scan and lint alone; one on a branch of
+    docs, tools or tests alone built or tested only part of it. A red counts when its run built the firmware
+    or ran its tests, since either can fail on this firmware/, and a red status that does not say which run
+    it was (its description is cut at 140 characters, or it is local-ci's "the run changed files" error)
+    counts as well, so that a failure is never left out."""
     if "(all, " in description:
         return True
     if state != "success" and "(changed, " not in description:
         return True
     base = git("merge-base", "origin/main", sha).stdout.strip()
+    if base == sha:
+        later = git("rev-list", "--first-parent", "--ancestry-path", "--reverse",
+                    f"{sha}..origin/main").stdout.split()
+        base = git("merge-base", f"{later[0]}^1", sha).stdout.strip() if later else ""
     if not base:
         return False
 
     def touched(paths):
         return git("diff", "--quiet", base, sha, "--", *paths).returncode == 1
 
+    if state != "success":
+        return touched(FIRMWARE_JOB_PATHS) or touched(FIRMWARE_TEST_PATHS)
     return touched(FIRMWARE_JOB_PATHS) and touched(FIRMWARE_TEST_PATHS)
 
 
@@ -547,7 +567,8 @@ def check_source(record):
         def is_ancestor(a, b):
             return git("merge-base", "--is-ancestor", a, b).returncode == 0
 
-        verdict = actions_verdict(sha, actions_runs(), is_ancestor, same_firmware)
+        last = git("log", "-1", "--format=%H", sha, "--", *FIRMWARE_PATHS).stdout.strip()
+        verdict = actions_verdict(sha, actions_runs(), is_ancestor, same_firmware, last or None)
     results.append((verdict[0], "Built and tested", verdict[1]))
     return results
 

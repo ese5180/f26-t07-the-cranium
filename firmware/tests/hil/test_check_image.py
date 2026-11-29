@@ -410,6 +410,8 @@ class CiTest(unittest.TestCase):
             # merge-base gives base; git diff --quiet exits 1 when one of the paths changed from it.
             def git(*args, timeout=30):
                 if args[0] == "merge-base":
+                    # local-ci's changed_files compares with origin/main, not a local main that can be stale.
+                    self.assertEqual(args, ("merge-base", "origin/main", self.HEAD))
                     return subprocess.CompletedProcess(args, 0, stdout=base + "\n", stderr="")
                 self.assertEqual(args[:4], ("diff", "--quiet", base, self.HEAD))
                 paths = args[5:]
@@ -433,6 +435,16 @@ class CiTest(unittest.TestCase):
         red = "failed: cloud-tests; 6 passed (changed, 2:00, macos)"
         self.assertTrue(built(["firmware/app/src/main.c"], "failure", red))
         self.assertFalse(built(["docs/ci.md"], "failure", red))
+        # A red from a run that only built the firmware, or only ran its host tests, counts as well: either
+        # half can fail on this firmware/. A green needs both.
+        self.assertTrue(built(["tools/store_binary.py"], "failure",
+                              "failed: firmware-default; 4 passed (changed, 9:00, macos)"))
+        self.assertTrue(built(["firmware/tests/host/test_x.c"], "failure",
+                              "failed: host-tests; 4 passed (changed, 3:00, macos)"))
+        self.assertTrue(built(["firmware/tests/host/test_x.c"], "error",
+                              "could not run here: host-tests; 4 passed (changed, 3:00, macos)"))
+        self.assertFalse(built(["tools/store_binary.py"]))
+        self.assertFalse(built(["firmware/tests/host/test_x.c"]))
         # A run of every job counts whatever it changed, without asking git.
         with mock.patch.object(check_image, "git", side_effect=AssertionError("git")):
             self.assertTrue(check_image.built_and_tested(self.HEAD, "success", "18 passed (all, 31:12, macos)"))
@@ -444,6 +456,66 @@ class CiTest(unittest.TestCase):
         missing = subprocess.CompletedProcess([], 128, stdout="", stderr="bad object")
         with mock.patch.object(check_image, "git", return_value=missing):
             self.assertFalse(check_image.built_and_tested(self.HEAD, "success", "7 passed (changed, 5:01, macos)"))
+        # A diff that fails or times out (git() gives 124) is no sign that the paths changed: only
+        # git diff --quiet's 1 is.
+        for code in (124, 128, 2):
+            def failing(*args, timeout=30, code=code):
+                if args[0] == "merge-base":
+                    return subprocess.CompletedProcess(args, 0, stdout=base + "\n", stderr="")
+                return subprocess.CompletedProcess(args, code, stdout="", stderr="timed out")
+
+            with mock.patch.object(check_image, "git", failing):
+                self.assertFalse(check_image.built_and_tested(self.HEAD, "success",
+                                                              "7 passed (changed, 5:01, macos)"), code)
+                self.assertFalse(check_image.built_and_tested(self.HEAD, "failure",
+                                                              "failed: host-tests; 4 passed (changed, 3:00, macos)"),
+                                 code)
+
+    def history(self, merge_base, later, fork=None, changed_from=None):
+        """A git for built_and_tested: merge-base origin/main gives merge_base, rev-list gives later (main's
+        first-parent line after the commit, oldest first), merge-base <later[0]>^1 gives fork, and git diff
+        --quiet says changed (1) only from changed_from."""
+        calls = []
+
+        def git(*args, timeout=30):
+            calls.append(args)
+            if args[0] == "merge-base" and args[1] == "origin/main":
+                return subprocess.CompletedProcess(args, 0, stdout=merge_base + "\n", stderr="")
+            if args[0] == "rev-list":
+                self.assertEqual(args, ("rev-list", "--first-parent", "--ancestry-path", "--reverse",
+                                        f"{self.HEAD}..origin/main"))
+                return subprocess.CompletedProcess(args, 0, stdout="".join(c + "\n" for c in later), stderr="")
+            if args[0] == "merge-base":
+                self.assertEqual(args, ("merge-base", later[0] + "^1", self.HEAD))
+                return subprocess.CompletedProcess(args, 0, stdout=fork + "\n", stderr="")
+            self.assertEqual(args[:2], ("diff", "--quiet"))
+            return subprocess.CompletedProcess(args, 1 if args[2] == changed_from else 0, stdout="", stderr="")
+
+        return git, calls
+
+    def test_a_head_merged_with_a_merge_commit_is_judged_from_main_before_that_merge(self):
+        # The head is in main's history, so its merge base with origin/main is the head itself. Its run
+        # compared it with main as it was before the merge: the merge's first parent, the first commit on
+        # main's first-parent line after the head.
+        merge, after, fork = "f" * 40, "d" * 40, "9" * 40
+        green = "7 passed (changed, 5:01, macos)"
+        git, calls = self.history(self.HEAD, [merge, after], fork=fork, changed_from=fork)
+        with mock.patch.object(check_image, "git", git):
+            self.assertTrue(check_image.built_and_tested(self.HEAD, "success", green))
+        self.assertIn(("merge-base", merge + "^1", self.HEAD), calls)
+        diffs = [args for args in calls if args[0] == "diff"]
+        self.assertTrue(diffs and all(args[2:4] == (fork, self.HEAD) for args in diffs))
+        # A commit of main itself: its first-parent child's first parent is the commit, so no changes.
+        git, _ = self.history(self.HEAD, [merge], fork=self.HEAD, changed_from=fork)
+        with mock.patch.object(check_image, "git", git):
+            self.assertFalse(check_image.built_and_tested(self.HEAD, "success", green))
+        # Main's tip has no later commit, and no changes either; nor does a rev-list that failed.
+        git, calls = self.history(self.HEAD, [], changed_from=self.HEAD)
+        with mock.patch.object(check_image, "git", git):
+            self.assertFalse(check_image.built_and_tested(self.HEAD, "success", green))
+            self.assertFalse(check_image.built_and_tested(self.HEAD, "failure",
+                                                          "failed: host-tests; 4 passed (changed, 3:00, macos)"))
+        self.assertFalse([args for args in calls if args[0] == "diff"])
 
     def test_the_firmware_paths_are_the_ones_local_ci_builds_and_tests_for(self):
         script = REPO / "scripts/ci/local-ci.sh"
@@ -540,9 +612,9 @@ class CiTest(unittest.TestCase):
         done = subprocess.CompletedProcess([], 0, stdout="", stderr="")
         actions = [{"headSha": self.COMMIT, "status": "completed", "conclusion": "success", "databaseId": 7}]
 
-        def source(statuses, runs):
+        def source(statuses, runs, git=done):
             with mock.patch.object(check_image, "full_commit", return_value=self.COMMIT), \
-                    mock.patch.object(check_image, "git", return_value=done), \
+                    mock.patch.object(check_image, "git", return_value=git), \
                     mock.patch.object(check_image.shutil, "which", return_value="/usr/bin/gh"), \
                     mock.patch.object(check_image, "ci_statuses", return_value=statuses), \
                     mock.patch.object(check_image, "actions_runs", return_value=runs) as asked:
@@ -555,6 +627,11 @@ class CiTest(unittest.TestCase):
         self.assertEqual((status, asked), (PASS, True))
         self.assertIn("Actions run 7", detail)
         self.assertEqual(source(none, [])[0][0], FAIL)
+        # The advice names the last commit to change the firmware/ (git log -1 -- firmware ...).
+        log = subprocess.CompletedProcess([], 0, stdout=self.LAST + "\n", stderr="")
+        (status, detail), _ = source(none, [], log)
+        self.assertEqual(status, FAIL)
+        self.assertIn("worktree of ccccccc, the last commit to change firmware/", detail)
         own = [self.status_of(self.COMMIT, "success", "this commit", "18 passed (all, 31:12, macos)")]
         (status, detail), asked = source(own, actions)
         self.assertEqual((status, asked), (PASS, False))
@@ -583,6 +660,21 @@ class CiTest(unittest.TestCase):
         status, detail = actions([])
         self.assertEqual(status, FAIL)
         self.assertIn("local-ci.sh --all --post", detail)
+
+    def test_the_fail_advice_names_the_last_commit_to_change_firmware(self):
+        # ci_statuses reads the status of the last commit to change firmware/ for every later commit with
+        # the same firmware/, so one run of every job there covers them all.
+        def advice(last):
+            status, detail = check_image.actions_verdict(self.COMMIT, [], lambda a, b: True,
+                                                         lambda a, b: True, last)
+            self.assertEqual(status, FAIL)
+            self.assertIn("local-ci.sh --all --post in a worktree of ", detail)
+            self.assertIn("every later commit with the same firmware/", detail)
+            return detail
+
+        self.assertIn("worktree of ccccccc, the last commit to change firmware/", advice(self.LAST))
+        self.assertIn("worktree of this commit, the last to change firmware/", advice(self.COMMIT))
+        self.assertIn("git log -1 -- firmware tools/store_binary.py", advice(None))
 
 
 class ConsoleTest(unittest.TestCase):
