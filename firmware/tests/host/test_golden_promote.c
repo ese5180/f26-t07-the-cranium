@@ -4,6 +4,11 @@
  * button for a job), against a fake of the external flash's two golden sectors, the bootloader's API,
  * the download library, PSA and the cloud. The bootloader's own part is test_golden_record.c's.
  *
+ * Built twice: golden_promote_tests without Bluetooth, and golden_promote_bt_tests with
+ * CONFIG_APP_BT_OTA, as the nRF7002 DK ships, where a Bluetooth window also goes through ota.c's own
+ * ota_bt_enter() and ota_bt_leave() (src/bt/bt_ota.c is not in it: the three calls ota.c makes into
+ * it are stubs here).
+ *
  * #345: a promotion that the cloud cancels after the board took it must not be sealed. Up to 1.19.4 the
  * board wrote the record into the request sector as it answered IN_PROGRESS, and restarted 10 s later,
  * so the bootloader sealed it whatever the cloud said meanwhile. From 1.19.5 nothing is written before
@@ -367,6 +372,24 @@ int app_event_post(const struct app_event *event)
 	return 0;
 }
 
+#if defined(CONFIG_APP_BT_OTA)
+/* What ota.c tells src/bt/bt_ota.c: nothing here depends on it. */
+void bt_ota_on_boot(bool on_trial, bool has_trailer, bool job_record)
+{
+	ARG_UNUSED(on_trial);
+	ARG_UNUSED(has_trailer);
+	ARG_UNUSED(job_record);
+}
+
+void bt_ota_on_cloud_proof(void)
+{
+}
+
+void bt_ota_on_cloud_up(void)
+{
+}
+#endif
+
 /* ---- the board and the cloud -------------------------------------------------------------- */
 
 /* A start: RAM is new, the flash and the cloud are as they were. */
@@ -613,6 +636,76 @@ static void test_a_bluetooth_session_puts_the_look_off(void)
 	CHECK(golden_promote_busy());
 }
 
+#if defined(CONFIG_APP_BT_OTA)
+/*
+ * A Bluetooth window, as bt_ota.c opens and closes it (ota_bt_enter(), ota_bt_leave()), 10 s after the
+ * IN_PROGRESS answer: the look waits for it to close, nothing it or its close brings is the look, and the
+ * look comes after LOOK_SECONDS idle from the close.
+ */
+static void test_a_bluetooth_window_holds_the_look_off(void)
+{
+	int asked;
+
+	promotion_taken();
+	asked = fake.next_requests;
+
+	ticks(10);
+	ota_bt_enter();
+	ticks(3 * LOOK_SECONDS);
+	CHECK(fake.next_requests == asked);
+	CHECK(golden_promote_busy());
+
+	/* A listing during the window, even of the job in progress, goes nowhere. */
+	promotion_listed("gold-1", "IN_PROGRESS", 1);
+	CHECK(fake.request_writes == 0);
+	CHECK(fake.restarts == 0);
+
+	/* The close asks for the next job; its answer came before the look, so it is not one. */
+	ota_bt_leave();
+	CHECK(fake.next_requests == asked + 1);
+	promotion_listed("gold-1", "IN_PROGRESS", 1);
+	CHECK(fake.request_writes == 0);
+	CHECK(golden_promote_busy());
+
+	/* The look, LOOK_SECONDS idle after the close: cancelled meanwhile, so nothing is written. */
+	ticks(BEFORE_THE_LOOK);
+	CHECK(fake.next_requests == asked + 1);
+	ticks(1);
+	CHECK(fake.next_requests == asked + 2);
+	nothing_listed();
+	CHECK(!golden_promote_busy());
+	ticks(120);
+	CHECK(fake.restarts == 0);
+	CHECK(fake.request_writes == 0);
+	CHECK(!request_sector_holds_a_record());
+}
+
+/* A window that opens right after the hand-over: the restart waits for it to close, then comes. */
+static void test_a_bluetooth_window_holds_the_restart(void)
+{
+	promotion_taken();
+	ticks(LOOK_SECONDS);
+	promotion_listed("gold-1", "IN_PROGRESS", 1);
+	CHECK(request_sector_holds_a_record());
+	CHECK(fake.restarts == 0);
+
+	ota_bt_enter();
+	ticks(3 * LOOK_SECONDS);
+	CHECK(fake.restarts == 0);
+
+	/* The close's listing starts nothing and answers nothing: the record is handed over. */
+	ota_bt_leave();
+	fake.last_update[0] = '\0';
+	promotion_listed("gold-1", "IN_PROGRESS", 1);
+	CHECK(fake.last_update[0] == '\0');
+	CHECK(fake.restarts == 0);
+	ticks(1);
+	CHECK(fake.restarts == 1);
+	CHECK(fake.restart_why == MFLT_REBOOT_UPDATE);
+	CHECK(request_sector_holds_a_record());
+}
+#endif
+
 static void test_a_lost_in_progress_answer_is_given_again(void)
 {
 	promotion_taken();
@@ -694,11 +787,16 @@ int main(void)
 	test_a_promotion_still_in_progress_at_the_last_look_is_sealed();
 	test_the_last_look_is_asked_again_until_it_is_answered();
 	test_a_bluetooth_session_puts_the_look_off();
+#if defined(CONFIG_APP_BT_OTA)
+	test_a_bluetooth_window_holds_the_look_off();
+	test_a_bluetooth_window_holds_the_restart();
+#endif
 	test_a_lost_in_progress_answer_is_given_again();
 	test_a_new_promotion_at_the_last_look_is_taken_afresh();
 	test_an_update_listed_at_the_last_look_goes_ahead();
 	test_a_refused_promotion_is_answered_once();
 
-	printf("%d checks, %d failed\n", checks, failures);
+	printf("%d checks%s, %d failed\n", checks, IS_ENABLED(CONFIG_APP_BT_OTA) ? " (with Bluetooth)" : "",
+	       failures);
 	return failures == 0 ? 0 : 1;
 }
