@@ -10,7 +10,7 @@
  *
  *   GET /api/vitals/{thing}?days=<1-90>
  *     -> { board: BoardRow, vitals, daily: [Day & samples], versions: [Cohort], samplesFrom, samplesUnread,
- *          from, to, days, cut, generatedAt }
+ *          heartbeat, heartbeats: [Heartbeat], heartbeatsUnread, from, to, days, cut, generatedAt }
  *        a day's samples (signal, lowest free heap, longest uptime) only for the last 7 days, which is as long
  *        as samples are kept
  *
@@ -22,11 +22,14 @@
  * connection event before the window read (one more Query, connection kind, limit 1), so that the time it was
  * offline before that connect counts; at 90 days nothing older is kept, and a cut board's window starts later. A
  * board whose events cannot be read is left out and counted in `unread`, so one board never fails the page.
- * Samples are read for one board's page only: about 2,900 a day at a report every 30 s.
+ * Samples are read for one board's page only: about 2,900 a day at a report every 30 s. So are the board's own
+ * hourly heartbeats (firmware 1.22.0, lib/metrics.mjs), 24 a day: `heartbeat` sums the window's, and
+ * `heartbeats` lists the hours of the last 7 days.
  */
 
 import { badRequest, describeError, field, notFound } from '../http.mjs';
 import { EVENT_DAYS, SAMPLE_DAYS, eventFromItem, eventRange, sampleFromItem, sampleRange } from '../lib/events.mjs';
+import { metricsFromItem, metricsRange, summarizeHeartbeats } from '../lib/metrics.mjs';
 import { MAX_IN_FLIGHT, mapLimit } from '../lib/jobs.mjs';
 import { isThing } from '../lib/validate.mjs';
 import {
@@ -175,7 +178,7 @@ export function createVitalsHandlers({ aws, now, log }, { fleet }) {
       if (loaded.length === 0) throw notFound('unknown_device', 'No board of that name is registered.');
       const row = rowOf(loaded[0]);
       const samplesFromMs = Math.max(fromMs, toMs - SAMPLE_DAYS * DAY_MS);
-      const [read, samples] = await Promise.all([
+      const [read, samples, heartbeats] = await Promise.all([
         eventsOf(thing, fromMs, toMs),
         Promise.resolve()
           .then(() => aws.querySamples({ thing, ...sampleRange(samplesFromMs, toMs + 60_000) }))
@@ -183,6 +186,16 @@ export function createVitalsHandlers({ aws, now, log }, { fleet }) {
             (items) => items.map(sampleFromItem).filter((sample) => sample !== null),
             (error) => {
               log({ level: 'warn', event: 'samples_unreadable', thing, error: describeError(error).message });
+              return null;
+            }
+          ),
+        // From firmware 1.22.0, the board's own hourly heartbeats (lib/metrics.mjs), over the whole window.
+        Promise.resolve()
+          .then(() => aws.querySamples({ thing, ...metricsRange(fromMs, toMs + 60_000) }))
+          .then(
+            (items) => items.map(metricsFromItem).filter((point) => point !== null),
+            (error) => {
+              log({ level: 'warn', event: 'metrics_unreadable', thing, error: describeError(error).message });
               return null;
             }
           ),
@@ -205,6 +218,10 @@ export function createVitalsHandlers({ aws, now, log }, { fleet }) {
           ...detail,
           samplesFrom: iso(samplesFromMs),
           samplesUnread: samples === null,
+          // The window's heartbeats in sum, and each hour's of the last 7 days, oldest first.
+          heartbeat: summarizeHeartbeats(heartbeats ?? []),
+          heartbeats: (heartbeats ?? []).filter((point) => Date.parse(point.at) >= samplesFromMs),
+          heartbeatsUnread: heartbeats === null,
           from: iso(read.fromMs),
           to: iso(toMs),
           days,
