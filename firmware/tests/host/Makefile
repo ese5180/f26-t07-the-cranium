@@ -40,7 +40,8 @@ test: $(BUILD)/host_tests $(BUILD)/console_tests $(BUILD)/console_output_tests $
 		$(BUILD)/command_tests $(BUILD)/location_tests $(BUILD)/location_bt_tests $(BUILD)/image_compat_tests \
 		$(BUILD)/command_mflt_tests $(BUILD)/mflt_link_tests $(BUILD)/reset_cause_tests \
 		$(BUILD)/bt_passkey_policy_tests $(BUILD)/bt_passkey_tests $(BUILD)/bt_ota_passkey_tests \
-		$(BUILD)/console_bt_offline_tests $(BUILD)/sessions_tests $(BUILD)/bt_offline_tests $(BUILD)/golden_record_tests \
+		$(BUILD)/console_bt_offline_tests $(BUILD)/console_more_sections_tests $(BUILD)/sessions_tests \
+		$(BUILD)/bt_offline_tests $(BUILD)/golden_record_tests \
 		$(BUILD)/golden_promote_tests $(BUILD)/golden_promote_bt_tests
 	./$(BUILD)/host_tests
 	./$(BUILD)/console_tests
@@ -80,6 +81,7 @@ test: $(BUILD)/host_tests $(BUILD)/console_tests $(BUILD)/console_output_tests $
 	./$(BUILD)/bt_passkey_tests
 	./$(BUILD)/bt_ota_passkey_tests
 	./$(BUILD)/console_bt_offline_tests
+	./$(BUILD)/console_more_sections_tests
 	./$(BUILD)/sessions_tests
 
 $(BUILD)/cJSON.o: $(CJSON_DIR)/cJSON.c
@@ -320,6 +322,14 @@ $(BUILD)/console_bt_offline_tests: test_console_bt_offline.c $(CONSOLE_SOURCES) 
 		$(BUILD)/base64.o $(CONSOLE_HEADERS)
 	$(CC) $(CFLAGS) $(WARNINGS) $(CONSOLE_DEFINES) $(PASSKEY_DEFINES) -DCONFIG_APP_BT_OFFLINE=1 -o $@ \
 		$(filter-out %.h $(SRC)/console_cmd.c,$^)
+
+# The same with two STATUS sections more than the nRF7002 DK has (MORE_STATUS_SECTIONS), whose list
+# no longer fits in the 48 bytes cmd_status() had up to 1.19.6: under the address sanitizer, that
+# wrote past the end of them.
+$(BUILD)/console_more_sections_tests: test_console_bt_offline.c $(CONSOLE_SOURCES) \
+		$(SRC)/policy/bt_passkey_policy.c $(BUILD)/base64.o $(CONSOLE_HEADERS)
+	$(CC) $(CFLAGS) $(WARNINGS) $(CONSOLE_DEFINES) $(PASSKEY_DEFINES) -DCONFIG_APP_BT_OFFLINE=1 \
+		-DMORE_STATUS_SECTIONS=1 -o $@ $(filter-out %.h $(SRC)/console_cmd.c,$^)
 
 # bt_passkey.c, included by its test to get at its state, against a fake of TF-M's protected storage.
 $(BUILD)/bt_passkey_tests: test_bt_passkey.c $(SRC)/bt/bt_passkey.c $(SRC)/bt/bt_passkey.h $(SRC)/policy/bt_passkey_policy.c \

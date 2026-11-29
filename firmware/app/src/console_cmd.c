@@ -9,6 +9,7 @@
 
 #include <zephyr/sys/printk.h>
 #include <zephyr/sys/util.h>
+#include <zephyr/toolchain.h>
 
 #include "app_events.h"
 #if defined(CONFIG_APP_BT_STATIC_PASSKEY)
@@ -60,6 +61,26 @@
  * STATUS's on the nRF7002 DK take 59, and a section more, such as the Pi link's " or pi", has to fit.
  */
 #define HELP_OPTIONAL_MAX 79
+
+/*
+ * STATUS's usage, from a piece for each section that only some boards have, in status_sections'
+ * order, so that a board with several of them gets them all in its one row. The host tests add
+ * sections the nRF7002 DK lacks with STATUS_SECTIONS_EXTRA, and their piece with STATUS_USAGE_EXTRA.
+ */
+#if defined(CONFIG_APP_BT_STATIC_PASSKEY)
+#define STATUS_BLUETOOTH " or bluetooth"
+#else
+#define STATUS_BLUETOOTH ""
+#endif
+#if !defined(STATUS_USAGE_EXTRA)
+#define STATUS_USAGE_EXTRA ""
+#endif
+#define STATUS_USAGE                                                                               \
+	"STATUS[|<device or wifi or cloud or certs" STATUS_BLUETOOTH " or update" STATUS_USAGE_EXTRA ">]"
+
+/* HELP shows it as "[<...>]": without "STATUS[|", with "[" again. Every build checks that it fits. */
+BUILD_ASSERT(sizeof(STATUS_USAGE) - sizeof("STATUS[|") + 1 <= HELP_OPTIONAL_MAX,
+	     "HELP would cut STATUS's row");
 
 /* What an on_main_guarded() function was not run for. No API here returns this. */
 #define REFUSED_BY_UPDATE (-EINPROGRESS)
@@ -908,13 +929,21 @@ static const struct {
 	{ "bluetooth", print_bluetooth },
 #endif
 	{ "update", print_update },
+#if defined(STATUS_SECTIONS_EXTRA)
+	STATUS_SECTIONS_EXTRA
+#endif
 };
 
 #define STATUS_SECTION_COUNT (sizeof(status_sections) / sizeof(status_sections[0]))
 
 static void cmd_status(int argc, char **argv)
 {
-	char names[48] = "";
+	/*
+	 * " device wifi ...": never longer than STATUS's arguments in HELP, which have " or " where
+	 * this has " ", as long as HELP lists every section (the host tests check that it does). If
+	 * one were left out of HELP, this list would be cut short, not written past its end.
+	 */
+	char names[HELP_OPTIONAL_MAX + 1] = "";
 
 	(void)console_port_on_main(read_main_view, NULL);
 
@@ -935,8 +964,9 @@ static void cmd_status(int argc, char **argv)
 	}
 
 	for (size_t i = 0; i < STATUS_SECTION_COUNT; i++) {
-		strcat(names, " ");
-		strcat(names, status_sections[i].name);
+		size_t used = strlen(names);
+
+		(void)snprintk(names + used, sizeof(names) - used, " %s", status_sections[i].name);
 	}
 
 	reply_err("unknown section, use one of:%s", names);
@@ -1698,17 +1728,9 @@ static const struct console_command commands[] = {
 
 	{ "STATS", NULL, "STATS", "show state, id, firmware, wifi, uptime, memory, last reset",
 	  SECTION_STATUS, false, 0, 0, cmd_stats },
-	/*
-	 * The sections of status_sections, in its order. One that only some boards have goes into each row
-	 * whose board has it: every nRF7002 DK has the passkey, so not into an #elif after the first row.
-	 */
-#if defined(CONFIG_APP_BT_STATIC_PASSKEY)
-	{ "STATUS", NULL, "STATUS[|<device or wifi or cloud or certs or bluetooth or update>]",
-	  "print the configuration, or one section of it", SECTION_STATUS, false, 0, 1, cmd_status },
-#else
-	{ "STATUS", NULL, "STATUS[|<device or wifi or cloud or certs or update>]",
-	  "print the configuration, or one section of it", SECTION_STATUS, false, 0, 1, cmd_status },
-#endif
+	/* The sections of status_sections, in its order: a new one adds its piece to STATUS_USAGE. */
+	{ "STATUS", NULL, STATUS_USAGE, "print the configuration, or one section of it", SECTION_STATUS,
+	  false, 0, 1, cmd_status },
 
 	{ "STREAM_START", NULL, "STREAM_START|<total_bytes>|<chunk_count>|<crc16_hex>|<CA or CERT>",
 	  "start loading a certificate", SECTION_STREAM, false, 4, 4, cmd_stream_start },

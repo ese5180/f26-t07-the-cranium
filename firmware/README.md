@@ -1459,7 +1459,8 @@ Host tests, with no board: `make -C firmware/tests/host` runs `test_bt_ota_polic
 reaches what has registered itself for that event; `test_ota_bt.c`, what the option adds to `ota.c`; and the
 nRF7002 DK's own passkey as every default build has it: `test_bt_ota_passkey.c` (all of `test_bt_ota.c` again,
 then the passkey handed to the host and never shown, and its failures counted) and `test_console_bt_offline.c`
-(`BT_PASSKEY`, `BT_OFFLINE|NEW` and `STATUS|bluetooth` on the serial console).
+(`BT_PASSKEY`, `BT_OFFLINE|NEW`, `STATUS|bluetooth` and HELP on the serial console; built a second time with two
+STATUS sections more than the nRF7002 DK has, so that their list must fit as HELP's row does).
 The rest of `ota.c` is compiled there but not exercised: a cloud update stays with `tests/hil/ota_bench.py`.
 It also runs the console's, the main loop's and the buttons' tests a second time with the option on.
 `test_golden.py` checks that `tools/store_binary.py` keeps such a build out of `binaries/`.

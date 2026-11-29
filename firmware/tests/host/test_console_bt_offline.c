@@ -7,6 +7,11 @@
  * code runs as it is, against the fake board in console_fakes.c and a fake of src/bt/bt_passkey.c and
  * bt_offline.c. This file includes src/console_cmd.c, to get at HELP's row (help_row()), which it keeps
  * static.
+ *
+ * Built a second time with MORE_STATUS_SECTIONS (console_more_sections_tests), with two sections more
+ * than the nRF7002 DK has (the Pi link's and one more), so that STATUS's list of them no longer fits
+ * in the 48 bytes that cmd_status() had up to 1.19.6: every check here runs again with them, under
+ * the address sanitizer.
  */
 
 #include <errno.h>
@@ -22,6 +27,16 @@
 #include "console_fakes.h"
 #include "device.h"
 #include "identity.h"
+
+#if defined(MORE_STATUS_SECTIONS)
+/*
+ * " device wifi cloud certs bluetooth update pi diag", 49 characters: up to 1.19.6 cmd_status() put
+ * it together with strcat() in 48 bytes, and wrote past them on the console thread's stack.
+ */
+static void print_more(void);
+#define STATUS_SECTIONS_EXTRA { "pi", print_more }, { "diag", print_more },
+#define STATUS_USAGE_EXTRA    " or pi or diag"
+#endif
 
 #include "console_cmd.c"
 
@@ -412,6 +427,49 @@ static void test_help_has_room_for_one_more_status_section(void)
 	CHECK_TEXT(help_arguments_of("STATUS"), arguments);
 }
 
+#if defined(MORE_STATUS_SECTIONS)
+static void print_more(void)
+{
+	console_reply_line(KEY_VALUE, "more", "a section no board has yet");
+}
+#endif
+
+/*
+ * STATUS with a section it lacks names every one it has, whole, however many a board has: the list
+ * is put together in as many bytes as HELP's arguments, never more than HELP_OPTIONAL_MAX.
+ */
+static void test_status_names_every_section_whole(void)
+{
+	static const char unknown[] = "ERR unknown section, use one of:";
+	char expected[HELP_OPTIONAL_MAX + 1] = "";
+
+	operating_board();
+	for (size_t i = 0; i < STATUS_SECTION_COUNT; i++) {
+		strncat(expected, " ", sizeof(expected) - strlen(expected) - 1);
+		strncat(expected, status_sections[i].name, sizeof(expected) - strlen(expected) - 1);
+	}
+
+	command("STATUS|nothing");
+	CHECK(strncmp(final_line(), unknown, strlen(unknown)) == 0);
+	if (strncmp(final_line(), unknown, strlen(unknown)) == 0) {
+		CHECK_TEXT(final_line() + strlen(unknown), expected);
+	}
+	CHECK(strlen(expected) < HELP_OPTIONAL_MAX);
+	CHECK(strstr(final_line(), " bluetooth update") != NULL);
+#if defined(MORE_STATUS_SECTIONS)
+	CHECK(STATUS_SECTION_COUNT == 8);
+	CHECK(strlen(expected) == 49);
+	CHECK(strstr(final_line(), " update pi diag") != NULL);
+
+	/* The extra sections are sections like the others. */
+	command("STATUS|diag");
+	CHECK_TEXT(final_line(), "OK");
+	CHECK_TEXT(value_of("more"), "a section no board has yet");
+#else
+	CHECK(STATUS_SECTION_COUNT == 6);
+#endif
+}
+
 static void test_bt_passkey_stores_it_and_never_shows_it(void)
 {
 	operating_board();
@@ -571,6 +629,7 @@ int main(void)
 	test_status_bluetooth_says_what_the_board_has();
 	test_help_lists_what_this_board_has();
 	test_help_has_room_for_one_more_status_section();
+	test_status_names_every_section_whole();
 	test_bt_passkey_stores_it_and_never_shows_it();
 	test_bt_passkey_refuses_what_is_not_a_passkey();
 	test_bt_passkey_waits_for_a_quiet_board();
@@ -578,6 +637,11 @@ int main(void)
 	test_bluetooth_passkey_changes_go_to_the_cloud();
 	test_a_factory_reset_takes_the_passkey_with_the_rest();
 
+#if defined(MORE_STATUS_SECTIONS)
+	printf("%d offline Bluetooth console checks with two STATUS sections more, %d failed\n", checks,
+	       failed_checks);
+#else
 	printf("%d offline Bluetooth console checks, %d failed\n", checks, failed_checks);
+#endif
 	return failed_checks == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }

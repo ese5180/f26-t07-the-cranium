@@ -7,13 +7,38 @@ choosing a release, in at most 440 characters. Anything after it is detail for t
 
 A version without an entry here still gets a note: the subjects of the firmware commits since the previous version.
 
+## 1.19.7
+
+STATUS with a section the board does not have, such as STATUS|nothing, now lists the board's sections in a buffer as long as HELP's row and never writes past it. Up to 1.19.6, one section more than an nRF7002 DK with the Raspberry Pi link has would have written past it on the serial console's stack; no board has that many yet. Nothing else changes on the board; not yet tried on a board.
+
+`src/console_cmd.c`: `cmd_status()` put that list together in `char names[48]` with `strcat()` and no bound. On the
+nRF7002 DK it takes 41 characters, 44 with the Pi link's ` pi` (#58), and one more section of three letters or more
+would have written past it (review of #403, which saw it under the address sanitizer). It is now `HELP_OPTIONAL_MAX`
++ 1 bytes, 80, filled with a bounded `snprintk()`: never longer than STATUS's arguments in HELP, which put ` or `
+where the list has a space, and cut short rather than overrun if a section were ever left out of HELP. STATUS's
+usage is built from pieces, one for each section only some boards have (`STATUS_BLUETOOTH`, then the Pi link's), so
+a board with several of them has them all in its one row instead of an `#if`/`#elif` row for each combination, and a
+`BUILD_ASSERT` makes every build check that HELP shows it whole. Tests: `console_more_sections_tests` builds
+`test_console_bt_offline.c` again with two sections more than the nRF7002 DK has (` pi diag`, 49 characters), and every
+check there runs with them under the address sanitizer, with a new one that STATUS|nothing names each section whole.
+With `names[48]` and `strcat()` back, that build stops at `stack-buffer-overflow ... WRITE of size 5 ... in strcat`
+in `cmd_status()`; with 48 bytes and the bounded write, 3 of its 205 checks fail (the list cut to ` pi di`); with the
+extra piece left out of the usage, 1 fails (HELP against STATUS); with 25 more characters in `STATUS_BLUETOOTH` the
+build stops at the `BUILD_ASSERT`. 1.19.6's note above says what it does without backticks, and that no build has
+lost the row's end so far (review of #403).
+
+Memory (nRF7002 DK, default, `tools/memory_budget.py`): the application has 37,986 bytes of flash free, 16 more than
+1.19.6, and 932 of RAM, as on 1.19.6 (the list's 32 more bytes are on the console thread's stack while STATUS
+runs), against floors of 37,888 and 900; TF-M has 552 bytes of flash free, MCUboot 12,484 and the network core
+128,912, none of which this changes.
+
 ## 1.19.6
 
-HELP on the nRF7002 DK has room for one more STATUS section, so the Raspberry Pi link's `pi` will be shown whole there instead of cutting the row's last two characters. Nothing else changes on the board; not yet tried on a board.
+HELP on the nRF7002 DK has room for one more STATUS section, so a later release with the Raspberry Pi link can show its pi section there in full. Nothing else changes on the board; not yet tried on a board.
 
 `src/console_cmd.c`: HELP puts a row's optional arguments together as `[<...>]` in `HELP_OPTIONAL_MAX` + 1 bytes,
 80, instead of 64. STATUS's on the nRF7002 DK take 59 characters; with the Pi link's ` or pi` they take 65, and the
-last two, `>]`, were lost. A comment at STATUS's two rows says that a section only some boards have goes into each
+last two, `>]`, would be lost. A comment at STATUS's two rows says that a section only some boards have goes into each
 row whose board has it: every nRF7002 DK has the passkey, so not into an `#elif` after the first row (review of
 #366). Test: `console_bt_offline_tests`, which now includes `console_cmd.c`, checks that every row of HELP has its
 arguments whole as the nRF7002 DK ships, and puts STATUS's row with ` or pi` added through `help_row()`; with 64
