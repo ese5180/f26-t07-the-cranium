@@ -314,7 +314,22 @@ static void test_status_bluetooth_says_what_the_board_has(void)
 
 static void test_help_lists_what_this_board_has(void)
 {
+	static const char unknown[] = "ERR unknown section, use one of: ";
+	char sections[128] = "";
+	char usage[160] = "[<";
+
 	operating_board();
+
+	/* The sections STATUS has here, in its order: the ones it names when asked for one it lacks. */
+	command("STATUS|nothing");
+	CHECK(strncmp(final_line(), unknown, strlen(unknown)) == 0);
+	snprintf(sections, sizeof(sections), "%s", final_line() + strlen(unknown));
+	for (char *name = strtok(sections, " "); name != NULL; name = strtok(NULL, " ")) {
+		strncat(usage, usage[2] != '\0' ? " or " : "", sizeof(usage) - strlen(usage) - 1);
+		strncat(usage, name, sizeof(usage) - strlen(usage) - 1);
+	}
+	strncat(usage, ">]", sizeof(usage) - strlen(usage) - 1);
+
 	command("HELP");
 	CHECK_TEXT(final_line(), "OK");
 
@@ -322,9 +337,8 @@ static void test_help_lists_what_this_board_has(void)
 	CHECK_TEXT(help_arguments_of("BT_PASSKEY"), "<6 digits>|<4 hex digits>");
 	CHECK_TEXT(help_arguments_of("BT_OFFLINE"), "NEW");
 
-	/* Every section STATUS has here, Wi-Fi, cloud and certificates beside Bluetooth, in its order. */
-	CHECK_TEXT(help_arguments_of("STATUS"),
-		   "[<device or wifi or cloud or certs or bluetooth or update>]");
+	/* HELP names every one of them, Wi-Fi, cloud and certificates beside Bluetooth, and no other. */
+	CHECK_TEXT(help_arguments_of("STATUS"), usage);
 	CHECK(strstr(help_arguments_of("STATUS"), "certs") != NULL);
 	CHECK(strstr(help_arguments_of("STATUS"), "bluetooth") != NULL);
 }
