@@ -96,21 +96,24 @@ static struct crash_input an_input(const uint32_t *stack, size_t words)
 
 static void test_the_layout_is_the_same_in_every_image(void)
 {
-	/* The region is 56 bytes, and an image reads what another left there: never move a field. */
-	CHECK(sizeof(struct crash_record) == 56);
+	/* The region is 60 bytes, and an image reads what another left there: never move a field. */
+	CHECK(sizeof(struct crash_record) == 60);
 	CHECK(offsetof(struct crash_record, magic) == 0);
 	CHECK(offsetof(struct crash_record, format) == 4);
 	CHECK(offsetof(struct crash_record, reason) == 5);
 	CHECK(offsetof(struct crash_record, check) == 6);
 	CHECK(offsetof(struct crash_record, version) == 8);
 	CHECK(offsetof(struct crash_record, boot) == 12);
-	CHECK(offsetof(struct crash_record, pc) == 16);
-	CHECK(offsetof(struct crash_record, lr) == 20);
-	CHECK(offsetof(struct crash_record, sp) == 24);
-	CHECK(offsetof(struct crash_record, psr) == 28);
-	CHECK(offsetof(struct crash_record, cfsr) == 32);
-	CHECK(offsetof(struct crash_record, far) == 36);
-	CHECK(offsetof(struct crash_record, frames) == 40);
+	CHECK(offsetof(struct crash_record, sent) == 16);
+	CHECK(offsetof(struct crash_record, lost) == 17);
+	CHECK(offsetof(struct crash_record, spare) == 18);
+	CHECK(offsetof(struct crash_record, pc) == 20);
+	CHECK(offsetof(struct crash_record, lr) == 24);
+	CHECK(offsetof(struct crash_record, sp) == 28);
+	CHECK(offsetof(struct crash_record, psr) == 32);
+	CHECK(offsetof(struct crash_record, cfsr) == 36);
+	CHECK(offsetof(struct crash_record, far) == 40);
+	CHECK(offsetof(struct crash_record, frames) == 44);
 	CHECK(CRASH_RECORD_MAGIC == 0x48535243u);
 	CHECK(memcmp(&(uint32_t){ CRASH_RECORD_MAGIC }, "CRSH", 4) == 0);
 }
@@ -157,6 +160,104 @@ static void test_the_fault_address_is_the_one_cfsr_names(void)
 	input.cfsr = 0x8282u; /* both: the MemManage one, which comes first */
 	crash_record_fill(&record, &input);
 	CHECK(record.far == 0xdeadbeefu);
+
+	/* A SecureFault's cfsr is SFSR: its SFARVALID (bit 6) names SFAR, and its LSERR (bit 7) is no MMARVALID. */
+	input.reason = CRASH_SECUREFAULT;
+	input.sfar = 0x00f00000u;
+	input.cfsr = 0x48u; /* SFARVALID and AUVIOL */
+	crash_record_fill(&record, &input);
+	CHECK(record.cfsr == 0x48u);
+	CHECK(record.far == 0x00f00000u);
+	input.cfsr = 0x88u; /* LSERR and AUVIOL, no address */
+	crash_record_fill(&record, &input);
+	CHECK(record.far == 0);
+	input.cfsr = 0x8000u; /* bit 15 means nothing in SFSR */
+	crash_record_fill(&record, &input);
+	CHECK(record.far == 0);
+	/* And the other way: a bus fault's bit 6 says nothing of an address. */
+	input.reason = CRASH_BUSFAULT;
+	input.cfsr = 0x40u;
+	crash_record_fill(&record, &input);
+	CHECK(record.far == 0);
+}
+
+static void test_what_tfm_kept_of_a_fault(void)
+{
+	struct crash_input input = an_input(NULL, 0);
+	uint32_t vector = 3;
+
+	/* A bus fault TF-M took (BusFault, 5): its CFSR and BFAR, which the non-secure reads have as 0. */
+	input.cfsr = 0;
+	crash_input_tfm(&input, &vector, 5, 0x8200u, 0x48u, 0x11u, 0x40001000u, 0x22u);
+	CHECK(vector == 5);
+	CHECK(input.cfsr == 0x8200u);
+	CHECK(input.mmfar == 0x11u);
+	CHECK(input.bfar == 0x40001000u);
+	CHECK(input.sfar == 0x22u);
+
+	/* A SecureFault (7): SFSR in place of CFSR. */
+	crash_input_tfm(&input, &vector, 7, 0x8200u, 0x48u, 0x11u, 0x40001000u, 0x22u);
+	CHECK(vector == 7);
+	CHECK(input.cfsr == 0x48u);
+	CHECK(input.sfar == 0x22u);
+
+	/* The SPU's interrupt (16 + 3), and only the vector's 9 bits of VECTACTIVE. */
+	crash_input_tfm(&input, &vector, 0xfe00u | 19u, 0x1u, 0x48u, 0, 0, 0);
+	CHECK(vector == 19);
+	CHECK(input.cfsr == 0x1u);
+}
+
+static void test_an_unsent_record_is_kept(void)
+{
+	struct crash_record record;
+	struct crash_input first = an_input(NULL, 0);
+	struct crash_input second = an_input(NULL, 0);
+	char json[CRASH_RECORD_JSON_MAX];
+
+	second.pc = 0x5a000u;
+	second.boot = 13;
+
+	/* Nothing there yet: the crash takes the region. */
+	memset(&record, 0, sizeof(record));
+	CHECK(crash_record_take(&record, &first));
+	CHECK(crash_record_valid(&record));
+	CHECK(record.sent == 0);
+	CHECK(record.lost == 0);
+
+	/* Not sent yet: the next crash only counts itself, and the first stays whole. */
+	CHECK(!crash_record_take(&record, &second));
+	CHECK(crash_record_valid(&record));
+	CHECK(record.pc == 0x1a2b4u);
+	CHECK(record.boot == 12);
+	CHECK(record.lost == 1);
+	CHECK(crash_record_json(&record, json, sizeof(json)) > 0);
+	CHECK(strstr(json, "\"why\":4,\"lost\":1,\"r\":[107188,") != NULL);
+
+	/* A loop of them: at most 255. */
+	for (int i = 0; i < 300; i++) {
+		CHECK(!crash_record_take(&record, &second));
+	}
+	CHECK(record.lost == 255);
+	CHECK(crash_record_valid(&record));
+
+	/* Once AWS IoT has it, the next crash takes its place, with nothing lost. */
+	CHECK(crash_record_sent(&record));
+	CHECK(record.sent == 1);
+	CHECK(crash_record_valid(&record));
+	CHECK(!crash_record_sent(&record));
+	CHECK(crash_record_take(&record, &second));
+	CHECK(record.pc == 0x5a000u);
+	CHECK(record.boot == 13);
+	CHECK(record.sent == 0);
+	CHECK(record.lost == 0);
+	CHECK(crash_record_json(&record, json, sizeof(json)) > 0);
+	CHECK(strstr(json, "lost") == NULL);
+
+	/* What is no record is taken over at once, and is never "sent". */
+	memset(&record, 0x5a, sizeof(record));
+	CHECK(!crash_record_sent(&record));
+	CHECK(crash_record_take(&record, &first));
+	CHECK(record.pc == 0x1a2b4u);
 }
 
 static void test_a_reason_out_of_range_is_unknown(void)
@@ -322,7 +423,8 @@ static void test_the_reasons_keep_their_numbers(void)
 	/* 7 and 10 are never used, and nothing gives them out. */
 	CHECK(CRASH_STACK_OVERFLOW == 8);
 	CHECK(CRASH_NMI == 9);
-	CHECK(CRASH_REASONS == 11);
+	CHECK(CRASH_SECUREFAULT == 11);
+	CHECK(CRASH_REASONS == 12);
 	for (unsigned int zephyr = 0; zephyr < 64; zephyr++) {
 		for (uint32_t vector = 0; vector < 32; vector++) {
 			enum crash_reason why = crash_reason_of(zephyr, vector, vector * 0x111111u, vector & 1);
@@ -374,17 +476,29 @@ static void test_the_longest_json_fits(void)
 	len = crash_record_json(&record, json, sizeof(json));
 	CHECK(len > 0);
 	CHECK((size_t)len + 1 == CRASH_RECORD_JSON_MAX);
-	CHECK(strstr(json, "\"boot\":4294967295,\"v\":4294967295,\"why\":255") != NULL);
+	CHECK(strstr(json, "\"boot\":4294967295,\"v\":4294967295,\"why\":255,\"lost\":255,") != NULL);
 
 	/* One byte short: nothing half-written is taken for JSON. */
 	CHECK(crash_record_json(&record, json, sizeof(json) - 1) == -1);
 	CHECK(crash_record_json(&record, json, 10) == -1);
 }
 
-/* Zephyr's reasons, as <zephyr/fatal_types.h> numbers them (own_crash.c checks the copy). */
-#define K_ERR_CPU_EXCEPTION  0
-#define K_ERR_SPURIOUS_IRQ   1
-#define K_ERR_ARM_USAGE_UNDEFINED_INSTRUCTION 39
+/* Zephyr's reasons, as <zephyr/fatal_types.h> and <zephyr/arch/arm/arch.h> number them (own_crash.c checks the copy). */
+#define K_ERR_CPU_EXCEPTION                   0
+#define K_ERR_SPURIOUS_IRQ                    1
+#define K_ERR_ARM_MEM_GENERIC                 16
+#define K_ERR_ARM_MEM_DATA_ACCESS             19
+#define K_ERR_ARM_MEM_FP_LAZY_STATE_PRESERVATION 21
+#define K_ERR_ARM_BUS_GENERIC                 22
+#define K_ERR_ARM_BUS_PRECISE_DATA_BUS        25
+#define K_ERR_ARM_BUS_FP_LAZY_STATE_PRESERVATION 28
+#define K_ERR_ARM_USAGE_GENERIC               29
+#define K_ERR_ARM_USAGE_STACK_OVERFLOW        32
+#define K_ERR_ARM_USAGE_UNDEFINED_INSTRUCTION 36
+#define K_ERR_ARM_SECURE_GENERIC              37
+#define K_ERR_ARM_SECURE_ATTRIBUTION_UNIT     41
+#define K_ERR_ARM_SECURE_LAZY_STATE_ERROR     44
+#define K_ERR_ARM_UNDEFINED_INSTRUCTION       45
 
 static void test_why_it_crashed(void)
 {
@@ -395,8 +509,36 @@ static void test_why_it_crashed(void)
 	CHECK(crash_reason_of(K_ERR_ARM_USAGE_UNDEFINED_INSTRUCTION, CRASH_VECTOR_USAGEFAULT, 0x10000u, false) ==
 	      CRASH_USAGEFAULT);
 	CHECK(crash_reason_of(K_ERR_CPU_EXCEPTION, CRASH_VECTOR_NMI, 0, false) == CRASH_NMI);
-	/* A usage fault escalated to a hard fault is still a hard fault, as Memfault says it. */
+	/* A hard fault with no class from Zephyr (a vector read) is a hard fault. */
 	CHECK(crash_reason_of(K_ERR_CPU_EXCEPTION, CRASH_VECTOR_HARDFAULT, 0x10000u, false) == CRASH_HARDFAULT);
+
+	/*
+	 * Zephyr's class, which it read from CFSR before it cleared it, comes before the exception: a fault
+	 * that escalated to a hard fault (IPSR 3) keeps its class, and so does one TF-M passed on, with
+	 * IPSR its own vector (a SecureFault 7, the SPU 19). Each range at both ends.
+	 */
+	CHECK(crash_reason_of(K_ERR_ARM_MEM_GENERIC, CRASH_VECTOR_HARDFAULT, 0, false) == CRASH_MEMMANAGE);
+	CHECK(crash_reason_of(K_ERR_ARM_MEM_FP_LAZY_STATE_PRESERVATION, CRASH_VECTOR_MEMMANAGE, 0, false) ==
+	      CRASH_MEMMANAGE);
+	CHECK(crash_reason_of(K_ERR_ARM_MEM_DATA_ACCESS, 16 + 3, 0, false) == CRASH_MEMMANAGE);
+	CHECK(crash_reason_of(K_ERR_ARM_BUS_GENERIC, CRASH_VECTOR_HARDFAULT, 0, false) == CRASH_BUSFAULT);
+	CHECK(crash_reason_of(K_ERR_ARM_BUS_PRECISE_DATA_BUS, CRASH_VECTOR_BUSFAULT, 0, false) == CRASH_BUSFAULT);
+	CHECK(crash_reason_of(K_ERR_ARM_BUS_FP_LAZY_STATE_PRESERVATION, 0, 0, false) == CRASH_BUSFAULT);
+	CHECK(crash_reason_of(K_ERR_ARM_USAGE_GENERIC, CRASH_VECTOR_HARDFAULT, 0, false) == CRASH_USAGEFAULT);
+	CHECK(crash_reason_of(K_ERR_ARM_USAGE_UNDEFINED_INSTRUCTION, CRASH_VECTOR_HARDFAULT, 0x10000u, false) ==
+	      CRASH_USAGEFAULT);
+	CHECK(crash_reason_of(K_ERR_ARM_SECURE_GENERIC, CRASH_VECTOR_SECUREFAULT, 0, false) == CRASH_SECUREFAULT);
+	CHECK(crash_reason_of(K_ERR_ARM_SECURE_ATTRIBUTION_UNIT, CRASH_VECTOR_SECUREFAULT, 0x48u, false) ==
+	      CRASH_SECUREFAULT);
+	CHECK(crash_reason_of(K_ERR_ARM_SECURE_ATTRIBUTION_UNIT, 16 + 3, 0, false) == CRASH_SECUREFAULT);
+	CHECK(crash_reason_of(K_ERR_ARM_SECURE_LAZY_STATE_ERROR, CRASH_VECTOR_HARDFAULT, 0, false) ==
+	      CRASH_SECUREFAULT);
+	/* Past the classes (the A and R profiles' reasons): the exception again. */
+	CHECK(crash_reason_of(K_ERR_ARM_UNDEFINED_INSTRUCTION, CRASH_VECTOR_HARDFAULT, 0, false) == CRASH_HARDFAULT);
+	CHECK(crash_reason_of(K_ERR_ARM_UNDEFINED_INSTRUCTION, 0, 0, false) == CRASH_UNKNOWN);
+	CHECK(crash_reason_of(K_ERR_ARM_MEM_GENERIC - 1, CRASH_VECTOR_BUSFAULT, 0, false) == CRASH_BUSFAULT);
+	/* A SecureFault with no class, by its vector. */
+	CHECK(crash_reason_of(K_ERR_CPU_EXCEPTION, CRASH_VECTOR_SECUREFAULT, 0, false) == CRASH_SECUREFAULT);
 
 	/* A stack that ran into its limit, whether Zephyr or CFSR says it. */
 	CHECK(crash_reason_of(CRASH_ZEPHYR_STACK_CHK_FAIL, CRASH_VECTOR_USAGEFAULT, CRASH_CFSR_STKOF, false) ==
@@ -404,6 +546,9 @@ static void test_why_it_crashed(void)
 	CHECK(crash_reason_of(K_ERR_CPU_EXCEPTION, CRASH_VECTOR_USAGEFAULT, CRASH_CFSR_STKOF, false) ==
 	      CRASH_STACK_OVERFLOW);
 	CHECK(crash_reason_of(CRASH_ZEPHYR_STACK_CHK_FAIL, 11, 0, false) == CRASH_STACK_OVERFLOW);
+	/* Zephyr's own usage-fault reason for it, without the stack guard's K_ERR_STACK_CHK_FAIL. */
+	CHECK(crash_reason_of(K_ERR_ARM_USAGE_STACK_OVERFLOW, CRASH_VECTOR_USAGEFAULT, 0, false) ==
+	      CRASH_STACK_OVERFLOW);
 
 	/* k_panic() and k_oops() come through the SVC (11); a failed __ASSERT() is k_panic() after it. */
 	CHECK(crash_reason_of(CRASH_ZEPHYR_KERNEL_PANIC, 11, 0, false) == CRASH_PANIC);
@@ -416,9 +561,11 @@ static void test_why_it_crashed(void)
 	/* Anything else: unknown, never a number the cloud does not have. */
 	CHECK(crash_reason_of(K_ERR_SPURIOUS_IRQ, 16 + 5, 0, false) == CRASH_UNKNOWN);
 	CHECK(crash_reason_of(K_ERR_CPU_EXCEPTION, 0, 0, false) == CRASH_UNKNOWN);
-	CHECK(crash_reason_of(K_ERR_CPU_EXCEPTION, 7, 0, false) == CRASH_UNKNOWN);
-	for (uint32_t vector = 0; vector < 512; vector++) {
-		CHECK(crash_reason_of(K_ERR_CPU_EXCEPTION, vector, 0, false) < CRASH_REASONS);
+	CHECK(crash_reason_of(K_ERR_CPU_EXCEPTION, 8, 0, false) == CRASH_UNKNOWN);
+	for (unsigned int zephyr = 0; zephyr < 64; zephyr++) {
+		for (uint32_t vector = 0; vector < 512; vector++) {
+			CHECK(crash_reason_of(zephyr, vector, 0, false) < CRASH_REASONS);
+		}
 	}
 }
 
@@ -632,6 +779,8 @@ int main(void)
 	test_the_layout_is_the_same_in_every_image();
 	test_a_record_is_filled_in();
 	test_the_fault_address_is_the_one_cfsr_names();
+	test_what_tfm_kept_of_a_fault();
+	test_an_unsent_record_is_kept();
 	test_a_reason_out_of_range_is_unknown();
 	test_return_addresses_from_the_stack();
 	test_the_scan_stops_at_its_limit();

@@ -4,11 +4,13 @@
  * no Memfault code in it or under it.
  *
  * On a fault, src/own/own_crash.c, from Zephyr's fatal error hook (k_sys_fatal_error_handler()), fills
- * one of these in the 56 bytes of RAM that outlive the reset (CRASH_RECORD in the board's overlay) and
+ * one of these in the 60 bytes of RAM that outlive the reset (CRASH_RECORD in the board's overlay) and
  * restarts the board. After the restart the diary's report sends it to the shadow as "crash", on every
- * connection: the cloud makes one event of a crash it has not seen, by its boot, version and pc. Nothing
- * here reads a register or any memory; the caller hands it what it read, so all of it runs on the build
- * machine too (tests/host/test_crash_record.c).
+ * connection: the cloud makes one event of a crash it has not seen, by its boot, version and pc. A record
+ * the cloud has not acknowledged yet is kept: a later crash only counts itself in it as lost, so the first
+ * crash of a loop before the board reaches the cloud is the one that gets there. Nothing here reads a
+ * register or any memory; the caller hands it what it read, so all of it runs on the build machine too
+ * (tests/host/test_crash_record.c).
  */
 
 #ifndef CRASH_RECORD_H_
@@ -25,8 +27,8 @@
 #define CRASH_RECORD_FRAMES 4
 /* The most words of the stack looked at, from the stack pointer up. */
 #define CRASH_RECORD_SCAN_WORDS 64
-/* The longest {"crash":{...}}, every number at its largest, with its NUL. */
-#define CRASH_RECORD_JSON_MAX 179
+/* The longest {"crash":{...}}, every number at its largest, "lost" too, with its NUL. */
+#define CRASH_RECORD_JSON_MAX 190
 /* The words of the record from pc on, as the JSON lists them: pc, lr, sp, psr, cfsr, far, frames. */
 #define CRASH_RECORD_WORDS 10
 
@@ -48,10 +50,15 @@ enum crash_reason {
 	 */
 	CRASH_STACK_OVERFLOW = 8,
 	CRASH_NMI = 9,
-	CRASH_REASONS = 11,
+	/*
+	 * A SecureFault, which TF-M takes first and passes on: a non-secure access of secure memory or a
+	 * wrong call into it. Its record holds SFSR and SFAR in place of CFSR and the fault address.
+	 */
+	CRASH_SECUREFAULT = 11,
+	CRASH_REASONS = 12,
 };
 
-/* 56 bytes, the size of its region: every image from 1.22.0 has the same layout there. */
+/* 60 bytes, the size of its region: every image from 1.22.0 has the same layout there. */
 struct crash_record {
 	uint32_t magic;
 	uint8_t format;
@@ -62,11 +69,19 @@ struct crash_record {
 	uint32_t version;
 	/* The boot diary's count of the boot that crashed: which crash this is. */
 	uint32_t boot;
+	/* Whether AWS IoT has acknowledged the record (crash_record_sent()): only then may a crash replace it. */
+	uint8_t sent;
+	/* The crashes after it that found it not yet sent, and so were not recorded: at most 255. */
+	uint8_t lost;
+	uint16_t spare;
 	uint32_t pc;
 	uint32_t lr;
 	uint32_t sp;
 	uint32_t psr;
-	/* The Configurable Fault Status Register, and MMFAR or BFAR when CFSR says it holds one, else 0. */
+	/*
+	 * The Configurable Fault Status Register, and MMFAR or BFAR when CFSR says it holds one, else 0. For a
+	 * SecureFault, SFSR and SFAR when SFSR says it holds one.
+	 */
 	uint32_t cfsr;
 	uint32_t far;
 	/* Return addresses found on the stack, with their Thumb bit; 0 where none was found. */
@@ -91,9 +106,15 @@ struct crash_input {
 	const uint32_t *stack;
 	size_t stack_words;
 	uint32_t psr;
+	/*
+	 * The status registers as the fault came in, before Zephyr's fault handlers cleared them
+	 * (own_crash.c's __wrap_z_arm_fault()), or as TF-M kept them (crash_input_tfm()). For a SecureFault,
+	 * cfsr is SFSR.
+	 */
 	uint32_t cfsr;
 	uint32_t mmfar;
 	uint32_t bfar;
+	uint32_t sfar;
 	/* Where the image's code is: a return address is in [code_start, code_end). */
 	uint32_t code_start;
 	uint32_t code_end;
@@ -104,9 +125,10 @@ struct crash_input {
 	uint32_t (*code_before)(uint32_t address);
 };
 
-/* CFSR bits that say MMFAR and BFAR hold the address of the fault. */
+/* CFSR bits that say MMFAR and BFAR hold the address of the fault, and SFSR's that SFAR does. */
 #define CRASH_CFSR_MMARVALID (1u << 7)
 #define CRASH_CFSR_BFARVALID (1u << 15)
+#define CRASH_SFSR_SFARVALID (1u << 6)
 
 /* The usage fault of a stack that ran into its limit register (UFSR STKOF). */
 #define CRASH_CFSR_STKOF (1u << 20)
@@ -118,6 +140,17 @@ struct crash_input {
 #define CRASH_ZEPHYR_STACK_CHK_FAIL 2
 #define CRASH_ZEPHYR_KERNEL_OOPS    3
 #define CRASH_ZEPHYR_KERNEL_PANIC   4
+/*
+ * Zephyr's classes of a CPU fault (enum k_fatal_error_reason_arch in <zephyr/arch/arm/arch.h>), each from
+ * its first number to the next class's: memory protection, bus, usage, then secure faults. Zephyr works
+ * the class out from CFSR (or from TF-M's copy of it) before it clears it, and passes it on both paths.
+ */
+#define CRASH_ZEPHYR_ARM_MEM            16
+#define CRASH_ZEPHYR_ARM_BUS            22
+#define CRASH_ZEPHYR_ARM_USAGE          29
+#define CRASH_ZEPHYR_ARM_USAGE_STACKOVF 32
+#define CRASH_ZEPHYR_ARM_SECURE         37
+#define CRASH_ZEPHYR_ARM_END            45
 
 /* The exceptions, by their number in IPSR (its low 9 bits) while the fault is handled. */
 #define CRASH_IPSR_VECTOR       0x1ffu
@@ -126,11 +159,14 @@ struct crash_input {
 #define CRASH_VECTOR_MEMMANAGE  4
 #define CRASH_VECTOR_BUSFAULT   5
 #define CRASH_VECTOR_USAGEFAULT 6
+#define CRASH_VECTOR_SECUREFAULT 7
 
 /*
  * Why it crashed, from what the fatal error hook has: Zephyr's reason, the exception being handled
- * (IPSR), CFSR, and whether a failed __ASSERT() asked for it (own_crash.c's assert_post_action()). A
- * stack overflow and an assert first, then k_panic() and k_oops(), then the exception.
+ * (IPSR, or TF-M's copy of it), CFSR, and whether a failed __ASSERT() asked for it (own_crash.c's
+ * assert_post_action()). A stack overflow and an assert first, then k_panic() and k_oops(), then the
+ * class of the fault in Zephyr's reason, and only for a fault that has none (an NMI, a hard fault on a
+ * vector read) the exception: a fault that escalated to a hard fault keeps its class.
  */
 enum crash_reason crash_reason_of(unsigned int zephyr_reason, uint32_t vector, uint32_t cfsr,
 				  bool asserted);
@@ -173,6 +209,15 @@ void crash_input_frame(struct crash_input *input, const struct crash_esf *esf, u
 		       const uint32_t *frame, uint32_t ram_end);
 
 /*
+ * A fault that TF-M took first and passed on (CONFIG_TFM_ALLOW_NON_SECURE_FAULT_HANDLING: a bus fault, a
+ * SecureFault, the SPU's interrupt): the status registers from its copy, which the non-secure reads do
+ * not see, in place of what input has. vector is the exception TF-M handled; for a SecureFault, input's
+ * cfsr is SFSR and its address SFAR.
+ */
+void crash_input_tfm(struct crash_input *input, uint32_t *vector, uint32_t vectactive, uint32_t cfsr,
+		     uint32_t sfsr, uint32_t mmfar, uint32_t bfar, uint32_t sfar);
+
+/*
  * Whether the halfwords before a return address (crash_input.code_before()) end in a call: a BL, or
  * a BLX of a register. A word on the stack that points just after a call is taken as a return
  * address; any other word that happens to point into the code is not.
@@ -184,6 +229,15 @@ bool crash_is_call(uint32_t before);
  * pc is where it was called from (crash_input.assert_site).
  */
 void crash_record_fill(struct crash_record *record, const struct crash_input *input);
+
+/*
+ * The fatal error hook, for a crash: fills the record, or, while it holds one that AWS IoT has not
+ * acknowledged, only counts the new crash in it as lost (at most 255). Returns whether it filled it.
+ */
+bool crash_record_take(struct crash_record *record, const struct crash_input *input);
+
+/* AWS IoT has acknowledged the record: the next crash may take its place. Whether it was not yet so. */
+bool crash_record_sent(struct crash_record *record);
 
 /*
  * A crash before main() began the boot diary has boot 0: that boot was never counted. The next boot's
@@ -202,8 +256,9 @@ bool crash_record_valid(const struct crash_record *record);
  * The record as {"crash":{"f":1,"boot":12,"v":18219008,"why":4,"r":[pc,lr,sp,psr,cfsr,far,f0,f1,f2,f3]}},
  * for the shadow: its format, the boot that crashed, the version as one number (major << 24 | minor << 16
  * | revision << 8 | build), the reason's number and the ten words from pc on, in decimal, a frame
- * that was not found as 0. Numbers keep it short in flash and on the wire; the cloud turns them back
- * into words and hex. Returns its length, or -1 if it does not fit.
+ * that was not found as 0, and "lost":N after "why" when N later crashes were not recorded. Numbers keep
+ * it short in flash and on the wire; the cloud turns them back into words and hex. Returns its length,
+ * or -1 if it does not fit.
  */
 int crash_record_json(const struct crash_record *record, char *buf, size_t len);
 
