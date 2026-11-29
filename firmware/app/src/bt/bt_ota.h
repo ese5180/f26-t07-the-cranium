@@ -60,6 +60,11 @@ bool bt_ota_is_open(void);
 bool bt_ota_radio_taken(void);
 /* On the main loop: advertise the relay and keep its phone (on), or stop and let the phone go. */
 void bt_ota_relay_offer(bool on);
+/*
+ * On the main loop, after the board's passkey was stored or erased: an offer lets its phone go and goes on
+ * under the passkey there is now and its name, or ends if there is none.
+ */
+void bt_ota_relay_passkey_changed(void);
 /* The link that is up came for the relay. Any thread. */
 bool bt_ota_relay_link(void);
 #endif
