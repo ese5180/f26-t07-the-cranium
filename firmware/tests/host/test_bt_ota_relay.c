@@ -192,11 +192,16 @@ static void test_a_passkey_stored_during_an_offer_is_the_one_offered(void)
 	bt_ota_relay_passkey_changed();
 	CHECK(fake.disconnects > disconnects);
 	CHECK(atomic_get(&secure) == 0);
-	CHECK(own.loaded);
-	CHECK((atomic_get(&gate) & GATE_RELAY) != 0);
+
+	/* Until it has gone, the offer waits, and that phone pairs with nothing. */
+	bt_ota_on_tick();
+	CHECK((atomic_get(&gate) & GATE_RELAY) == 0);
+	CHECK(fake.auth->pairing_accept(&phone, NULL) == BT_SECURITY_ERR_PAIR_NOT_ALLOWED);
 
 	phone_leaves();
 	bt_ota_on_tick();
+	CHECK(own.loaded);
+	CHECK((atomic_get(&gate) & GATE_RELAY) != 0);
 	CHECK(fake.advertising == 1);
 	CHECK(memcmp(fake.adv_uuid, relay_uuid, sizeof(relay_uuid)) == 0);
 	CHECK(strcmp(name, "Cranium-1A2B") == 0);
@@ -227,10 +232,109 @@ static void test_a_passkey_erased_during_an_offer_ends_it(void)
 static void test_a_passkey_stored_with_no_offer_changes_nothing(void)
 {
 	board_with_its_own_passkey();
+	bt_ota_relay_offer(false);
 	bt_ota_relay_passkey_changed();
+	bt_ota_on_tick();
 	CHECK(atomic_get(&gate) == 0);
 	CHECK(own.opens == 0 && own.closes == 0);
 	CHECK(fake.advertising == 0);
+
+	/* Nor once ble_relay.c has ended its offer: Wi-Fi is back. */
+	relay_offered();
+	bt_ota_relay_offer(false);
+	bt_ota_relay_passkey_changed();
+	bt_ota_on_tick();
+	CHECK((atomic_get(&gate) & GATE_RELAY) == 0);
+	CHECK(fake.advertising == 0);
+}
+
+/* Three failed pairings that cost the passkey nothing (an SMP timeout, a phone gone mid-pairing) end the offer. */
+static void three_failures_that_lock_nothing(void)
+{
+	for (int i = 0; i < 3; i++) {
+		phone_connects();
+		CHECK(fake.auth->pairing_accept(&phone, NULL) == BT_SECURITY_ERR_SUCCESS);
+		fake.auth_info->pairing_failed(&phone, BT_SECURITY_ERR_PAIR_NOT_ALLOWED);
+		phone_leaves();
+	}
+	bt_ota_on_tick();
+	CHECK((atomic_get(&gate) & GATE_RELAY) == 0);
+	CHECK(own.counted == 0 && own.state == BT_PASSKEY_STATE_SET);
+}
+
+/*
+ * ble_relay.c still offers the relay (Wi-Fi is still down), so it starts no new offer. BT_OFFLINE|NEW prints
+ * "advertising as Cranium-1A2B": the new passkey is offered.
+ */
+static void test_a_passkey_stored_after_three_failures_is_offered(void)
+{
+	relay_offered();
+	three_failures_that_lock_nothing();
+
+	own.loaded = false;
+	own.passkey = 551207;
+	own.tag = 0x1a2b;
+	bt_ota_relay_passkey_changed();
+	bt_ota_on_tick();
+	CHECK((atomic_get(&gate) & GATE_RELAY) != 0);
+	CHECK(fake.advertising == 1);
+	CHECK(strcmp(name, "Cranium-1A2B") == 0);
+	phone_connects();
+	CHECK(fake.auth->pairing_accept(&phone, NULL) == BT_SECURITY_ERR_SUCCESS);
+	CHECK(fake.auth->app_passkey(&phone) == 551207);
+}
+
+/* An offer after one that three failures ended gets its three tries again, with the passkey loaded for it. */
+static void test_a_later_offer_starts_with_no_failures(void)
+{
+	relay_offered();
+	three_failures_that_lock_nothing();
+
+	/* Wi-Fi came back and went again. */
+	bt_ota_relay_offer(false);
+	bt_ota_relay_offer(true);
+	bt_ota_on_tick();
+	CHECK((atomic_get(&gate) & GATE_RELAY) != 0);
+	phone_connects();
+	CHECK(fake.auth->pairing_accept(&phone, NULL) == BT_SECURITY_ERR_SUCCESS);
+	CHECK(fake.auth->app_passkey(&phone) == 284913);
+}
+
+/*
+ * As test_a_phone_from_the_last_window_gets_no_way_into_the_next: the host cannot disconnect the phone that paired
+ * with the old passkey (out of buffers, say). The tick keeps at it, that phone pairs with nothing, also a pairing
+ * it had under way with the old passkey, and the new passkey is offered once it has gone.
+ */
+static void test_the_phone_of_the_old_passkey_does_not_stay(void)
+{
+	int disconnects;
+
+	relay_offered();
+	phone_connects();
+	CHECK(fake.auth->pairing_accept(&phone, NULL) == BT_SECURITY_ERR_SUCCESS);
+	CHECK(fake.auth->app_passkey(&phone) == 284913);
+
+	fake.disconnect_result = -ENOBUFS;
+	own.loaded = false;
+	own.passkey = 551207;
+	own.tag = 0x1a2b;
+	bt_ota_relay_passkey_changed();
+	connection_callbacks.security_changed(&phone, BT_SECURITY_L4, BT_SECURITY_ERR_SUCCESS);
+	CHECK(atomic_get(&secure) == 0);
+
+	disconnects = fake.disconnects;
+	bt_ota_on_tick();
+	bt_ota_on_tick();
+	CHECK(fake.disconnects >= disconnects + 2);
+	CHECK((atomic_get(&gate) & GATE_RELAY) == 0);
+	CHECK(fake.auth->pairing_accept(&phone, NULL) == BT_SECURITY_ERR_PAIR_NOT_ALLOWED);
+
+	fake.disconnect_result = 0;
+	phone_leaves();
+	bt_ota_on_tick();
+	CHECK((atomic_get(&gate) & GATE_RELAY) != 0);
+	CHECK(fake.advertising == 1);
+	CHECK(strcmp(name, "Cranium-1A2B") == 0);
 }
 
 int main(void)
@@ -247,6 +351,9 @@ int main(void)
 	test_a_passkey_stored_during_an_offer_is_the_one_offered();
 	test_a_passkey_erased_during_an_offer_ends_it();
 	test_a_passkey_stored_with_no_offer_changes_nothing();
+	test_a_passkey_stored_after_three_failures_is_offered();
+	test_a_later_offer_starts_with_no_failures();
+	test_the_phone_of_the_old_passkey_does_not_stay();
 
 	printf("%d Bluetooth update checks with the relay, %d failed\n", checks, failures);
 	return failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
