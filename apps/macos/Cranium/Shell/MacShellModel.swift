@@ -207,6 +207,10 @@ final class MacShellModel: ObservableObject {
         }
         if let newest = await store.newest(), newest.id != bundle?.id {
             phase = .ready(newest)
+            // Every window follows `phase`, so each one's page is loaded again too: a board's window left on the
+            // old pages would load setup.js and serial.js from a build folder the new bundle does not have.
+            for window in windows { window.webView?.reload() }
+            return
         }
         webView?.reload()
     }
