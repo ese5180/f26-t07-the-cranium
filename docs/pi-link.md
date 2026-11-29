@@ -255,14 +255,17 @@ answer in the next transfer, as a DATA frame gets STATUS. Everything else still 
 | Types from the Pi | What | The board's answers |
 | --- | --- | --- |
 | `0x10` to `0x13` | Raspberry Pi delta updates ([`pi-delta-update.md`](pi-delta-update.md)) | `0x90` to `0x93`, or `0xff` |
-| `0x20` to `0x23` | Raspberry Pi OS updates with A/B slots and tryboot ([`pi-os-update.md`](pi-os-update.md)) | `0xa0` to `0xa3`, or `0xff` |
+| `0x20` to `0x22` | Raspberry Pi OS updates with A/B slots and tryboot ([`pi-os-update.md`](pi-os-update.md)) | `0xa0` to `0xa2`, or `0xff` |
 
 An answer carries the session and ack of the board's STATUS, and the seq of the request it answers. A build
-without these updates counts their types as unknown. `cranium-link --status` takes only STATUS, so right after a request
-whose answer nobody took it finds none; the next one does.
+without these updates counts their types as unknown. What the Pi runs (the line `cranium-update status` prints)
+is not a frame type: it is a message, a DATA frame like `np` and `hb`, `{"t":"os",...}`
+([`pi-os-update.md`](pi-os-update.md), "What the Pi runs"). `cranium-link --status` takes only STATUS, so right
+after a request whose answer nobody took it finds none; the next one does.
 
 In this build the link's work runs on a queue of its own (2 KB of stack) instead of the system work queue, since
-an answer can wait for the SD card.
+an answer can wait for the SD card. It waits at most 150 ms for the card and otherwise answers a retryable ERROR
+(5, the card is busy), so READY is back well within the Pi's 0.5 s.
 
 **It replaces #196's separate link.** The Pi image updates of PR #196 had a link of their own, with the board as
 SPI controller. That cannot run on the Pi, as Linux on a Pi cannot be an SPI target, and `docs/pi-tryboot.md` (on

@@ -14,7 +14,7 @@ The application's sources. Every folder here is on the include path (`firmware/a
 | `pi/` | The SPI link from the Raspberry Pi: its frames, the receiver and the SPI peripheral (`docs/pi-link.md`) |
 | `policy/` | Decisions kept apart from the hardware, so the host tests can run them: when to join Wi-Fi, when a board is stuck, what an update over Bluetooth may do, which passkey is allowed |
 
-From firmware 1.20.0, `pi/` also holds the Raspberry Pi delta updates, built only for a board wired to a Pi (`scripts/firmware/build.sh --pi`) and answered over the same link (`docs/pi-delta-update.md`): the signed block manifest, the SD card in raw sectors, and the update that downloads only changed blocks.
+From firmware 1.20.0, `pi/` also holds the Raspberry Pi updates, built only for a board wired to a Pi (`scripts/firmware/build.sh --pi`) and answered over the same link: delta updates (`docs/pi-delta-update.md`: the signed block manifest, the SD card in raw sectors, the update that downloads only changed blocks) and the Pi's own A/B updates with tryboot (`docs/pi-os-update.md`).
 
 The console, `net.c`, `device.c` and `identity.c` stay at the top because the cloud tests read their
 limits and command table from these paths (`cloud/web/test/serial.test.mjs`, `cloud/api/test/release.test.mjs`).
