@@ -20,11 +20,14 @@ enough to come from the nRF over SPI.
 | File | Runs on | What it does |
 | --- | --- | --- |
 | `pi/cranium_ota.py` | Pi, PC, CI | `make` an update; `apply` it; `confirm` at boot; `status`; `export` a slot as release images |
-| `pi/bin/cranium-update` | Pi | Runs `cranium_ota.py` with the settings of `cranium.conf` |
+| `pi/bin/cranium-update` | Pi | Runs `cranium_ota.py` (or, for `fetch`, `cranium_fetch.py`) with the settings of `cranium.conf` |
+| `pi/cranium_fetch.py` | Pi | `cranium-update fetch`: takes the update the nRF offers over SPI, and tells it each result (phase 2) |
 | `pi/bin/cranium-ab-setup` | Pi | Sets up a second SD card for A/B from the running system (it erases that card) |
 | `pi/ota/cranium-update-confirm.service` | Pi, at boot | Runs `cranium-update confirm` at every boot |
-| `pi/cranium.conf.default` | Pi | The health check and its time limit (`CRANIUM_OTA_HEALTH`, `CRANIUM_OTA_CONFIRM_SECONDS`) |
-| `pi/tests/test_cranium_ota.py` | PC, Pi, CI | 25 tests on files that stand for the card's partitions |
+| `pi/ota/cranium-update-fetch.timer`, `.service` | Pi | Runs `cranium-update fetch` a minute after boot, then every minute |
+| `pi/cranium.conf.default` | Pi | The health check and its time limit (`CRANIUM_OTA_HEALTH`, `CRANIUM_OTA_CONFIRM_SECONDS`); the audio check (`CRANIUM_OTA_AUDIO_SNAPSHOT`, `CRANIUM_OTA_AUDIO_MAX_AGE`) |
+| `pi/tests/test_cranium_ota.py` | PC, Pi, CI | 39 tests on files that stand for the card's partitions |
+| `pi/tests/test_cranium_fetch.py` | PC | 20 tests of `fetch` against the board's own C code (`pi_delta_harness` from #58's branch, `CRANIUM_PI_HARNESS`); skipped without it |
 | `pi/ota/pi_os_signing_pub.pem` | Pi | The public key updates are checked with (to be made: see Step 0) |
 
 ## The card
@@ -124,7 +127,7 @@ python3 pi/cranium_ota.py make --version 1.1.0 \
 It prints how many blocks changed and the update's size; for one file, a few KB. Without the `--from-*`
 options it makes a full image, which works on any Pi but is large.
 
-### Step 5: install it (on the Pi; later, from the nRF over SPI)
+### Step 5: install it (on the Pi by hand; from the nRF: [phase 2](#phase-2-the-update-comes-from-the-nrf))
 
 ```bash
 sudo ~/cranium/pi/bin/cranium-update apply cranium-os-1.1.0.update
@@ -135,6 +138,12 @@ the running slot really is 1.0.0. Then it writes slot B (a copy of A, then the d
 SHA-256, points `[tryboot]` at it, and reboots with `tryboot`. Slot A is never written, and `[all]` still
 names it.
 
+**Not while audio is playing** (SEC 04): `apply` first reads the collector's `latest.json`. While a deck plays,
+or while Mixxx (or CRANIUM Mix's `nauticmixxx`) runs and `latest.json` is missing, older than 30 s or not
+live, it changes nothing and exits 3 (`not now: audio is playing`). With Mixxx not running, nothing plays.
+The restart into the trial waits the same way. Under `sudo`, the settings and `latest.json` are the user's
+(`SUDO_USER`), not root's.
+
 ### Step 6: the trial (automatic)
 
 The Pi starts slot B once. `cranium-update-confirm.service` runs the health check, `cranium-link --status`
@@ -143,7 +152,16 @@ The Pi starts slot B once. `cranium-update-confirm.service` runs the health chec
 - **It passes:** `[all]` now names slot B, and it boots from now on. `status` says `"slot": "b"`,
   `"version": "1.1.0"`, `"last": {"result": "confirmed"}`.
 - **It fails** (or slot B hangs, or the power goes): the Pi reboots, and the bootloader starts slot A, as
-  `[all]` still names it. `status` says `"version": "1.0.0"`, `"last": {"result": "rolled back"}`.
+  `[all]` still names it. `status` says `"version": "1.0.0"`, `"last": {"result": "rolled back"}`, and
+  `last.reason` says why: `health check failed`, or `the trial ended before its health check passed` (it
+  hung, lost power or restarted first).
+
+A slot that does not boot should give way too, as `tryboot` holds for one boot only: `cmdline.txt` has
+`panic=10` (`cranium-ab-setup` adds it), so a kernel that panics restarts after 10 s and the bootloader starts
+`[all]`'s slot; a hang once systemd runs is for the hardware watchdog, which Raspberry Pi OS arms
+(`RuntimeWatchdogSec`, 1 min). A kernel that hangs without panicking before systemd starts waits for a power
+cycle. **Not yet seen on a Pi:** a test release with `init=` naming a missing file booted normally, as the
+initramfs (there for the overlay root) falls back to `/sbin/init`, so `panic=10` was never reached.
 
 To see a rollback on purpose, unplug the SPI wires before step 5.
 
@@ -161,6 +179,7 @@ that is not `[all]`'s), not merely because the device tree still says tryboot un
 | `apply`: this boot is a trial | A trial is not decided yet: wait for `cranium-update-confirm` to keep it or roll it back |
 | `apply`: `bad_file: ...` | The file is not an update tar, or its manifest is not what `make` writes: build and release it again |
 | `apply`: an `OSError` (no space left, an I/O error) | The Pi's own problem, not the file's: free `/data` (old `.part` files in `/data/cranium-ota/`) and run it again |
+| `apply`: `not now: audio is playing` (exit 3) | Nothing changed: run it again when the music stops. `cannot tell` means Mixxx runs but the collector's `latest.json` is not fresh: start `cranium-collect`, or quit Mixxx |
 | `status`: not a slot's boot partition | The Pi did not boot from an A/B card |
 | Neither slot boots | Put the old card back in: it was never changed |
 
@@ -193,26 +212,57 @@ system, so:
 - **Python 3.11** (Bookworm's): `cranium_ota.py` and its tests run on it. Where its `tarfile` has no extraction
   filter, `apply` extracts without one: each member is checked to be a plain file with a bare name first.
 
-## What the nRF side needs (phase 2)
+## Phase 2: the update comes from the nRF
 
-The update file reaches the Pi from the nRF over SPI, not from a laptop. What `apply` does stays the same; it
-gets the file from the nRF instead of a path. For that:
+The console deploys an update file to a board as a `pi_os` job; the board downloads it onto its SD card,
+checks it and offers it to the Pi over the message link. The board's side and the contract for the Pi's side
+are in `docs/pi-os-update.md` (on #58's branch, firmware 1.20.0). The Pi stays the SPI controller: Linux on a
+Pi cannot be an SPI target (`spi-dw`: "spi-slave is not yet supported").
 
-**On the Pi (this repository, `pi/`)**
+**On the Pi: `cranium-update fetch`** (`pi/cranium_fetch.py`), from `cranium-update-fetch.timer` a minute after
+boot and then every minute. One run:
 
-1. A receiver, `cranium-update fetch`: asks the nRF over the message link (`docs/pi-link.md`) whether it has an
-   update, reads the manifest first, and declines it if it is not for this Pi (wrong starting version, not
-   newer); then pulls the file in chunks into `/data/cranium-ota/`, resuming where it stopped after a reset,
-   and runs `apply` on it. An `UpdateError` from `apply` (its `bad_file:` ones included) is RESULT refused at
-   once: the same bytes fail the same way. Anything else (an `OSError` such as `/data` full) is tried again on
-   the next run, at most 3 times for one offer, then refused with `local: <the error>`. The Pi stays the SPI controller: Linux on a Pi cannot be an SPI target
-   (`spi-dw`: "spi-slave is not yet supported").
-2. New frame types on the link, the Pi asking and the nRF answering: "what update do you have" (the
-   manifest), "give me bytes from offset X" (a chunk with its CRC), and "here is the result" (applied,
-   confirmed, rolled back, refused and why).
-3. The Pi telling the nRF what it runs: the output of `cranium-update status` (slot, version, last result),
-   at startup and after each update, so the cloud can pick the delta. This is a new message type on the link;
-   the `np`/`hb` messages stay as they are.
+1. Sends again any RESULT the board has not answered (the Pi restarted first).
+2. After a trial that `confirm` has decided: RESULT confirmed, or rolled back with `last.reason`.
+3. Sends what the Pi runs, as a message: `{"t":"os",` then the keys of `cranium-update status`.
+4. Asks FILE_INFO. Nothing to do unless a file is offered that it has not handled (by generation and
+   SHA-256), and never while a trial is undecided.
+5. Not for this Pi (not newer, or a delta from a version it does not run): RESULT refused, in `apply`'s words,
+   before any of it is read.
+6. Reads it with FILE_READ, 480 bytes a transfer, pipelined, into `/data/cranium-ota/<sha256>.part`, going on
+   from where a run that was cut off stopped; then checks the whole file's SHA-256 (3 tries, then refused).
+7. Runs `apply` without its restart. An `UpdateError` (`bad_file:`, the signature, the starting point) is
+   RESULT refused at once, as the same bytes fail the same way. An error of the Pi's own (an `OSError` such
+   as `/data` full) is tried again on the next run, 3 runs at most, then refused with `local: <the error>`.
+   Audio playing: nothing is sent, and the file waits for the next run.
+8. RESULT applied, its status again, then the restart into the trial once no audio plays. If that restart
+   does not happen (fetch was stopped), the next run in the same boot does it.
+
+`fetch` keeps its own state in `/data/cranium-ota/fetch.json`. While it holds `/run/lock/cranium-spi.lock`
+(around each request and the transfer that brings its answer, and each burst of reads), `cranium-link`
+waits; `cranium-link --status` polls twice, so an answer nobody took does not fail the health check.
+
+The contract's questions for the Pi's side (`docs/pi-os-update.md`), as answered here:
+
+| # | Question | Answer |
+| --- | --- | --- |
+| 1 | Where the generation waits across the trial | `fetch.json`'s `trial`, not `state.json` |
+| 2 | `apply` without its restart | Yes: `apply_update(reboot=False)`, RESULT applied, then fetch restarts the Pi |
+| 3 | A Pi on another version | Refused, with `apply`'s reason; no code of its own |
+| 4 | The lock, and `--status` after a request | `/run/lock/cranium-spi.lock` (flock); `--status` polls twice |
+| 5 | Reason text | `str(e)`, cut at 255 bytes on a character; the board keeps 32 |
+| 6 | The SPI clock | `CRANIUM_SPI_HZ`, 1 MHz by default: about a minute for 5 MB |
+| 10 | The status message's type | `os` |
+| 11 | A reason for a rollback | `confirm` keeps it in `last.reason` |
+
+**Tested:** `pi/tests/test_cranium_fetch.py` runs `fetch` and the real `cranium_ota.py` against the board's C
+code: applied and confirmed; rolled back after a failed health check and after a trial that never got to
+`confirm`; refused before reading (not newer, another start); a bad signature; a full image; a read cut off
+and resumed; a noisy wire and a busy card; audio playing; a stopped restart; no offer during a trial; the next
+update in the same boot once the trial is kept; an error of the Pi's own three times; a result sent again;
+`--status` right after another program's request. On the bench Pi, `fetch` sends its status over the real
+SPI link; the DK there runs 1.19.3, which does not know FILE_INFO yet, so the rest waits for a `--pi` build
+(1.20.0) with its SD card.
 
 **On the nRF (`firmware/app`)**
 
