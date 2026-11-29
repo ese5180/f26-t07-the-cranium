@@ -3,10 +3,11 @@
  * board without the Memfault SDK (the default build) sends what it counted to its board log as one line
  * with the tag `metrics` (firmware/app/src/own/heartbeat_line.h):
  *
- *   1 3600000,3598012,3600000,0,0,120,0,-58,,1024,5012,1,0,0,0,0,
+ *   1 3600000,3598012,3600000,0,0,120,0,-58,312,1024,5012,1,0,0,0,0,
  *
  * A format number, a space, then the values by position, comma-separated, each empty when the board
- * had none that hour: no build takes the CPU, and only a build with Memfault had chunk retries. A value
+ * had none that hour: a signal that could not be read, and chunk retries, which only a build with
+ * Memfault had. A value
  * outside its range is left out as unknown, the rest of the hour kept. The recorder keeps each line as
  * one item of the events table instead of a log line:
  *
@@ -34,15 +35,18 @@ export const METRIC_FORMATS = Object.freeze({
     { name: 'mqttReconnects', min: 0, max: 2 ** 32 - 1, count: true },
     { name: 'reportsSent', min: 0, max: 2 ** 32 - 1, count: true },
     { name: 'reportsFailed', min: 0, max: 2 ** 32 - 1, count: true },
-    // The Wi-Fi signal at its last reading, dBm.
-    { name: 'rssi', min: -127, max: 0 },
-    // CPU in use, in hundredths of a percent.
+    // The Wi-Fi signal at its last reading, dBm. 0 is the board's failed reading, which it leaves empty
+    // (HEARTBEAT_RSSI_MIN to HEARTBEAT_RSSI_MAX in heartbeat_line.h): a 0 from any board is unknown too.
+    { name: 'rssi', min: -127, max: -1 },
+    // CPU in use since the last heartbeat (the cycles not spent idle), in hundredths of a percent.
     { name: 'cpuX100', min: 0, max: 10_000 },
     // The least free stack of the timer thread, bytes.
     { name: 'timerStackFree', min: 0, max: 2 ** 32 - 1 },
     // Supply voltage in mV, and USB power (0 or 1).
     { name: 'supplyMv', min: 0, max: 10_000 },
     { name: 'usb', min: 0, max: 1 },
+    // Updates that ended in the hour (counted with their outcome, after the update's restart), those of
+    // them that failed or rolled back, and jobs the board refused.
     { name: 'updates', min: 0, max: 2 ** 32 - 1, count: true },
     { name: 'updatesFailed', min: 0, max: 2 ** 32 - 1, count: true },
     { name: 'updatesRefused', min: 0, max: 2 ** 32 - 1, count: true },
