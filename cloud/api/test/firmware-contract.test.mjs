@@ -8,6 +8,7 @@ import { test } from 'node:test';
 import { alertOfEvent } from '../src/lib/alerts.mjs';
 import { changesBetween } from '../src/lib/events.mjs';
 import { KIND_OF_TAG, TAGS, recordsFromLine } from '../src/lib/lines.mjs';
+import { METRICS_TAG } from '../src/lib/metrics.mjs';
 import { BT_RESULTS, readReported } from '../src/lib/shadow.mjs';
 import { BT_RESULTS as UPDATE_BT_RESULTS } from '../src/lib/updates.mjs';
 
@@ -29,10 +30,13 @@ function firmwareBtResults() {
   return [...body.matchAll(/return "([a-z_]+)";/g)].map((match) => match[1]);
 }
 
-test('every tag the board may send its lines under is one the board log stores', () => {
+test('every tag the board may send its lines under is one the board log stores, or its hourly metrics', () => {
   const tags = firmwareTags();
   assert.ok(tags.includes('location'), 'the firmware sends location lines');
-  for (const tag of tags) {
+  // From firmware 1.22.0 the heartbeat line (lib/metrics.mjs): kept as the board's metrics, never as a log line.
+  assert.ok(tags.includes(METRICS_TAG), 'the firmware sends its hourly heartbeat line');
+  assert.equal(TAGS.includes(METRICS_TAG), false);
+  for (const tag of tags.filter((one) => one !== METRICS_TAG)) {
     assert.ok(TAGS.includes(tag), `${tag} is stored`);
     assert.ok(Object.hasOwn(KIND_OF_TAG, tag), `${tag} has a kind`);
   }
