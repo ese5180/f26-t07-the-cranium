@@ -14,6 +14,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "sim_own.h"
+
 #define CONFIG_ASSERT                              1
 #define CONFIG_EXTRA_EXCEPTION_INFO                1
 #define CONFIG_APP_OWN_CRASH_RECORD                1

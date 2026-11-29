@@ -18,6 +18,7 @@
 #include "cloud.h"
 #include "console.h"
 #include "sim.h"
+#include "sim_own.h"
 
 #include <zephyr/sys/util.h>
 /* Zephyr's, which the host stubs leave out (test_own_heartbeat.c does the same). */

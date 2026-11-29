@@ -420,11 +420,16 @@ static void handle(const cJSON *command)
 		cJSON *fields = cJSON_CreateObject();
 
 		if (op != NULL && strcmp(op, "crash") == 0) {
-			const cJSON *pc = cJSON_GetObjectItem(command, "pc");
+			double pc;
 
-			if (!cJSON_IsNumber(pc) || sim_board_crash((uint32_t)pc->valuedouble) != 0) {
+			if (!number_field(command, "pc", 0, UINT32_MAX, &pc)) {
 				cJSON_Delete(fields);
-				reply_error(cmd, "state", "a running board and a number \"pc\"");
+				reply_error(cmd, "argument", "\"pc\" is an address, 0 to 0xffffffff");
+				return;
+			}
+			if (sim_board_crash((uint32_t)pc) != 0) {
+				cJSON_Delete(fields);
+				reply_error(cmd, "state", "the application does not run");
 				return;
 			}
 		} else if (op != NULL && strcmp(op, "ack_lost") == 0) {

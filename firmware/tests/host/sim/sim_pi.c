@@ -399,7 +399,8 @@ static cJSON *os_file(const cJSON *command, char *error, size_t error_len)
 	memset(&job, 0, sizeof(job));
 	if (path == NULL || version == NULL || sha256 == NULL || strlen(version) > PI_VERSION_MAX ||
 	    strlen(from) > PI_VERSION_MAX || !hex_bytes(sha256, job.sha256, sizeof(job.sha256)) ||
-	    (tag != NULL && !cJSON_IsNumber(tag)) || (offer != NULL && !cJSON_IsBool(offer))) {
+	    (tag != NULL && (!cJSON_IsNumber(tag) || tag->valuedouble < 0 || tag->valuedouble > UINT32_MAX)) ||
+	    (offer != NULL && !cJSON_IsBool(offer))) {
 		(void)snprintf(error, error_len, "\"path\", \"version\" and \"sha256\" (hex), and maybe "
 			       "\"from\", \"job\" (a number) and \"offer\" (true or false)");
 		return NULL;
