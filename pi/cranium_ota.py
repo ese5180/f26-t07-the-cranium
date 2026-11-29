@@ -326,7 +326,13 @@ def _open_update(path, pubkey, workdir):
             member = tar.getmember(manifest["parts"][name]["file"])
             if not member.isfile() or os.path.basename(member.name) != member.name:
                 raise UpdateError(f"bad file name in the update: {member.name!r}")
-            tar.extract(member, workdir, filter="data")
+            try:
+                tar.extract(member, workdir, filter="data")
+            except TypeError:
+                # A Python without extraction filters (PEP 706: 3.12, and 3.11.4 on; Bookworm ships
+                # 3.11.2 with Debian's patches). Safe as it is: the member is a regular file with a
+                # bare name, checked just above.
+                tar.extract(member, workdir)
             got = image_info(os.path.join(workdir, member.name))
             if got != {k: manifest["parts"][name][k] for k in ("size", "sha256")}:
                 raise UpdateError(f"{member.name} does not match the manifest")

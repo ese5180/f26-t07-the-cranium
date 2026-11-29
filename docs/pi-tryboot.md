@@ -164,6 +164,35 @@ that is not `[all]`'s), not merely because the device tree still says tryboot un
 | `status`: not a slot's boot partition | The Pi did not boot from an A/B card |
 | Neither slot boots | Put the old card back in: it was never changed |
 
+## With CRANIUM Mix
+
+The Pi runs CRANIUM Mix ([adamshal/cranium-mix](https://github.com/adamshal/cranium-mix), checked at `0cd82db`
+from its source, not yet on its Pi): a Pi 4, Debian 12 Bookworm (arm64), its app in `/opt/cranium/nauticmixxx`
+and its profile in `~/.cranium-nauticmixxx`. Its own offline installer and the A/B slots both change the
+system, so:
+
+- **Install the appliance first, then run `cranium-ab-setup`.** Slot A is copied from the running system,
+  `/opt/cranium` and the appliance's boot changes (`cmdline.txt`, `config.txt`) with it. `/home`, and so the
+  profile, the music and the app's backups, is on `data` and outlives every update.
+- **After that, never run cranium-mix's `installer.py`, its boot-volume `install.sh` or its SD staging on that
+  Pi.** They write `/opt/cranium` (a slot's root) and `/boot/firmware` (a slot's boot) in place: the running
+  slot then no longer matches its release, and the next delta is refused ("this delta does not apply to it");
+  only a full image goes in. A new CRANIUM Mix goes into a release instead: install it on the build Pi, then
+  `export` (step 2) and `make` (step 4).
+- **The same goes for the files its docs put on the boot volume** (`cranium-console-enabled`,
+  `cranium-no-diagnostics`, `cranium-app.txt`): each slot has its own boot partition, and a file added to the
+  running one changes it. Put them in the release.
+- **Do not use its `cmdline.before.txt` recovery on an A/B card.** That copy is from before the A/B setup: it
+  has the old `root=`, not `root=PARTLABEL=root_a`/`root_b`, so the slot would mount the wrong root (and
+  `apply` refuses a boot partition without exactly one marker). Roll back with the A/B slots instead.
+- **Its USB automounter** (udiskie) follows `UDISKS_IGNORE`, which `90-cranium-ab.rules` sets for the slots'
+  partitions. Its fallback, devmon, is not checked.
+- **The Pi 4's bootloader** must know `autoboot.txt` and `tryboot_a_b`: check `rpi-eeprom-update` before
+  step 1, and update it if it is old. The tryboot steps here were run on files that stand for the card, not
+  yet on a Pi 4.
+- **Python 3.11** (Bookworm's): `cranium_ota.py` and its tests run on it. Where its `tarfile` has no extraction
+  filter, `apply` extracts without one: each member is checked to be a plain file with a bare name first.
+
 ## What the nRF side needs (phase 2)
 
 The update file reaches the Pi from the nRF over SPI, not from a laptop. What `apply` does stays the same; it

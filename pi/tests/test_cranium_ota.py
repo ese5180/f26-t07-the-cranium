@@ -307,6 +307,18 @@ class Apply(CardTest):
         self.assertEqual(caught.exception.errno, errno.ENOSPC)
         self.assertIsNone(self.card.load_state()["pending"])
 
+    def test_a_python_without_extraction_filters_still_applies(self):
+        # Bookworm's Python 3.11 may predate tarfile's filter argument: extract without it.
+        real = ota.tarfile.TarFile.extract
+
+        def no_filter(tar, member, path="", *args, **kw):
+            if "filter" in kw:
+                raise TypeError("extract() got an unexpected keyword argument 'filter'")
+            return real(tar, member, path, *args, **kw)
+
+        with mock.patch.object(ota.tarfile.TarFile, "extract", no_filter):
+            self.assertEqual(self.apply(self.make("1.1.0", self.new_version("1.1.0"))), "b")
+
     def test_a_card_that_is_not_ab_is_said_so(self):
         self.boot_from(partition=1, tryboot=False)
         with self.assertRaisesRegex(ota.UpdateError, "A/B"):
