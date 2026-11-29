@@ -92,7 +92,6 @@ const BOOTLOADER_WORDS = {
   power_lost: (e) => `Power lost during the swap, at sector ${e.sector} of ${e.of}`,
   refused: () => 'MCUboot: the image in the secondary slot does not verify, not swapped',
   golden: (e) => `MCUboot: golden promotion ${e.status}${e.version ? ` (${e.version})` : ''}`,
-  golden_restore: () => 'MCUboot: restored the golden image',
   halted: () => 'MCUboot: nothing to boot',
 };
 

@@ -1054,7 +1054,8 @@ const pages = {
     holdStill: () => dialogOpen(),
   },
   // The board simulator (simulate.js, docs/board-simulator.md): the firmware's own code, built to
-  // WebAssembly, on a simulated board and cloud in this tab. It reads the firmware list and writes nothing.
+  // WebAssembly, on a simulated board and cloud in this tab. It reads the firmware list and writes only the
+  // simulated boards it makes and deletes (handlers/sim.mjs).
   simulate: {
     title: 'Simulate',
     view: (ctx) =>
