@@ -81,6 +81,22 @@ final class SerialPortsTests: XCTestCase {
         XCTAssertTrue(titles.contains("J-Link (001050999999)"), "a board with a name of its own keeps it")
     }
 
+    /// Two J-Links that report one identity (an older J-Link set to SEGGER's USB-address identification reports
+    /// serial 123456 and product 0x0101 at USB address 0, whatever the J-Link) are still two boards: they are told
+    /// apart by where they are plugged in, so no line of the sheet opens a port of the other J-Link (#332).
+    func testTwoJLinksOfOneIdentityAreTwoBoards() {
+        let ports = [
+            SerialPortInfo(path: "/dev/cu.usbmodem0000001234561", vendorID: 0x1366, productID: 0x0101, product: "J-Link", serialNumber: "000000123456", locationID: 0x1410_0000),
+            SerialPortInfo(path: "/dev/cu.usbmodem0000001234563", vendorID: 0x1366, productID: 0x0101, product: "J-Link", serialNumber: "000000123456", locationID: 0x1410_0000),
+            SerialPortInfo(path: "/dev/cu.usbmodem142101", vendorID: 0x1366, productID: 0x0101, product: "J-Link", serialNumber: "000000123456", locationID: 0x1420_0000),
+            SerialPortInfo(path: "/dev/cu.usbmodem142103", vendorID: 0x1366, productID: 0x0101, product: "J-Link", serialNumber: "000000123456", locationID: 0x1420_0000),
+        ]
+        let boards = SerialBoard.group(ports)
+        XCTAssertEqual(boards.count, 2, "one line of the sheet would open either J-Link: \(boards.map(\.title))")
+        XCTAssertEqual(Set(boards.map(\.title)).count, boards.count)
+        for board in boards { XCTAssertEqual(Set(board.ports.map(\.locationID)).count, 1, "a board's ports are one J-Link's") }
+    }
+
     func testAtMostEightPortsOfABoardAreKept() {
         let ports = (0..<12).map { SerialPortInfo(path: String(format: "/dev/cu.m%02d", $0), vendorID: 0x1366, productID: 1, serialNumber: "S") }
         XCTAssertEqual(SerialBoard.group(ports)[0].ports.count, 8)

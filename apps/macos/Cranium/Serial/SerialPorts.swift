@@ -14,12 +14,14 @@ struct SerialPortInfo: Equatable {
     let serialNumber: String?
     let locationID: Int?
 
-    /// The same USB device for all of its ports (a J-Link has two): vendor, product and serial number, or
-    /// where it is plugged in when it has no serial number.
+    /// The same USB device for all of its ports (a J-Link has two): vendor, product, serial number and where it is
+    /// plugged in (two J-Links can report one serial number and product, #332), or where it is plugged in alone when
+    /// it has no serial number.
     var deviceKey: String {
         let id = String(format: "%04x:%04x", vendorID ?? 0, productID ?? 0)
-        if let serialNumber, !serialNumber.isEmpty { return "\(id):\(serialNumber)" }
-        return "\(id)@\(locationID.map { String($0, radix: 16) } ?? path)"
+        let at = locationID.map { "@" + String($0, radix: 16) }
+        if let serialNumber, !serialNumber.isEmpty { return "\(id):\(serialNumber)\(at ?? "")" }
+        return "\(id)\(at ?? "@\(path)")"
     }
 
     /// A callout device's registry properties as a port; nil for anything that is not `/dev/cu.*`.
