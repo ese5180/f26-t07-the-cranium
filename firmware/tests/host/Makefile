@@ -405,14 +405,41 @@ BOARD_SIM_BT_DEFINES := $(PASSKEY_DEFINES) -DCONFIG_APP_BT_OFFLINE=1 -DCONFIG_AP
 BOARD_SIM_FLAGS := $(WARNINGS) $(CONSOLE_DEFINES) $(BOARD_SIM_BT_DEFINES) -DBOARD_SIM=1 -I. -I$(SIM_DIR) \
 	-I$(SIM_DIR)/stubs -I$(GOLDEN_SRC)
 
-$(BUILD)/board_sim: $(BOARD_SIM_SOURCES) $(BOARD_SIM_INCLUDED) $(CONSOLE_HEADERS) $(BUILD)/cJSON.o $(BUILD)/base64.o
+# Our own diagnostics (src/own/, #365): on a firmware that has them, the boot diary, the crash record's
+# fatal error hook and the hourly heartbeat run on the simulated board too, as the default build has them
+# (sim/sim_own.c, sim/sim_own_crash.c), for the scenarios of TestOwnDiagnostics, which are skipped on a
+# firmware without them. In the native simulators only: the WebAssembly leaves them out.
+SIM_OWN := $(if $(wildcard $(SRC)/own/own_crash.c),1)
+SIM_OWN_SOURCES :=
+SIM_OWN_INCLUDED :=
+SIM_OWN_FLAGS :=
+SIM_OWN_OBJECTS :=
+ifneq ($(SIM_OWN),)
+OWN_STUBS := $(abspath $(SRC)/../../tests/host/stubs/own_crash)
+SIM_OWN_SOURCES := $(SIM_DIR)/sim_own.c $(SRC)/boot_diary.c $(SRC)/own/heartbeat_line.c
+SIM_OWN_INCLUDED := $(SRC)/own/own_heartbeat.c $(wildcard $(SRC)/own/*.h) $(SRC)/boot_diary.h
+SIM_OWN_FLAGS := -DSIM_OWN=1 -DCONFIG_APP_OWN_CRASH_RECORD=1 -DCONFIG_APP_OWN_HEARTBEAT=1 \
+	-DCONFIG_APP_OWN_HEARTBEAT_SECONDS=3600 -DCONFIG_APP_BOOT_DIARY=1 -I$(SRC)/own
+SIM_OWN_OBJECTS := $(BUILD)/sim_own_crash.o
+# The hook with the CPU faked as test_own_crash.c fakes it: that firmware's stubs/own_crash/ first.
+$(BUILD)/sim_own_crash.o: $(SIM_DIR)/sim_own_crash.c $(SRC)/own/own_crash.c $(SRC)/own/crash_record.c \
+		$(wildcard $(SRC)/own/*.h) $(SRC)/boot_diary.h
 	@mkdir -p $(BUILD)
-	$(CC) $(CFLAGS) $(BOARD_SIM_FLAGS) -o $@ $(BOARD_SIM_SOURCES) $(BUILD)/cJSON.o $(BUILD)/base64.o -lm
+	$(CC) -I$(OWN_STUBS) $(CFLAGS) $(WARNINGS) -I$(SRC)/own -c -o $@ $(SIM_DIR)/sim_own_crash.c
+endif
+
+$(BUILD)/board_sim: $(BOARD_SIM_SOURCES) $(SIM_OWN_SOURCES) $(BOARD_SIM_INCLUDED) $(SIM_OWN_INCLUDED) \
+		$(CONSOLE_HEADERS) $(BUILD)/cJSON.o $(BUILD)/base64.o $(SIM_OWN_OBJECTS)
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(BOARD_SIM_FLAGS) $(SIM_OWN_FLAGS) -o $@ $(BOARD_SIM_SOURCES) $(SIM_OWN_SOURCES) \
+		$(SIM_OWN_OBJECTS) $(BUILD)/cJSON.o $(BUILD)/base64.o -lm
 
 # The board with the Raspberry Pi's link (sim/sim_pi.c, which includes the real src/pi/pi_link.c), for a
-# firmware that has it, #58 and the pull requests on it: `make sim-pi SIM_SRC=<root>` runs the scenarios on
-# it, the Pi link's among them. With src/pi/pi_dlink.c it is a Pi delta build (CONFIG_APP_PI_DELTA, as
-# build.sh --pi makes), whose link also answers the Pi's update requests from a card in memory.
+# firmware that has it, #58 and the pull requests on it: `make sim SIM_SRC=<root>` builds this one in place
+# of build/board_sim when <root> has src/pi, and runs the scenarios on it, the Pi link's and the stand-in
+# Pi's among them (`make sim-pi` too, and fails without the link). With src/pi/pi_dlink.c it is a Pi delta
+# build (CONFIG_APP_PI_DELTA, as build.sh --pi makes), whose link also answers the Pi's update requests
+# from a card in memory.
 SIM_PI_LINK_SOURCES := $(wildcard $(SRC)/pi/pi_frame.c $(SRC)/pi/pi_rx.c)
 SIM_PI_DELTA_SOURCES := $(if $(wildcard $(SRC)/pi/pi_dlink.c),$(wildcard $(SRC)/pi/pi_dlink.c $(SRC)/pi/pi_card.c \
 	$(SRC)/pi/pi_delta_fmt.c $(SRC)/pi/pi_sha256.c $(SRC)/pi/pi_os.c))
@@ -421,21 +448,25 @@ SIM_PI_DEFINES := -DSIM_PI=1 -DCONFIG_APP_PI_LINK=1 $(if $(SIM_PI_DELTA_SOURCES)
 	-DCONFIG_APP_PI_DELTA_DOWNLOAD_ATTEMPTS=10 -DCONFIG_APP_PI_DELTA_HTTP_BUF=1024 \
 	-DCONFIG_APP_PI_DELTA_HTTP_TIMEOUT_S=30 -DCONFIG_APP_PI_DELTA_STACK_SIZE=5120 -DCONFIG_APP_PI_DELTA_PRIORITY=10 \
 	-DCONFIG_APP_PI_DELTA_LINK_STACK_SIZE=2048 -DCONFIG_APP_PI_DELTA_LINK_PRIORITY=5)
-$(BUILD)/board_sim_pi: $(BOARD_SIM_SOURCES) $(SIM_PI_LINK_SOURCES) $(SIM_PI_DELTA_SOURCES) \
-		$(BOARD_SIM_INCLUDED) $(wildcard $(SRC)/pi/*.h) $(SIM_DIR)/stubs/zephyr/drivers/spi.h $(CONSOLE_HEADERS) \
-		$(BUILD)/cJSON.o $(BUILD)/base64.o
+$(BUILD)/board_sim_pi: $(BOARD_SIM_SOURCES) $(SIM_OWN_SOURCES) $(SIM_PI_LINK_SOURCES) $(SIM_PI_DELTA_SOURCES) \
+		$(BOARD_SIM_INCLUDED) $(SIM_OWN_INCLUDED) $(wildcard $(SRC)/pi/*.h) $(SIM_DIR)/stubs/zephyr/drivers/spi.h \
+		$(CONSOLE_HEADERS) $(BUILD)/cJSON.o $(BUILD)/base64.o $(SIM_OWN_OBJECTS)
 	@test -n "$(SIM_PI_LINK_SOURCES)" || { echo "board_sim_pi: $(SRC)/pi has no Pi link (pi_frame.c, pi_rx.c)" >&2; exit 1; }
 	@mkdir -p $(BUILD)
-	$(CC) $(CFLAGS) $(BOARD_SIM_FLAGS) $(SIM_PI_DEFINES) -I$(SRC)/pi -o $@ $(BOARD_SIM_SOURCES) \
-		$(SIM_PI_LINK_SOURCES) $(SIM_PI_DELTA_SOURCES) $(BUILD)/cJSON.o $(BUILD)/base64.o -lm
+	$(CC) $(CFLAGS) $(BOARD_SIM_FLAGS) $(SIM_OWN_FLAGS) $(SIM_PI_DEFINES) -I$(SRC)/pi -o $@ $(BOARD_SIM_SOURCES) \
+		$(SIM_OWN_SOURCES) $(SIM_PI_LINK_SOURCES) $(SIM_PI_DELTA_SOURCES) $(SIM_OWN_OBJECTS) $(BUILD)/cJSON.o \
+		$(BUILD)/base64.o -lm
+
+# The scenarios' simulator: with the Pi's link when the firmware has it.
+SIM_BIN := $(if $(SIM_PI_LINK_SOURCES),$(BUILD)/board_sim_pi,$(BUILD)/board_sim)
 
 .PHONY: sim-pi
 sim-pi: $(BUILD)/board_sim_pi
 	BOARD_SIM=$(BUILD)/board_sim_pi BOARD_SIM_VERSION=$(SRC)/../VERSION python3 $(SIM_DIR)/test_board_sim.py
 
 .PHONY: sim
-sim: $(BUILD)/board_sim
-	BOARD_SIM=$(BUILD)/board_sim BOARD_SIM_VERSION=$(SRC)/../VERSION python3 $(SIM_DIR)/test_board_sim.py
+sim: $(SIM_BIN)
+	BOARD_SIM=$(SIM_BIN) BOARD_SIM_VERSION=$(SRC)/../VERSION python3 $(SIM_DIR)/test_board_sim.py
 ifndef SIM_SRC
 	-@python3 $(SIM_DIR)/wasm_stamp.py check $(WASM_STAMP)
 endif

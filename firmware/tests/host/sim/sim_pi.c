@@ -1,6 +1,6 @@
 /*
  * The simulated board's Raspberry Pi link (docs/pi-link.md), for a firmware that has it (#58 and the
- * pull requests on it: `make sim-pi SIM_SRC=<root>`). The real src/pi/pi_link.c, included here as
+ * pull requests on it: `make sim SIM_SRC=<root>` builds it in). The real src/pi/pi_link.c, included here as
  * sim_board.c includes its modules, on the nRF5340's SPIS peripheral as sim_spi below: what
  * pi_link.c arms is what the board clocks out in the next transfer, and what a stand-in Pi clocks in
  * is handed to pi_link.c's callback and work, as the driver and the work queue hand it on a board.
@@ -8,11 +8,13 @@
  *
  * With Raspberry Pi delta updates (CONFIG_APP_PI_DELTA), the same link answers the Pi's requests
  * through the real pi_dlink.c, from the SD card of the real pi_card.c on a card in memory, which a
- * restart and a power cut keep. The updates themselves (pi_delta_ota.c: the jobs, the downloads, the
- * writes) are not simulated yet: the stand-in for pi_delta_ota.h below opens the card and serves it
- * to the link, and takes no job. So INFO says what the card holds (nothing, on a new board),
- * FILE_INFO that no file is offered, FILE_READ is refused, and RESULT and OS_STATUS are kept as on a
- * board. docs/board-simulator.md, "The Pi link".
+ * restart and a power cut keep. The jobs (pi_delta_ota.c: the cloud's jobs, the downloads) are not
+ * simulated yet: the stand-in for pi_delta_ota.h below opens the card and serves it to the link, and
+ * takes no job. In their place, a scenario puts a card written from a computer in the slot
+ * (load_card: tools/pi_image.py card, so INFO, MANIFEST, CHANGED and READ serve its image), or, from
+ * 1.20.2, has the real pi_os.c bring a Pi OS update's file onto the card from a file on the host and
+ * offers it as the job would (os_file: FILE_INFO, FILE_READ, RESULT and OS_STATUS, and what the job
+ * would make of them). docs/board-simulator.md, "The Pi link".
  */
 
 #include <errno.h>
@@ -263,6 +265,241 @@ int pi_delta_ota_report(char *buf, size_t len)
 	(void)len;
 	return 0;
 }
+
+/*
+ * A card written from a computer (tools/pi_image.py card, docs/pi-delta-update.md, "The SD card"):
+ * its sectors take the place of the card's, the empty ones left out. The board reads it as it reads
+ * any card, at its next start (pi_delta_ota_init() above), so a scenario resets the board after it.
+ */
+static int load_card(const char *path, char *error, size_t error_len)
+{
+	uint8_t sector[PI_SECTOR_SIZE];
+	FILE *file = fopen(path, "rb");
+	uint64_t lba = 0;
+	size_t got;
+	int err = 0;
+
+	if (file == NULL) {
+		(void)snprintf(error, error_len, "cannot read \"%.200s\"", path);
+		return -ENOENT;
+	}
+	sim_pi_reset();
+	while (err == 0 && (got = fread(sector, 1, sizeof(sector), file)) > 0) {
+		bool empty = true;
+
+		memset(sector + got, 0, sizeof(sector) - got);
+		for (size_t i = 0; i < sizeof(sector) && empty; i++) {
+			empty = sector[i] == 0;
+		}
+		if (lba >= SIM_CARD_SECTORS) {
+			(void)snprintf(error, error_len, "larger than the simulated card's 16 GB");
+			err = -EFBIG;
+		} else if (!empty && disk_write(NULL, lba, sector, 1) != 0) {
+			(void)snprintf(error, error_len, "more than %d sectors that are not empty", SIM_CARD_KEPT);
+			err = -ENOSPC;
+		}
+		lba++;
+	}
+	(void)fclose(file);
+	if (err != 0) {
+		sim_pi_reset();
+	}
+	return err;
+}
+
+#if defined(PI_DLINK_OS_STATUS_SIZE)
+#include "pi_os.h"
+
+/*
+ * From 1.20.2, a Pi OS update's file: brought onto the card by the real pi_os.c from a file on the
+ * host, in place of the download (the jobs are phase 3.4), with pi_delta_ota.c's settings, then
+ * offered to the Pi as pi_delta_ota.c's offer() does. What the job would make of it (pi_os_watch())
+ * is in the state until a restart, which loses the offer as on a board: the file is then held.
+ */
+static const struct pi_os_config os_config = {
+	.default_max_blocks = CONFIG_APP_PI_DELTA_MAX_BLOCKS,
+	.save_every = 64,
+	.attempts = 2,
+};
+
+static struct {
+	bool staged;
+	struct pi_os_job job;
+	uint32_t generation;
+} os_offer;
+
+struct host_file {
+	const uint8_t *data;
+	uint64_t size;
+};
+
+/* pi_fetch's get, on the file: pieces of 2 KiB to the sink, as the downloader hands them on. */
+static int host_file_get(void *ctx, uint64_t offset, uint64_t len, pi_sink_fn sink, void *sink_ctx)
+{
+	const struct host_file *file = ctx;
+
+	if (len == 0 || offset > file->size || len > file->size - offset) {
+		return -EINVAL;
+	}
+	while (len > 0) {
+		size_t piece = (size_t)MIN(len, 2048u);
+		int taken = sink(sink_ctx, file->data + offset, piece);
+
+		if (taken < 0) {
+			return -EIO;
+		}
+		if (taken == 1) {
+			return 0;
+		}
+		offset += piece;
+		len -= piece;
+	}
+	return 0;
+}
+
+static int hex_value(char c);
+
+static bool hex_bytes(const char *hex, uint8_t *out, size_t size)
+{
+	if (strlen(hex) != 2 * size) {
+		return false;
+	}
+	for (size_t i = 0; i < size; i++) {
+		int high = hex_value(hex[2 * i]);
+		int low = hex_value(hex[2 * i + 1]);
+
+		if (high < 0 || low < 0) {
+			return false;
+		}
+		out[i] = (uint8_t)(high << 4 | low);
+	}
+	return true;
+}
+
+static cJSON *os_file(const cJSON *command, char *error, size_t error_len)
+{
+	const char *path = cJSON_GetStringValue(cJSON_GetObjectItem(command, "path"));
+	const char *version = cJSON_GetStringValue(cJSON_GetObjectItem(command, "version"));
+	const char *from = cJSON_GetStringValue(cJSON_GetObjectItem(command, "from"));
+	const char *sha256 = cJSON_GetStringValue(cJSON_GetObjectItem(command, "sha256"));
+	const cJSON *tag = cJSON_GetObjectItem(command, "job");
+	const cJSON *offer = cJSON_GetObjectItem(command, "offer");
+	static uint8_t io[PI_SECTOR_SIZE];
+	struct pi_fetch fetch = { .get = host_file_get };
+	struct host_file host = { 0 };
+	struct pi_os_job job;
+	struct pi_os os;
+	uint8_t *data;
+	FILE *file;
+	long size = 0;
+	enum pi_err err;
+	cJSON *fields;
+
+	from = from != NULL ? from : "";
+	memset(&job, 0, sizeof(job));
+	if (path == NULL || version == NULL || sha256 == NULL || strlen(version) > PI_VERSION_MAX ||
+	    strlen(from) > PI_VERSION_MAX || !hex_bytes(sha256, job.sha256, sizeof(job.sha256)) ||
+	    (tag != NULL && !cJSON_IsNumber(tag)) || (offer != NULL && !cJSON_IsBool(offer))) {
+		(void)snprintf(error, error_len, "\"path\", \"version\" and \"sha256\" (hex), and maybe "
+			       "\"from\", \"job\" (a number) and \"offer\" (true or false)");
+		return NULL;
+	}
+	(void)strcpy(job.version, version);
+	(void)strcpy(job.from, from);
+	job.tag = tag != NULL ? (uint32_t)tag->valuedouble : 1;
+
+	file = fopen(path, "rb");
+	if (file == NULL || fseek(file, 0, SEEK_END) != 0 || (size = ftell(file)) <= 0 ||
+	    (uint64_t)size > UINT32_MAX || fseek(file, 0, SEEK_SET) != 0) {
+		if (file != NULL) {
+			(void)fclose(file);
+		}
+		(void)snprintf(error, error_len, "cannot read \"%.200s\", or it is empty", path);
+		return NULL;
+	}
+	data = malloc((size_t)size);
+	if (data == NULL || fread(data, 1, (size_t)size, file) != (size_t)size) {
+		(void)fclose(file);
+		free(data);
+		(void)snprintf(error, error_len, "cannot read \"%.200s\"", path);
+		return NULL;
+	}
+	(void)fclose(file);
+	job.size = (uint32_t)size;
+	host.data = data;
+	host.size = (uint64_t)size;
+	fetch.ctx = &host;
+
+	pi_os_init(&os, &card, &os_config, &fetch, io, NULL);
+	err = pi_os_run(&os, &job);
+	free(data);
+
+	os_offer.staged = false;
+	if (err == PI_OK && (offer == NULL || cJSON_IsTrue(offer))) {
+		/* pi_delta_ota.c's offer(). */
+		pi_card_lock(&card);
+		if (card.open && card.file.state == PI_FILE_READY && card.file.generation == os.generation) {
+			card.file.offered = true;
+		}
+		pi_card_unlock(&card);
+		os_offer.staged = true;
+		os_offer.job = job;
+		os_offer.generation = os.generation;
+	}
+	fields = cJSON_CreateObject();
+	cJSON_AddStringToObject(fields, "result", pi_err_reason(err));
+	cJSON_AddNumberToObject(fields, "generation", os.generation);
+	cJSON_AddItemToObject(fields, "pi", sim_pi_state(true));
+	return fields;
+}
+
+static const char *file_state_name(uint8_t state)
+{
+	switch (state) {
+	case PI_FILE_NONE:
+		return "none";
+	case PI_FILE_DOWNLOADING:
+		return "downloading";
+	case PI_FILE_READY:
+		return "ready";
+	default:
+		return "unknown";
+	}
+}
+
+/* pi_os_watch()'s answer by name: what the job would do next. */
+static const char *watch_name(enum pi_os_watch watch)
+{
+	static const char *const names[] = {
+		[PI_OS_WAIT_CARD] = "wait_card", [PI_OS_LOST] = "lost",         [PI_OS_OFFERED] = "offered",
+		[PI_OS_FETCHED] = "fetched",     [PI_OS_ON_TRIAL] = "on_trial", [PI_OS_SUCCEEDED] = "succeeded",
+		[PI_OS_FAILED] = "failed",
+	};
+
+	return (size_t)watch < sizeof(names) / sizeof(names[0]) ? names[watch] : "unknown";
+}
+
+/* The file area as the board keeps it (card.file), and, while a job offers it, what it would do. */
+static void add_file_state(cJSON *state)
+{
+	cJSON *file = cJSON_AddObjectToObject(state, "file");
+
+	pi_card_lock(&card);
+	cJSON_AddStringToObject(file, "state", file_state_name(card.file.state));
+	cJSON_AddNumberToObject(file, "generation", card.file.generation);
+	cJSON_AddNumberToObject(file, "size", card.file.size);
+	cJSON_AddNumberToObject(file, "done", card.file.done);
+	cJSON_AddNumberToObject(file, "read", card.file.read);
+	cJSON_AddBoolToObject(file, "offered", card.file.offered);
+	cJSON_AddStringToObject(file, "result", pi_os_result_name(card.file.result));
+	cJSON_AddStringToObject(file, "reason", card.file.reason);
+	if (os_offer.staged) {
+		cJSON_AddStringToObject(file, "watch",
+					watch_name(pi_os_watch(&card, &os_offer.job, os_offer.generation)));
+	}
+	pi_card_unlock(&card);
+}
+#endif /* PI_DLINK_OS_STATUS_SIZE */
 #endif /* CONFIG_APP_PI_DELTA */
 
 /* ---- the simulator's side (sim_pi.h) ----------------------------------------------------------------- */
@@ -306,6 +543,9 @@ void sim_pi_clear_ram(void)
 	memset(&dlink, 0, sizeof(dlink));
 	served_card = NULL;
 	memset(&card, 0, sizeof(card));
+#if defined(PI_DLINK_OS_STATUS_SIZE)
+	memset(&os_offer, 0, sizeof(os_offer));
+#endif
 #endif
 }
 
@@ -381,6 +621,7 @@ cJSON *sim_pi_state(bool running_now)
 		cJSON_AddNumberToObject(os, "last", card.os.last);
 		cJSON_AddStringToObject(os, "version", card.os.version);
 	}
+	add_file_state(state);
 #endif
 #endif
 	return state;
@@ -473,9 +714,34 @@ cJSON *sim_pi_command(const cJSON *command, const char **error_class, char *erro
 		cJSON_AddItemToObject(fields, "pi", sim_pi_state(true));
 		return fields;
 	}
+	if (op != NULL && strcmp(op, "load_card") == 0) {
+		const char *path = cJSON_GetStringValue(cJSON_GetObjectItem(command, "path"));
+		cJSON *fields;
+
+		if (path == NULL) {
+			(void)snprintf(error, error_len, "\"path\" is a card image (tools/pi_image.py card)");
+			return NULL;
+		}
+		if (load_card(path, error, error_len) != 0) {
+			return NULL;
+		}
+		fields = cJSON_CreateObject();
+		cJSON_AddNumberToObject(fields, "sectors", (double)disk.used);
+		return fields;
+	}
+#if defined(PI_DLINK_OS_STATUS_SIZE)
+	if (op != NULL && strcmp(op, "os_file") == 0) {
+		return os_file(command, error, error_len);
+	}
 #endif
-	(void)snprintf(error, error_len, "\"op\" is transfer, state%s",
-		       strcmp(sim_pi_level(), "delta") == 0 ? " or card" : "");
+#endif
+#if defined(PI_DLINK_OS_STATUS_SIZE)
+	(void)snprintf(error, error_len, "\"op\" is transfer, state, card, load_card or os_file");
+#elif defined(CONFIG_APP_PI_DELTA)
+	(void)snprintf(error, error_len, "\"op\" is transfer, state, card or load_card");
+#else
+	(void)snprintf(error, error_len, "\"op\" is transfer or state");
+#endif
 	return NULL;
 }
 
@@ -512,7 +778,7 @@ cJSON *sim_pi_command(const cJSON *command, const char **error_class, char *erro
 {
 	(void)command;
 	*error_class = "unsupported";
-	(void)snprintf(error, error_len, "this simulator has no Pi link: make sim-pi SIM_SRC=<a firmware with src/pi>");
+	(void)snprintf(error, error_len, "this simulator has no Pi link: make sim SIM_SRC=<a firmware with src/pi>");
 	return NULL;
 }
 

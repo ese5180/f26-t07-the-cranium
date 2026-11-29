@@ -13,18 +13,41 @@ A scenario of a bug that a firmware version fixes is an expected failure on the 
 simulator, which `make sim` sets, also for SIM_SRC=<another checkout>.
 """
 
+import hashlib
+import importlib
+import io
 import json
 import os
 import re
 import subprocess
 import sys
+import tarfile
+import tempfile
 import unittest
+from pathlib import Path
 
-from stand_in_pi import FILE_NONE, BoardRefused, StandInPi, encode
+from stand_in_pi import (BAD_REQUEST, CARD, CARD_EMPTY, CARD_READY, CHANGED_MAX, FILE_DOWNLOADING, FILE_HELD,
+                         FILE_NONE, FILE_OFFERED, INFO_LIST, MANIFEST_MAX, NO_IMAGE, OUT_OF_RANGE,
+                         READ_MAX, UPDATING, BoardRefused, SimTransport, StandInPi, encode)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BOARD_SIM = os.environ.get("BOARD_SIM", os.path.join(HERE, "..", "build", "board_sim"))
 VERSION_FILE = os.environ.get("BOARD_SIM_VERSION", os.path.join(HERE, "..", "..", "..", "app", "VERSION"))
+# The checkout of the firmware under test (SIM_SRC, or this one), and its source.
+FIRMWARE_ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(VERSION_FILE)), "..", ".."))
+FIRMWARE_SRC = os.path.join(FIRMWARE_ROOT, "firmware", "app", "src")
+
+
+def firmware_tool(name):
+    """A module of the firmware under test's tools/ (its own stand-ins for the Pi), or None without it."""
+    tools = os.path.join(FIRMWARE_ROOT, "tools")
+    if not os.path.exists(os.path.join(tools, name + ".py")):
+        return None
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    # Nothing written into the other checkout.
+    sys.dont_write_bytecode = True
+    return importlib.import_module(name)
 
 
 def built_version():
@@ -356,6 +379,37 @@ class TestGolden(Scenario):
         self.assertEqual(self.sim.state()["flash"]["golden"]["version"], NEXT)
         self.assertNotEqual(self.sim.job(job)["status"], "CANCELED")
 
+    @expected_failure_before((1, 19, 5), "A revoke after the board took the promotion stops it (#345)")
+    def test_a_revoke_after_the_board_took_the_promotion_stops_it_345(self):
+        # The board answers the gold-* job IN_PROGRESS; then the release is revoked, and console 2.31.3's
+        # revoke (the simulated cloud's rule by default) cancels the promotion with force. Up to 1.19.4
+        # the record was already in the request sector and the restart 10 s later sealed it. From 1.19.5
+        # the board looks at the job once more before it writes anything, and the cancelled promotion is
+        # never sealed.
+        sim = self.sim
+        self.updated()
+        job = sim.cloud("promote_golden", version=NEXT)["job"]
+        sim.run_until(job_status(job, "IN_PROGRESS"), 20)
+        self.assertEqual(sim.cloud("revoke", version=NEXT)["cancelled"], [job])
+        sim.run(90)
+        golden = sim.state()["flash"]["golden"]
+        self.assertFalse([e for e in sim.events if e["ev"] == "bootloader" and e["action"] == "golden"])
+        self.assertIsNone(golden["version"])
+        self.assertIsNone(golden["request"])
+        self.assertEqual(golden["floor"], 0)
+        self.assertEqual(sim.job(job)["status"], "CANCELED")
+        self.assertEqual(sim.state()["version"], NEXT)
+
+    def test_a_promotion_still_wanted_at_the_last_look_is_sealed(self):
+        # The same promotion with no revoke: sealed, the job SUCCEEDED, on every firmware.
+        sim = self.sim
+        self.updated()
+        job = sim.cloud("promote_golden", version=NEXT)["job"]
+        sim.run_until(job_status(job, "IN_PROGRESS"), 20)
+        sim.run_until(lambda e: e["ev"] == "bootloader" and e["action"] == "golden", 60)
+        sim.run_until(job_status(job, "SUCCEEDED"), 30)
+        self.assertEqual(sim.state()["flash"]["golden"]["version"], NEXT)
+
 
 class TestBoard(Scenario):
     def test_online_leds_take_turns(self):
@@ -522,7 +576,7 @@ def pi_level():
 PI_LEVEL = pi_level() if os.access(BOARD_SIM, os.X_OK) else None
 
 
-@unittest.skipIf(PI_LEVEL is None, "the simulator has no Pi link: make sim-pi SIM_SRC=<a firmware with src/pi>")
+@unittest.skipIf(PI_LEVEL is None, "the simulator has no Pi link: make sim SIM_SRC=<a firmware with src/pi>")
 class TestPiLink(Scenario):
     """A stand-in Raspberry Pi on the board's SPI link (stand_in_pi.py), on the real pi_link.c."""
 
@@ -598,6 +652,422 @@ class TestPiLink(Scenario):
         self.assertEqual(sim.state()["pi"]["os"]["version"], "")
 
 
+def disk_image(blocks, block_size=4096, tail=1024, seed=1):
+    """A Pi's disk image of that many whole blocks and a tail, its bytes made from seed."""
+    size = blocks * block_size + tail
+    data = bytearray()
+    while len(data) < size:
+        data += hashlib.sha256(b"%d:%d" % (seed, len(data))).digest()
+    return bytes(data[:size])
+
+
+@unittest.skipIf(PI_LEVEL != "delta", "the simulator has no Pi update link: make sim SIM_SRC=<a firmware with "
+                 "src/pi/pi_dlink.c>")
+class TestPiUpdates(Scenario):
+    """The Pi's update requests on the board's link (the real pi_dlink.c, from the real pi_card.c's card).
+
+    INFO, MANIFEST, CHANGED and READ serve the image of a card written from a computer (the firmware's
+    own tools/pi_image.py card); from 1.20.2, FILE_INFO, FILE_READ, RESULT and OS_STATUS a Pi OS update's
+    file that the real pi_os.c brought onto the card and that is offered as its job offers it. They are
+    asked by this stand-in (stand_in_pi.py), and, where the firmware has them, by its own stand-ins for
+    the Pi (tools/pi_delta_sim.py's take_update(), tools/pi_os_sim.py's fetch()), all through the real
+    pi_link.c, with damaged transfers and messages on the same link.
+    """
+
+    VERSION = "2026.11.24-1"
+
+    def setUp(self):
+        super().setUp()
+        self.sim.online()
+        self.pi = StandInPi(self.sim)
+        work = tempfile.TemporaryDirectory(prefix="board-sim-pi-")
+        self.addCleanup(work.cleanup)
+        self.work = Path(work.name)
+
+    def tool(self, name):
+        module = firmware_tool(name)
+        if module is None:
+            self.skipTest(f"this firmware has no tools/{name}.py")
+        return module
+
+    def needs(self, version):
+        if built_version() < version:
+            self.skipTest(f"the Pi link of firmware {'.'.join(map(str, version))}")
+
+    def refused(self, ask):
+        with self.assertRaises(BoardRefused) as refused:
+            ask()
+        return refused.exception.code
+
+    def card(self, image, block_size=4096):
+        """A card written from a computer with image on it (tools/pi_image.py card) in the slot, read at a reset.
+
+        The package is not signed: a card is not checked against the key (the download is), and this
+        needs no key. Returns the table of block hashes.
+        """
+        pi_image = self.tool("pi_image")
+        raw = self.work / "image.img"
+        raw.write_bytes(image)
+        manifest, table = pi_image.build_manifest(raw, self.VERSION, block_size)
+        package = self.work / "image.cpd"
+        package.write_bytes(manifest.encode() + table + bytes(manifest.image_offset - pi_image.HEADER_SIZE - len(table))
+                            + image)
+        card = self.work / "card.img"
+        pi_image.write_card(package, card)
+        self.assertGreater(self.sim.ok("pi", op="load_card", path=str(card))["sectors"], 0)
+        self.sim.ok("reset")
+        self.sim.run(1)
+        return table
+
+    def read_image(self, info):
+        image = bytearray()
+        for block in range(info["block_count"]):
+            length = min(info["block_size"], info["image_size"] - block * info["block_size"])
+            for offset in range(0, length, READ_MAX):
+                generation, got_block, got_offset, data = self.pi.read(block, offset, min(READ_MAX, length - offset))
+                self.assertEqual((generation, got_block, got_offset), (info["generation"], block, offset))
+                image += data
+        return bytes(image)
+
+    def test_a_new_card_holds_no_image_and_every_read_is_refused(self):
+        info = self.pi.info()
+        self.assertEqual((info["protocol"], info["state"], info["flags"]), (1, CARD_EMPTY, 0))
+        self.assertEqual(self.refused(lambda: self.pi.manifest(0, 1)), NO_IMAGE)
+        self.assertEqual(self.refused(lambda: self.pi.changed(0, 1)), NO_IMAGE)
+        self.assertEqual(self.refused(lambda: self.pi.read(0, 0, 16)), NO_IMAGE)
+        self.assertEqual(self.sim.state()["pi"]["refused"], 3)
+
+    def test_a_card_written_from_a_computer_is_served_to_the_pi(self):
+        sim, pi = self.sim, self.pi
+        image = disk_image(4)
+        table = self.card(image)
+        info = pi.info()
+        self.assertEqual((info["state"], info["flags"], info["generation"]), (CARD_READY, INFO_LIST, 1))
+        self.assertEqual((info["block_size"], info["block_count"], info["image_size"]), (4096, 5, len(image)))
+        self.assertEqual(info["image_sha256"], hashlib.sha256(image).digest())
+        self.assertEqual(info["table_sha256"], hashlib.sha256(table).digest())
+        self.assertEqual((info["version"], info["changed"]), (self.VERSION, 5))
+        self.assertEqual(pi.manifest(0, 5), (1, 0, [table[32 * i:32 * i + 32] for i in range(5)]))
+        self.assertEqual(pi.manifest(3, 2)[1:], (3, [table[96:128], table[128:160]]))
+        # Every block is new on a card written from a computer.
+        self.assertEqual(pi.changed(0, CHANGED_MAX), (1, 5, 0, [0, 1, 2, 3, 4]))
+        self.assertEqual(self.read_image(info), image)
+        # Past the end, and requests out of their range.
+        self.assertEqual(self.refused(lambda: pi.read(5, 0, 16)), OUT_OF_RANGE)
+        self.assertEqual(self.refused(lambda: pi.manifest(5, 1)), OUT_OF_RANGE)
+        self.assertEqual(self.refused(lambda: pi.manifest(0, 0)), BAD_REQUEST)
+        self.assertEqual(self.refused(lambda: pi.manifest(0, MANIFEST_MAX + 1)), BAD_REQUEST)
+        self.assertEqual(self.refused(lambda: pi.read(0, 0, READ_MAX + 1)), BAD_REQUEST)
+        # The card is the card's: a restart and a power cut keep it.
+        sim.ok("console", line="REBOOT")
+        sim.run_until(is_boot(START), 5)
+        sim.ok("power_off")
+        sim.ok("power_on")
+        sim.run(1)
+        self.assertEqual(pi.info()["image_sha256"], hashlib.sha256(image).digest())
+        self.assertEqual(pi.read(4, 512, 480)[3], image[4 * 4096 + 512:4 * 4096 + 992])
+
+    def test_with_the_card_taken_out_nothing_is_read_from_it(self):
+        # pi_card.c finds the slot empty at the read. (A board also forgets the card at its next tick,
+        # and INFO says NO_CARD then: pi_delta_ota.c's card watch, which is not simulated yet.)
+        self.card(disk_image(2))
+        self.sim.ok("pi", op="card", present=False)
+        self.assertEqual(self.refused(lambda: self.pi.read(1, 0, 16)), CARD)
+        self.assertEqual(self.refused(lambda: self.pi.manifest(1, 1)), CARD)
+
+    def test_the_firmwares_own_pi_takes_only_the_blocks_that_differ(self):
+        pi_delta_sim = self.tool("pi_delta_sim")
+        image = disk_image(6)
+        self.card(image)
+        # The Pi's image: blocks 1 and 3 differ.
+        old = bytearray(image)
+        old[4096 + 7] ^= 0x01
+        old[3 * 4096] ^= 0x80
+        transport = SimTransport(self.sim, flip_every=11)
+        messages = pi_delta_sim.MessageSender(transport)
+        client = pi_delta_sim.PiClient(transport, messages=messages, messages_every=2)
+        new, stats = pi_delta_sim.take_update(client, bytes(old), "2026.11.1")
+        self.assertEqual(new, image)
+        self.assertEqual((stats["how"], stats["blocks"], stats["of"], stats["version"]),
+                         ("compared", 2, 7, self.VERSION))
+        # Damaged transfers both ways, asked again; the messages beside them delivered once each.
+        self.assertGreater(stats["retries"], 0)
+        state = self.sim.state()["pi"]
+        self.assertGreater(state["bad"], 0)
+        self.assertGreater(messages.sent, 0)
+        self.assertEqual(state["delivered"], messages.sent)
+        # A Pi with nothing: every block.
+        new, stats = pi_delta_sim.take_update(pi_delta_sim.PiClient(SimTransport(self.sim)), b"", "")
+        self.assertEqual((new, stats["blocks"]), (image, 7))
+
+    def os_update(self, version="1.1.0", start="1.0.0", sha256=None, **offer):
+        """A Pi OS update's file as `cranium_ota.py make` builds it (a tar of a manifest, its signature and a
+        delta), brought onto the card by the real pi_os.c and offered."""
+        manifest = json.dumps({"version": version, "from": {"version": start} if start else None}).encode()
+        raw = io.BytesIO()
+        with tarfile.open(fileobj=raw, mode="w") as tar:
+            for name, data in (("manifest.json", manifest), ("manifest.sig", bytes(64)),
+                               ("rootfs.delta", disk_image(1, tail=1536, seed=7))):
+                member = tarfile.TarInfo(name)
+                member.size = len(data)
+                tar.addfile(member, io.BytesIO(data))
+        data = raw.getvalue()
+        path = self.work / "update.tar"
+        path.write_bytes(data)
+        fields = {"from": start} if start else {}
+        reply = self.sim.ok("pi", op="os_file", path=str(path), version=version,
+                            sha256=sha256 or hashlib.sha256(data).hexdigest(), **fields, **offer)
+        return data, reply
+
+    def test_a_pi_os_update_is_offered_and_the_firmwares_own_pi_takes_it(self):
+        self.needs((1, 20, 2))
+        pi_os_sim = self.tool("pi_os_sim")
+        data, reply = self.os_update()
+        self.assertEqual(reply["result"], "ok")
+        file = self.sim.state()["pi"]["file"]
+        self.assertEqual((file["state"], file["offered"], file["size"], file["watch"]),
+                         ("ready", True, len(data), "offered"))
+        info = self.pi.file_info()
+        self.assertEqual((info["state"], info["generation"], info["size"], info["sha256"]),
+                         (FILE_OFFERED, reply["generation"], len(data), hashlib.sha256(data).digest()))
+        self.assertEqual((info["version"], info["from"]), ("1.1.0", "1.0.0"))
+
+        transport = SimTransport(self.sim, flip_every=13)
+        messages = pi_os_sim.MessageSender(transport)
+        client = pi_os_sim.OsClient(transport, session=0x0505, messages=messages, messages_every=3)
+        pi = pi_os_sim.Pi(self.work / "pi", "1.0.0", "a")
+        self.assertEqual(pi_os_sim.fetch(client, pi), "confirmed")
+        self.assertEqual((pi.state["version"], pi.state["slot"]), ("1.1.0", "b"))
+        state = self.sim.state()["pi"]
+        self.assertEqual((state["file"]["result"], state["file"]["read"]), ("confirmed", len(data)))
+        # What the job does next: it ends, SUCCEEDED.
+        self.assertEqual(state["file"]["watch"], "succeeded")
+        self.assertEqual((state["os"]["slot"], state["os"]["version"], state["os"]["last"]), ("b", "1.1.0", 2))
+        self.assertEqual(state["delivered"], messages.sent)
+        # The next run has it as handled.
+        self.assertEqual(pi_os_sim.fetch(client, pi), "handled already")
+
+    def test_the_firmwares_own_pi_refuses_a_delta_from_another_version(self):
+        self.needs((1, 20, 2))
+        pi_os_sim = self.tool("pi_os_sim")
+        self.os_update(version="1.1.0", start="1.0.0")
+        client = pi_os_sim.OsClient(SimTransport(self.sim), session=0x0505)
+        self.assertEqual(pi_os_sim.fetch(client, pi_os_sim.Pi(self.work / "pi", "0.9.0", "a")), "refused")
+        file = self.sim.state()["pi"]["file"]
+        self.assertEqual((file["result"], file["read"], file["watch"]), ("refused", 0, "failed"))
+        self.assertTrue(file["reason"].startswith("a delta from 1.0.0"), file["reason"])
+
+    def test_after_a_restart_the_file_is_held_and_not_read(self):
+        self.needs((1, 20, 2))
+        _, reply = self.os_update()
+        self.sim.ok("reset")
+        self.sim.run(1)
+        file = self.sim.state()["pi"]["file"]
+        self.assertEqual((file["state"], file["offered"]), ("ready", False))
+        self.assertNotIn("watch", file)
+        info = self.pi.file_info()
+        self.assertEqual((info["state"], info["generation"]), (FILE_HELD, reply["generation"]))
+        self.assertEqual(self.refused(lambda: self.pi.file_read(0, 64)), NO_IMAGE)
+
+    def test_a_file_that_is_not_the_jobs_is_never_offered(self):
+        # Read back twice with another SHA-256 than the job's: nothing of it counts, and the Pi is told
+        # it is still to come (DOWNLOADING), as pi_os.c leaves it for the job's next try.
+        self.needs((1, 20, 2))
+        _, reply = self.os_update(sha256="00" * 32)
+        self.assertEqual(reply["result"], "digest_mismatch")
+        file = self.sim.state()["pi"]["file"]
+        self.assertEqual((file["state"], file["done"], file["offered"]), ("downloading", 0, False))
+        self.assertEqual(self.pi.file_info()["state"], FILE_DOWNLOADING)
+        self.assertEqual(self.refused(lambda: self.pi.file_read(0, 64)), UPDATING)
+
+    def test_a_file_held_without_an_offer_is_not_read(self):
+        self.needs((1, 20, 2))
+        self.os_update(offer=False)
+        self.assertEqual(self.pi.file_info()["state"], FILE_HELD)
+        self.assertEqual(self.refused(lambda: self.pi.file_read(0, 64)), NO_IMAGE)
+
+
+OWN = "1.22.0+0"
+
+
+class TestOwnDiagnostics(Scenario):
+    """Our own diagnostics (#365): the boot diary, our own crash record and the hourly heartbeat.
+
+    The record is seeded by the firmware's own fatal error hook (src/own/own_crash.c), with a usage
+    fault as the CPU would raise it, while the board is off the network: an unsent record.
+    """
+
+    def setUp(self):
+        super().setUp()
+        reply = self.sim.send("own", op="record")
+        if not reply["ok"]:
+            self.skipTest("this simulator is not built with our own diagnostics (src/own/)")
+
+    def offline(self):
+        """A board on OWN with the access point out of range."""
+        self.sim.ok("power_on", version=OWN)
+        self.sim.ok("wifi", up=False)
+        self.sim.run(3)
+
+    def crash(self, pc):
+        sim = self.sim
+        boots = len([e for e in sim.events if e["ev"] == "boot"])
+        sim.ok("own", op="crash", pc=pc)
+        # The hook restarts the board: the next boot says "software".
+        boot = [e for e in sim.events if e["ev"] == "boot"][boots:]
+        self.assertTrue(boot and boot[0]["reason"] == "software", sim.events[-6:])
+        sim.run(3)
+
+    def connect(self):
+        sim = self.sim
+        sim.clear()
+        sim.ok("wifi", up=True)
+        sim.run_until(lambda e: e["ev"] == "log" and e["text"] == "Connected to AWS IoT", 10)
+        sim.run(1)
+        return [e for e in sim.events if e["ev"] == "shadow_report"]
+
+    def record(self):
+        return self.sim.ok("own", op="record")
+
+    def test_an_unsent_crash_goes_with_the_diary_on_connection_and_is_marked_sent(self):
+        sim = self.sim
+        self.offline()
+        self.crash(0x10080)
+        record = self.record()
+        self.assertTrue(record["valid"])
+        self.assertFalse(record["sent"])
+        self.assertEqual(record["pc"], 0x10080)
+        self.assertEqual(record["stray_reads"], 0)
+        sim.run(30)
+        self.assertFalse(self.record()["sent"], "nothing acknowledged it while offline")
+
+        reports = self.connect()
+        # The diary first, then the crash, which waits for AWS IoT's acknowledgement.
+        self.assertEqual([list(r["reported"]) for r in reports], [["diary"], ["crash"]])
+        diary = reports[0]["reported"]["diary"]
+        self.assertEqual(diary["boots"], 2)
+        # Boot 1 never reached the network (stage 2, the update manager ready) and ended in a software
+        # reset, the hook's; boot 2 is on the cloud now.
+        self.assertEqual(diary["log"], [f"{OWN}/0/2", f"{OWN}/2/4"])
+        crash = reports[1]["reported"]["crash"]
+        self.assertTrue(reports[1]["waits_for_ack"] and reports[1]["acked"])
+        self.assertEqual(crash["f"], 1)
+        self.assertEqual(crash["boot"], 1)
+        self.assertEqual(crash["v"], (1 << 24) | (22 << 16))
+        self.assertEqual(crash["why"], 4)  # a usage fault
+        self.assertNotIn("lost", crash)
+        pc, lr, sp, psr, cfsr, far, f0, f1, f2, f3 = crash["r"]
+        self.assertEqual((pc, lr, cfsr, far), (0x10080, 0x10101, 0x10000, 0))
+        self.assertEqual(psr, 0x21000000)
+        self.assertEqual(sp, 0x2006ff7c - 0x400 + 0x20)
+        self.assertEqual((f0, f1, f2, f3), (0x10201, 0, 0, 0))
+        self.assertTrue(self.record()["sent"])
+        self.assertEqual(sim.cloud("shadow")["shadow"]["reported"]["crash"], crash)
+
+        # The next connection sends it again, without waiting: the cloud makes no new event of it.
+        sim.ok("wifi", up=False)
+        sim.run(2)
+        again = self.connect()
+        self.assertEqual([list(r["reported"]) for r in again], [["diary"], ["crash"]])
+        self.assertFalse(again[1]["waits_for_ack"])
+        self.assertEqual(again[1]["reported"]["crash"], crash)
+
+    def test_two_crashes_before_a_connection_send_the_first_with_lost_1(self):
+        self.offline()
+        self.crash(0x10080)
+        self.crash(0x10090)
+        record = self.record()
+        self.assertEqual((record["pc"], record["lost"], record["sent"]), (0x10080, 1, False))
+        reports = self.connect()
+        crash = reports[-1]["reported"]["crash"]
+        self.assertEqual((crash["boot"], crash["r"][0], crash["lost"]), (1, 0x10080, 1))
+        self.assertEqual(reports[0]["reported"]["diary"]["boots"], 3)
+        # Sent: the next crash takes its place.
+        self.assertTrue(self.record()["sent"])
+        self.sim.ok("wifi", up=False)
+        self.sim.run(2)
+        self.crash(0x100a0)
+        record = self.record()
+        self.assertEqual((record["pc"], record["lost"], record["sent"]), (0x100a0, 0, False))
+
+    def test_a_record_that_landed_without_its_ack_goes_again_with_its_lost_count(self):
+        # The review's case on #365: the shadow has the record, the PUBACK never reaches the board.
+        sim = self.sim
+        self.offline()
+        self.crash(0x10080)
+        sim.ok("own", op="ack_lost", lost=True)
+        first = self.connect()[-1]
+        self.assertTrue(first["waits_for_ack"])
+        self.assertFalse(first["acked"])
+        self.assertFalse(self.record()["sent"])
+        landed = sim.cloud("shadow")["shadow"]["reported"]["crash"]
+        self.assertNotIn("lost", landed)
+
+        sim.ok("wifi", up=False)
+        sim.run(2)
+        self.crash(0x10090)
+        self.assertEqual((self.record()["pc"], self.record()["lost"]), (0x10080, 1))
+        sim.ok("own", op="ack_lost", lost=False)
+        second = self.connect()[-1]
+        self.assertTrue(second["waits_for_ack"] and second["acked"])
+        crash = second["reported"]["crash"]
+        self.assertEqual((crash["boot"], crash["r"][0], crash["lost"]), (1, 0x10080, 1))
+        self.assertTrue(self.record()["sent"])
+        # For the cloud's side (cloud/api/src/lib/events.mjs, changesBetween()): both shadows.
+        out = os.environ.get("OWN_SHADOWS_OUT")
+        if out:
+            with open(out, "w", encoding="utf-8") as handle:
+                json.dump({"before": {"crash": landed}, "after": {"crash": crash}}, handle)
+
+    def test_a_power_off_loses_an_unsent_record(self):
+        self.offline()
+        self.crash(0x10080)
+        self.sim.ok("power_off")
+        self.sim.ok("power_on", version=OWN)
+        self.assertFalse(self.record()["valid"])
+        reports = self.connect()
+        self.assertEqual([list(r["reported"]) for r in reports], [["diary"]])
+
+    def test_the_hourly_heartbeat_line_goes_to_the_board_log(self):
+        sim = self.sim
+        sim.ok("power_on", version=OWN)
+        sim.run_until(lambda e: e["ev"] == "log" and e["text"] == "Connected to AWS IoT", 10)
+        sim.clear()
+        sim.run(3590)
+        self.assertFalse([e for e in sim.events if e["ev"] == "board_log" and e.get("tag") == "metrics"])
+        line = sim.run_until(lambda e: e["ev"] == "board_log" and e.get("tag") == "metrics", 20)
+        self.assertTrue(line["cloud_connected"])
+        self.assertEqual(line["t"], 3600000)
+        fmt, _, values = line["text"].partition(" ")
+        self.assertEqual(fmt, "1")
+        values = values.split(",")
+        self.assertEqual(len(values), 17)
+        (interval, cloud_ms, wifi_ms, wifi_drops, reconnects, sync_ok, sync_failed, rssi, cpu, stack,
+         mv, usb, ota, ota_failed, refused, stuck, retries) = values
+        self.assertEqual(int(interval), 3600000)
+        # Wi-Fi from 1 s after the start, AWS IoT from 2 s.
+        self.assertEqual(int(wifi_ms), 3599000)
+        self.assertEqual(int(cloud_ms), 3598000)
+        self.assertEqual((wifi_drops, reconnects, sync_failed), ("0", "0", "0"))
+        self.assertGreaterEqual(int(sync_ok), 1)
+        self.assertEqual(rssi, "-51")
+        # CPU and the work queue's stack are not taken by the simulator's build (no run-time stats).
+        self.assertEqual((cpu, stack), ("", ""))
+        self.assertEqual((mv, usb), ("5012", "1"))
+        self.assertEqual((ota, ota_failed, refused, stuck), ("0", "0", "0", "0"))
+        self.assertEqual(retries, "")
+        # The next hour starts from zero, and a Wi-Fi drop in it is counted.
+        sim.ok("wifi", up=False)
+        sim.run(60)
+        sim.ok("wifi", up=True)
+        nxt = sim.run_until(lambda e: e["ev"] == "board_log" and e.get("tag") == "metrics", 3610)
+        self.assertEqual(nxt["t"], 7200000)
+        values = nxt["text"].partition(" ")[2].split(",")
+        self.assertEqual(int(values[0]), 3600000)
+        self.assertEqual(values[3], "1")
+        self.assertLess(int(values[2]), 3600000 - 60000 + 1)
+
+
 class TestProtocol(Scenario):
     def error(self, line):
         self.sim.process.stdin.write(line + "\n")
@@ -651,6 +1121,46 @@ class TestStandInPi(unittest.TestCase):
             self.assertEqual(pi.decode(damaged), (None, "crc"))
 
 
+    def test_the_stand_ins_update_requests_are_the_boards_and_the_firmwares_own_pis(self):
+        import stand_in_pi as ours
+
+        header = os.path.join(FIRMWARE_SRC, "pi", "pi_dlink.h")
+        if not os.path.exists(header):
+            self.skipTest("this firmware has no src/pi/pi_dlink.h")
+        with open(header, encoding="utf-8") as handle:
+            text = handle.read()
+        board = {name: int(value, 0) for name, value in
+                 re.findall(r"^\s*(?:#define\s+)?PI_DLINK_(\w+)\s*=?\s*(0x[0-9a-fA-F]+|\d+)u?\b", text, re.M)}
+        # The board's header has each number the stand-in uses (PI_DLINK_<name>), and the same.
+        names = ["INFO", "MANIFEST", "CHANGED", "READ", "ANSWER", "ERROR", "BAD_REQUEST", "NO_IMAGE", "UPDATING",
+                 "OUT_OF_RANGE", "CARD", "MANIFEST_MAX", "CHANGED_MAX", "READ_MAX", "INFO_LIST", "INFO_PREPARING",
+                 "INFO_NO_CARD"]
+        if "FILE_INFO" in board:
+            names += ["FILE_INFO", "FILE_READ", "RESULT", "OS_STATUS", "FILE_NONE", "FILE_DOWNLOADING",
+                      "FILE_OFFERED", "FILE_HELD", "RESULT_HEAD"]
+        for name in names:
+            self.assertIn(name, board, f"PI_DLINK_{name} is not in {header}")
+            self.assertEqual(getattr(ours, name), board[name], f"{name}: the stand-in's is not the board's")
+
+        delta = firmware_tool("pi_delta_sim")
+        if delta is None:
+            self.skipTest("this firmware has no tools/pi_delta_sim.py")
+        for name in ("INFO", "MANIFEST", "CHANGED", "READ", "ANSWER", "ERROR", "MANIFEST_MAX", "CHANGED_MAX",
+                     "READ_MAX", "INFO_LIST", "INFO_PREPARING", "INFO_NO_CARD"):
+            self.assertEqual(getattr(ours, name), getattr(delta, name), name)
+        self.assertEqual((ours.CARD_EMPTY, ours.CARD_READY, ours.CARD_UPDATING),
+                         (delta.STATE_EMPTY, delta.STATE_READY, delta.STATE_UPDATING))
+        for kind in (ours.INFO, ours.MANIFEST, ours.READ):
+            raw = encode(kind, 0x5A5A, 3, bytes(range(10)))
+            self.assertEqual(raw, delta.encode(kind, 0x5A5A, 3, bytes(range(10))))
+        os_sim = firmware_tool("pi_os_sim")
+        if os_sim is not None:
+            for name in ("FILE_INFO", "FILE_READ", "RESULT", "OS_STATUS"):
+                self.assertEqual(getattr(ours, name), getattr(os_sim, name), name)
+            self.assertEqual((ours.FILE_NONE, ours.FILE_DOWNLOADING, ours.FILE_OFFERED, ours.FILE_HELD),
+                             (os_sim.NONE, os_sim.DOWNLOADING, os_sim.OFFERED, os_sim.HELD))
+
+
 class TestKconfig(unittest.TestCase):
     """The Kconfig values the simulator sets by hand are the firmware's own, so a run is on today's values."""
 
@@ -664,12 +1174,22 @@ class TestKconfig(unittest.TestCase):
         "APP_BT_PASSKEY_FAILURE_BUDGET",
     )
 
+    @staticmethod
+    def kconfig(path):
+        """A Kconfig file with the files it sources beside it (rsource, as Kconfig.bt_only is on some branches)."""
+        with open(path, encoding="utf-8") as handle:
+            text = handle.read()
+        for name in re.findall(r'^\s*o?rsource\s+"([^"$]+)"', text, re.M):
+            sourced = os.path.join(os.path.dirname(path), name)
+            if os.path.exists(sourced):
+                text += "\n" + TestKconfig.kconfig(sourced)
+        return text
+
     def test_the_simulators_kconfig_values_are_the_firmwares(self):
         import glob
 
         app = os.path.dirname(os.path.abspath(VERSION_FILE))
-        with open(os.path.join(app, "Kconfig"), encoding="utf-8") as handle:
-            kconfig = handle.read()
+        kconfig = self.kconfig(os.path.join(app, "Kconfig"))
         with open(os.path.join(HERE, "sim_board.c"), encoding="utf-8") as handle:
             ours = dict(re.findall(r"^#define CONFIG_(\w+)\s+(\d+)\s*$", handle.read(), re.M))
         with open(os.path.join(HERE, "..", "Makefile"), encoding="utf-8") as handle:
@@ -679,7 +1199,11 @@ class TestKconfig(unittest.TestCase):
             with open(path, encoding="utf-8") as handle:
                 for name, value in re.findall(r"^CONFIG_(\w+)=(\S+)", handle.read(), re.M):
                     confs.setdefault(name, []).append((os.path.relpath(path, app), value))
-        for name in self.BY_HAND:
+        names = list(self.BY_HAND)
+        if os.path.exists(os.path.join(FIRMWARE_SRC, "own", "own_crash.c")):
+            # The Makefile's SIM_OWN sets the heartbeat's interval too, on a firmware with our own diagnostics.
+            names.append("APP_OWN_HEARTBEAT_SECONDS")
+        for name in names:
             block = re.search(rf"^config {name}\n(.*?)(?=^\S|\Z)", kconfig, re.M | re.S)
             self.assertIsNotNone(block, f"{name} is not in {app}/Kconfig")
             default = re.search(r"^\s+default (\d+)\s*$", block.group(1), re.M)

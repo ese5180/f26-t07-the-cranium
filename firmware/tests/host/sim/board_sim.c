@@ -26,10 +26,17 @@
  *   state                                    the board: power, version, update, LEDs, network, flash
  *   cloud     op:release|deploy|revoke|promote_golden|cancel|jobs|releases|shadow|rules ...
  *             see sim_cloud.c
- *   pi        op:transfer hex | state | card present
- *             a stand-in Raspberry Pi on the board's SPI link, in a simulator built with it (make
- *             sim-pi): one transfer of 512 bytes, what the Pi clocks out in hex, and what the board
- *             clocked out; the link's state; the SD card out or in (sim_pi.c). Unsupported otherwise.
+ *   pi        op:transfer hex | state | card present | load_card path
+ *             | os_file path version sha256 [from] [job] [offer]
+ *             a stand-in Raspberry Pi on the board's SPI link, in a simulator built with it (make sim
+ *             SIM_SRC=<a firmware with src/pi>): one transfer of 512 bytes, what the Pi clocks out in
+ *             hex, and what the board clocked out; the link's state; the SD card out or in; a card
+ *             written from a computer in its place; a Pi OS update's file brought onto the card and
+ *             offered (sim_pi.c). Unsupported otherwise.
+ *   own       op:crash pc | ack_lost lost | record
+ *             on a firmware with our own diagnostics (src/own/, sim_own.c): a usage fault at pc through
+ *             the firmware's own fatal error hook, the shadow's acknowledgement lost or not, the crash
+ *             record as it is. Not a command otherwise.
  *   bluetooth op:connect|pair|read_list|disconnect|state [passkey]
  *             a phone, in the window that holding Button 1 opens (sim_bt.c): it connects, pairs with
  *             a passkey of 6 digits, reads the image list, goes. The reply has the Bluetooth state.
@@ -47,6 +54,9 @@
 
 #include "sim.h"
 #include "sim_board.h"
+#if defined(SIM_OWN)
+#include "sim_own.h"
+#endif
 #include "sim_bt.h"
 #include "sim_pi.h"
 
@@ -403,6 +413,42 @@ static void handle(const cJSON *command)
 		}
 		sim_board_watch_leds(cJSON_IsTrue(leds));
 		reply_ok(cmd, NULL);
+#if defined(SIM_OWN)
+	} else if (strcmp(cmd, "own") == 0) {
+		/* Our own diagnostics (#365): {"op":"crash","pc":N}, {"op":"ack_lost","lost":bool}, {"op":"record"}. */
+		const char *op = cJSON_GetStringValue(cJSON_GetObjectItem(command, "op"));
+		cJSON *fields = cJSON_CreateObject();
+
+		if (op != NULL && strcmp(op, "crash") == 0) {
+			const cJSON *pc = cJSON_GetObjectItem(command, "pc");
+
+			if (!cJSON_IsNumber(pc) || sim_board_crash((uint32_t)pc->valuedouble) != 0) {
+				cJSON_Delete(fields);
+				reply_error(cmd, "state", "a running board and a number \"pc\"");
+				return;
+			}
+		} else if (op != NULL && strcmp(op, "ack_lost") == 0) {
+			sim_own_ack_lost(cJSON_IsTrue(cJSON_GetObjectItem(command, "lost")));
+		} else if (op != NULL && strcmp(op, "record") == 0) {
+			bool valid;
+			bool sent;
+			unsigned int lost;
+			uint32_t pc;
+			int strays;
+
+			sim_own_crash_peek(&valid, &sent, &lost, &pc, &strays);
+			cJSON_AddBoolToObject(fields, "valid", valid);
+			cJSON_AddBoolToObject(fields, "sent", sent);
+			cJSON_AddNumberToObject(fields, "lost", lost);
+			cJSON_AddNumberToObject(fields, "pc", pc);
+			cJSON_AddNumberToObject(fields, "stray_reads", strays);
+		} else {
+			cJSON_Delete(fields);
+			reply_error(cmd, "argument", "\"op\" is crash, ack_lost or record");
+			return;
+		}
+		reply_ok(cmd, fields);
+#endif
 	} else if (strcmp(cmd, "state") == 0) {
 		cJSON *fields = cJSON_CreateObject();
 
