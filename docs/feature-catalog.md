@@ -112,10 +112,11 @@ craniumiot.com is where device owners sign in and see their own boards and nothi
 | Feature | What it does | Reuse notes |
 | --- | --- | --- |
 | One sign-in form | E-mail and password, then an authenticator code; a team account always needs one | Cognito; password reset by e-mailed code |
-| Admin mode | Team members open the console from the customer site | One domain for customers, one for the team |
+| Admin destination | Staff open the console from a staff-only Admin link; customer board data remains owner-scoped | One sign-in origin, separate console and customer APIs |
 | Customer accounts | Release managers hand out accounts and boards from the console's Customers page | A customer sees only their boards |
 | Customer board claims | Release managers prepare a customer-bound one-time handoff code; customers claim and unclaim boards on the shared site | 256-bit code, 24-hour expiry, hashed at rest, owner-checked routes, attempt limits and audit records |
-| Customer hardware pairing | A customer taps Pair on Devices and scans the board's printed QR label in the signed-in iPhone or Android app; browser setup instructions point to the phone app | QR selects only; owner-only fresh Bluetooth name locates it, then passkey-protected hardware id is matched to the claim; no passkey or ownership change through pairing |
+| Customer hardware pairing | A customer scans the printed board label on the web or in the signed-in iPhone app; Android pairing is deferred | QR selects only; owner-only API lookup and passkey-protected hardware id enforce the claim; no passkey or ownership change through pairing |
+| Customer web QR scanner | The customer Devices page can open the laptop camera to scan this site's printed board labels | Secure browser camera access; exact-origin label parsing; the customer API checks ownership before opening the board |
 | My boards | Each board with a health dot, its week in a sentence, restarts by day, firmware and last report | Health in plain words, not raw metrics |
 | Boards-first redesign | The Overview opens on the boards and their health in words, then the mixes; a floating tab bar and sheets shaped for the iPhone 17 Pro's corners | Same tokens and phone frame as the console |
 | Product pages | Mixes, Now playing, play times and Your listening, from the board's sessions or, from console 2.29.0, its plays (with BPM and key) | Swap in your own product's telemetry |
@@ -174,6 +175,7 @@ Each feature as it lands, newest first. Earlier features are in the sections abo
 
 | Date | Feature | Version | PR |
 | --- | --- | --- | --- |
+| 2026-11-30 | Customer web QR scanning and simpler customer navigation: real-data default, History disclosures, and Admin only in staff navigation | console 2.31.20 | #443 |
 | 2026-11-29 | Customer Pair scans a printed board QR, then matches its passkey-protected BLE identity against the signed-in account's claim | console 2.31.16, firmware 1.20.1, iPhone and Android 0.9.18 | #437 |
 | 2026-11-29 | Customer-bound one-time board claims with 24-hour expiry, customer-side redemption/unclaim, per-account attempt limits and audit records | console 2.31.15 | #433 |
 | 2026-11-29 | Pi OS updates with A/B slots and tryboot (Demetrius's design): the board downloads and checks the Pi's update file, offers it over the Pi's link, and ends the job with the Pi's result (not yet on hardware) | firmware 1.20.0 | #58 |

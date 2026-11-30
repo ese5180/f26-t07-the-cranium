@@ -7,6 +7,12 @@ everything, the middle only for something big, never the first (docs/versions.md
 have been 1.11.0. The first paragraph of an entry is what the console shows under "What's new". Versions before 1.9.1
 were given later, from the history; each names its commit.
 
+## 2.31.20
+
+The customer site defaults to real board and journal data, brings sessions and transitions together in History, and can
+scan printed board labels with the laptop camera. Staff get a separate Admin destination; the camera is allowed only on
+the customer site, and each scanned board is checked against the signed-in customer's ownership before opening.
+
 ## 2.31.19
 
 Sign out stays labeled in compact console headers, and both phone apps expose it directly from More.

@@ -290,9 +290,10 @@ const HOME_POLICY = Object.freeze([
 
 /**
  * `serial` is who may use a serial port. Only the console has a page that does: the
- * home page keeps it switched off.
+ * home page keeps it switched off. `camera` is enabled only on the customer site, where
+ * a signed-in customer can choose to scan a printed board label.
  */
-function securityHeaders(policy, serial) {
+function securityHeaders(policy, serial, camera = '()') {
   return {
     'content-security-policy': policy.join('; '),
     'strict-transport-security': 'max-age=63072000; includeSubDomains',
@@ -300,7 +301,7 @@ function securityHeaders(policy, serial) {
     'referrer-policy': 'no-referrer',
     'cross-origin-opener-policy': 'same-origin',
     'cross-origin-resource-policy': 'same-origin',
-    'permissions-policy': `camera=(), microphone=(), geolocation=(), usb=(), serial=${serial}, payment=()`,
+    'permissions-policy': `camera=${camera}, microphone=(), geolocation=(), usb=(), serial=${serial}, payment=()`,
   };
 }
 
@@ -407,7 +408,7 @@ export function createWebHandler({
       throw new TypeError('customer.userPoolId must be a user pool ID in the Region of the staff pool');
     }
     for (const host of hosts) customerNames.add(host);
-    customerHeaders = securityHeaders(customerPolicy(userPoolApi, liveOrigin), '()');
+    customerHeaders = securityHeaders(customerPolicy(userPoolApi, liveOrigin), '()', '(self)');
   }
 
   function respond(headers, statusCode, type, cacheControl, body, extra) {

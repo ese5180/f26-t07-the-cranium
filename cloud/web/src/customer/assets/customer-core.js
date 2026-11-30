@@ -88,7 +88,7 @@ export const CUSTOMER_CHANNEL = 'cranium.customer.session';
 
 // Routes. The site has exactly these; anything else in the address bar is the home page.
 
-export const MIX_TABS = Object.freeze(['sessions', 'transitions', 'library', 'listening', 'moments']);
+export const MIX_TABS = Object.freeze(['history', 'sessions', 'transitions', 'library', 'listening', 'moments']);
 
 // The mixes' words that the phone apps' Classic screens share (CustomerText.kt, CustomerWords.swift).
 export const MIXES_EYEBROW = 'Your mixes, remembered';
@@ -117,6 +117,28 @@ const VIEWS = Object.freeze(['sign-in', 'forgot', 'overview', 'devices', 'mixes'
 export const PUBLIC_VIEWS = Object.freeze(['landing', 'sign-in', 'forgot', 'help', 'about']);
 const ROUTE = /^#\/([a-z-]+)(?:\/([a-z0-9]+))?$/;
 export const BOARD_ID = /^[0-9a-f]{16}$/;
+const BOARD_LABEL = /^#\/devices\/(cranium-[0-9a-f]{16})$/;
+
+/** Read only this site's printed board label; never treat a QR value as a navigation target. */
+export function boardIdFromLabel(value, home) {
+  if (typeof value !== 'string' || value.length > 2048 || typeof home !== 'string') return null;
+  try {
+    const url = new URL(value);
+    const own = new URL(home);
+    if (
+      url.origin !== own.origin ||
+      url.username !== '' ||
+      url.password !== '' ||
+      !['', '/'].includes(url.pathname) ||
+      url.search !== ''
+    )
+      return null;
+    const match = BOARD_LABEL.exec(url.hash);
+    return match ? match[1].slice('cranium-'.length) : null;
+  } catch {
+    return null;
+  }
+}
 // A session of the mixes (customer-mixes.js sessionId).
 export const SESSION_ID = /^s[0-9a-f]{8}$/;
 

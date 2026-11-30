@@ -1,11 +1,11 @@
 # The customer site
 
-The website customers sign in to, on the name the team bought for it, with an **admin mode** for the team that opens
-the firmware console. Customers see their own boards and nothing else; admins hand out the accounts and the boards from
-the console's new **Customers** page. It is part of the console's stack (`cloud/`), from console 2.0.0.
+The website customers sign in to, on the name the team bought for it, with an **Admin** destination for the team that
+opens the firmware console. Customers see their own boards and nothing else; admins hand out the accounts and the boards
+from the console's **Customers** page. It is part of the console's stack (`cloud/`), from console 2.0.0.
 
-**It is live at https://craniumiot.com**, first deployed with console 2.1.0 (bcc5a19): the customer sign-in, and an admin
-sign-in that leads to admin mode, the console at https://craniumiot.com/admin. From console 2.4.5
+**It is live at https://craniumiot.com**, first deployed with console 2.1.0 (bcc5a19): the customer sign-in, and a staff
+sign-in that opens the console at https://craniumiot.com/admin. From console 2.4.5
 the two are one form ([Signing in](#signing-in)). https://www.craniumiot.com sends the
 browser to the bare name. The team's console also stays on its own name, https://console.craniumiot.com. The public home
 page that used to be on craniumiot.com is no longer deployed (`HomeDomainName` is empty), and the customer site uses
@@ -18,27 +18,28 @@ Below, `example.com` stands for the customer site's name, so that the steps fit 
 | Address | Who | What |
 | --- | --- | --- |
 | `https://example.com/` | anybody | The site's own front page: what Cranium is, what an account shows, how updates work, what is coming, where the project stands. Plain HTML, readable without JavaScript |
-| `#/sign-in` | everybody | One form: e-mail and password; then the code of an authenticator app, in six boxes, when the account asks for one (a team account always); a new password at a customer's first sign-in. A team account lands in admin mode at `/admin` |
+| `#/sign-in` | everybody | One form: e-mail and password; then the code of an authenticator app, in six boxes, when the account asks for one (a team account always); a new password at a customer's first sign-in. A staff account opens `/admin` |
 | `#/forgot` | everybody | A password reset with a code e-mailed by Cognito |
-| `#/overview` | a customer | The boards first (console 2.31.1): each with its label and its own name, its health in a sentence and its week of restarts by day and in words, what they did in the last week, and four figures; then the mixes as the mockup has them (the card "After the last track", four figures, the last set with its shape and tracks, On repeat, a moment to come back to) |
-| `#/overview` | an admin | Who is signed in, and **Open admin mode**; then the mixes |
+| `#/overview` | a customer | The boards first, then the latest real session from the board or the customer's journal; an empty state until one exists |
+| `#/overview` | a staff account | A link to the console; customer board data is not shown |
 | `#/devices`, `#/devices/<id>` | a customer | The boards as a table, each with a health dot; one board's health this week (a sentence and its restarts by day), state, firmware, last report, update, Wi-Fi signal, uptime and the last 30 days of what it did |
-| `#/mixes/<tab>` | signed in | Sessions, Transitions, Track library, Your listening, Saved moments, of the demo or of the customer's own journal (below) |
+| `#/mixes/<tab>` | signed in | History (sessions and transitions), Track library, Your listening and Saved moments. Real customer data is the default; demo data is opt-in |
 | `#/sessions/<id>` | signed in | One session: its shape on the two decks, every track, its transitions, Export set, and Remove for one of the journal |
 | `#/account` | a customer | Their address, a password change, two-step sign-in on or off, sign out |
 | `#/help` | anybody | Questions and answers about the board, its updates and the account |
 | `#/about` | anybody | What Cranium is, the problem it solves and who it is for, and the team ([About](#about), below) |
-| `https://example.com/admin` | the team | **Admin mode**: the firmware console itself, with a way back ("Leave admin mode") |
+| `https://example.com/admin` | the team | The firmware console |
 | `https://www.example.com/...` | anybody | Sent to `https://example.com/` (or `/admin`), so that there is one origin |
 
-The pages follow the mockup the owner chose, in the console's colours for light and dark, on the console's grouped
-canvas with its shared cards (console 2.31.1, #122): a dark sidebar in three groups, Your Cranium (Overview, Devices),
-Your mixes (Sessions, Transitions, Track library, Your listening, Saved moments with how many are kept) and Your account
-(Account, Help, About), with "Your deck, a little more connected" and Connect your board at its foot; a top bar with
-how many boards are online, Export, and **Connect device**; each page of mixes' title with the range (all time, 7 or 30
-days) and **Import session**, which the Overview has over its mixes; and the switch between **Explore demo** and **My
-journal**. Up to 860 px the sidebar gives way to a floating tab bar of five sections (Overview, Devices, Sessions,
-Transitions, Library), and Account is in the top bar. As the console's from 2.28.0, the bar is glass, a pill a gap in
+The customer page has a dark sidebar in three groups, Your Cranium (Overview, Devices), Your mixes (History, Track
+library, Your listening, Saved moments) and Your account (Account, Help, About); a top bar with board status, Export,
+and **Connect device**; History combines sessions and transitions in collapsible sections. The journal is the default
+source; **Explore demo** is an explicit choice. Up to 860 px the sidebar gives way to a floating tab bar of four
+sections (Overview, Devices, History,
+Library), with a fifth Admin tab only for staff; Account is in the top bar. On the web, **Scan QR** opens the laptop
+camera on a secure browser origin. The scanner reads only this site's printed board-label URLs and asks the owner-checked
+customer API before opening a board. The QR is a selector; it does not grant ownership or start Bluetooth pairing.
+As the console's from 2.28.0, the bar is glass, a pill a gap in
 from the sides and the foot, concentric with an iPhone 17 Pro's 55 pt corners (24 px in, radius 31; in a browser 12 px
 in), the current tab a pill inside it, and the page runs on under it; a dialog on a phone is a sheet 8 px in with the
 screen's corners, radius 47. Words are 13 px or more, tables 14 px; a board is named by its label first and its own
@@ -161,7 +162,7 @@ wrong do they go to the customer pool, the same way. So:
 - **After the password, the account's own steps**: a staff account's code, always; a customer's code if they turned
   two-step sign-in on, and their new password at the first sign-in. A staff account that needs a step only the
   console's sign-in does is sent there.
-- **Where it lands**: a staff account goes to admin mode, the console at `/admin`, with the session under the console's
+- **Where it lands**: a staff account goes to the console at `/admin`, with the session under the console's
   own keys, as the admin sign-in of before did; a customer to the page they asked for, or the Overview. An admin whose
   session is already in the tab opens `/admin` directly, as before.
 
@@ -188,13 +189,12 @@ A customer's token never opens the console's API, and a staff token never opens 
   create/release an `OWN` item, query the events table, read board shadows and look up a customer. Its writes are
   restricted to `OWN`, `CUS` and `CLM` keys; it has no firmware, deployment, staff-pool or console-audit permissions.
 
-## Admin mode
+## Admin destination
 
 Admins are the staff pool's people. All four of the team are release managers, the console's top role (a viewer who
-signs in would see admin mode too, read only, as on the console). On the customer site an admin signs in on the one
-form, with the staff account's e-mail, password and code, and lands in admin mode. On the site itself a signed-in admin
-sees **Admin mode** (in the sidebar, the top bar on a phone, and the admin overview), which opens the
-console at `/admin` of the same name, signed in already. The console's account box then has **Leave admin mode**.
+signs in would have read-only access, as on the console). On the customer site a staff account signs in on the one form,
+with its e-mail, password and code. The page shows a staff-only **Admin** destination that opens the console at `/admin`
+of the same name, signed in already. The console's account box links back to the **Customer site**.
 
 **Why the console is served under the customer site's name, not only on its own host:**
 

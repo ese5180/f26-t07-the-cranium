@@ -35,6 +35,7 @@ import {
   CUSTOMER_PREFIX,
   PUBLIC_VIEWS,
   authConfig,
+  boardIdFromLabel,
   createAccount,
   createCustomerApi,
   labelProblem,
@@ -126,6 +127,7 @@ const state = {
   // A nearby board is a local Bluetooth connection. Account data still comes only from the
   // customer API, which checks ownership on every request.
   pairing: { step: 'start', boards: [], board: null, target: null, accountBoard: null, status: null, problem: null },
+  webScan: null,
   preferences: resource(),
   preferencesSave: { busy: false, problem: null, done: false },
   account: {
@@ -164,6 +166,11 @@ let customerAuth = null;
 let adminAuth = null;
 let api = null;
 let account = null;
+let webCameraStream = null;
+let webCameraVideo = null;
+let webCameraFrame = 0;
+let webCameraReading = false;
+let webScanGeneration = 0;
 // Where the console's API is: this origin on the website, the console's address in the app.
 let consoleApi = '';
 
@@ -239,8 +246,9 @@ const TITLES = {
   about: 'About',
 };
 const MIX_TITLES = {
-  sessions: 'Sessions',
-  transitions: 'Transitions',
+  history: 'History',
+  sessions: 'History',
+  transitions: 'History',
   library: 'Track library',
   listening: 'Your listening',
   moments: 'Saved moments',
@@ -535,6 +543,7 @@ function checkSessions() {
 }
 
 function signOut() {
+  stopWebCamera();
   clearTimeout(timer);
   // The admin's keys first, then the customer's, whose sign-out takes the tab home.
   if (state.admin && state.customer) {
@@ -547,6 +556,110 @@ function signOut() {
     customerAuth.signOut();
   } else if (state.admin) {
     adminAuth.signOut();
+  }
+}
+
+function stopWebCamera() {
+  if (webCameraFrame) cancelAnimationFrame(webCameraFrame);
+  webCameraFrame = 0;
+  webCameraReading = false;
+  for (const track of webCameraStream?.getTracks?.() ?? []) track.stop();
+  webCameraStream = null;
+  if (webCameraVideo) webCameraVideo.srcObject = null;
+  webCameraVideo = null;
+}
+
+function closeWebScanner() {
+  webScanGeneration += 1;
+  stopWebCamera();
+  state.webScan = null;
+  draw();
+}
+
+async function readWebCameraFrame(generation) {
+  if (generation !== webScanGeneration || !state.webScan || !webCameraVideo || !webCameraStream || webCameraReading)
+    return;
+  if (webCameraVideo.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
+    webCameraFrame = requestAnimationFrame(() => readWebCameraFrame(generation));
+    return;
+  }
+  webCameraReading = true;
+  try {
+    const [code] = await state.webScan.detector.detect(webCameraVideo);
+    if (code?.rawValue) {
+      const id = boardIdFromLabel(code.rawValue, site.home);
+      if (id === null) throw new Error('That QR code is not a Cranium board label.');
+      const { board } = await api.pairingTarget(id);
+      if (generation !== webScanGeneration || !state.webScan) return;
+      stopWebCamera();
+      state.webScan = null;
+      go({ view: 'device', id: board.id });
+      return;
+    }
+  } catch (error) {
+    // A failed match (including a board not owned by this account) stops the scan and says why.
+    if (generation !== webScanGeneration || !state.webScan) return;
+    if (error instanceof Error) {
+      stopWebCamera();
+      state.webScan = { status: 'error', problem: error.message || 'This board could not be opened.' };
+      draw();
+      return;
+    }
+  } finally {
+    webCameraReading = false;
+  }
+  if (generation === webScanGeneration && state.webScan && webCameraStream) {
+    webCameraFrame = requestAnimationFrame(() => readWebCameraFrame(generation));
+  }
+}
+
+async function scanWebLabel() {
+  const generation = ++webScanGeneration;
+  stopWebCamera();
+  state.webScan = { status: 'starting', problem: null, detector: null };
+  draw();
+  if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+    state.webScan = { status: 'error', problem: 'Camera access needs a secure connection and browser permission.' };
+    draw();
+    return;
+  }
+  if (typeof window.BarcodeDetector !== 'function') {
+    state.webScan = {
+      status: 'error',
+      problem: 'QR scanning is not supported by this browser. Use the iPhone app instead.',
+    };
+    draw();
+    return;
+  }
+  try {
+    const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: { facingMode: { ideal: 'environment' } },
+    });
+    if (generation !== webScanGeneration || !state.webScan) {
+      for (const track of stream.getTracks()) track.stop();
+      return;
+    }
+    webCameraStream = stream;
+    state.webScan = { status: 'scanning', problem: null, detector };
+    draw();
+    if (webCameraVideo) {
+      webCameraVideo.srcObject = webCameraStream;
+      await webCameraVideo.play();
+      webCameraFrame = requestAnimationFrame(() => readWebCameraFrame(generation));
+    }
+  } catch (error) {
+    if (generation !== webScanGeneration || !state.webScan) return;
+    stopWebCamera();
+    state.webScan = {
+      status: 'error',
+      problem:
+        error?.name === 'NotAllowedError'
+          ? 'Allow camera access in your browser, then try again.'
+          : 'The camera could not be opened. Check that it is connected and not in use by another app.',
+    };
+    draw();
   }
 }
 
@@ -924,6 +1037,13 @@ function context() {
       claim: claimActions,
       preferences: preferenceActions,
       pairing: pairingActions,
+      scanWeb: {
+        open: scanWebLabel,
+        close: closeWebScanner,
+        attach: (video) => {
+          webCameraVideo = video;
+        },
+      },
       ...appActions,
     },
     now: Date.now(),
@@ -985,12 +1105,7 @@ function takeKept(journalText, prefsText) {
     prefs = null;
   }
   mixes.range = RANGES.some(([value]) => value === prefs?.range) ? prefs.range : 'all';
-  mixes.source =
-    prefs?.source === 'demo' || prefs?.source === 'journal'
-      ? prefs.source
-      : mixes.journal.sessions.length > 0
-        ? 'journal'
-        : 'demo';
+  mixes.source = prefs?.source === 'demo' || prefs?.source === 'journal' ? prefs.source : 'journal';
 }
 
 /** The journal of whoever is signed in, read once for each person. */
@@ -1085,7 +1200,7 @@ function mixesContext() {
   followOwner();
   const now = Date.now();
   if (mixes.demo === null) mixes.demo = demoJournal(now);
-  // The board's own sessions when it has sent any; else the demo or the imported journal, marked as such.
+  // The board's own sessions when it has sent any; else the demo only when the person chose it, or their journal.
   const sent = state.customer ? (state.sessions.value?.sessions ?? []) : [];
   const fromBoard = sent.length > 0;
   const all = fromBoard ? sent : mixes.source === 'journal' ? mixes.journal.sessions : mixes.demo.sessions;
