@@ -10,6 +10,7 @@ The scripts are grouped by what they are for:
 | `release/` | `github-release.sh`, `verify-github-release.sh`, `notes.sh`, `release-lib.sh` | Publishing a GitHub Release and checking one (`release-lib.sh` is shared by both) |
 | `console/` | `open-console.sh` | Signing in to AWS and opening the console |
 | `ci/` | `local-ci.sh`, `heavy.sh`, `scan-tracked-files.sh`, `check-west-workspace.sh` | `local-ci.sh` runs the workflows' checks on your computer and sets the `local-ci` status (GitHub Actions is off: docs/ci.md, "Local CI"); `heavy.sh` runs a heavy job when it has its turn and the memory; the other two are checks CI runs, also by hand |
+| `pi/` | `demo-pi.sh` | Around a Pi OS update and plays demonstration: readies the Pi for an update deployed from the console, follows it, and turns the play link, collector and Mixxx on and off |
 | `docs/` | `render-diagrams.sh` | Redrawing the README's diagrams: each page in `pics/src/` becomes a PNG in `pics/`, at twice its size, through Chrome |
 
 Each script finds the repository from its own place, so it runs from any folder.
@@ -25,6 +26,7 @@ Each script finds the repository from its own place, so it runs from any folder.
 | `flash-netcore.sh` | The one USB step: puts the Bluetooth controller on a board's network core |
 | `ota.sh` | Installs an image from `binaries/` on the board over the air, and follows it to the end. With an API token it needs no AWS credentials; with no USB, it follows through the cloud |
 | `open-console.sh` | Signs in to AWS and opens the console |
+| `demo-pi.sh` | For a Pi OS update and plays demo, beside the console: `status` (Pi, board, what runs), `ready` (stops the play link, which holds the READY line an update needs, and waits for a clean update check), `watch` (follows an update), `plays-on`/`plays-off`, `board` (its STATUS over USB). The demo's steps are at its top |
 | `github-release.sh` | Publishes a signed image as a GitHub Release, for whoever holds the signing key; `--notes` adds the firmware commits since the last `v*` tag |
 | `notes.sh` | `notes.sh <from> <to> console\|firmware\|apps\|all` writes Markdown release notes from the commits between two refs, grouped by area (cloud/, firmware/, apps/, other), with the CHANGELOG versions in the range, without merge commits or the revisions in `.git-blame-ignore-revs`. It only reads git. Its test is `scripts/tests/notes-test.sh` |
 
