@@ -88,7 +88,8 @@ export const CUSTOMER_CHANNEL = 'cranium.customer.session';
 
 // Routes. The site has exactly these; anything else in the address bar is the home page.
 
-export const MIX_TABS = Object.freeze(['history', 'sessions', 'transitions', 'library', 'listening', 'moments']);
+// Keep the pre-History route names for links saved by earlier versions. History is the canonical new page.
+export const MIX_TABS = Object.freeze(['sessions', 'transitions', 'library', 'listening', 'moments']);
 
 // The mixes' words that the phone apps' Classic screens share (CustomerText.kt, CustomerWords.swift).
 export const MIXES_EYEBROW = 'Your mixes, remembered';
@@ -149,14 +150,15 @@ export function parseRoute(hash) {
   const [, view, item] = match;
   if (item === undefined) return VIEWS.includes(view) ? { view } : null;
   if (view === 'devices' && BOARD_ID.test(item)) return { view: 'device', id: item };
-  if (view === 'mixes' && MIX_TABS.includes(item)) return { view: 'mixes', tab: item };
+  if (view === 'mixes' && (item === 'history' || MIX_TABS.includes(item))) return { view: 'mixes', tab: item };
   if (view === 'sessions' && SESSION_ID.test(item)) return { view: 'session', id: item };
   return null;
 }
 
 export function routeHash(route) {
   if (route?.view === 'device' && BOARD_ID.test(route.id ?? '')) return `#/devices/${route.id}`;
-  if (route?.view === 'mixes' && MIX_TABS.includes(route.tab)) return `#/mixes/${route.tab}`;
+  if (route?.view === 'mixes' && (route.tab === 'history' || MIX_TABS.includes(route.tab)))
+    return `#/mixes/${route.tab}`;
   if (route?.view === 'session' && SESSION_ID.test(route.id ?? '')) return `#/sessions/${route.id}`;
   if (route?.view === 'landing') return '#/';
   return VIEWS.includes(route?.view) ? `#/${route.view}` : '#/';

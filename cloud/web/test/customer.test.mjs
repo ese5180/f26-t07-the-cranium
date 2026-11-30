@@ -442,6 +442,7 @@ test('routes: the pages of the site, a board by its assignment id, and nothing e
   assert.deepEqual(site.parseRoute('#/'), { view: 'landing' });
   assert.deepEqual(site.parseRoute('#/overview'), { view: 'overview' });
   assert.deepEqual(site.parseRoute('#/devices/0123456789abcdef'), { view: 'device', id: '0123456789abcdef' });
+  assert.deepEqual(site.parseRoute('#/mixes/history'), { view: 'mixes', tab: 'history' });
   assert.deepEqual(site.parseRoute('#/mixes/library'), { view: 'mixes', tab: 'library' });
   for (const hash of [
     '#/devices/cranium-0123456789abcdef',
