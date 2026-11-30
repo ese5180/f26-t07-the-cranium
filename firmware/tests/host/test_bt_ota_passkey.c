@@ -129,8 +129,10 @@ static void test_the_boards_own_passkey_is_used_and_never_shown(void)
 	CHECK(strstr(fake.console, "pairing with the board's own passkey: it is never shown here") != NULL);
 	CHECK(strstr(fake.console, "284913") == NULL);
 	CHECK(atomic_get(&passkey_to_say) == 0);
-	/* Online, and still not in the shadow, where a passkey the host draws would go. */
-	CHECK(!pairing_reported);
+	/* Online: the window's name is reported, but its stored passkey is never sent. */
+	CHECK(pairing_reported);
+	CHECK(strstr(fake.last_shadow, "Cranium-3F9C") != NULL);
+	CHECK(strstr(fake.last_shadow, "\"passkey\":null") != NULL);
 	CHECK(strstr(fake.last_shadow, "284913") == NULL);
 
 	connection_callbacks.security_changed(&phone, BT_SECURITY_L4, BT_SECURITY_ERR_SUCCESS);
