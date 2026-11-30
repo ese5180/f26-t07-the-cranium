@@ -135,17 +135,35 @@ function cleanMoment(raw) {
   };
 }
 
+/**
+ * The nine tracks of the demo and of the sample file the site had before console 2.31.23, each as a hash
+ * (FNV-1a, 32 bits) of its title and artist, so that no file here holds a made-up name. A journal can
+ * still hold an import of them, which nobody played: a session made of nothing else is left out, and so
+ * is a moment between two of them.
+ */
+const OLD_MADE_UP = new Set([
+  0xfa1dc0cf, 0x7d6518de, 0xa6beeb03, 0x6a617e55, 0x27239991, 0x8e6cd07c, 0xac33d47e, 0x82babc50, 0xe407ca9b,
+]);
+
+function wasMadeUp(track) {
+  let hash = 0x811c9dc5;
+  for (const byte of new TextEncoder().encode(`${track?.title ?? ''}\u0000${track?.artist ?? ''}`.toLowerCase())) {
+    hash = Math.imul(hash ^ byte, 0x01000193) >>> 0;
+  }
+  return OLD_MADE_UP.has(hash);
+}
+
 /** A journal as kept in the browser or in a backup: its sessions newest first, and its moments. */
 export function cleanJournal(raw) {
   const sessions = new Map();
   for (const item of Array.isArray(raw?.sessions) ? raw.sessions : []) {
     const session = cleanSession(item, 'journal');
-    if (session) sessions.set(session.id, session);
+    if (session && !session.tracks.every(wasMadeUp)) sessions.set(session.id, session);
   }
   const moments = new Map();
   for (const item of Array.isArray(raw?.moments) ? raw.moments : []) {
     const moment = cleanMoment(item);
-    if (moment) moments.set(moment.id, moment);
+    if (moment && !(wasMadeUp(moment.from) && wasMadeUp(moment.to))) moments.set(moment.id, moment);
   }
   return {
     sessions: newestFirst([...sessions.values()]).slice(0, LIMITS.sessions),

@@ -7,6 +7,13 @@ everything, the middle only for something big, never the first (docs/versions.md
 have been 1.11.0. The first paragraph of an entry is what the console shows under "What's new". Versions before 1.9.1
 were given later, from the history; each names its commit.
 
+## 2.31.24
+
+A journal that still held an import of the earlier versions' sample file or demo no longer shows it: a session made only of those made-up tracks is left out, and so is a saved moment between two of them. A session with any track of the person's own is kept whole.
+
+Follow-up to 2.31.23 (#448): `cleanJournal` in `customer-mixes.js` matches the nine old tracks by a hash of title and
+artist, so no made-up name is in the shipped files. Tests: `cloud/web/test/mixes.test.mjs`.
+
 ## 2.31.23
 
 The customer site no longer has a demo: the made-up sessions, the Explore demo switch, the Demo tags and the sample

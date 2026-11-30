@@ -101,6 +101,65 @@ test('the figures and the ranges are worked out from the sessions given, and fro
   assert.equal(inRange(SETS, 'all', NOW).length, 3);
 });
 
+test('an import of the old sample or demo is left out of a journal: its session, and a moment between two of its tracks', () => {
+  const track = (title, artist, start) => ({ title, artist, deck: 'A', start, end: start + 200, bpm: 122, key: '8A' });
+  const journal = cleanJournal({
+    sessions: [
+      // The sample file of earlier versions, as somebody imported it: made-up tracks and nothing else.
+      {
+        title: 'My first session',
+        startedAt: '2026-11-01T20:00:00Z',
+        tracks: [track('Copper Light', 'Hollis Vane', 0), track('Low Tide Radio', 'Marigold Hours', 180)],
+      },
+      // A set with one track of the person's own is theirs, and is kept whole.
+      {
+        title: 'Real night',
+        startedAt: '2026-11-02T20:00:00Z',
+        tracks: [track('Copper Light', 'Hollis Vane', 0), track('Strobe', 'deadmau5', 180)],
+      },
+    ],
+    moments: [
+      {
+        id: 'm1',
+        from: { title: 'Copper Light', artist: 'Hollis Vane' },
+        to: { title: 'Amber Line', artist: 'Noor Calder' },
+        session: 'My first session',
+        overlap: 20,
+        note: '',
+        savedAt: '2026-11-01T20:10:00Z',
+      },
+      {
+        id: 'm2',
+        from: { title: 'Strobe', artist: 'deadmau5' },
+        to: { title: 'Copper Light', artist: 'Hollis Vane' },
+        session: 'Real night',
+        overlap: 20,
+        note: '',
+        savedAt: '2026-11-02T20:10:00Z',
+      },
+    ],
+  });
+  assert.deepEqual(
+    journal.sessions.map((session) => session.title),
+    ['Real night']
+  );
+  assert.deepEqual(
+    journal.moments.map((moment) => moment.id),
+    ['m2']
+  );
+  // Capitals do not bring it back, and a different artist is somebody's own track.
+  const again = cleanJournal({
+    sessions: [
+      { title: 'Shouted', startedAt: '2026-11-03T20:00:00Z', tracks: [track('COPPER LIGHT', 'HOLLIS VANE', 0)] },
+      { title: 'A cover', startedAt: '2026-11-04T20:00:00Z', tracks: [track('Copper Light', 'Someone Else', 0)] },
+    ],
+  });
+  assert.deepEqual(
+    again.sessions.map((session) => session.title),
+    ['A cover']
+  );
+});
+
 test('a moment kept from the demo of earlier versions is left out, of the kept journal and of a backup', () => {
   const [pair] = transitionsOf(SETS);
   const mine = momentOf(pair, 'Filter on B', NOW);
