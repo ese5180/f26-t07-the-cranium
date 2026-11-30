@@ -152,6 +152,29 @@ class Fetch(CardTest):
         self.assertEqual(self.fetch(), "handled already (confirmed)")
         self.assertEqual(self.reboots, 1)
 
+    def test_the_same_file_offered_again_after_a_rollback_is_taken(self):
+        # 1.1.0 confirmed; then the Pi goes back to 1.0.0 (a rollback), the board restarts and numbers
+        # its offers from 1 again, and 1.1.0 is deployed again: the same file under the same key.
+        self.offer()
+        key = None
+        self.assertEqual(self.fetch(), "applied: restarting into the trial")
+        key = self.state["trial"]["key"]
+        self.restart_into("b", tryboot=True)
+        self.assertEqual(self.confirm(True), "confirmed")
+        self.assertEqual(self.fetch(), "trial confirmed")
+        self.assertEqual(self.state["handled"][key], "confirmed")
+        self.assertEqual(self.fetch(), "handled already (confirmed)")   # still on 1.1.0: nothing to do
+        # The rollback, as a signed downgrade leaves it: slot A, 1.0.0, kept.
+        self.slot_versions["a"] = "1.0.0"
+        state = self.card.load_state()
+        state["last"] = {"version": "1.0.0", "slot": "a", "result": "confirmed"}
+        self.card.save_state(state)
+        self.restart_into("a", tryboot=False)
+        self.board_card = self.path("board-card-2.img")
+        self.offer()
+        self.assertEqual(self.fetch(), "applied: restarting into the trial")
+        self.assertEqual(self.reboots, 2)
+
     def test_the_trial_record_is_saved_before_the_file_is_dropped(self):
         self.offer()
         with mock.patch.object(cf.os, "unlink", side_effect=KeyboardInterrupt):

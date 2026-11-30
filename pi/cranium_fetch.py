@@ -356,9 +356,12 @@ class Fetch:
             return {NONE: "nothing offered", DOWNLOADING: "the board is still downloading",
                     HELD: "nothing offered (a file is held)"}.get(info["state"], f"state {info['state']}")
         key = offer_key(info)
-        if key in self.s["handled"]:
-            return f"handled already ({self.s['handled'][key]})"
         state, active = self.card.load_state(), self.card.active()
+        if key in self.s["handled"]:
+            if not self.handled_since_undone(info, key, state):
+                return f"handled already ({self.s['handled'][key]})"
+            del self.s["handled"][key]               # a new offer of the same file: take it again
+            self.s.save()
         if ota.trial_undecided(self.card, state, active):
             return "a trial is undecided: the offer waits"
         g, version = info["generation"], info["version"]
@@ -444,6 +447,18 @@ class Fetch:
         self.send_result(code, t["generation"], t["version"], reason, t["key"])
         self.say_status()
         return f"trial {WORDS[code]}" + (f": {reason}" if reason else "")
+
+    def handled_since_undone(self, info, key, state):
+        """True when a confirmed offer's key is back and the Pi has since gone back to the version that
+        file starts from (a rollback): a new offer of the same file. The board numbers its offers from 1
+        again after it restarts, so a file deployed again then has the key it had the first time."""
+        if self.s["handled"][key] != "confirmed" or not info["from"]:
+            return False
+        try:
+            running = ota.newest_known(self.card, state)
+        except ota.UpdateError:
+            return False
+        return running == info["from"] and running != info["version"]
 
     @staticmethod
     def not_for_me(info, running):
