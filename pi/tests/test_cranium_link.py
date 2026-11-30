@@ -10,6 +10,7 @@ import collections
 import os
 import sys
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import cranium_link as cl  # noqa: E402
@@ -157,6 +158,95 @@ class SpiLockTest(unittest.TestCase):
         self.protected_regular()
         with cl.SpiLock(self.path):
             self.assertTrue(os.path.exists(self.path))
+
+
+class FakeGpiod:
+    """gpiod as the kernel has it: one holder per line; a second request_lines is refused with EBUSY."""
+
+    def __init__(self):
+        import types
+        self.held, self.high, self.requests = None, True, 0
+        fake = self
+
+        class Request:
+            def __init__(self, owner):
+                self.owner = owner
+
+            def get_value(self, line):
+                return "active" if fake.high else "inactive"
+
+            def release(self):
+                assert fake.held is self, "released a line it did not hold"
+                fake.held = None
+
+        def request_lines(chip, consumer, config):
+            if fake.held is not None:
+                raise OSError(16, "Device or resource busy")
+            fake.requests += 1
+            fake.held = Request(consumer)
+            return fake.held
+
+        self.module = types.SimpleNamespace(request_lines=request_lines, LineSettings=lambda **kw: kw)
+        self.line = types.SimpleNamespace(
+            Bias=types.SimpleNamespace(PULL_DOWN="pull-down"),
+            Direction=types.SimpleNamespace(INPUT="input"),
+            Value=types.SimpleNamespace(ACTIVE="active"))
+
+    def ready(self):
+        with mock.patch.dict(sys.modules, {"gpiod": self.module, "gpiod.line": self.line}):
+            return cl.GpiodReady("/dev/gpiochip0", 25)
+
+
+class ReadyWithTheLockTest(unittest.TestCase):
+    """cranium-link and cranium-update fetch both use READY (GPIO 25). Only one program can hold a line,
+    so each holds it only while it holds the SPI lock: plays go out and updates come in, both at once."""
+
+    def setUp(self):
+        import tempfile
+        self.dir = tempfile.TemporaryDirectory()
+        self.path = os.path.join(self.dir.name, "cranium-spi.lock")
+        self.gpio = FakeGpiod()
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def test_the_line_is_held_only_with_the_lock(self):
+        link, fetch = self.gpio.ready(), self.gpio.ready()
+        for _ in range(3):                       # they take turns, as the two programs do
+            for ready in (link, fetch):
+                with cl.SpiLock(self.path, ready):
+                    self.assertTrue(ready.is_high())
+                self.assertIsNone(self.gpio.held)
+        self.assertEqual((link.busy, fetch.busy), (0, 0))
+
+    def test_without_the_lock_the_line_reads_low(self):
+        ready = self.gpio.ready()
+        self.assertFalse(ready.is_high())
+        self.assertIsNone(self.gpio.held)
+
+    def test_a_line_an_older_fetch_holds_reads_low_and_the_message_waits(self):
+        # An older Pi OS release's fetch holds READY for its whole run, lock or not.
+        older_fetch = self.gpio.module.request_lines("/dev/gpiochip0", "cranium-update", {})
+        board = FakeBoard()
+        ready = self.gpio.ready()
+        link = cl.Link(board, ready, session=7, sleep=lambda s: None, clock=iter(range(10**6)).__next__,
+                       lock=cl.SpiLock(self.path, ready))
+        self.assertFalse(link.send('{"t":"np"}'))      # no crash: not ready, the message waits
+        self.assertGreater(ready.busy, 0)
+        older_fetch.release()                          # fetch is done
+        self.assertTrue(link.send('{"t":"np"}'))
+        self.assertEqual(board.delivered, ['{"t":"np"}'])
+        self.assertIsNone(self.gpio.held)
+
+    def test_a_nested_hold_keeps_the_line_until_the_outer_one_ends(self):
+        ready = self.gpio.ready()
+        lock = cl.SpiLock(self.path, ready)
+        with lock:
+            with lock:
+                self.assertTrue(ready.is_high())
+            self.assertTrue(ready.is_high())
+        self.assertIsNone(self.gpio.held)
+        self.assertEqual(self.gpio.requests, 1)
 
 
 if __name__ == "__main__":

@@ -4,9 +4,16 @@
 #  - adds a per-user copy of Mixxx's menu entry that starts Mixxx through bin/cranium-mixxx, so
 #    Mixxx started from the desktop menu flushes its log too. Mixxx's own entry is left as it is;
 #    deleting ~/.local/share/applications/org.mixxx.Mixxx.desktop undoes this.
+#  - starts the collector and the link to the board as this user's services (cranium-collect,
+#    cranium-link), now and at every login, so plays reach the console again on their own after a Pi OS
+#    update restarts the Pi. They live in ~/.config/systemd/user, on the data partition, which updates
+#    leave alone. --no-services leaves them out; `systemctl --user disable --now cranium-link
+#    cranium-collect` undoes them.
 # It does not change mixxx.cfg: the mapping is chosen in Mixxx's preferences (pi/README.md).
 set -euo pipefail
 . "$(dirname "$(readlink -f "$0")")/cranium-env"
+services=1
+[ "${1:-}" != --no-services ] || services=
 
 system_entry=/usr/share/applications/org.mixxx.Mixxx.desktop
 apps="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
@@ -39,4 +46,39 @@ if [ -f "$system_entry" ]; then
     echo "menu entry: $apps/org.mixxx.Mixxx.desktop starts $launcher"
 else
     echo "no $system_entry: start Mixxx with $launcher"
+fi
+
+# The collector and the link as user services. Restart=always: the link waits out a board that is away
+# (its messages are kept), and both come back if they stop. Started at login: the Pi logs its user in on
+# its own (lightdm autologin), so after an update's restart too. The launcher check above covers the
+# path: a unit file takes it as it is, too.
+if [ -n "$services" ]; then
+    units="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+    mkdir -p "$units"
+    write_unit() {  # name what
+        cat > "$units/$1.service" <<UNIT
+# Written by $CRANIUM_PI/bin/cranium-install; running it again rewrites this file.
+[Unit]
+Description=Cranium: $2
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=$CRANIUM_PI/bin/$1
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target
+UNIT
+    }
+    write_unit cranium-collect "Mixxx's metrics and plays to the messages file"
+    write_unit cranium-link "the collector's messages to the nRF7002 DK over SPI"
+    if systemctl --user daemon-reload 2> /dev/null; then
+        systemctl --user enable --quiet cranium-collect cranium-link
+        systemctl --user restart cranium-collect cranium-link
+        echo "services: cranium-collect and cranium-link running, and started at every login" \
+             "(journalctl --user -u cranium-link shows the link)"
+    else
+        echo "services: written to $units; no user systemd here, so not started"
+    fi
 fi

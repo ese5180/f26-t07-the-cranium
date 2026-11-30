@@ -501,7 +501,7 @@ def main(argv=None):
     bus_no, dev_no = (int(x) for x in args.spi.split("."))
     bus = cl.SpidevBus(bus_no, dev_no, args.hz)
     ready = cl.NoReady() if args.no_ready else cl.GpiodReady(args.gpiochip, args.ready_gpio)
-    client = Client(spi_transfer(bus, ready, ready_timeout=FETCH_READY_TIMEOUT), lock=cl.SpiLock(args.lock))
+    client = Client(spi_transfer(bus, ready, ready_timeout=FETCH_READY_TIMEOUT), lock=cl.SpiLock(args.lock, ready))
     reboot = (lambda: print("# --no-reboot: restart later with: reboot '0 tryboot'")) if args.no_reboot else None
     try:
         print(f"cranium-update fetch: {Fetch(client, card, conf, state, reboot=reboot).run()}")

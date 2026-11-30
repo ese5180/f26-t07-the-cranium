@@ -16,7 +16,7 @@ instructions are also in [`cranium-mix/`](cranium-mix/README.md).
 | `cranium_mixxxdb.py` | Mixxx's play-history queries, shared by the collector and the dashboard. |
 | `bin/cranium-mixxx` | Starts Mixxx with the arguments the metrics need. |
 | `bin/cranium-collect` | Runs the collector with the settings of `cranium.conf`. |
-| `bin/cranium-install` | Copies the mapping into Mixxx's folder, and makes the desktop menu start Mixxx through `cranium-mixxx`. |
+| `bin/cranium-install` | Copies the mapping into Mixxx's folder, makes the desktop menu start Mixxx through `cranium-mixxx`, and runs the collector and the link as this user's services, started at every login (`--no-services` leaves them out). |
 | `cranium_link.py`, `bin/cranium-link` | Step 2: sends each new message to the nRF7002 DK over SPI. Wiring and frames: [`docs/pi-link.md`](../docs/pi-link.md). |
 | `cranium.conf.default` | The settings. Change them in `~/.config/cranium/cranium.conf`, which is never in git. |
 
@@ -67,9 +67,13 @@ yourself instead of using the preferences.
 Mixxx hides Midi Through unless `[Controller] midi_through_enabled 1` is set (the **Show MIDI Through
 Port** box on the same page) or it runs with `--developer`. If the setting is missing, `cranium-mixxx` adds `--developer`.
 
-Then, in a second terminal:
+`cranium-install` also starts the collector and the link as this user's services (`cranium-collect`,
+`cranium-link`), now and at every login, so they come back on their own after a Pi OS update restarts the Pi
+(`--no-services` leaves them out). To watch the collector by hand instead, stop its service first, or every
+message is written twice:
 
 ```bash
+systemctl --user stop cranium-collect
 ~/cranium/pi/bin/cranium-collect --heartbeat 2
 ```
 
@@ -125,12 +129,10 @@ Checked against cranium-mix `0cd82db` (2026-11-20), from its source; not yet on 
 
 ## Sending to the board
 
-With the board wired as in [`docs/pi-link.md`](../docs/pi-link.md) and SPI on (`dtparam=spi=on`), run this in a
-third terminal:
-
-```bash
-~/cranium/pi/bin/cranium-link
-```
+With the board wired as in [`docs/pi-link.md`](../docs/pi-link.md) and SPI on (`dtparam=spi=on`), the
+`cranium-link` service sends the messages (by hand: `systemctl --user stop cranium-link`, then
+`~/cranium/pi/bin/cranium-link`). It shares the board's READY line with the Pi's update check, so plays and
+Pi OS updates run at the same time ([`docs/pi-link.md`](../docs/pi-link.md), step 7).
 
 It sends each new message from `messages.jsonl` to the board, and the board prints it on its serial console as
 `[PI] {...}`. While the board doesn't answer, messages wait and are sent in order once it does.

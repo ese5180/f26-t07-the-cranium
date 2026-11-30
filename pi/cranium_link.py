@@ -100,24 +100,50 @@ class SpidevBus:
 
 
 class GpiodReady:
-    """The board's READY pin, an input with a pull-down: low while the board is away."""
+    """The board's READY pin, an input with a pull-down: low while the board is away.
+
+    Only one program can hold a GPIO line, and cranium-link and cranium-update fetch both need this one.
+    So it is held only while the SPI lock is (SpiLock claims and releases it): claim() asks for the line,
+    release() gives it back. A line another program holds (an older fetch, from a Pi OS release before
+    this, holds it for its whole run) reads as low: the board is not ready for us, and messages wait."""
 
     def __init__(self, chip="/dev/gpiochip0", line=25):
         import gpiod
         from gpiod.line import Bias, Direction, Value
-        self.line, self.active = line, Value.ACTIVE
-        self.request = gpiod.request_lines(chip, consumer="cranium-link", config={
-            line: gpiod.LineSettings(direction=Direction.INPUT, bias=Bias.PULL_DOWN)})
+        self.chip, self.line, self.active, self.gpiod = chip, line, Value.ACTIVE, gpiod
+        self.settings = {line: gpiod.LineSettings(direction=Direction.INPUT, bias=Bias.PULL_DOWN)}
+        self.request = None
+        self.busy = 0                    # claims refused because another program held the line
+
+    def claim(self):
+        if self.request is None:
+            try:
+                self.request = self.gpiod.request_lines(self.chip, consumer="cranium-link", config=self.settings)
+            except OSError:
+                self.busy += 1           # EBUSY: another program has READY; is_high() says no
+
+    def release(self):
+        if self.request is not None:
+            request, self.request = self.request, None
+            request.release()
 
     def is_high(self):
+        if self.request is None:
+            return False                 # not claimed (no SpiLock held), or another program has it
         return self.request.get_value(self.line) == self.active
 
     def close(self):
-        self.request.release()
+        self.release()
 
 
 class NoReady:
     """No READY wire: every transfer is tried at once."""
+
+    def claim(self):
+        pass
+
+    def release(self):
+        pass
 
     def is_high(self):
         return True
@@ -129,15 +155,22 @@ class NoReady:
 class SpiLock:
     """One program at a time on the spidev (cranium-link, and cranium-update fetch): a request and the
     transfer that brings its answer must not have another's transfer between them. A flock on a file
-    in /run/lock, which anyone may open; the lock goes with the process."""
+    in /run/lock, which anyone may open; the lock goes with the process.
 
-    def __init__(self, path="/run/lock/cranium-spi.lock"):
-        self.path, self.fd = path, None
+    With ready (a GpiodReady), the READY line is claimed once the lock is taken and given back before it
+    is let go: the line goes with the lock, so the other program finds it free."""
+
+    def __init__(self, path="/run/lock/cranium-spi.lock", ready=None):
+        self.path, self.fd, self.ready, self.depth = path, None, ready, 0
 
     def __enter__(self):
-        if self.fd is None:
-            self.fd = self._open()
-        fcntl.flock(self.fd, fcntl.LOCK_EX)
+        if self.depth == 0:
+            if self.fd is None:
+                self.fd = self._open()
+            fcntl.flock(self.fd, fcntl.LOCK_EX)
+            if self.ready is not None:
+                self.ready.claim()
+        self.depth += 1
         return self
 
     def _open(self):
@@ -159,7 +192,13 @@ class SpiLock:
         return fd
 
     def __exit__(self, *exc):
-        fcntl.flock(self.fd, fcntl.LOCK_UN)
+        self.depth -= 1
+        if self.depth == 0:
+            try:
+                if self.ready is not None:
+                    self.ready.release()
+            finally:
+                fcntl.flock(self.fd, fcntl.LOCK_UN)
 
 
 class NoLock:
@@ -350,7 +389,7 @@ def main(argv=None):
     bus_no, dev_no = (int(x) for x in args.spi.split("."))
     bus = SpidevBus(bus_no, dev_no, args.hz)
     ready = NoReady() if args.no_ready else GpiodReady(args.gpiochip, args.ready_gpio)
-    link = Link(bus, ready, lock=SpiLock(args.lock))
+    link = Link(bus, ready, lock=SpiLock(args.lock, ready))
     try:
         if args.status:
             got = link.check()

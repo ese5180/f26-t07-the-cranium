@@ -150,8 +150,12 @@ With the DK's USB plugged into the Pi instead, the bench runs on the Pi itself, 
 
 ### 7. Send live data from Mixxx
 
-On the Pi, start Mixxx from its desktop menu (`cranium-install` made the menu start it the right way), then in two
-terminals on the Pi:
+On the Pi, start Mixxx from its desktop menu (`cranium-install` made the menu start it the right way). The
+collector and the link already run: `cranium-install` made them this user's services (`cranium-collect`,
+`cranium-link`), started at every login, so they come back on their own after a Pi OS update restarts the Pi.
+`systemctl --user status cranium-link` and `journalctl --user -u cranium-link` show the link. To run them by hand
+instead (a 2-second heartbeat, say), stop the services first: `systemctl --user stop cranium-link cranium-collect`,
+then in two terminals:
 
 ```bash
 ~/cranium/pi/bin/cranium-collect --heartbeat 2
@@ -160,6 +164,13 @@ terminals on the Pi:
 ```bash
 ~/cranium/pi/bin/cranium-link
 ```
+
+**Plays and Pi OS updates at once.** The link and the Pi's update check (`cranium-update fetch`, every minute)
+both use READY, GPIO25, and only one program can hold a GPIO line. Each holds it only while it holds the SPI lock
+(`/run/lock/cranium-spi.lock`), so both run together: plays keep going out while an update is offered and read.
+A Pi OS release made before this change (1.8.0 and older) holds READY for its whole update check; the link then
+reads READY as low for that second or two, and its messages wait and go out after. (Before, the link held
+READY for as long as it ran, and every update check failed with "Device or resource busy".)
 
 In the board's console (step 4), a `[PI] {"t":"hb",...}` line arrives every 2 seconds, and a `[PI] {"t":"np",...}`
 line when a new track becomes the main track. `STATUS|pi` shows:
