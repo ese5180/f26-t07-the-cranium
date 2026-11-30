@@ -68,6 +68,8 @@ import {
 import { PI_HEADER_SIZE, piUnderWay, readPiHeader, takesPiImage } from './core.js';
 // Raspberry Pi OS updates: board compatibility and per-device deployment choices.
 import { PI_OS_SOURCE_DEFAULT_MAX, piOsRefusal, piOsSourcesFit } from './core.js';
+// A Pi OS update file: its manifest and signature read before anything is sent, and its SHA-256.
+import { fileSha256, readPiOsHead } from './core.js';
 import {
   accountView,
   activityView,
@@ -177,6 +179,8 @@ const state = {
   // Raspberry Pi OS updates: GET /api/pi-os, and source images being sent from this tab.
   piOs: resource(),
   piOsUpload: { stage: 'idle', version: '', boot: null, root: null, notes: '', sent: 0, error: null, update: null },
+  // A ready-made update file (pi/cranium_ota.py make), described, sent to S3 and checked: POST /api/pi-os.
+  piOsFile: { stage: 'idle', file: null, head: null, sha256: null, notes: '', sent: 0, error: null, update: null },
   // The map, commands and alerts (docs/fleet.md): each board's last positions, by thing; the last
   // command sent to each board from this tab and what became of it; the caller's own e-mail alerts.
   positions: new Map(),
@@ -657,7 +661,8 @@ const pages = {
       dialogOpen() ||
       uploadInHand(state.upload.stage) ||
       PI_SENDING.has(state.piUpload.stage) ||
-      PI_SENDING.has(state.piOsUpload.stage),
+      PI_SENDING.has(state.piOsUpload.stage) ||
+      PI_SENDING.has(state.piOsFile.stage),
   },
   deployments: {
     title: 'Deployments',
@@ -2712,6 +2717,81 @@ function setPiOsNotes(text) {
   state.piOsUpload.notes = String(text ?? '').slice(0, 500);
 }
 
+// A ready-made Pi OS update file (pi/cranium_ota.py make): its manifest and signature are read here, the console
+// checks them (and the signature, when it has the Pi OS key) before it stores anything, the file goes from this tab
+// straight to S3, and the console checks what arrived. The same as scripts/console/upload-pi-os-update.sh.
+
+async function choosePiOsFile(file) {
+  const upload = state.piOsFile;
+  if (!state.me.canWrite || PI_SENDING.has(upload.stage)) return;
+  Object.assign(upload, { stage: 'idle', file: null, head: null, sha256: null, error: null, update: null, sent: 0 });
+  if (!file) {
+    draw();
+    return;
+  }
+  upload.stage = 'reading';
+  draw();
+  try {
+    const most = state.piOs.value?.maxUpdateSize ?? null;
+    if (most !== null && file.size > most) {
+      throw piFileProblem(`This file is larger than the console takes (${most} bytes): send a delta.`);
+    }
+    let head;
+    try {
+      head = readPiOsHead(new Uint8Array(await file.slice(0, 8192).arrayBuffer()));
+    } catch (error) {
+      throw piFileProblem(error.message);
+    }
+    const sha256 = await fileSha256(file);
+    Object.assign(upload, { stage: 'idle', file, head, sha256 });
+  } catch (error) {
+    Object.assign(upload, { stage: 'failed', error: asProblem(error) });
+  }
+  draw();
+}
+
+function setPiOsFileNotes(text) {
+  state.piOsFile.notes = String(text ?? '').slice(0, 500);
+}
+
+async function uploadPiOsFile() {
+  const upload = state.piOsFile;
+  if (!state.me.canWrite || !upload.file || !upload.head || PI_SENDING.has(upload.stage)) return;
+  upload.error = null;
+  upload.update = null;
+  try {
+    upload.stage = 'describing';
+    draw();
+    const described = await api.describePiOs({
+      manifest: upload.head.manifest,
+      signature: upload.head.signature,
+      size: upload.file.size,
+      sha256: upload.sha256,
+      notes: upload.notes.trim(),
+    });
+    upload.stage = 'sending';
+    upload.sent = 0;
+    draw();
+    let shown = 0;
+    await api.sendPiPackage(described.upload, upload.file, (sent) => {
+      upload.sent = sent;
+      if (Math.floor(sent * 100) !== shown) {
+        shown = Math.floor(sent * 100);
+        draw();
+      }
+    });
+    upload.stage = 'verifying';
+    draw();
+    upload.update = await api.verifyPiOs(upload.head.version);
+    upload.stage = 'done';
+    notify(`Pi OS ${upload.head.version} is checked and can be deployed.`);
+  } catch (error) {
+    upload.stage = 'failed';
+    upload.error = asProblem(error);
+  }
+  await load(state.piOs, api.piOs);
+}
+
 async function uploadPiOs() {
   const upload = state.piOsUpload;
   if (
@@ -3221,6 +3301,9 @@ const actions = {
   uploadPi,
   openPiDeploy,
   // Raspberry Pi OS updates.
+  choosePiOsFile,
+  setPiOsFileNotes,
+  uploadPiOsFile,
   choosePiOsSource,
   setPiOsVersion,
   setPiOsNotes,

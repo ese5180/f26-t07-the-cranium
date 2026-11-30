@@ -1534,6 +1534,61 @@ export const PI_OS_REASON_WORDS = Object.freeze({
   sd_io: 'the SD card failed',
 });
 
+/**
+ * "Pi OS 1.3.0" for a Pi OS deployment's id (pi-os-1-3-0-20261130T052725Z-446d, buildPiOsJobId() in the API's
+ * lib/pi-os.mjs), or null. A Pi OS version is only digits and dots, so the dashes read back unambiguously. For
+ * update history, whose versions are the board's firmware and know nothing of the Pi's.
+ */
+export function piOsJobLabel(id) {
+  const match = typeof id === 'string' ? /^pi-os-((?:\d+-){0,15}\d+)-\d{8}T\d{6}Z-[0-9a-f]{4}$/.exec(id) : null;
+  return match ? `Pi OS ${match[1].replaceAll('-', '.')}` : null;
+}
+
+/** The Pi has read the whole file, and nothing has come since: it is writing its spare slot. */
+function piOsPiWriting(row) {
+  return (
+    row.status === 'IN_PROGRESS' &&
+    row.step === 'fetched' &&
+    row.read !== null &&
+    row.total !== null &&
+    row.total > 0 &&
+    row.read >= row.total
+  );
+}
+
+// The stages of one board's Pi OS update, as the job reports let the console tell them apart.
+export const PI_OS_STAGES = Object.freeze([
+  'Board has it',
+  'Offered to the Pi',
+  'Pi reading',
+  'Pi writing its slot',
+  'On trial',
+  'Kept',
+]);
+
+/**
+ * Where one board is in PI_OS_STAGES: { at, failed, percent }. `at` is the stage reached (-1 before the board
+ * took it); `failed` marks that stage as where it stopped; `percent` is how much of the file the Pi has read, while
+ * it reads. A streaming board (firmware 1.20.1) goes from the job straight to "Offered".
+ */
+export function piOsStage(row) {
+  if (!row) return { at: -1, failed: false, percent: null };
+  const ended = row.status === 'FAILED' || row.status === 'REJECTED' || row.status === 'TIMED_OUT';
+  if (row.status === 'SUCCEEDED') return { at: 5, failed: false, percent: null };
+  if (row.status === 'QUEUED') return { at: -1, failed: false, percent: null };
+  let at = 0;
+  if (row.step === 'offered') at = 1;
+  else if (row.step === 'fetched') at = piOsPiWriting(row) ? 3 : 2;
+  else if (row.step === 'applied') at = 4;
+  else if (row.step === 'result') at = row.reason === 'rolled_back' ? 4 : 2;
+  else if (ended && row.reason === 'rolled_back') at = 4;
+  const percent =
+    at === 2 && row.read !== null && row.total !== null && row.total > 0
+      ? Math.min(100, Math.floor((row.read / row.total) * 100))
+      : null;
+  return { at, failed: ended || row.status === 'CANCELED', percent };
+}
+
 /** Where one board is with a Pi OS deployment, in words. */
 export function piOsProgressWords(row) {
   if (!row) return '';
@@ -1545,9 +1600,15 @@ export function piOsProgressWords(row) {
   if (row.status === 'IN_PROGRESS') {
     const step = PI_OS_STEP_WORDS[row.step] ?? 'Started';
     if (row.step === 'download' && row.progress !== null) return `${step} (${row.progress} %)`;
+    if (piOsPiWriting(row)) {
+      // The longest, quietest part: the board hears nothing new until the Pi restarts on trial.
+      return `Its Pi has all ${fileSize(row.total)} and is writing its spare slot (about 15 min), then restarts on trial`;
+    }
     if (row.step === 'fetched' && row.read !== null && row.total !== null && row.total > 0) {
       return `${step}: ${fileSize(row.read)} of ${fileSize(row.total)}`;
     }
+    if (row.step === 'offered') return `${step}: it asks the board about once a minute`;
+    if (row.step === 'applied') return `${step}, waiting for its health check`;
     return step;
   }
   if (row.status === 'QUEUED') return 'Waiting for the board';
@@ -1622,7 +1683,8 @@ export function readPiOsDeployment(raw) {
   const item = record(raw);
   const id = text(item.id, 64);
   if (!/^pi-os-[0-9A-Za-z_-]{1,57}$/.test(id)) return null;
-  const counts = record(item.counts);
+  // Missing counts or executions read as none, so one odd deployment cannot hide every other one.
+  const counts = item.counts === undefined ? {} : record(item.counts);
   return {
     id,
     version: isPiOsVersion(item.version) ? item.version : '',
@@ -1637,7 +1699,7 @@ export function readPiOsDeployment(raw) {
         whole(counts[name], 0, 1000) ?? 0,
       ])
     ),
-    executions: list(item.executions)
+    executions: (item.executions === undefined ? [] : list(item.executions))
       .map(readPiOsExecution)
       .filter((row) => row !== null),
   };

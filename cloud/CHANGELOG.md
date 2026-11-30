@@ -9,12 +9,23 @@ were given later, from the history; each names its commit.
 
 ## 2.31.17
 
-The Firmware page lists a Pi OS update uploaded as one .update file again, with its Deploy button. Such an update has no packages built by the console, and the page took the missing list for a broken reply: "Could not load the Pi OS updates", and every Pi OS update hidden with it.
+Pi OS updates on the Firmware page work for a ready-made .update file again: the page lists them with their Deploy button (it read their missing package list as a broken reply and hid every update), and takes the file itself. Each board of a Pi OS deployment shows its stage, from offered to kept, with a meter while its Pi reads the file. A board's page says which Pi OS its Pi runs, and its update history names Pi OS deployments.
 
-`readPiOsUpdate()` in `core.js` reads a missing `variants` as none (the API's `presentPiOsUpdate()` leaves it out for an
-uploaded file); one that is there and not a list is still a broken reply. Test: `cloud/web/test/pi-os.test.mjs`, with
-the API's own answer for such an update. Also `scripts/console/upload-pi-os-update.sh`, which uploads a `.update` file
-with an API token and, with `--deploy <thing>`, deploys it to one board.
+- **The list.** `readPiOsUpdate()` in `core.js` reads a missing `variants` as none: the API's
+  `presentPiOsUpdate()` leaves it out for an uploaded file, and one such update made the whole reply unreadable
+  ("Could not load the Pi OS updates"). `readPiOsDeployment()` reads a missing `counts` or `executions` as none too.
+- **The file.** "Pi OS update file (.update, from pi/cranium_ota.py make)" above the images form: read in the tab
+  (`readPiOsHead()`, `fileSha256()`), described (`POST /api/pi-os`), sent straight to S3 and checked
+  (`uploadPiOsFile()` in `app.js`, as `8a52ffde` had it). `scripts/console/upload-pi-os-update.sh` does the same
+  with an API token and, with `--deploy <thing>`, deploys it to one board.
+- **Progress.** `piOsStage()` and `PI_OS_STAGES` in `core.js`: board has it, offered, Pi reading (with a meter),
+  Pi writing its slot, on trial, kept, or where it failed; and when the board was last heard from. Once the Pi has
+  read the whole file, the words say it is writing its spare slot, about 15 minutes, since the board hears nothing
+  more until the trial.
+- **The board.** `piFact()` puts `piOsWords()` first ("Pi OS 1.3.0, slot a"); a streaming board's empty card is left
+  out. Update history labels a Pi OS deployment by its job id (`piOsJobLabel()`), not "Unknown version".
+
+Tests: `cloud/web/test/pi-os.test.mjs`, with the API's own answer for an uploaded update.
 
 ## 2.31.16
 

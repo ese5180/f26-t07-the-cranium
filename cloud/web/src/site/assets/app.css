@@ -13778,6 +13778,63 @@ button.back {
   margin-top: 4px;
 }
 
+/* One board's Pi OS update as stages (views.js, piOsStages): reached, under way, where it stopped, still to come. */
+.pi-boards .pi-board .pi-stages-wrap,
+.pi-boards .pi-board > .row-note {
+  grid-column: 2;
+  min-width: 0;
+}
+
+.pi-stages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pi-stage {
+  font-size: var(--type-label);
+  line-height: 1.3;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  color: var(--line-mark);
+}
+
+.pi-stage.is-done {
+  color: var(--good);
+  background: var(--good-soft);
+  border-color: transparent;
+}
+
+.pi-stage.is-now {
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+
+.pi-stage.is-failed {
+  color: var(--bad);
+  background: var(--bad-soft);
+  border-color: var(--bad);
+  font-weight: 600;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pi-stage.is-now {
+    animation: pi-stage-pulse 2s ease-in-out infinite;
+  }
+}
+
+@keyframes pi-stage-pulse {
+  50% {
+    border-color: var(--border);
+  }
+}
+
 .device-pi {
   margin: 4px 0 0;
 }

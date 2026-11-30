@@ -89,7 +89,16 @@ import { takesGolden } from './core.js';
 // Raspberry Pi images (console 2.30.0): boards with a Pi, the packages, their deployments.
 import { PI_CARD_WORDS, piCardWords, piEstimateWords, piProgressWords, piUnderWay, takesPiImage } from './core.js';
 // Raspberry Pi OS updates: what a board's Pi runs, which boards take an update, the progress in words.
-import { PI_OS_SOURCE_DEFAULT_MAX, piOsProgressWords, piOsRefusal, piOsSourcesFit, piOsWords } from './core.js';
+import {
+  PI_OS_SOURCE_DEFAULT_MAX,
+  PI_OS_STAGES,
+  piOsJobLabel,
+  piOsProgressWords,
+  piOsRefusal,
+  piOsSourcesFit,
+  piOsStage,
+  piOsWords,
+} from './core.js';
 // Search and filters of the long lists (docs/search-filters.md).
 import {
   ACTIVITY_KINDS,
@@ -3372,7 +3381,11 @@ function updateRow(update, ctx, { withBoard = false } = {}) {
     h(
       'div',
       { class: 'row-main' },
-      linkTo(href, { class: `mono row-title ${href ? 'cover-link' : ''}`.trim() }, update.to ?? 'Unknown version'),
+      linkTo(
+        href,
+        { class: `mono row-title ${href ? 'cover-link' : ''}`.trim() },
+        update.to ?? piOsJobLabel(update.deployment) ?? 'Unknown version'
+      ),
       h(
         'span',
         { class: 'row-note dotted' },
@@ -3516,7 +3529,11 @@ function updatesCard(ctx, devices) {
             'p',
             { class: 'ui-card-note card-note calm-note', key: 'last' },
             'Last update: ',
-            linkTo(deviceHref(since.thing), { class: 'mono' }, since.to ?? 'Unknown version'),
+            linkTo(
+              deviceHref(since.thing),
+              { class: 'mono' },
+              since.to ?? piOsJobLabel(since.deployment) ?? 'Unknown version'
+            ),
             ' ',
             badge(sinceOutcome.tone, sinceOutcome.icon, sinceOutcome.label),
             ' ',
@@ -3951,15 +3968,24 @@ function deviceFacts(device, ctx, { offer = openOffer(device, ctx), withScale = 
   ]);
 }
 
-/** A board's Raspberry Pi: the state of the SD card that holds the Pi's image, and which image. */
+/**
+ * A board's Raspberry Pi: what the Pi runs, as its last status said (Pi OS version and slot), then the SD card that
+ * holds the Pi's image, and which image. A streaming build (firmware 1.20.1) has no card and reports it empty: the
+ * card is left out then, since what the Pi runs is what matters.
+ */
 export function piFact(pi) {
+  const os = pi.os ? piOsWords(pi.os) : null;
+  const card = !(os && pi.card === 'empty' && !pi.version);
   return h(
     'span',
     { class: 'pi-fact' },
-    PI_CARD_WORDS[pi.card] ?? pi.card,
-    pi.version ? [', ', mono(pi.version)] : null,
-    pi.generation > 0 ? h('span', { class: 'quiet' }, ` (generation ${pi.generation})`) : null,
-    pi.card === 'updating' && pi.total > 0 ? factNote(`${pi.done} of ${plural(pi.total, 'block')} written`) : null
+    os,
+    os && card ? '; ' : null,
+    card ? (PI_CARD_WORDS[pi.card] ?? pi.card) : null,
+    card && pi.version ? [', ', mono(pi.version)] : null,
+    card && pi.generation > 0 ? h('span', { class: 'quiet' }, ` (generation ${pi.generation})`) : null,
+    pi.card === 'updating' && pi.total > 0 ? factNote(`${pi.done} of ${plural(pi.total, 'block')} written`) : null,
+    pi.os?.result === 'applied' ? factNote('Its Pi is on trial with a new Pi OS update') : null
   );
 }
 
@@ -5694,6 +5720,134 @@ const PI_OS_UPLOAD_STEPS = Object.freeze({
   building: 'Starting the signed package build',
 });
 
+/**
+ * One board's Pi OS update as a row of stages (core.js, PI_OS_STAGES): the ones reached, the one under way (with
+ * a meter while the Pi reads the file), and where it stopped if it failed.
+ */
+function piOsStages(row) {
+  const { at, failed, percent } = piOsStage(row);
+  return h(
+    'div',
+    { class: 'pi-stages-wrap' },
+    h(
+      'ol',
+      { class: 'pi-stages', 'aria-label': `Stages of the update on ${row.thing}` },
+      PI_OS_STAGES.map((label, i) => {
+        let state = 'is-later';
+        if (i < at || (i === at && at === PI_OS_STAGES.length - 1)) state = 'is-done';
+        else if (i === at) state = failed ? 'is-failed' : 'is-now';
+        return h(
+          'li',
+          { key: label, class: `pi-stage ${state}`, 'aria-current': state === 'is-now' ? 'step' : null },
+          label
+        );
+      })
+    ),
+    percent !== null ? meter(percent, `Read by the Pi on ${row.thing}`) : null
+  );
+}
+
+const PI_OS_FILE_IDLE = Object.freeze({ stage: 'idle', file: null, head: null, notes: '', sent: 0, error: null });
+
+const PI_OS_FILE_STEPS = Object.freeze({
+  reading: 'Reading the file',
+  describing: 'Checking the manifest',
+  sending: 'Sending the file to S3',
+  verifying: 'Checking what arrived',
+});
+
+/**
+ * A ready-made update file (pi/cranium_ota.py make): a delta of a few kilobytes, or a full image, signed with the
+ * Pi OS key. Read here first, then described, sent straight to S3 and checked (app.js, uploadPiOsFile()).
+ */
+function piOsFilePanel(ctx) {
+  const { state, actions } = ctx;
+  // The images panel below says where to send from in an app whose policy cannot reach the bucket.
+  if (!state.me.canWrite || (state.app && !state.app.piUpload)) return null;
+  const upload = state.piOsFile ?? PI_OS_FILE_IDLE;
+  const busy = Object.hasOwn(PI_OS_FILE_STEPS, upload.stage);
+  const head = upload.head;
+  return card(
+    { key: 'pi-os-file', className: 'pi-upload' },
+    h(
+      'form',
+      {
+        class: 'pi-upload-form',
+        onSubmit: (event) => {
+          event.preventDefault();
+          if (!busy && head) actions.uploadPiOsFile();
+        },
+      },
+      h(
+        'label',
+        { class: 'field' },
+        h('span', { class: 'field-label' }, 'Pi OS update file (.update, from pi/cranium_ota.py make)'),
+        h('input', {
+          id: 'pi-os-file',
+          type: 'file',
+          class: 'input',
+          accept: '.update,application/x-tar,application/octet-stream',
+          disabled: busy,
+          onChange: (event) => actions.choosePiOsFile(event.target.files?.[0] ?? null),
+        })
+      ),
+      head && upload.file
+        ? h(
+            'p',
+            { class: 'row-note dotted', key: 'pi-os-file-head' },
+            h('span', null, 'Pi OS ', mono(head.version)),
+            h('span', null, head.from ? ['Delta from ', mono(head.from)] : 'Full image'),
+            h('span', null, fileSize(upload.file.size))
+          )
+        : null,
+      h(
+        'label',
+        { class: 'field' },
+        h('span', { class: 'field-label' }, 'Note (optional)'),
+        h('input', {
+          id: 'pi-os-file-note',
+          type: 'text',
+          class: 'input',
+          maxlength: '500',
+          value: upload.notes,
+          disabled: busy,
+          onInput: (event) => actions.setPiOsFileNotes(event.target.value),
+        })
+      ),
+      busy
+        ? h(
+            'div',
+            { class: 'pi-upload-progress', role: 'status' },
+            h(
+              'p',
+              null,
+              PI_OS_FILE_STEPS[upload.stage],
+              upload.stage === 'sending' ? ` (${Math.floor(upload.sent * 100)} %)` : '…'
+            ),
+            upload.stage === 'sending' ? meter(Math.floor(upload.sent * 100), 'Sent to S3') : null
+          )
+        : null,
+      upload.stage === 'done' && upload.update
+        ? h(
+            'p',
+            { class: 'row-note', role: 'status' },
+            icon('check-circle', 'is-small'),
+            ' Pi OS ',
+            mono(upload.update.version),
+            ' is checked and listed below. Deploy it from there.'
+          )
+        : null,
+      upload.error ? failure('The update was not taken.', upload.error, null, actions.signIn) : null,
+      h(
+        'button',
+        { type: 'submit', class: 'ui-btn btn is-primary', disabled: busy || !head },
+        icon('upload'),
+        busy ? 'Working…' : 'Upload and check'
+      )
+    )
+  );
+}
+
 function piOsUploadPanel(ctx) {
   const { state, actions } = ctx;
   if (!state.me.canWrite) return null;
@@ -5959,6 +6113,10 @@ function piOsDeploymentRow(deployment, ctx) {
                   h('span', { class: 'pi-board-words' }, piOsProgressWords(row)),
                   row.status === 'IN_PROGRESS' && row.step === 'download' && row.progress !== null
                     ? meter(row.progress, `Downloaded by ${row.thing}`)
+                    : null,
+                  piOsStages(row),
+                  row.lastUpdatedAt
+                    ? h('span', { class: 'row-note' }, 'Last heard from the board ', when(row.lastUpdatedAt, now))
                     : null
                 )
               )
@@ -6026,6 +6184,7 @@ export function piOsSection(ctx) {
         : `${plural(told.length, 'board')} report${told.length === 1 ? 's' : ''} what its Pi runs.`
     ),
     loadProblem(state.piOs, 'the Pi OS updates', ctx),
+    piOsFilePanel(ctx),
     piOsUploadPanel(ctx),
     updates,
     deployments.length > 0 ? h('h3', { class: 'section-title', key: 'pi-os-deploy-title' }, 'Pi OS deployments') : null,
