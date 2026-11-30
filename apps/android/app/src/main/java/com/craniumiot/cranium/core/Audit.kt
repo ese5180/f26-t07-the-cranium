@@ -565,6 +565,7 @@ object AuditText {
         "invalid_claim" to "That claim code is invalid, expired or already used",
         "claim_exists" to "A claim is already prepared for this board",
         "too_many_claim_attempts" to "Too many claim attempts. Wait before trying again",
+        "pi_os_built_release" to "This Pi OS release is built by the console; check its build instead",
         "invalid_account" to "Not a valid account ID",
         "invalid_tier" to "Not a tier: viewer or release manager",
         "unknown_account" to "There is no account with that ID",
