@@ -98,6 +98,7 @@ struct SearchScreen: View {
 /// Recent searches while the field is empty; results grouped by kind while it is not.
 struct SearchResults: View {
     @EnvironmentObject private var app: AppModel
+    @EnvironmentObject private var customer: CustomerModel
     @Environment(\.theme) private var theme
     @ObservedObject var model: SearchModel
     @State private var confirmSignOut = false
@@ -134,7 +135,7 @@ struct SearchResults: View {
             }
         }
         .confirmationDialog("Sign out?", isPresented: $confirmSignOut, titleVisibility: .visible) {
-            Button("Sign out", role: .destructive) { Task { await app.signOut() } }
+            Button("Sign out", role: .destructive) { Task { await customer.signOutEverything(admin: app) } }
         }
     }
 
