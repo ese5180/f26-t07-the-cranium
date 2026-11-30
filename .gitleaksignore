@@ -1,0 +1,18 @@
+# Audited false positives in the immutable imported upstream Mixxx snapshot.
+# Stanton: keylock control bindings to LED callbacks. Numark: inKey/outKey
+# beatloop control names. These are MIDI/audio controls, not credentials.
+# Scope is exact path/rule/line fingerprints with no commit id, so they still
+# match after a rebase merge gives the import a new commit id; all other
+# source and full-history secret scanning remain enabled.
+pi/cranium-mix/cranium-nauticmixxx-engine/res/controllers/Numark-Mixtrack-Platinum-scripts.js:generic-api-key:780
+pi/cranium-mix/cranium-nauticmixxx-engine/res/controllers/Numark-Mixtrack-Platinum-scripts.js:generic-api-key:781
+pi/cranium-mix/cranium-nauticmixxx-engine/res/controllers/Numark-Mixtrack-Platinum-scripts.js:generic-api-key:784
+pi/cranium-mix/cranium-nauticmixxx-engine/res/controllers/Numark-Mixtrack-Platinum-scripts.js:generic-api-key:785
+pi/cranium-mix/cranium-nauticmixxx-engine/res/controllers/Numark-Mixtrack-Platinum-scripts.js:generic-api-key:788
+pi/cranium-mix/cranium-nauticmixxx-engine/res/controllers/Numark-Mixtrack-Platinum-scripts.js:generic-api-key:789
+pi/cranium-mix/cranium-nauticmixxx-engine/res/controllers/Numark-Mixtrack-Platinum-scripts.js:generic-api-key:792
+pi/cranium-mix/cranium-nauticmixxx-engine/res/controllers/Numark-Mixtrack-Platinum-scripts.js:generic-api-key:793
+pi/cranium-mix/cranium-nauticmixxx-engine/res/controllers/Stanton-SCS1d-scripts.js:generic-api-key:933
+pi/cranium-mix/cranium-nauticmixxx-engine/res/controllers/Stanton-SCS1d-scripts.js:generic-api-key:939
+pi/cranium-mix/cranium-nauticmixxx-engine/res/controllers/Stanton-SCS3d-scripts.js:generic-api-key:197
+pi/cranium-mix/cranium-nauticmixxx-engine/res/controllers/Stanton-SCS3d-scripts.js:generic-api-key:200

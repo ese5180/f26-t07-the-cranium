@@ -597,7 +597,9 @@ job_lint() {
   step "Workflows (actionlint $(actionlint -version | head -n 1), lint.yml pins $pinned)"
   actionlint
   step "Shell scripts (shellcheck $(shellcheck --version | sed -n 's/^version: //p'), warnings and errors)"
-  git ls-files -z '*.sh' ':!firmware/tests/hil/build_image.sh' | xargs -0 shellcheck -S warning -f gcc
+  # Like lint.yml: the imported Mixxx engine and the CRANIUM Mix overlay's packaging scripts keep their
+  # upstream form and are left out; the CRANIUM scripts (cranium/, tools/) stay in.
+  git ls-files -z '*.sh' ':!firmware/tests/hil/build_image.sh' ':!pi/cranium-mix/cranium-nauticmixxx-engine/**' ':!pi/cranium-mix/cranium-nauticmixxx/scripts/**' ':!pi/cranium-mix/cranium-nauticmixxx/skins/**' | xargs -0 shellcheck -S warning -f gcc
   step "Release notes script (scripts/tests/notes-test.sh)"
   scripts/tests/notes-test.sh
   step "Firmware builds' note when not on prod (scripts/tests/prod-note-test.sh)"

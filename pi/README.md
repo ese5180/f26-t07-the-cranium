@@ -5,6 +5,8 @@ from Mixxx 2.5.6, on a Pi 4 with Debian 12 Bookworm, arm64): see [With CRANIUM M
 folder was first written and tested against the team's earlier fork ([dbosket/mixxx](https://github.com/dbosket/mixxx),
 branch `cranium`, 2.7.0-alpha, Pi 5, trixie). It turns what Mixxx is doing into the JSON messages that the later
 steps send to the nRF5340.
+Its full source (the Bookworm, 800 x 480 touchscreen variant), controller mappings and build
+instructions are also in [`cranium-mix/`](cranium-mix/README.md).
 
 | File | What it is |
 | --- | --- |

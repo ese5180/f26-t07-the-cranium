@@ -62,7 +62,13 @@ jobs:
       - name: Shell scripts (shellcheck, warnings and errors)
         # build_image.sh is a zsh script, which shellcheck does not read.
         run: |
-          git ls-files -z '*.sh' ':!firmware/tests/hil/build_image.sh' | xargs -0 shellcheck -S warning -f gcc
+          # The imported Mixxx engine and the overlay's packaging scripts keep their upstream
+          # form and are left out; the CRANIUM scripts (cranium/, tools/) stay in. The app's
+          # controller and package checks run in cranium-mix.yml. Secret scans remain global.
+          git ls-files -z '*.sh' ':!firmware/tests/hil/build_image.sh' \
+            ':!pi/cranium-mix/cranium-nauticmixxx-engine/**' \
+            ':!pi/cranium-mix/cranium-nauticmixxx/scripts/**' \
+            ':!pi/cranium-mix/cranium-nauticmixxx/skins/**' | xargs -0 shellcheck -S warning -f gcc
 
       - name: Release notes script (scripts/tests/notes-test.sh)
         run: scripts/tests/notes-test.sh
