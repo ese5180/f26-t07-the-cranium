@@ -1401,6 +1401,13 @@ export function isPiOsVersion(text) {
   return typeof text === 'string' && PI_OS_VERSION.test(text);
 }
 
+/** A Pi OS update's key: its version, or a downgrade's "<version>-from-<from>" (handlers/pi-os.mjs). */
+export function isPiOsKey(value) {
+  if (isPiOsVersion(value)) return true;
+  const parts = typeof value === 'string' ? /^(.+)-from-(.+)$/.exec(value) : null;
+  return parts !== null && value.length <= 70 && isPiOsVersion(parts[1]) && isPiOsVersion(parts[2]);
+}
+
 /** Whether a is newer than b, as the Pi compares versions: whole numbers between dots. */
 export function piOsNewer(a, b) {
   if (!isPiOsVersion(a) || !isPiOsVersion(b)) return false;
@@ -1508,6 +1515,12 @@ export function piOsRefusal(device, update) {
   if (!takesPiImage(device)) return 'Needs firmware 1.20.0 or later built with --pi, and a card';
   const os = device.pi.os;
   if (!os) return 'Its Pi has not said what it runs yet';
+  if (update.downgrade) {
+    // A way back: only for a Pi on exactly the release it starts from.
+    return os.version === update.from
+      ? null
+      : `Its Pi runs ${os.version ?? 'an unknown version'}; this way back starts from ${update.from}`;
+  }
   if (os.version !== null && !piOsNewer(update.version, os.version)) return `Its Pi runs ${os.version} already`;
   if (update.from !== null && os.version !== update.from) {
     return `Its Pi runs ${os.version ?? 'an unknown version'}; this delta starts from ${update.from}`;
@@ -1632,10 +1645,24 @@ function readPiOsUpdate(raw) {
       return { from: variant.from, size: variant.size, sha256: variant.sha256 };
     })
     .filter((variant) => variant !== null);
+  const from = isPiOsVersion(item.from) ? item.from : null;
+  const downgrade = item.downgrade === true && from !== null;
+  // Delta builds on demand (POST /api/pi-os/{version}/deltas): from -> building or failed.
+  // Missing on an uploaded file and on a release from before 2.31.19: read as none, never as a broken reply.
+  const deltaBuilds = Object.entries(
+    item.deltaBuilds === undefined || item.deltaBuilds === null ? {} : record(item.deltaBuilds)
+  )
+    .filter(([start, build]) => isPiOsVersion(start) && ['building', 'failed'].includes(record(build).status))
+    .map(([start, build]) => ({ from: start, status: build.status, failure: text(build.failure, 240) }));
   return {
     kind: 'pi_os',
     version: item.version,
-    from: isPiOsVersion(item.from) ? item.from : null,
+    key: isPiOsKey(item.key) ? item.key : downgrade ? `${item.version}-from-${from}` : item.version,
+    from,
+    downgrade,
+    golden: item.golden === true,
+    imagesHeld: item.imagesHeld === true,
+    deltaBuilds,
     status: ['uploading', 'building', 'active', 'failed', 'refused'].includes(item.status) ? item.status : 'refused',
     variants,
     buildProgress:
@@ -3843,12 +3870,12 @@ export function createApi({
       };
     },
     async verifyPiOs(version) {
-      const path = `/api/pi-os/${checked(isPiOsVersion, version)}/verify`;
+      const path = `/api/pi-os/${checked(isPiOsKey, version)}/verify`;
       return readPiOsUpdate(record(await post(path, {})).update);
     },
     /** A pi_os job, or one job per running Pi OS version when a fleet needs different deltas. */
     async deployPiOs({ version, things, note = '' }) {
-      const path = `/api/pi-os/${checked(isPiOsVersion, version)}/deploy`;
+      const path = `/api/pi-os/${checked(isPiOsKey, version)}/deploy`;
       const body = { things: things.map((thing) => checked(isThing, thing)), note };
       const reply = record(await post(path, body));
       const deployments = list(reply.deployments)
@@ -3856,6 +3883,38 @@ export function createApi({
         .filter((deployment) => deployment !== null);
       if (deployments.length > 1) return deployments;
       return deployments[0] ?? readPiOsDeployment(reply.deployment);
+    },
+    /** The release new Pis start from (pi/bin/cranium-flash-golden). */
+    async makePiOsGolden(version) {
+      const path = `/api/pi-os/${checked(isPiOsVersion, version)}/golden`;
+      return readPiOsUpdate(record(await post(path, {})).update);
+    },
+    /** Hour-long download links to a release's boot and root images, with their sizes and SHA-256. */
+    async piOsImages(version) {
+      const reply = record(await get(`/api/pi-os/${checked(isPiOsVersion, version)}/images`));
+      const image = (raw) => {
+        const value = record(raw);
+        if (typeof value.url !== 'string' || !value.url.startsWith('https://'))
+          throw new ApiError(0, 'bad_response', 'The server gave no download link.');
+        return {
+          url: value.url,
+          size: whole(value.size, 1, Number.MAX_SAFE_INTEGER),
+          sha256: /^[0-9a-f]{64}$/.test(value.sha256 ?? '') ? value.sha256 : '',
+          expiresAt: instant(value.expiresAt),
+        };
+      };
+      return {
+        version: reply.version,
+        golden: reply.golden === true,
+        boot: image(reply.boot),
+        root: image(reply.root),
+      };
+    },
+    /** A delta from an older release made on demand: 'ready', 'building' or 'started'. */
+    async buildPiOsDelta(version, from) {
+      const path = `/api/pi-os/${checked(isPiOsVersion, version)}/deltas`;
+      const reply = record(await post(path, { from: checked(isPiOsVersion, from) }));
+      return { update: readPiOsUpdate(reply.update), delta: text(reply.delta, 16) };
     },
     async cancelPiOsDeployment(id, force = false) {
       const path = `/api/pi-os-deployments/${checked((value) => /^pi-os-[0-9A-Za-z_-]{1,57}$/.test(value), id)}/cancel`;

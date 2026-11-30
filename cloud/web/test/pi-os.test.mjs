@@ -456,3 +456,73 @@ test('a Pi OS deployment has its version in update history, and odd deployments 
   assert.deepEqual(read.executions, []);
   assert.equal(read.counts.succeeded, 0);
 });
+
+// --- golden, images, deltas on demand, and the way back ------------------------------------------------------
+
+const built = (version, changes = {}) =>
+  update({ version, from: null, size: null, sha256: '', variants: [], imagesHeld: true, ...changes });
+
+test('a release the console holds the images of: Make golden, its images, and a delta from an older one', () => {
+  const { box, calls } = page({
+    updates: [
+      built('1.8.0', {
+        variants: [{ from: null, size: 1, sha256: 'a'.repeat(64) }],
+        deltaBuilds: [{ from: '1.6.0', status: 'building', failure: '' }],
+      }),
+      built('1.6.0'),
+      built('1.5.0', { golden: true }),
+      update({ version: '1.4.0' }),
+    ],
+  });
+  const rows = all(box, 'li.pi-os-update');
+  assert.match(textOf(rows[0]), /Images held/);
+  assert.match(textOf(rows[0]), /Delta from 1\.6\.0: building/);
+  assert.match(textOf(rows[2]), /Golden/);
+  assert.equal(
+    all(rows[2], 'button').some((el) => textOf(el) === 'Make golden'),
+    false,
+    'golden already'
+  );
+  one(rows[0], 'button', 'Make golden').dispatchEvent({ type: 'click' });
+  one(rows[0], 'button', 'Images').dispatchEvent({ type: 'click' });
+  // From 1.5.0 only: 1.6.0's is building, and 1.4.0's images are not held.
+  const select = all(rows[0], 'select')[0];
+  assert.deepEqual(
+    all(select, 'option').map((el) => textOf(el)),
+    ['Delta from…', '1.5.0']
+  );
+  select.value = '1.5.0';
+  select.dispatchEvent({ type: 'change', target: select });
+  assert.deepEqual(
+    calls
+      .filter(([name]) => ['makePiOsGolden', 'openPiOsImages', 'buildPiOsDelta'].includes(name))
+      .map(([name, item, from]) => [name, item.version, from]),
+    [
+      ['makePiOsGolden', '1.8.0', undefined],
+      ['openPiOsImages', '1.8.0', undefined],
+      ['buildPiOsDelta', '1.8.0', '1.5.0'],
+    ]
+  );
+  // An uploaded file has no images: none of these.
+  assert.equal(
+    all(rows[3], 'button').some((el) => ['Make golden', 'Images'].includes(textOf(el))),
+    false
+  );
+});
+
+test('a way back is read by its key, and deploys only to a Pi on the release it starts from', () => {
+  const read = core.readPiOsUpdates({
+    updates: [{ ...update({ version: '1.5.0', from: '1.8.0' }), downgrade: true, key: '1.5.0-from-1.8.0' }],
+    deployments: [],
+  });
+  const back = read.updates[0];
+  assert.deepEqual([back.key, back.downgrade], ['1.5.0-from-1.8.0', true]);
+  assert.equal(core.piOsRefusal(board(A, '1.20.0+0', card(os('1.8.0'))), back), null);
+  assert.match(core.piOsRefusal(board(B, '1.20.0+0', card(os('1.6.0'))), back), /starts from 1\.8\.0/);
+  const { box, calls } = page({ updates: [back], devices: [board(A, '1.20.0+0', card(os('1.8.0')))] });
+  const row = all(box, 'li.pi-os-update')[0];
+  assert.match(textOf(row), /Way back from 1\.8\.0/);
+  assert.match(textOf(row), /Back to 1\.5\.0 from 1\.8\.0/);
+  one(row, 'button', 'Deploy').dispatchEvent({ type: 'click' });
+  assert.equal(calls.find(([name]) => name === 'openPiOsDeploy')[1].key, '1.5.0-from-1.8.0');
+});

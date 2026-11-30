@@ -93,6 +93,7 @@ import {
   PI_OS_SOURCE_DEFAULT_MAX,
   PI_OS_STAGES,
   piOsJobLabel,
+  piOsNewer,
   piOsProgressWords,
   piOsRefusal,
   piOsSourcesFit,
@@ -5991,7 +5992,7 @@ function piOsUpdateRow(update, ctx) {
   return h(
     'li',
     {
-      key: `pi-os:${update.version}`,
+      key: `pi-os:${update.key ?? update.version}`,
       class: `row release pi-os-update ${update.status === 'refused' ? 'is-revoked' : ''}`.trim(),
     },
     h(
@@ -6005,6 +6006,26 @@ function piOsUpdateRow(update, ctx) {
           { class: 'release-title' },
           mono(update.version, 'release-version'),
           badge('info', 'chip', 'Pi OS', 'A Raspberry Pi OS update, into the Pi’s spare slot'),
+          update.golden ? badge('good', 'shield', 'Golden', 'New Pis start from this release') : null,
+          update.downgrade
+            ? badge(
+                'warn',
+                'undo',
+                `Way back from ${update.from}`,
+                'A signed downgrade, for a Pi on exactly that release'
+              )
+            : null,
+          update.imagesHeld
+            ? badge('info', 'download', 'Images held', 'The console holds its boot and root images')
+            : null,
+          ...(update.deltaBuilds ?? []).map((build) =>
+            badge(
+              build.status === 'failed' ? 'bad' : 'warn',
+              build.status === 'failed' ? 'ban' : 'hourglass',
+              `Delta from ${build.from}: ${build.status === 'failed' ? 'failed' : 'building'}`,
+              build.failure || 'Made on demand by the builder'
+            )
+          ),
           update.status === 'uploading'
             ? badge('warn', 'hourglass', 'Images uploading', 'Both source images are needed before the builder starts')
             : null,
@@ -6042,9 +6063,11 @@ function piOsUpdateRow(update, ctx) {
             null,
             update.variants?.length
               ? `${update.variants.filter((variant) => variant.from !== null).length} deltas + full package`
-              : update.from
-                ? `Delta from ${update.from}`
-                : 'Full image'
+              : update.downgrade
+                ? `Back to ${update.version} from ${update.from}`
+                : update.from
+                  ? `Delta from ${update.from}`
+                  : 'Full image'
           ),
           update.size ? h('span', null, fileSize(update.size)) : null,
           h('span', null, 'Uploaded ', when(update.uploadedAt, now), ' by ', who(update.uploadedBy))
@@ -6054,21 +6077,56 @@ function piOsUpdateRow(update, ctx) {
           : null
       )
     ),
-    deployable
+    deployable ? piOsActions(update, ctx) : null
+  );
+}
+
+/** Deploy, and for a release the console holds the images of: Make golden, its images, a delta on demand. */
+function piOsActions(update, ctx) {
+  const held = update.imagesHeld && update.status === 'active' && Array.isArray(update.variants);
+  const button = (label, iconName, aria, onClick) =>
+    h('button', { type: 'button', class: 'ui-btn btn is-small', 'aria-label': aria, onClick }, icon(iconName), label);
+  // Older releases whose images the console holds, with no package from them yet: a delta can be made from each.
+  const starts = held
+    ? (ctx.state.piOs?.value?.updates ?? [])
+        .filter(
+          (other) =>
+            other.imagesHeld &&
+            piOsNewer(update.version, other.version) &&
+            !update.variants.some((variant) => variant.from === other.version) &&
+            !(update.deltaBuilds ?? []).some((build) => build.from === other.version && build.status === 'building')
+        )
+        .map((other) => other.version)
+    : [];
+  return h(
+    'div',
+    { class: 'release-actions' },
+    button('Deploy', 'send', `Deploy the Pi OS update ${update.key ?? update.version}`, () =>
+      ctx.actions.openPiOsDeploy(update)
+    ),
+    held && !update.golden && typeof ctx.actions.makePiOsGolden === 'function'
+      ? button('Make golden', 'shield', `Make Pi OS ${update.version} the golden release`, () =>
+          ctx.actions.makePiOsGolden(update)
+        )
+      : null,
+    held && typeof ctx.actions.openPiOsImages === 'function'
+      ? button('Images', 'download', `Download links to the images of Pi OS ${update.version}`, () =>
+          ctx.actions.openPiOsImages(update)
+        )
+      : null,
+    starts.length > 0 && typeof ctx.actions.buildPiOsDelta === 'function'
       ? h(
-          'div',
-          { class: 'release-actions' },
-          h(
-            'button',
-            {
-              type: 'button',
-              class: 'ui-btn btn is-small',
-              'aria-label': `Deploy the Pi OS update ${update.version}`,
-              onClick: () => ctx.actions.openPiOsDeploy(update),
+          'select',
+          {
+            class: 'input is-small',
+            'aria-label': `Make a delta to ${update.version} from`,
+            onChange: (event) => {
+              if (event.target.value) ctx.actions.buildPiOsDelta(update, event.target.value);
+              event.target.value = '';
             },
-            icon('send'),
-            'Deploy'
-          )
+          },
+          h('option', { value: '' }, 'Delta from…'),
+          starts.map((start) => h('option', { key: start, value: start }, start))
         )
       : null
   );
@@ -8594,6 +8652,41 @@ export function piOsDeployDialog(model) {
         model.sending ? 'Starting…' : `Deploy to ${plural(chosen.length, 'board')}`
       ),
     ],
+  });
+}
+
+/** A release's own images, for imaging a new Pi (pi/bin/cranium-flash-golden): links good for an hour. */
+export function piOsImagesDialog(model) {
+  const { update, images } = model;
+  const line = (name, image) =>
+    h(
+      'li',
+      { key: name, class: 'row' },
+      h(
+        'a',
+        { href: image.url, download: `cranium-os-${images.version}-${name}.img`, rel: 'noreferrer' },
+        `${name}.img`
+      ),
+      ' · ',
+      fileSize(image.size),
+      ' · SHA-256 ',
+      mono(image.sha256)
+    );
+  return dialogFrame({
+    title: ['Images of Pi OS ', mono(update.version)],
+    onClose: model.close,
+    body: [
+      h(
+        'p',
+        { class: 'dialog-lede', key: 'lede' },
+        'The release’s own boot and root partitions. ',
+        update.golden ? 'It is the golden release: new Pis start from it. ' : '',
+        'scripts/console/golden-images.py hands these links to pi/bin/cranium-flash-golden, which writes them onto a ',
+        'new Pi’s card and checks each SHA-256. The links work for an hour.'
+      ),
+      h('ul', { class: 'rows', key: 'links' }, line('boot', images.boot), line('root', images.root)),
+    ],
+    foot: [SPACER(), dialogButton({ key: 'close', onClick: model.close }, 'Close')],
   });
 }
 

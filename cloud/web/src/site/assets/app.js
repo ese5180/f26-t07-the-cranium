@@ -88,6 +88,7 @@ import {
   piCancelDialog,
   piDeployDialog,
   piOsDeployDialog,
+  piOsImagesDialog,
   overviewView,
   render,
   revokeDialog,
@@ -2844,6 +2845,49 @@ async function uploadPiOs() {
   await load(state.piOs, api.piOs);
 }
 
+/** Make a release the golden one: new Pis start from it (pi/bin/cranium-flash-golden). */
+async function makePiOsGolden(update) {
+  if (!state.me.canWrite || !update) return;
+  try {
+    await api.makePiOsGolden(update.version);
+    notify(`Pi OS ${update.version} is the golden release: new Pis are imaged with it, then step up by deltas.`);
+  } catch (error) {
+    notify(`Pi OS ${update.version} did not become golden: ${asProblem(error).message ?? 'try again'}`);
+  }
+  await load(state.piOs, api.piOs);
+}
+
+/** The download links to a release's images, in a dialog. */
+async function openPiOsImages(update) {
+  if (!state.me.canWrite || dialogOpen() || !update) return;
+  let images;
+  try {
+    images = await api.piOsImages(update.version);
+  } catch (error) {
+    notify(`No links to the images of Pi OS ${update.version}: ${asProblem(error).message ?? 'try again'}`);
+    return;
+  }
+  let self = null;
+  const model = { update, images, close: () => self.close() };
+  self = openDialog(() => piOsImagesDialog(model));
+}
+
+/** A delta from an older release made on demand by the builder. */
+async function buildPiOsDelta(update, from) {
+  if (!state.me.canWrite || !update) return;
+  try {
+    const { delta } = await api.buildPiOsDelta(update.version, from);
+    notify(
+      delta === 'ready'
+        ? `Pi OS ${update.version} has a package from ${from} already.`
+        : `The builder is making the delta from ${from} to ${update.version}; it shows on the release in a few minutes.`
+    );
+  } catch (error) {
+    notify(`No delta from ${from}: ${asProblem(error).message ?? 'try again'}`);
+  }
+  await load(state.piOs, api.piOs);
+}
+
 function openPiOsDeploy(update) {
   if (!state.me.canWrite || dialogOpen() || !update) return;
   let self = null;
@@ -2880,7 +2924,7 @@ function openPiOsDeploy(update) {
         const things = model.boards
           .filter((device) => model.chosen.has(device.thing) && able(device))
           .map((device) => device.thing);
-        await api.deployPiOs({ version: update.version, things, note: model.note.trim() });
+        await api.deployPiOs({ version: update.key ?? update.version, things, note: model.note.trim() });
         self.close(true);
         notify(
           `The Pi OS update ${update.version} goes to ${things.length === 1 ? '1 board' : `${things.length} boards`}. ` +
@@ -3309,6 +3353,9 @@ const actions = {
   setPiOsNotes,
   uploadPiOs,
   openPiOsDeploy,
+  makePiOsGolden,
+  openPiOsImages,
+  buildPiOsDelta,
   openPiOsCancel,
   openPiCancel,
   signIn: beginSignIn,
