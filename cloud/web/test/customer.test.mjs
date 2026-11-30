@@ -412,6 +412,10 @@ test("the Customers page's entries read as sentences: a customer by address, a b
     ['Called', 'Deck'],
   ]);
   assert.equal(core.describeAudit(given).thing, THING);
+  const selfClaim = entry('customer.assign_self', THING, 'ok', [email, ['proof', 'button_pairing_window']]);
+  assert.equal(core.auditSentence(selfClaim), `a@b claimed ${THING} for their account`);
+  assert.equal(core.describeAudit(selfClaim).thing, THING);
+  assert.ok(core.CHANGE_ACTIONS.includes('customer.assign_self'));
   assert.equal(
     core.auditSentence(entry('customer.unassign', THING, 'ok', [['customer', SUB]])),
     `a@b took ${THING} back from a customer`

@@ -1157,6 +1157,9 @@ public enum Words {
                                        icon: "send"),
         "customer.assign": AuditAction(done: "gave {} to a customer", tried: "tried to give {} to a customer",
                                        triedAlone: "tried to give a board to a customer", icon: "chip"),
+        "customer.assign_self": AuditAction(done: "claimed {} for their account",
+                                             tried: "tried to claim {} for their account",
+                                             triedAlone: "tried to claim a board for their account", icon: "chip"),
         "customer.claim_issue": AuditAction(done: "prepared a board claim for {} to a customer",
                                              doneAlone: "prepared a board claim",
                                              tried: "tried to prepare a board claim for {} for a customer",
@@ -1225,7 +1228,7 @@ public enum Words {
     ]
 
     /// The customer actions whose target is a board, and whose sentence ends with the customer.
-    static let customerBoard: Set<String> = ["customer.assign", "customer.claim_issue", "customer.unassign",
+    static let customerBoard: Set<String> = ["customer.assign", "customer.assign_self", "customer.claim_issue", "customer.unassign",
                                              "customer_action.claim", "customer_action.unclaim"]
 
     static let signedInOn = ["web": "signed in on the website", "phone": "signed in on the phone app"]
@@ -1457,6 +1460,8 @@ public enum Words {
         // The customer site's customers (the API's handlers/customers.mjs) and its own API.
         "customers_not_set_up": "This deployment has no customer pool",
         "customer_site_has_no_address": "The customer site has no address yet, so an invitation would lead nowhere",
+        "invalid_board_id": "The printed board label is not valid",
+        "pairing_window_closed": "Hold Button 1 for 5 seconds to open Bluetooth, then scan the QR code again",
         "invalid_customer": "Not a valid customer ID",
         "invalid_email": "Not an e-mail address",
         "unknown_customer": "There is no customer with that ID",

@@ -594,6 +594,7 @@ test('the template sends what no route claims to the web function, and opens not
 
   const guarded = routes.filter((text) => !text.includes('AuthorizationType: NONE'));
   assert.deepEqual(guarded.map(keyOf).sort(), [
+    'GET /api/c/staff/{proxy+}',
     'GET /api/c/{proxy+}',
     'GET /api/{proxy+}',
     'POST /api/c/{proxy+}',
@@ -602,15 +603,20 @@ test('the template sends what no route claims to the web function, and opens not
   ]);
   for (const text of guarded) {
     assert.ok(text.includes('AuthorizationType: JWT'), keyOf(text));
-    // The customer site's API is a function of its own, behind an authorizer of its own (docs/customer-site.md).
-    const customer = keyOf(text).includes(' /api/c/');
+    // Customer routes use their own function and authorizer. The staff-only customer read route uses that
+    // function but the staff pool's authorizer (docs/customer-site.md).
+    const routeKey = keyOf(text);
+    const customer = routeKey.includes(' /api/c/');
+    const staffCustomer = routeKey.includes(' /api/c/staff/');
     assert.ok(
       text.includes(customer ? 'integrations/${CustomerApiIntegration}' : 'integrations/${ApiIntegration}'),
-      keyOf(text)
+      routeKey
     );
     assert.ok(
-      text.includes(customer ? 'AuthorizerId: !Ref CustomerAuthorizer' : 'AuthorizerId: !Ref Authorizer'),
-      keyOf(text)
+      text.includes(
+        customer && !staffCustomer ? 'AuthorizerId: !Ref CustomerAuthorizer' : 'AuthorizerId: !Ref Authorizer'
+      ),
+      routeKey
     );
   }
 });
