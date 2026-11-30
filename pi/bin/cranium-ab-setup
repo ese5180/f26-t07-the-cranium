@@ -26,6 +26,10 @@
 #     outlive a reboot; the root and boot partitions are not listed, as each slot has its own.
 #   - swap: zram only (/etc/rpi/swap.conf.d), as a swap file on an overlay root would be in RAM.
 #   - a udev rule so that the desktop never mounts a slot's partitions, which would change its bytes.
+#   - /usr/local/lib/cranium-ota, root:root: a copy of the OTA code (cranium_ota.py, cranium_fetch.py,
+#     cranium_link.py, bin/cranium-update, cranium-env, cranium-link), the default settings, the public
+#     key, and a root-owned cranium.conf. The services run only this copy, never code, settings or keys
+#     from /home, which the cranium user can change.
 #   - cranium-update-confirm.service, enabled: it keeps or rolls back a slot on trial at boot.
 #   - cranium-update-fetch.timer, enabled: every minute, takes an update the nRF offers over SPI.
 #   - /etc/cranium-os: the version, 1.0.0 unless --version says otherwise.
@@ -139,12 +143,28 @@ cat > "$work/root/etc/udev/rules.d/90-cranium-ab.rules" <<'EOF'
 # applies to it.
 ENV{ID_PART_ENTRY_NAME}=="boot_a|boot_b|root_a|root_b", ENV{UDISKS_IGNORE}="1"
 EOF
-sed "s#/home/cranium/cranium/pi#$PI#g" "$PI/ota/cranium-update-confirm.service" \
-    > "$work/root/etc/systemd/system/cranium-update-confirm.service"
+dest=/usr/local/lib/cranium-ota
+[ -f "$PI/ota/pi_os_signing_pub.pem" ] || die "$PI/ota/pi_os_signing_pub.pem is missing: the Pi would take no update (docs/pi-tryboot.md, Step 0)"
+install -d -m 755 -o root -g root "$work/root$dest" "$work/root$dest/bin" "$work/root$dest/ota"
+for f in cranium_ota.py cranium_fetch.py cranium_link.py cranium.conf.default; do
+    install -m 644 -o root -g root "$PI/$f" "$work/root$dest/$f"
+done
+for f in cranium-update cranium-env cranium-link; do
+    install -m 755 -o root -g root "$PI/bin/$f" "$work/root$dest/bin/$f"
+done
+install -m 644 -o root -g root "$PI/ota/pi_os_signing_pub.pem" "$work/root$dest/ota/pi_os_signing_pub.pem"
+# Settings of the OTA services (not the user's cranium.conf). Edit it with sudo.
+cat > "$work/root$dest/cranium.conf" <<'CONF'
+# Settings for cranium-update when it runs as root (docs/pi-tryboot.md). Sourced by bin/cranium-env;
+# owned by root. Defaults are in cranium.conf.default. For example:
+#CRANIUM_OTA_CONFIRM_SECONDS=300
+CONF
+chown root:root "$work/root$dest/cranium.conf"; chmod 644 "$work/root$dest/cranium.conf"
+cp "$PI/ota/cranium-update-confirm.service" "$work/root/etc/systemd/system/cranium-update-confirm.service"
 mkdir -p "$work/root/etc/systemd/system/multi-user.target.wants"
 ln -sf ../cranium-update-confirm.service "$work/root/etc/systemd/system/multi-user.target.wants/"
 for unit in cranium-update-fetch.service cranium-update-fetch.timer; do
-    sed "s#/home/cranium/cranium/pi#$PI#g" "$PI/ota/$unit" > "$work/root/etc/systemd/system/$unit"
+    cp "$PI/ota/$unit" "$work/root/etc/systemd/system/$unit"
 done
 mkdir -p "$work/root/etc/systemd/system/timers.target.wants"
 ln -sf ../cranium-update-fetch.timer "$work/root/etc/systemd/system/timers.target.wants/"
