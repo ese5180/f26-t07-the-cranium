@@ -1030,9 +1030,10 @@ test('each board of a Pi OS deployment shows its steps, as a firmware update doe
   const bars = all(item, 'div.meter');
   assert.equal(bars.length, 1, 'a bar while the Pi reads');
   assert.equal(bars[0].getAttribute('aria-label'), `Read by the Pi on ${A}`);
-  assert.equal(
+  // The time of day and how long ago, as a firmware update's moments are told (in the reader's own time zone).
+  assert.match(
     textOf(one(item, 'section.moments')),
-    'What happened when Last heard from the board 6:59 AM · 5 s agoTimes out in 10 min'
+    /^What happened when Last heard from the board \d{1,2}:\d{2} [AP]M · 5 s agoTimes out in 10 min$/
   );
   // One board alone is not counted: there is no bar of boards over it.
   assert.equal(all(box, 'div.deployment-summary').length, 0);
@@ -1470,7 +1471,7 @@ test('a board in a Pi OS deployment and a board in a firmware deployment are the
   const moments = (item) => shape(one(item, 'section.moments'));
   assert.deepEqual(moments(piCard).slice(0, 2), moments(firmwareCard).slice(0, 2));
   assert.match(textOf(one(firmwareCard, 'section.moments')), /Times out in 10 min/);
-  assert.match(textOf(one(piCard, 'section.moments')), /6:59 AM · 5 s agoTimes out in 10 min/);
+  assert.match(textOf(one(piCard, 'section.moments')), /\d{1,2}:\d{2} [AP]M · 5 s agoTimes out in 10 min/);
 });
 
 test('a ready-made .update file can be chosen and uploaded on the Firmware page', () => {
