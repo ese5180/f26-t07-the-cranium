@@ -207,20 +207,52 @@ to boards whose Pi runs 1.8.0. The nRF needs no change: it checks that the Pi re
 that it is newer. A Pi's running OTA code must know downgrades (cranium_ota.py from console 2.31.22's PR on).
 
 **On the console.** The Firmware page has a part for each kind of update, "Board firmware (nRF)" and "Raspberry
-Pi OS", in the same order inside: upload, versions and releases, deployments. At its top each kind says what is
-current of it: its newest release that can be deployed and how many boards, or Pis, run it. A Pi OS release is
-drawn as a firmware release is: its version and state (Active, Images uploading, Building packages, Build failed,
-Refused), what it holds in the place of a firmware release's board type (Full image, Delta from 1.2.1, the number
-of deltas with a full package), its size, who uploaded it, its SHA-256 with a copy button, its buttons (Deploy,
-Make golden, Images, Delta from…) and its Details: each package's size and digest, its own images, the
-signature. Golden, Way back, Images held and a delta being built are badges on the row. Deploy opens the three
-steps of a firmware deployment (Release, Boards, Review): a board is listed with what its Pi runs and, where it
-cannot take the release, why not; one with an update that is not over is locked, with the way to that deployment,
-as in a firmware deployment. A deployment is a row with its state, who started it and its boards by how
-each went, and it opens a page of its own (`#/deployments/pi-os-…`): a card for each board, as for a firmware
-update, with the six steps the job's reports tell apart (Board has it, Offered to the Pi, Pi reading, Pi writing
-its slot, On trial, Kept), the bar while the board downloads or its Pi reads, the way back when it stopped, and
-Cancel deployment. The older Pi image packages stay under "Raspberry Pi images", inside the Raspberry Pi's part.
+Pi OS", with the same things in the same order inside, each drawn by one function for both kinds (`views.js`): the
+upload, the versions and releases, the deployments. At its top each kind says what is current of it: its newest
+release that can be deployed and how many boards, or Pis, run it.
+
+- **The upload** is the board firmware's panel (`uploadFrame`): "Upload, verify, deploy", a strip of three stages, a
+  drop zone, and beside it what is checked where. The strip follows the Pi OS upload's own stages: choose a file or
+  images, the server checks or builds it, deploy it to boards. The `.update` file is dropped on the zone or chosen
+  in it; in hand it shows what was read of it (version, what it starts from, size, SHA-256), and once checked it
+  offers Deploy this release. Under it is the second way, a release built from its boot and root images, each in a
+  small drop zone of its own. The inputs, limits, progress and refusals are the ones the two forms had.
+- **What is checked where** (`piOsTrustPanel`) says what is so of Pi OS, in the board firmware's form: signed when
+  made, with the project's Pi OS key (`cranium_ota.py make`, or the console's builder for a release built from
+  images); checked on upload by the server; checked by the Pi before it writes its spare slot. The server checks a
+  signature only where the console has the public half of the key (`signatureKey` of `GET /api/pi-os`): without it
+  the panel says that this console checks the file and no signature, and that the Pi does. A viewer has this panel
+  to read, as in the board firmware's part.
+- **Versions and releases** is one list (`versionsAndReleases`), open when the page opens for both kinds: the
+  timeline card, "Releases", the search bar and the rows. A reader may fold either; it stays folded while the page
+  refreshes. The Pi OS bar searches by version, notes, who uploaded it, what the release holds and why it was
+  stopped, and filters by state (active; uploading or building; failed or refused). Its filters are a named set
+  beside the page's own, in the same address: `#/firmware?status=revoked&pi.status=active`
+  ([search-filters.md](search-filters.md)).
+- **A Pi OS release** is drawn as a firmware release is: its version and state (Active, Images uploading, Building
+  packages, Build failed, Refused), what it holds in the place of a firmware release's board type (Full image,
+  Delta from 1.2.1, the number of deltas with a full package), its size, who uploaded it, its SHA-256 with a copy
+  button, its buttons (Deploy, Make golden, Images, Delta from…) and its Details: each package's size and digest,
+  its own images, the signature. Golden, Way back, Images held and a delta being built are badges on the row.
+- **Deploy** opens the three steps of a firmware deployment (Release, Boards, Review): a board is listed with what
+  its Pi runs and, where it cannot take the release, why not; one with an update that is not over is locked, with
+  the way to that deployment, as in a firmware deployment.
+- **Deployments.** Each part lists its own newest deployments, five at most, in the same row (its state, who
+  started it and its boards by how each went), and ends in the same line that leads to all of them. The Firmware
+  page reads the board firmware's with everything else it reads: every 30 s, and every 15 s while a Pi OS
+  deployment is under way or a board is at work on one of board firmware. The Deployments page has the same two
+  titled parts, each with its deployments under a search bar of its own
+  (`#/deployments?status=ended&pi.status=underway`); it reads `GET /api/pi-os` for the Pi OS ones, as seldom as the
+  releases and every 15 s while one is under way. New deployment on that page is the board firmware's; a Pi OS
+  deployment starts from its release.
+- **A Pi OS deployment's row** opens a page of its own (`#/deployments/pi-os-…`), as a firmware deployment's does:
+  a card for each board, as for a firmware update, with the six steps the job's reports tell apart (Board has it,
+  Offered to the Pi, Pi reading, Pi writing its slot, On trial, Kept), the bar while the board downloads or its Pi
+  reads, the way back when it stopped, and Cancel deployment.
+
+The older Pi image packages stay under "Raspberry Pi images", inside the Raspberry Pi's part.
+`node cloud/dev/preview.mjs --scenario firmware-and-pi-os` shows both kinds on these pages: the board firmware
+history of the `revoked` scenario, then the boards with a Pi of the `pi-os` scenario.
 
 ## The download
 
