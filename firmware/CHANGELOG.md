@@ -32,7 +32,8 @@ Memory, with every floor in `tools/memory_budgets.json` as it was. The default b
 the application has 32,554 bytes of flash and 1,844 bytes of RAM free, against floors of 32,512 and 900; the light
 heartbeat takes 136 bytes of flash and 8 of RAM there, and leaves 42 bytes above the flash floor. The Pi build (this
 image, signed): 42,354 bytes of flash and 2,448 bytes of RAM free, against floors of 41,984 and 2,048; 120 bytes of
-flash, and no RAM. TF-M and MCUboot are unchanged.
+flash, and no RAM. The build without Bluetooth (a check build): 120,778 and 34,920 free, against floors of 120,320 and
+32,768. TF-M and MCUboot are unchanged.
 
 Host tests: `test_app.c` counts the light heartbeats apart from the reports, so every test of the report's schedule
 runs unchanged with the heartbeat on; six new tests are the heartbeat's own, and `app_no_beat_tests` is the file built
