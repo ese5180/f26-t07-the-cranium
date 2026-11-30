@@ -369,7 +369,7 @@ test('a heartbeat line is read by position, an empty counter as 0 and an empty r
   assert.equal(Object.hasOwn(sparse.values, 'supplyMv'), false);
   // An older board of the same format may send fewer values.
   assert.deepEqual(parseHeartbeatLine('1 3600000,10').values, { intervalMs: 3600000, cloudMs: 10 });
-  // A newer board's metrics after the 17 are left for a console that knows them; the hour is kept.
+  // A newer board's metrics after the 17 are left out, and the hour is kept.
   assert.deepEqual(parseHeartbeatLine(`${LINE},7`), parseHeartbeatLine(LINE));
   assert.deepEqual(parseHeartbeatLine(`${LINE},,-3`), parseHeartbeatLine(LINE));
   assert.equal(parseHeartbeatLine('1 3600000,,,,,,,,,,,,,,,,,,').values.wifiDrops, 0);
