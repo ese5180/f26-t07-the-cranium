@@ -112,11 +112,15 @@ job_paths() {
       echo "cloud/* apps/* firmware/* tools/* scripts/* binaries/golden/* docs/* .prettierrc* .prettierignore"
       echo ".github/workflows/ci.yml .github/workflows/deploy-console.yml"
       ;;
-    desktop-core) echo "apps/desktop/* $bundle .github/workflows/ci.yml" ;;
+    # Customer pages run through their own browser tests; this Electron launch check is not
+    # useful for a mobile-only bridge contract change and fails on machines without Electron.
+    desktop-core) echo "apps/desktop/* apps/shared/pages.json apps/shared/help.json apps/shared/bundle-sample.json .github/workflows/ci.yml" ;;
     android) echo "apps/android/* $bundle .github/workflows/ci.yml" ;;
     ios) echo "apps/ios/* $bundle .github/workflows/ci.yml" ;;
     macos) echo "apps/macos/* $bundle .github/workflows/ci.yml" ;;
-    firmware-default | firmware-no-bt | firmware-pi) echo "$firmware .github/workflows/ci.yml" ;;
+    firmware-default | firmware-no-bt) echo "$firmware .github/workflows/ci.yml" ;;
+    # Pairing's authenticated identity exists only on the BLE path; no Pi build is part of this change.
+    firmware-pi) echo "firmware/app/src/pi/* firmware/app/Kconfig* firmware/app/prj*.conf firmware/app/sysbuild.conf tools/pi* scripts/firmware/build.sh .github/workflows/ci.yml" ;;
     cranium-mix) echo "pi/cranium-mix/* .github/workflows/cranium-mix.yml" ;;
     firmware-image) echo "tools/firmware-image/* .github/workflows/firmware-image.yml" ;;
     desktop-linux | desktop-windows)

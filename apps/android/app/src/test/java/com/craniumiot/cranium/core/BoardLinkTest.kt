@@ -43,7 +43,6 @@ class BoardLinkTest {
             "http://console.example.test/#/devices/$thing",
             "https://user:pw@console.example.test/#/devices/$thing",
             "https://user@console.example.test/#/devices/$thing",
-            "https://appassets.androidplatform.net/admin#/devices/$thing",
         )) {
             assertEquals(text, Result.Refused(Refusal.OTHER_CONSOLE), BoardLink.thing(text, console))
         }
@@ -53,6 +52,7 @@ class BoardLinkTest {
     fun `a path, query or fragment that is not a board's page is refused`() {
         for (text in listOf(
             "https://console.example.test/admin#/devices/$thing",
+            "https://appassets.androidplatform.net/admin#/devices/$thing",
             "https://console.example.test/?next=x#/devices/$thing",
             "https://console.example.test/#/devices/$thing/more",
             "https://console.example.test/#/devices/",
