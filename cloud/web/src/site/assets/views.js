@@ -9082,6 +9082,17 @@ export function piDeployDialog(model) {
   });
 }
 
+/** What a board's Pi runs, in the words of piOsWords(), with the version set apart as a board's own firmware is. */
+function piOsRuns(os) {
+  if (!os?.version) return piOsWords(os);
+  return [
+    'Pi OS ',
+    mono(os.version),
+    os.slot ? `, slot ${os.slot}` : null,
+    os.last === 'rolled_back' ? ', last update rolled back' : null,
+  ];
+}
+
 /**
  * Deploying a Pi OS release: the dialog a firmware deployment has (deployFrame), with the same three steps. The
  * release, among those that can be deployed; the boards with a Raspberry Pi, each with what its Pi runs and, where
@@ -9154,7 +9165,7 @@ export function piOsDeployDialog(model, ctx) {
           checked: refusal === null && model.chosen.has(device.thing),
           disabled: refusal !== null || model.sending,
           onToggle: () => model.toggle(device.thing),
-          runs: piOsWords(device.pi?.os),
+          runs: piOsRuns(device.pi?.os),
           // Why a board cannot take it, in the place a firmware deployment says that a board is busy.
           remark:
             refusal === null
