@@ -91,13 +91,12 @@ import { PI_CARD_WORDS, piCardWords, piEstimateWords, piProgressWords, piUnderWa
 // Raspberry Pi OS updates: what a board's Pi runs, which boards take an update, the progress in words.
 import {
   PI_OS_SOURCE_DEFAULT_MAX,
-  PI_OS_STAGES,
+  PI_OS_STAGE_ICONS,
+  describePiOsExecution,
   piOsJobLabel,
   piOsNewer,
-  piOsProgressWords,
   piOsRefusal,
   piOsSourcesFit,
-  piOsStage,
   piOsWords,
 } from './core.js';
 // Search and filters of the long lists (docs/search-filters.md).
@@ -5261,6 +5260,83 @@ function releaseTimeline(firmware, devices, now, onInk) {
   );
 }
 
+/**
+ * A release as a row, whatever it is a release of: the board's firmware, the Raspberry Pi's OS or a Pi image
+ * package. Its version, its state and its marks; what it changed and what stopped it; its size, who uploaded it
+ * and its digest; its buttons; and its Details across the whole row. One frame, so that every kind reads alike.
+ */
+function releaseFrame({
+  key,
+  kind = '',
+  struck = false,
+  title,
+  story = null,
+  numbers = null,
+  actions = null,
+  details = null,
+}) {
+  return h(
+    'li',
+    { key, class: `row release ${kind} ${struck ? 'is-revoked' : ''}`.replace(/\s+/g, ' ').trim() },
+    h(
+      'div',
+      { class: 'release-main' },
+      h('div', { class: 'release-story' }, h('div', { class: 'release-title' }, title), story),
+      h('div', { class: 'release-numbers' }, numbers)
+    ),
+    actions ? h('div', { class: 'release-actions' }, actions) : null,
+    // Across the whole row, below the buttons, so that the tables of all releases are
+    // equally wide and the keyboard goes through the row from top to bottom.
+    details
+  );
+}
+
+/** What a release changed, over up to three lines; the whole note is its title. */
+function releaseNote(notes) {
+  return notes ? h('p', { class: 'release-notes is-clamped', title: notes }, notes) : null;
+}
+
+/** Why a release is not to be used: revoked, refused, or not built. `open` is for what is not settled yet. */
+function releaseStopped(words, { open = false } = {}) {
+  return h(
+    'p',
+    { class: `release-revoked ${open ? 'is-open' : ''}`.trim() },
+    icon(open ? 'alert' : 'ban', 'is-small'),
+    h('span', null, words)
+  );
+}
+
+/** A release's size, and who uploaded it when. */
+function releaseUpload(size, item, now) {
+  return h(
+    'p',
+    { class: 'row-note dotted' },
+    size === null || size === undefined ? null : h('span', null, fileSize(size)),
+    h('span', null, 'Uploaded ', when(item.uploadedAt, now), ' by ', who(item.uploadedBy))
+  );
+}
+
+/** The start of a release's SHA-256, with a button that copies all of it. */
+function releaseDigest(sha256, what, ctx) {
+  return h(
+    'p',
+    { class: 'row-note digest-row' },
+    'SHA-256 ',
+    mono(`${sha256.slice(0, 16)}…`),
+    copyButton(sha256, what, ctx)
+  );
+}
+
+/** A button of a release's row. Every row has the same ones; each names the release it acts on. */
+function releaseButton(label, iconName, aria, onClick, look = '') {
+  return h(
+    'button',
+    { type: 'button', class: `ui-btn btn is-small ${look}`.trim(), 'aria-label': aria, onClick },
+    icon(iconName),
+    label
+  );
+}
+
 function releaseRow(release, ctx) {
   const { now, me } = ctx.state;
   const { actions } = ctx;
@@ -5269,58 +5345,36 @@ function releaseRow(release, ctx) {
 
   // A release manager changes the note of any release, revoked ones too.
   const noteButton = me.canWrite
-    ? h(
-        'button',
-        {
-          type: 'button',
-          class: 'ui-btn btn is-small is-quiet',
-          'aria-label': `Edit the note of ${release.version}`,
-          onClick: () => actions.openNotes(release),
-        },
-        icon('file'),
-        'Edit note'
+    ? releaseButton(
+        'Edit note',
+        'file',
+        `Edit the note of ${release.version}`,
+        () => actions.openNotes(release),
+        'is-quiet'
       )
     : null;
   let controls = null;
   if (me.canWrite && active) {
     // Every row has the same two buttons. Their names say which release they act on.
     controls = [
-      h(
-        'button',
-        {
-          type: 'button',
-          class: 'ui-btn btn is-small',
-          'aria-label': `Deploy ${release.version}`,
-          onClick: () => actions.openDeploy(release.version),
-        },
-        icon('send'),
-        'Deploy'
-      ),
+      releaseButton('Deploy', 'send', `Deploy ${release.version}`, () => actions.openDeploy(release.version)),
       // Golden image promotion (console 2.27.7): a release of a board whose bootloader has the golden image,
       // from firmware 1.19.3 on, on a stack that has the golden key.
       actions.openGolden && ctx.state.firmware.value?.goldenKey === true && takesGolden(release.version)
-        ? h(
-            'button',
-            {
-              type: 'button',
-              class: 'ui-btn btn is-small is-quiet',
-              'aria-label': `Make ${release.version} golden`,
-              onClick: () => actions.openGolden(release),
-            },
-            icon('shield'),
-            'Make golden'
+        ? releaseButton(
+            'Make golden',
+            'shield',
+            `Make ${release.version} golden`,
+            () => actions.openGolden(release),
+            'is-quiet'
           )
         : null,
-      h(
-        'button',
-        {
-          type: 'button',
-          class: 'ui-btn btn is-small is-danger-quiet',
-          'aria-label': `Revoke ${release.version}`,
-          onClick: () => actions.openRevoke(release),
-        },
-        icon('ban'),
-        'Revoke'
+      releaseButton(
+        'Revoke',
+        'ban',
+        `Revoke ${release.version}`,
+        () => actions.openRevoke(release),
+        'is-danger-quiet'
       ),
     ];
   } else if (me.canWrite && revocation === 'incomplete') {
@@ -5332,90 +5386,55 @@ function releaseRow(release, ctx) {
   }
 
   if (noteButton) controls = [...(controls === null ? [] : [controls].flat()), noteButton];
-  return h(
-    'li',
-    { key: release.version, class: `row release ${active ? '' : 'is-revoked'}`.trim() },
-    h(
-      'div',
-      { class: 'release-main' },
-      h(
-        'div',
-        { class: 'release-story' },
-        h(
-          'div',
-          { class: 'release-title' },
-          mono(release.version, 'release-version'),
-          releaseBadge(release),
-          release.golden
-            ? badge('info', 'shield', `Golden record, counter ${release.golden.counter}`, GOLDEN_RECORD_TITLE)
-            : null,
-          // What the image is built for: its board type and flash layout (docs/fleet.md, Compatibility).
-          release.board
-            ? h(
-                'span',
-                { class: 'fleet-chip board-chip', title: 'The board type and flash layout this image is built for' },
-                compatibilityWords(release)
-              )
-            : null
-        ),
-        // What changed, over up to three lines; the whole note is its title.
-        release.notes ? h('p', { class: 'release-notes is-clamped', title: release.notes }, release.notes) : null,
-        release.revoked
-          ? h(
-              'p',
-              { class: 'release-revoked' },
-              icon('ban', 'is-small'),
-              h(
-                'span',
-                null,
-                'Revoked ',
-                when(release.revoked.at, now),
-                ' by ',
-                who(release.revoked.by),
-                ': ',
-                release.revoked.reason
-              )
-            )
-          : null,
-        revocation === 'incomplete'
-          ? h(
-              'p',
-              { class: 'release-revoked is-open' },
-              icon('alert', 'is-small'),
-              h(
-                'span',
-                null,
-                REVOCATION_OPEN,
-                ' Until it has, a board may still be able to download or install it. ',
-                me.canWrite ? 'Finish revoking to make sure.' : 'A release manager can finish revoking.'
-              )
-            )
-          : null
-      ),
-      h(
-        'div',
-        { class: 'release-numbers' },
-        slotFit(release, ctx.state.firmware.value.slotSize),
-        h(
-          'p',
-          { class: 'row-note dotted' },
-          h('span', null, fileSize(release.size)),
-          h('span', null, 'Uploaded ', when(release.uploadedAt, now), ' by ', who(release.uploadedBy))
-        ),
-        h(
-          'p',
-          { class: 'row-note digest-row' },
-          'SHA-256 ',
-          mono(`${release.sha256.slice(0, 16)}…`),
-          copyButton(release.sha256, `the SHA-256 of ${release.version}`, ctx)
-        )
-      )
-    ),
-    controls ? h('div', { class: 'release-actions' }, controls) : null,
-    // Across the whole row, below the buttons, so that the tables of all releases are
-    // equally wide and the keyboard goes through the row from top to bottom.
-    releaseDetails(release, ctx.state.firmware.value.fingerprint)
-  );
+  return releaseFrame({
+    key: release.version,
+    struck: !active,
+    title: [
+      mono(release.version, 'release-version'),
+      releaseBadge(release),
+      release.golden
+        ? badge('info', 'shield', `Golden record, counter ${release.golden.counter}`, GOLDEN_RECORD_TITLE)
+        : null,
+      // What the image is built for: its board type and flash layout (docs/fleet.md, Compatibility).
+      release.board
+        ? h(
+            'span',
+            { class: 'fleet-chip board-chip', title: 'The board type and flash layout this image is built for' },
+            compatibilityWords(release)
+          )
+        : null,
+    ],
+    story: [
+      releaseNote(release.notes),
+      release.revoked
+        ? releaseStopped([
+            'Revoked ',
+            when(release.revoked.at, now),
+            ' by ',
+            who(release.revoked.by),
+            ': ',
+            release.revoked.reason,
+          ])
+        : null,
+      revocation === 'incomplete'
+        ? releaseStopped(
+            [
+              REVOCATION_OPEN,
+              ' Until it has, a board may still be able to download or install it. ',
+              me.canWrite ? 'Finish revoking to make sure.' : 'A release manager can finish revoking.',
+            ],
+            { open: true }
+          )
+        : null,
+    ],
+    numbers: [
+      slotFit(release, ctx.state.firmware.value.slotSize),
+      releaseUpload(release.size, release, now),
+      releaseDigest(release.sha256, `the SHA-256 of ${release.version}`, ctx),
+    ],
+    actions: controls,
+    details: releaseDetails(release, ctx.state.firmware.value.fingerprint),
+  });
 }
 
 // Raspberry Pi images (console 2.30.0, docs/pi-delta-update.md): for boards wired to a Pi. A board built with
@@ -5525,69 +5544,43 @@ function piUploadPanel(ctx) {
 function piImageRow(image, ctx) {
   const { now, me } = ctx.state;
   const deployable = me.canWrite && image.status === 'active' && typeof ctx.actions.openPiDeploy === 'function';
-  return h(
-    'li',
-    {
-      key: `pi:${image.version}`,
-      class: `row release pi-image ${image.status === 'refused' ? 'is-revoked' : ''}`.trim(),
-    },
-    h(
-      'div',
-      { class: 'release-main' },
+  return releaseFrame({
+    key: `pi:${image.version}`,
+    kind: 'pi-image',
+    struck: image.status === 'refused',
+    title: [
+      mono(image.version, 'release-version'),
+      badge('info', 'chip', 'Pi image', 'A Raspberry Pi image, for boards built with --pi'),
+      image.status === 'uploading'
+        ? badge('warn', 'hourglass', 'Not checked yet', 'Its package has not arrived, or was not checked yet')
+        : null,
+      image.status === 'refused' ? badge('bad', 'ban', 'Refused', image.refusedReason) : null,
+    ],
+    story: [
+      releaseNote(image.notes),
+      image.status === 'refused'
+        ? h('p', { class: 'release-revoked' }, icon('ban', 'is-small'), image.refusedReason)
+        : null,
+      image.status === 'uploading' && me.canWrite
+        ? h('p', { class: 'row-note' }, 'Choose its package above again to send it and have it checked.')
+        : null,
+    ],
+    numbers: [
       h(
-        'div',
-        { class: 'release-story' },
-        h(
-          'div',
-          { class: 'release-title' },
-          mono(image.version, 'release-version'),
-          badge('info', 'chip', 'Pi image', 'A Raspberry Pi image, for boards built with --pi'),
-          image.status === 'uploading'
-            ? badge('warn', 'hourglass', 'Not checked yet', 'Its package has not arrived, or was not checked yet')
-            : null,
-          image.status === 'refused' ? badge('bad', 'ban', 'Refused', image.refusedReason) : null
-        ),
-        image.notes ? h('p', { class: 'release-notes is-clamped', title: image.notes }, image.notes) : null,
-        image.status === 'refused'
-          ? h('p', { class: 'release-revoked' }, icon('ban', 'is-small'), image.refusedReason)
-          : null,
-        image.status === 'uploading' && me.canWrite
-          ? h('p', { class: 'row-note' }, 'Choose its package above again to send it and have it checked.')
-          : null
+        'p',
+        { class: 'row-note dotted' },
+        h('span', null, `${fileSize(image.imageSize)} image`),
+        h('span', null, `${plural(image.blocks ?? 0, 'block')} of ${fileSize(image.blockSize)}`),
+        h('span', null, 'Uploaded ', when(image.uploadedAt, now), ' by ', who(image.uploadedBy))
       ),
-      h(
-        'div',
-        { class: 'release-numbers' },
-        h(
-          'p',
-          { class: 'row-note dotted' },
-          h('span', null, `${fileSize(image.imageSize)} image`),
-          h('span', null, `${plural(image.blocks ?? 0, 'block')} of ${fileSize(image.blockSize)}`),
-          h('span', null, 'Uploaded ', when(image.uploadedAt, now), ' by ', who(image.uploadedBy))
-        ),
-        image.sha256
-          ? h('p', { class: 'row-note digest-row' }, 'Image SHA-256 ', mono(`${image.sha256.slice(0, 16)}…`))
-          : null
-      )
-    ),
-    deployable
-      ? h(
-          'div',
-          { class: 'release-actions' },
-          h(
-            'button',
-            {
-              type: 'button',
-              class: 'ui-btn btn is-small',
-              'aria-label': `Deploy the Pi image ${image.version}`,
-              onClick: () => ctx.actions.openPiDeploy(image),
-            },
-            icon('send'),
-            'Deploy'
-          )
-        )
-      : null
-  );
+      image.sha256
+        ? h('p', { class: 'row-note digest-row' }, 'Image SHA-256 ', mono(`${image.sha256.slice(0, 16)}…`))
+        : null,
+    ],
+    actions: deployable
+      ? releaseButton('Deploy', 'send', `Deploy the Pi image ${image.version}`, () => ctx.actions.openPiDeploy(image))
+      : null,
+  });
 }
 
 function piDeploymentRow(deployment, ctx) {
