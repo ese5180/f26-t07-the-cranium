@@ -94,7 +94,7 @@ Internal flash (1 MiB) and the 8 MiB external SPI flash:
 | `golden_partition` (external flash, bootloader only) | `0x700000` | 912 KiB | the [golden image](#golden-image): the plain signed file, with no trailer |
 
 RAM of the application core (512 KiB): TF-M has the first 48 KiB, and the non-secure application the next 400 KiB
-but 128 bytes from 1.22.0. Those hold our own crash record (`CRASH_RECORD`, 56 bytes at `0x2006ff80`), then 64 bytes
+but 132 bytes from 1.22.0. Those hold our own crash record (`CRASH_RECORD`, 60 bytes at `0x2006ff7c`), then 64 bytes
 kept free and the 8 where MCUboot's heap marks its end at every boot (`crash_record_region.cmake`; the bootloader's
 build checks that MCUboot leaves the record alone), and then come the 64 KiB the two cores share, from `0x20070000`. A build with Memfault
 (`scripts/firmware/build.sh --memfault`, `memfault.overlay`), as every image from 1.14.0 to 1.21.x, gives the

@@ -38,12 +38,16 @@ needs one, and the Database page, the backups and the permissions follow it with
 ### Coredumps with symbolication
 
 - **Built** (stage 3, firmware 1.22.0): not a whole coredump but the part of one that Issues need, in a format of
-  our own. On a fault the board keeps 56 bytes in RAM that outlives the reset: the reason, the version and boot that
-  crashed, `pc`, `lr`, `sp`, `psr`, `cfsr`, the fault address and up to four return addresses found on the stack.
-  Zephyr's fatal error hook fills it, with no Memfault code (`firmware/app/src/own/own_crash.c`): a failed assert at
-  the place it failed, and only the first fatal error of a boot, so a fault in the panic path cannot replace it.
-  After the restart it goes to the shadow as `crash`, with the boot diary, on every connection
+  our own. On a fault the board keeps 60 bytes in RAM that outlives the reset: the reason (Zephyr's class of the
+  fault), the version and boot that crashed, `pc`, `lr`, `sp`, `psr`, `cfsr` and the fault address as the fault came
+  in (kept by a wrapper of `z_arm_fault()` before Zephyr clears them, or from TF-M's copy for a bus or secure fault
+  it took first; SFSR and SFAR for a secure fault), and up to four return addresses found on the stack. Zephyr's
+  fatal error hook fills it, with no Memfault code (`firmware/app/src/own/own_crash.c`): a failed assert at the place
+  it failed, and only the first fatal error of a boot, so a fault in the panic path cannot replace it. After the
+  restart it goes to the shadow as `crash`, with the boot diary, on every connection
   (`firmware/app/src/own/crash_record.h`); a crash before `main()` gets its boot number from the next boot's diary.
+  A record AWS IoT has not acknowledged is kept: a later crash only counts itself in it as lost (`lost`), so a crash
+  loop before the board reaches the cloud sends its first crash and how many came after.
   A flash partition for whole coredumps does not fit, and our cloud does not decode Memfault's coredumps: a board
   built with Memfault sends them to Memfault only ([`memfault.md`](memfault.md#our-own-crash-record-and-heartbeat)).
 - **Later** (stage 6): the 4 KiB that Memfault's coredump held in images up to 1.21.x went back to the application
@@ -102,11 +106,12 @@ needs one, and the Database page, the backups and the permissions follow it with
 
 - **Built** (stage 3, firmware 1.22.0): every hour the board counts 17 metrics itself, with no Memfault code
   (`firmware/app/src/own/own_heartbeat.c`), and sends them to its board log as one line with the tag `metrics`: a
-  format number and the values by position, `1 3600000,3597000,3598000,1,1,3,1,-58,,1024,5012,1,1,2,1,0,` (the
+  format number and the values by position, `1 3600000,3597000,3598000,1,1,3,1,-58,312,1024,5012,1,1,2,1,0,` (the
   heartbeat's length, the time on AWS IoT and on Wi-Fi, Wi-Fi drops, MQTT reconnects, reports sent and not, the
-  signal, CPU, the system work queue's least free stack, supply mV, USB power, updates tried, failed and refused,
-  stuck restarts, Memfault chunk retries; CPU and chunk retries are empty in the default build, and so is a signal
-  that could not be read; `firmware/app/src/own/heartbeat_line.h`). No new topic, rule or policy: the board log's.
+  signal, CPU since the last heartbeat from the kernel's run-time statistics, the system work queue's least free
+  stack, supply mV, USB power, updates that ended (counted with their outcome, after the update's restart), those
+  that failed, jobs refused, stuck restarts, Memfault chunk retries; chunk retries are empty in the default build,
+  and so is a signal that could not be read; `firmware/app/src/own/heartbeat_line.h`). No new topic, rule or policy: the board log's.
 - **Cloud** (console 2.32.0, `lib/metrics.mjs`): one item per heartbeat, `M#<ISO time>` in the events table, kept 90
   days like the events, never stored as a log line. A value out of its range is left out, not the hour; an empty
   chunk retries is unknown. A board's Vitals sum the window and chart each hour of the last
