@@ -96,8 +96,9 @@ config APP_BEAT_INTERVAL_SECONDS
 	  gets it, which is all the console reads of it. A full report (APP_SHADOW_INTERVAL_SECONDS)
 	  carries the uptime too and starts the count again, so with 5 there are five of these
 	  between two full reports, which go as they always did. With a number that is not below
-	  APP_SHADOW_INTERVAL_SECONDS none is ever sent: the full report starts the count again
-	  first, and it still says the number.
+	  APP_SHADOW_INTERVAL_SECONDS none is due before the full report starts the count again:
+	  one goes only when that report is late, after a main loop that was held up, and the
+	  report still says the number.
 
 	  The full report says this number as "beat", and the console goes by it. A board whose
 	  last full report said "beat": N, and which is not updating, is online while its uptime
