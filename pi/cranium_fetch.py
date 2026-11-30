@@ -342,8 +342,11 @@ class Fetch:
         if ota.trial_undecided(self.card, state, active):
             return "a trial is undecided: the offer waits"
         g, version = info["generation"], info["version"]
-        running = self.card.running_version()
-        why = self.not_for_me(info, running)                     # 5
+        try:
+            running = ota.newest_known(self.card, state)
+            why = self.not_for_me(info, running)                 # 5
+        except ota.UpdateError as e:
+            why = str(e)
         if why:
             self.send_result(REFUSED, g, version, why, key)
             return f"refused: {why}"
@@ -380,10 +383,11 @@ class Fetch:
                 return f"not applied ({text}): tried again next run"
             self.send_result(REFUSED, g, version, f"local: {text}", key)
             return f"refused: local: {text}"
-        os.unlink(path)
-        self.s["tries"].pop(key, None)
+        # The trial record first: a crash after apply must not lose it (the file is only dropped after).
         self.s["trial"] = {"key": key, "generation": g, "version": version, "boot": self.this_boot()}
+        self.s["tries"].pop(key, None)
         self.s.save()
+        os.unlink(path)
         self.send_result(APPLIED, g, version)                    # 8
         self.say_status()
         self.restart()

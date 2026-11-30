@@ -152,6 +152,21 @@ class Fetch(CardTest):
         self.assertEqual(self.fetch(), "handled already (confirmed)")
         self.assertEqual(self.reboots, 1)
 
+    def test_the_trial_record_is_saved_before_the_file_is_dropped(self):
+        self.offer()
+        with mock.patch.object(cf.os, "unlink", side_effect=KeyboardInterrupt):
+            with self.assertRaises(KeyboardInterrupt):
+                self.fetch()
+        saved = cf.State(self.path("data/cranium-ota/fetch.json"))
+        self.assertEqual(saved["trial"]["version"], "1.1.0")
+
+    def test_an_unreadable_running_version_with_nothing_confirmed_refuses_the_offer(self):
+        self.offer()
+        self.slot_versions["a"] = None
+        self.boot_from(partition=2, tryboot=False)
+        self.assertIn("running version is unknown", self.fetch())
+        self.assertEqual(self.board["result"], "refused")
+
     def test_a_failed_trial_is_rolled_back_with_its_reason(self):
         self.offer()
         self.fetch()
