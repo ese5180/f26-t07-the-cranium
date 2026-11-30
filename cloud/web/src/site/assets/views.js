@@ -6498,7 +6498,7 @@ function boardCurrent(ctx) {
  */
 function firmwareKinds(ctx) {
   const { now } = ctx.state;
-  const kind = (id, title, current, jump) =>
+  const kind = (id, title, current) =>
     card(
       { key: `kind-${id}`, title, className: 'firmware-kind' },
       current.newest
@@ -6521,14 +6521,14 @@ function firmwareKinds(ctx) {
       h(
         'p',
         { class: 'kind-jump', key: 'jump' },
-        button('is-small is-quiet', () => jumpTo(id), jump, icon('arrow-right'))
+        button('is-small is-quiet', () => jumpTo(id), 'Its upload, releases and deployments', icon('arrow-right'))
       )
     );
   return h(
     'div',
     { class: 'firmware-kinds', key: 'kinds' },
-    kind(BOARD_PART, 'Board firmware (nRF)', boardCurrent(ctx), 'Its upload and releases'),
-    ctx.state.piOs ? kind(PI_PART, 'Raspberry Pi OS', piOsCurrent(ctx), 'Its upload, releases and deployments') : null
+    kind(BOARD_PART, 'Board firmware (nRF)', boardCurrent(ctx)),
+    ctx.state.piOs ? kind(PI_PART, 'Raspberry Pi OS', piOsCurrent(ctx)) : null
   );
 }
 

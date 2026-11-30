@@ -250,7 +250,7 @@ test('the words for each step and each end', () => {
 
 // --- the page --------------------------------------------------------------------------------------
 
-test('the Firmware page lists the Pi OS updates, and a release manager deploys an active one', () => {
+test('the Firmware page lists the Pi OS releases as it lists firmware releases, and a release manager deploys one', () => {
   const { box, calls } = page({
     updates: [
       update(),
@@ -262,20 +262,51 @@ test('the Firmware page lists the Pi OS updates, and a release manager deploys a
     firmwareReleases: [release('1.20.0+0')],
   });
   const words = textOf(box);
-  assert.match(words, /Raspberry Pi OS updates/);
   assert.match(words, /1 board reports what its Pi runs/);
-  assert.ok(words.indexOf('Raspberry Pi OS updates') < words.indexOf('Versions and releases'));
-  const history = all(box, 'details.firmware-history')[0];
-  assert.ok(history);
-  assert.equal(history.hasAttribute('open'), false);
-  assert.match(textOf(history), /Release timeline/);
   const rows = all(box, 'li.pi-os-update');
   assert.equal(rows.length, 4);
-  assert.match(textOf(rows[0]), /Delta from 1.2.1/);
-  assert.match(textOf(rows[1]), /Images uploading/);
-  assert.match(textOf(rows[2]), /Refused/);
-  assert.match(textOf(rows[3]), /Full image/);
+  // Its state first, in the badge a firmware release has; then what the package is, in the chip that says what a
+  // firmware release is built for.
+  assert.deepEqual(
+    rows.map((row) => textOf(all(one(row, 'div.release-title'), 'span.badge')[0])),
+    ['Active', 'Images uploading', 'Refused', 'Active']
+  );
+  assert.deepEqual(
+    rows.map((row) => textOf(one(row, 'span.board-chip'))),
+    ['Delta from 1.2.1', 'Delta from 1.2.1', 'Delta from 1.2.1', 'Full image']
+  );
+  assert.deepEqual(
+    rows.map((row) => row.className),
+    [
+      'row release pi-os-update',
+      'row release pi-os-update',
+      'row release pi-os-update is-revoked',
+      'row release pi-os-update',
+    ]
+  );
+  assert.match(textOf(one(rows[2], 'p.release-revoked')), /The SHA-256 of what arrived is not the one\./);
   assert.match(textOf(rows[3]), /Signature not checked/);
+  // The part of the page says which kind these are: no row says it again.
+  for (const row of rows) assert.doesNotMatch(textOf(one(row, 'div.release-title')), /Pi OS/);
+  // The size, who uploaded it, and the digest with its copy button: the firmware release's numbers.
+  assert.equal(textOf(one(rows[0], 'p.row-note.dotted')), '10 KiB Uploaded 1 min ago by manager@example.invalid');
+  one(one(rows[0], 'p.digest-row'), 'button').dispatchEvent({ type: 'click' });
+  assert.deepEqual(
+    calls.filter(([name]) => name === 'copy').map(([, value, label]) => [value, label]),
+    [['e'.repeat(64), 'the SHA-256 of Pi OS 1.3.0']]
+  );
+  // Its Details, as a firmware release has them, closed until opened.
+  const details = one(rows[0], 'details.more');
+  assert.equal(details.hasAttribute('open'), false);
+  assert.match(textOf(one(details, 'summary')), /^Details of Pi OS 1\.3\.0$/);
+  const facts = Object.fromEntries(all(details, 'div.fact').map((fact) => [textOf(one(fact, 'dt')), textOf(one(fact, 'dd'))]));
+  assert.match(facts['Delta from 1.2.1'], /^10,240 bytes File SHA-256 e{64}: what a board checks after downloading\.$/);
+  assert.match(facts.Signature, /^Checked by this console against the Pi OS key\./);
+  assert.match(facts.Uploaded, /account s$/);
+  assert.match(
+    textOf(one(rows[3], 'details.more')),
+    /Not checked by this console, which has no Pi OS key\. The Pi checks it again/
+  );
   one(rows[0], 'button', 'Deploy').dispatchEvent({ type: 'click' });
   assert.deepEqual(
     calls.filter(([name]) => name === 'openPiOsDeploy').map(([, item]) => item.version),
@@ -289,9 +320,136 @@ test('the Firmware page lists the Pi OS updates, and a release manager deploys a
   assert.ok(all(box, 'input').some((el) => (el.getAttribute('accept') ?? '').includes('.img')));
 });
 
+test('the Firmware page has a part for each kind of update, in the same order, with nothing of one in the other', () => {
+  const { box } = page({
+    updates: [update(), update({ version: '1.2.1', from: null })],
+    deployments: [
+      {
+        id: 'pi-os-1-3-0-20261129T110000Z-beef',
+        version: '1.3.0',
+        status: 'IN_PROGRESS',
+        createdAt: at(3_600_000),
+        createdBy: { sub: 's', email: 'manager@example.invalid' },
+        note: '',
+        things: [A],
+        counts: counts({ inProgress: 1 }),
+        executions: [{ thing: A, status: 'IN_PROGRESS', step: 'offered', read: 0, total: 10240 }],
+      },
+    ],
+    devices: [board(A, '1.20.0+0', card(os('1.2.1'))), board(B, '1.20.0+0', card(os('1.3.0')))],
+    firmwareReleases: [release('1.20.0+0')],
+  });
+  const main = box.children[0];
+  // The two titles, each with an address of its own on the page, in this order.
+  const titles = all(main, 'h2.part-title');
+  assert.deepEqual(
+    titles.map((title) => [title.getAttribute('id'), textOf(title)]),
+    [
+      ['board-firmware', 'Board firmware (nRF)'],
+      ['pi-os', 'Raspberry Pi OS'],
+    ]
+  );
+  // What stands under each title, by its heading: upload, versions and releases, deployments.
+  const heading = (el) => {
+    if (el.localName === 'details') return textOf(el.children[0]).replace(/ \(\d+\)$/, '');
+    if (el.localName === 'h2' && /section-title/.test(el.className)) return textOf(el);
+    if (el.className.split(' ').some((name) => name === 'upload' || name === 'upload-pair')) return 'upload';
+    return null;
+  };
+  const parts = [[], []];
+  let part = -1;
+  for (const el of main.children) {
+    if (/part-title/.test(el.className)) part += 1;
+    else if (part >= 0 && heading(el) !== null) parts[part].push(heading(el));
+  }
+  assert.deepEqual(parts[0], ['upload', 'Versions and releases', 'Deployments']);
+  assert.deepEqual(parts[1], ['upload', 'Versions and releases', 'Deployments', 'Raspberry Pi images']);
+  // No Pi OS release among the board's firmware, and no firmware release under the Raspberry Pi.
+  const position = (el) => main.children.findIndex((child) => child === el || child.contains(el));
+  const piTitle = position(titles[1]);
+  for (const row of all(main, 'li.release')) {
+    const pi = /pi-os-update|pi-image/.test(row.className);
+    assert.equal(position(row) > piTitle, pi, textOf(one(row, 'span.release-version')));
+  }
+  for (const row of all(main, 'li.deployment-row')) assert.equal(position(row) > piTitle, true);
+  // The versions and releases are the same disclosure in both: the board's long list closed, the Pi's open, as
+  // that is where its releases are deployed from. Each has the timeline and then the list.
+  const histories = all(main, 'details.firmware-history');
+  assert.deepEqual(
+    histories.map((el) => [textOf(el.children[0]), el.hasAttribute('open')]),
+    [
+      ['Versions and releases (1)', false],
+      ['Versions and releases (2)', true],
+    ]
+  );
+  for (const history of histories) {
+    assert.deepEqual(
+      history.children.slice(1, 3).map((el) => `${el.localName}.${el.className}`),
+      ['section.timeline-panel is-on-paper', 'h2.section-title']
+    );
+    assert.equal(textOf(history.children[2]), 'Releases');
+  }
+  // The Pi's timeline counts Pis, on what each reports, and names the newest release.
+  const stations = all(histories[1], 'li.station').map((el) => textOf(el));
+  assert.match(stations[0], /^1\.2\.1Active.*1 Pi on it/);
+  assert.match(stations[1], /^1\.3\.0Newest release.*1 Pi on it/);
+});
+
+test('at the top of the Firmware page each kind says what is current of it, in the same card', () => {
+  const { box } = page({
+    updates: [update(), update({ version: '1.2.1', from: null, golden: true })],
+    devices: [board(A, '1.20.0+0', card(os('1.2.1'))), board(B, '1.19.0+0', card(os('1.3.0'))), board(C, '1.20.0+0')],
+    firmwareReleases: [release('1.20.0+0'), release('1.19.0+0')],
+  });
+  const kinds = all(box, 'section.firmware-kind');
+  assert.equal(kinds.length, 2);
+  assert.deepEqual(
+    kinds.map((kind) => textOf(one(kind, 'h2'))),
+    ['Board firmware (nRF)', 'Raspberry Pi OS']
+  );
+  assert.match(
+    textOf(kinds[0]),
+    /^Board firmware \(nRF\) 1\.20\.0\+0 Active Uploaded .* by \S+ 2 of 3 boards on it 2 releases Its upload, releases and deployments$/
+  );
+  assert.match(
+    textOf(kinds[1]),
+    /^Raspberry Pi OS 1\.3\.0 Active Uploaded .* by \S+ 1 of 2 Pis on it 2 releases, golden 1\.2\.1 Its upload, releases and deployments$/
+  );
+  // The same card for both, part for part: with nothing golden, which only the Raspberry Pi's OS has.
+  const [firmwareKind, piKind] = all(
+    page({
+      updates: [update()],
+      devices: [board(A, '1.20.0+0', card(os('1.3.0')))],
+      firmwareReleases: [release('1.20.0+0')],
+    }).box,
+    'section.firmware-kind'
+  );
+  assert.deepEqual(shape(firmwareKind), shape(piKind));
+  // A console with no Pi OS state has one kind, and so no parts.
+  const plain = draw(
+    views.firmwareView({
+      state: {
+        now: NOW,
+        me: { canWrite: true },
+        route: { view: 'firmware' },
+        upload: { stage: 'idle', over: false },
+        firmware: loaded({ releases: [], fingerprint: 'd'.repeat(64), slotSize: 933888, goldenKey: false }),
+        deployments: loaded([]),
+        devices: loaded({ devices: [] }),
+      },
+      actions: {},
+    })
+  );
+  assert.equal(all(plain, 'h2.part-title').length, 0);
+  assert.equal(all(plain, 'section.firmware-kind').length, 0);
+});
+
 test('a viewer reads them and deploys nothing; a release manager can upload in the apps too', () => {
   const viewer = page({ canWrite: false });
-  assert.equal(all(viewer.box, 'li.pi-os-update button').length, 0);
+  assert.equal(all(one(viewer.box, 'li.pi-os-update'), 'button.is-small').length, 0);
+  assert.equal(all(one(viewer.box, 'li.pi-os-update'), 'div.release-actions').length, 0);
+  // The Details stay, and the digest's copy button.
+  assert.equal(all(one(viewer.box, 'li.pi-os-update'), 'details.more').length, 1);
   const inApp = page({ app: { name: 'iPhone', piUpload: true } });
   assert.match(textOf(inApp.box), /Boot image/);
   assert.match(textOf(inApp.box), /Root image/);
