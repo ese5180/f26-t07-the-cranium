@@ -2783,6 +2783,90 @@ test('a filtered address opens the list filtered, and a change is written back t
   assert.equal(all(tab.main, 'article.device').length, 3);
 });
 
+test('the Firmware page keeps the filters of both of its lists in its address, and each bar changes its own', async (t) => {
+  const piOs = (version, changes = {}) => ({
+    kind: 'pi_os',
+    version,
+    key: version,
+    from: null,
+    status: 'active',
+    size: 10240,
+    sha256: 'e'.repeat(64),
+    signatureChecked: true,
+    notes: '',
+    uploadedBy: MANAGER,
+    uploadedAt: ago(600),
+    verifiedAt: ago(590),
+    refusedReason: '',
+    ...changes,
+  });
+  const world = {
+    ...WORLD,
+    piOsUpdates: [
+      piOs('1.3.0', { notes: 'tryboot demo' }),
+      piOs('1.2.9', { status: 'refused', refusedReason: 'Not the file that was described.' }),
+      piOs('1.2.8'),
+    ],
+  };
+  const tab = await openTab(t, { world, hash: '#/firmware?status=revoked&pi.status=active' });
+  await tab.wait(0);
+  const lists = () => all(tab.main, 'details.firmware-history');
+  const versions = () =>
+    lists().map((list) => all(list, 'li.release').map((row) => textOf(one(row, 'span.release-version'))));
+  const counts = () => lists().map((list) => textOf(one(list, 'p.filter-count')));
+  // Each list opens narrowed by its own filters: the board's by the page's, the Pi's by its named set.
+  assert.deepEqual(versions(), [['2.0.0+0'], ['1.3.0', '1.2.8']]);
+  assert.deepEqual(counts(), ['1 of 4 shown', '2 of 3 shown']);
+
+  // Typing in the Pi's bar writes its field beside the board's: no new page, and nothing asked of the API.
+  const mark = tab.requests.length;
+  const input = one(lists()[1], 'input.filter-input');
+  input.value = 'Tryboot ';
+  input.dispatchEvent({ type: 'input' });
+  await settle();
+  assert.equal(tab.location.hash, '#/firmware?status=revoked&pi.q=Tryboot&pi.status=active');
+  assert.deepEqual(versions(), [['2.0.0+0'], ['1.3.0']]);
+  assert.equal(input.value, 'Tryboot ', 'the search stays as it was typed');
+  assert.deepEqual(tab.since(mark), []);
+  // The board's bar changes its own filter and keeps the Pi's.
+  const status = one(lists()[0], 'select');
+  status.value = 'active';
+  status.dispatchEvent({ type: 'change' });
+  await settle();
+  assert.equal(tab.location.hash, '#/firmware?status=active&pi.q=Tryboot&pi.status=active');
+  assert.deepEqual(versions(), [['1.2.4+0', '1.2.3+5', '1.2.3+4'], ['1.3.0']]);
+  // Clear in a bar clears that bar: the Pi's first, then the board's.
+  await tab.press(lists()[1], 'button.filter-clear', 'Clear');
+  assert.equal(tab.location.hash, '#/firmware?status=active');
+  assert.deepEqual(counts(), ['3 of 4 shown', '3 shown']);
+  await tab.press(lists()[0], 'button.filter-clear', 'Clear');
+  assert.equal(tab.location.hash, '#/firmware');
+  assert.deepEqual(counts(), ['4 shown', '3 shown']);
+
+  // Nothing of the Pi's matches: its own Clear brings its rows back, and the board's filter stays.
+  await tab.goto('#/firmware?q=1.2.3&pi.q=no+such+release');
+  assert.deepEqual(versions(), [['1.2.3+5', '1.2.3+4'], []]);
+  assert.match(textOf(lists()[1]), /No Pi OS releases match\./);
+  await tab.press(lists()[1], 'button', 'Clear the search and filters');
+  assert.equal(tab.location.hash, '#/firmware?q=1.2.3');
+  assert.equal(versions()[1].length, 3);
+  // A value the set does not take is as if absent, and so is a set the page does not have.
+  await tab.goto('#/firmware?pi.status=revoked&other.q=x');
+  assert.deepEqual(counts(), ['4 shown', '3 shown']);
+
+  // On a phone each bar unfolds its own filters, and a page opened again has them folded.
+  const unfolded = () => lists().map((list) => /is-open/.test(one(list, 'section.filter-bar').className));
+  await tab.press(lists()[1], 'button.filter-toggle', 'Filters');
+  assert.deepEqual(unfolded(), [false, true]);
+  await tab.press(lists()[0], 'button.filter-toggle', 'Filters');
+  assert.deepEqual(unfolded(), [true, true]);
+  await tab.press(lists()[1], 'button.filter-toggle', 'Filters');
+  assert.deepEqual(unfolded(), [true, false]);
+  await tab.goto('#/devices');
+  await tab.goto('#/firmware');
+  assert.deepEqual(unfolded(), [false, false]);
+});
+
 test('the activity log is searched by the server, a moment after the typing stops', async (t) => {
   const asked = [];
   const tab = await openTab(t, {

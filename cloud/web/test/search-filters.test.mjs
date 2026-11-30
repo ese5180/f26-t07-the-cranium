@@ -111,6 +111,73 @@ test('the hash of a filtered page has only what is set, in the page’s order, a
   assert.equal(core.filtering({ q: '', status: '' }), false);
 });
 
+test('a page’s second list has a named set of filters, in the same address with its name before each', () => {
+  assert.deepEqual(core.filterSets('firmware'), ['pi']);
+  assert.deepEqual(core.filterSets('devices'), []);
+  assert.deepEqual(core.filterSets('no-such-page'), []);
+  assert.equal(core.filtersKey('firmware'), 'firmware');
+  assert.equal(core.filtersKey('firmware', 'pi'), 'firmware.pi');
+  // The address: the page's own fields as they were, the set's with its name and a dot before each.
+  const route = core.parseRoute('#/firmware?q=1.2&status=revoked&pi.q=1.3&pi.status=building');
+  assert.deepEqual(route, {
+    view: 'firmware',
+    query: { q: '1.2', status: 'revoked', 'pi.q': '1.3', 'pi.status': 'building' },
+  });
+  // Each set reads its own fields, and nothing of the other's.
+  assert.deepEqual(core.readFilters('firmware', route.query), { q: '1.2', status: 'revoked' });
+  assert.deepEqual(core.readFilterSet('firmware', 'pi', route.query), { q: '1.3', status: 'building' });
+  assert.deepEqual(core.readFilters('firmware', { 'pi.q': '1.3', 'pi.status': 'active' }), { q: '', status: '' });
+  assert.deepEqual(core.readFilterSet('firmware', 'pi', { q: '1.2', status: 'active' }), { q: '', status: '' });
+  // A value that is not one of the set's is as if absent: "revoked" is a word of the board's firmware.
+  assert.deepEqual(core.readFilterSet('firmware', 'pi', { 'pi.status': 'revoked', 'pi.q': ' x ' }), {
+    q: 'x',
+    status: '',
+  });
+  for (const status of ['active', 'building', 'failed']) {
+    assert.equal(core.readFilterSet('firmware', 'pi', { 'pi.status': status }).status, status);
+  }
+  // A set the page does not have holds nothing, and a page with one list has no sets.
+  assert.deepEqual(core.readFilterSet('firmware', 'other', { 'other.q': 'x' }), {});
+  assert.deepEqual(core.readFilterSet('devices', 'pi', { 'pi.q': 'x' }), {});
+  assert.deepEqual(core.readFilters('firmware', { q: 'x' }, 'other'), {});
+  // A name is a word, or a word, a dot and a word; the first of each counts.
+  assert.deepEqual(core.parseRoute('#/firmware?pi.q=a&pi.q=b&pi..q=c&.q=d&pi.q.x=e&PI.q=f&pi.Q=g&pi.=h').query, {
+    'pi.q': 'a',
+  });
+
+  // The hash: the page's own filters first, as they always were written, then the set's.
+  const hash = core.filtersHash(
+    { view: 'firmware' },
+    { status: 'revoked' },
+    { pi: { q: 'tryboot demo', status: 'failed' } }
+  );
+  assert.equal(hash, '#/firmware?status=revoked&pi.q=tryboot+demo&pi.status=failed');
+  const back = core.parseRoute(hash);
+  assert.deepEqual(core.readFilters('firmware', back.query), { q: '', status: 'revoked' });
+  assert.deepEqual(core.readFilterSet('firmware', 'pi', back.query), { q: 'tryboot demo', status: 'failed' });
+  assert.equal(
+    core.filtersHash({ view: 'firmware' }, {}, { pi: { q: '', status: 'active' } }),
+    '#/firmware?pi.status=active'
+  );
+  assert.equal(core.filtersHash({ view: 'firmware' }, { q: '1.2' }), '#/firmware?q=1.2');
+  assert.equal(core.filtersHash({ view: 'firmware' }, { q: '1.2' }, {}), '#/firmware?q=1.2');
+  assert.equal(
+    core.filtersHash({ view: 'firmware' }, {}, { pi: { status: 'revoked' }, other: { q: 'x' } }),
+    '#/firmware'
+  );
+  // A page with one list writes what it always wrote, whatever it is handed.
+  assert.equal(
+    core.filtersHash({ view: 'devices' }, { status: 'offline' }, { pi: { q: 'x' } }),
+    '#/devices?status=offline'
+  );
+  // What the Status filter of the Pi OS releases keeps: every state a release can be in, each under one choice.
+  assert.deepEqual(core.PI_OS_STATUS_FILTER, {
+    active: ['active'],
+    building: ['uploading', 'building'],
+    failed: ['failed', 'refused'],
+  });
+});
+
 test('a search of a short list finds every word, in any case, in any field', () => {
   assert.equal(core.matchesSearch(['Lab board', 'cranium-00aa', '1.14.0+2'], 'LAB 1.14'), true);
   assert.equal(core.matchesSearch(['Lab board'], 'lab kitchen'), false);

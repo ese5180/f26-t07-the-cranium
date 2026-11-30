@@ -284,7 +284,10 @@ export function deploymentHref(id) {
 const MAX_SEARCH = 100;
 const UNPRINTABLE = /[\p{C}\p{Zl}\p{Zp}]/u;
 
-/** The names and values after the ? of a hash: the first of each name, short and printable only. */
+/**
+ * The names and values after the ? of a hash: the first of each name, short and printable only. A name is a word,
+ * or for a filter of a page's second list the list's name, a dot and a word: pi.status (FILTER_SETS).
+ */
 function queryOf(text) {
   const out = {};
   let params;
@@ -294,7 +297,7 @@ function queryOf(text) {
     return out;
   }
   for (const [name, value] of params) {
-    if (!/^[a-z]{1,12}$/.test(name) || Object.hasOwn(out, name)) continue;
+    if (!/^[a-z]{1,12}(?:\.[a-z]{1,12})?$/.test(name) || Object.hasOwn(out, name)) continue;
     if (value.length <= 200 && !UNPRINTABLE.test(value)) out[name] = value;
   }
   return out;
@@ -425,15 +428,61 @@ export const FILTERS = Object.freeze({
   compare: { boards: compareBoards },
 });
 
-/** A page's filters from the address's query: every name of the page, '' where absent or not valid. */
-export function readFilters(view, query = {}) {
-  const spec = FILTERS[view] ?? {};
+/**
+ * What the Status filter of the Raspberry Pi OS releases offers: each choice, and the states of a release
+ * (readPiOsUpdate) that it keeps. A release is deployable, on its way, or stopped.
+ */
+export const PI_OS_STATUS_FILTER = Object.freeze({
+  active: Object.freeze(['active']),
+  building: Object.freeze(['uploading', 'building']),
+  failed: Object.freeze(['failed', 'refused']),
+});
+
+/**
+ * The filters of a page's further lists: page -> the list's name -> its filters, checked as FILTERS' are. A page
+ * that shows a second list gives it a bar of its own (views.js filterBar, `set`), and the address holds that bar's
+ * fields beside the first one's, each with the list's name and a dot before it:
+ * #/firmware?status=revoked&pi.q=1.3&pi.status=active. The first bar's fields, and every other page, are as they
+ * were. In the console's state a named set is state.filters[filtersKey(view, set)].
+ */
+export const FILTER_SETS = Object.freeze({
+  // The Raspberry Pi OS releases, under the board's own on the Firmware page.
+  firmware: Object.freeze({ pi: { q: searchText, status: oneOf(Object.keys(PI_OS_STATUS_FILTER)) } }),
+});
+
+/** The named sets of a page, in the order the address writes them: none for a page with one list. */
+export function filterSets(view) {
+  return Object.hasOwn(FILTER_SETS, view) ? Object.keys(FILTER_SETS[view]) : [];
+}
+
+/** Where the console's state keeps a set of filters: under the page's name, or `page.set` for a named one. */
+export function filtersKey(view, set = '') {
+  return set === '' ? view : `${view}.${set}`;
+}
+
+/**
+ * A page's filters from the address's query: every name of the page, '' where absent or not valid. With `set`,
+ * those of that named set of the page, from the set's own names (readFilterSet takes them out of an address).
+ */
+export function readFilters(view, query = {}, set = '') {
+  const named = Object.hasOwn(FILTER_SETS, view) && Object.hasOwn(FILTER_SETS[view], set) ? FILTER_SETS[view][set] : {};
+  const spec = set === '' ? (FILTERS[view] ?? {}) : named;
   const out = {};
   for (const [name, check] of Object.entries(spec)) {
     const value = typeof query?.[name] === 'string' ? query[name] : '';
     out[name] = value === '' ? '' : check(value);
   }
   return out;
+}
+
+/** A named set's filters from the address's query, where each has the set's name and a dot before it. */
+export function readFilterSet(view, set, query = {}) {
+  const prefix = `${set}.`;
+  const own = {};
+  for (const [name, value] of Object.entries(query ?? {})) {
+    if (name.startsWith(prefix)) own[name.slice(prefix.length)] = value;
+  }
+  return readFilters(view, own, set);
 }
 
 /** How many of a page's filters are set, the search left out: for the Filters button's count. */
@@ -446,11 +495,20 @@ export function filtering(filters) {
   return Object.values(filters ?? {}).some((value) => value !== '');
 }
 
-/** The hash of a page with its filters: routeHash, then ? and the set ones in the page's order, if any. */
-export function filtersHash(route, filters) {
+/**
+ * The hash of a page with its filters: routeHash, then ? and the set ones in the page's order, if any. `sets` are
+ * the filters of the page's named sets (FILTER_SETS), by name: written after the page's own, each with its set's
+ * name and a dot before it.
+ */
+export function filtersHash(route, filters, sets = {}) {
   const base = routeHash(route);
   const checked = readFilters(route?.view, filters);
   const set = Object.entries(checked).filter(([, value]) => value !== '');
+  for (const name of filterSets(route?.view)) {
+    for (const [field, value] of Object.entries(readFilters(route.view, sets?.[name] ?? {}, name))) {
+      if (value !== '') set.push([`${name}.${field}`, value]);
+    }
+  }
   // Commas stay as they are: hide=log,console reads better than its escaped form, and means the same.
   return set.length === 0 ? base : `${base}?${new URLSearchParams(set).toString().replace(/%2C/g, ',')}`;
 }

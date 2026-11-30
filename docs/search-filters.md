@@ -12,7 +12,8 @@ desktop app show the same pages, so they all have it.
 | Events (`#/events`) | what happened, and every line of the board log (its text and source) | board, warnings only; the kind chips, the source of the board log and the range presets are in the address too | the server: `GET /api/events`, `GET /api/events/log`, and the Console lane through `GET /api/audit` |
 | A board's page | | "Events and log" opens `#/events?board=<thing>` | |
 | Devices (`#/devices`) | name, thing name, version, type, groups | state (online, offline, updating), firmware version | the page |
-| Firmware (`#/firmware`) | version, note, file, who uploaded it, why it was revoked, board type | active or revoked | the page |
+| Firmware (`#/firmware`), board firmware | version, note, file, who uploaded it, why it was revoked, board type | active or revoked | the page |
+| Firmware (`#/firmware`), Raspberry Pi OS | version, note, who uploaded it, what the release holds (a delta, a full image), why it was refused or its build failed | active, uploading or building, failed or refused | the page |
 | Deployments (`#/deployments`) | version, id, note, who made it, its boards by name or thing | under way or ended | the page |
 | API tokens (`#/tokens`) | name, id | active, expired, revoked | the page |
 | Customers (`#/customers`) | e-mail, name, their boards and labels | invited, active, disabled, gone | the page |
@@ -34,6 +35,23 @@ The filters are in the page's address after a `?`, so a filtered list can be boo
 not one of them is dropped, as if absent (`readFilters`). A change replaces the address (`history.replaceState`), so
 Back leaves the page rather than undoing a filter. Opening the page without a `?` shows it unfiltered. On the Events
 page a range chosen by zooming or with Custom… is the page's own and is not written into the address.
+
+### A page with two lists
+
+A page that shows a second list gives it a bar of its own, with its own filters: a **named set**. The Firmware page
+has one, `pi`, for the Raspberry Pi OS releases under the board firmware's. The address holds both, the page's own
+fields as they always were and the set's with its name and a dot before each:
+`#/firmware?status=revoked&pi.q=1.3&pi.status=active`.
+
+- `core.js FILTER_SETS` lists each page's named sets and how their values are checked; `readFilterSet` takes a set
+  out of an address, and `filtersHash(route, filters, sets)` writes the page's own filters and then each set's.
+- In the console's state a set is `state.filters['firmware.pi']` (`filtersKey`), beside `state.filters.firmware`.
+- `filterBar`, `filterSelect`, `filterDay`, `filtered` and `noneMatch` take the set's name as `set`; the actions
+  `setFilter`, `clearFilters` and `toggleFilters` take it last. Without it they do what they always did, so the
+  first bar of a page and every other page are unchanged.
+- Each bar counts its own rows, has its own Clear, and on a phone unfolds its own filters.
+- A name in the address is a word, or a set's name, a dot and a word. Anything else is dropped, and a value a set
+  does not take is as if absent: `#/firmware?pi.status=revoked` shows every Pi OS release.
 
 ## The bar
 
@@ -63,4 +81,5 @@ All of these are part of a DynamoDB Query on the list's key, a page at a time: n
   `invalid_time`, `invalid_range`. Each has its words in core.js `REFUSAL_WORDS` and in the phone apps' lists.
 
 Tests: `cloud/api/test/search-filters.test.mjs` and the `searchAudit` and `queryEvents` cases of `aws.test.mjs`;
-`cloud/web/test/search-filters.test.mjs`, and the filter cases of `app.test.mjs` and `telemetry.test.mjs`.
+`cloud/web/test/search-filters.test.mjs`, and the filter cases of `app.test.mjs`, `telemetry.test.mjs` and
+`pi-os.test.mjs` (the two bars of the Firmware page).

@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import { CORE, VIEWS, all, createDocument, one, textOf } from './page.mjs';
-import { deployment as firmwareDeployment, release } from './world.mjs';
+import { deployment as firmwareDeployment, release, revoked } from './world.mjs';
 
 const core = await import(CORE);
 const views = await import(VIEWS);
@@ -84,6 +84,9 @@ function page({
   piOsDeploymentRead = null,
   now = NOW,
   into = undefined,
+  filters = {},
+  filtersOpen = false,
+  filterSetsOpen = {},
 } = {}) {
   const calls = [];
   const box = draw(
@@ -94,6 +97,9 @@ function page({
         me: { canWrite },
         app,
         route,
+        filters,
+        filtersOpen,
+        filterSetsOpen,
         upload: { stage: 'idle', over: false },
         firmware: loaded({
           releases: firmwareReleases,
@@ -415,13 +421,14 @@ test('the versions and releases of both kinds are one list: the same elements, c
     firmwareReleases: [release('1.20.0+0'), release('1.19.0+0')],
   });
   const [boardList, piList] = all(box, 'details.firmware-history');
-  // What the disclosure holds, in order: its summary, the timeline card, the heading, and the rows in their card.
-  const held = (list) =>
-    list.children.map((el) => `${el.localName}.${el.className}`).filter((name) => !/filter-bar/.test(name));
+  // What the disclosure holds, in order: its summary, the timeline card, the heading, the search bar, and the rows
+  // in their card.
+  const held = (list) => list.children.map((el) => `${el.localName}.${el.className}`);
   assert.deepEqual(held(boardList), [
     'summary.section-title',
     'section.timeline-panel is-on-paper',
     'h2.section-title',
+    'section.ui-filter-bar filter-bar has-controls',
     'section.ui-card card is-flush',
   ]);
   assert.deepEqual(held(piList), held(boardList));
@@ -466,6 +473,206 @@ test('the versions and releases of both kinds are one list: the same elements, c
   assert.match(bareViewer, /A release manager can upload the first signed image\./);
   assert.match(bareViewer, /A release manager can upload the first one\./);
   assert.doesNotMatch(bareViewer, /then upload the \.update file here/);
+});
+
+test('the Pi OS releases have the search bar of the firmware releases, with a set of filters of their own', () => {
+  const updates = [
+    update(),
+    update({ version: '1.2.9', status: 'uploading', notes: '' }),
+    update({
+      version: '1.2.8',
+      status: 'refused',
+      notes: '',
+      refusedReason: 'The SHA-256 of what arrived is not the one.',
+    }),
+    update({
+      version: '1.2.7',
+      from: null,
+      status: 'building',
+      notes: 'Kernel 6.12',
+      uploadedBy: { sub: 't', email: 'second@example.invalid' },
+    }),
+    update({ version: '1.2.6', status: 'failed', notes: '', failure: 'The builder ran out of disk.' }),
+  ];
+  const firmwareReleases = [release('1.20.0+0'), release('1.19.0+0', { status: 'revoked', revoked: revoked() })];
+  const drawn = (options = {}) => {
+    const { box, calls } = page({ updates, firmwareReleases, ...options });
+    const [boardList, piList] = all(box, 'details.firmware-history');
+    const versions = (list) => all(list, 'li.release').map((row) => textOf(one(row, 'span.release-version')));
+    return {
+      box,
+      calls,
+      boardList,
+      piList,
+      boardBar: one(boardList, 'section.filter-bar'),
+      piBar: one(piList, 'section.filter-bar'),
+      board: versions(boardList),
+      pi: versions(piList),
+    };
+  };
+
+  // The same bar, element for element; only the choices of the Status filter differ, as the states do.
+  const plain = drawn();
+  const withoutChoices = (parts) =>
+    Array.isArray(parts) ? parts.filter((part) => part?.[0] !== 'option').map(withoutChoices) : parts;
+  assert.deepEqual(withoutChoices(shape(plain.piBar)), withoutChoices(shape(plain.boardBar)));
+  assert.deepEqual(withoutChoices(shape(plain.boardBar)), [
+    'section.ui-filter-bar.filter-bar.has-controls',
+    [
+      'div.ui-filter-row.filter-row',
+      [
+        'label.ui-filter-search.filter-search',
+        ['svg.icon.is-small'],
+        ['span.sr-only'],
+        ['input.input.ui-filter-input.filter-input'],
+      ],
+      ['button.ui-btn.btn.is-small.ui-filter-toggle.filter-toggle', ['svg.icon.is-small']],
+    ],
+    [
+      'div.ui-filter-controls.filter-controls',
+      ['label.inline-field.ui-filter-field.filter-field', ['span.inline-field-label'], ['select.input.is-select']],
+    ],
+    ['div.ui-filter-foot.filter-foot', ['p.ui-filter-count.filter-count']],
+  ]);
+  // It stands where the board's stands: under the Releases heading, over the rows.
+  for (const list of [plain.boardList, plain.piList]) {
+    const at = list.children.findIndex((el) => /filter-bar/.test(el.className));
+    assert.equal(textOf(list.children[at - 1]), 'Releases');
+    assert.equal(list.children[at + 1].className, 'ui-card card is-flush');
+  }
+  // Each says what it searches: the field in the same words, and its own name for a screen reader.
+  assert.deepEqual(
+    [plain.boardBar, plain.piBar].map((bar) => [
+      bar.getAttribute('aria-label'),
+      one(bar, 'input.filter-input').getAttribute('placeholder'),
+      textOf(one(bar, 'span.inline-field-label')),
+    ]),
+    [
+      ['Search and filter releases', 'Search by version, notes or who uploaded it', 'Status'],
+      ['Search and filter Pi OS releases', 'Search by version, notes or who uploaded it', 'Status'],
+    ]
+  );
+  const choices = (bar) => all(bar, 'option').map((option) => [option.value, textOf(option)]);
+  assert.deepEqual(choices(plain.boardBar), [
+    ['', 'Active and revoked'],
+    ['active', 'Active'],
+    ['revoked', 'Revoked'],
+  ]);
+  assert.deepEqual(choices(plain.piBar), [
+    ['', 'Every state'],
+    ['active', 'Active'],
+    ['building', 'Uploading or building'],
+    ['failed', 'Failed or refused'],
+  ]);
+  assert.deepEqual(
+    [plain.boardBar, plain.piBar].map((bar) => textOf(one(bar, 'p.filter-count'))),
+    ['2 shown', '5 shown']
+  );
+  assert.deepEqual(plain.pi, ['1.3.0', '1.2.9', '1.2.8', '1.2.7', '1.2.6']);
+
+  // Its filters are a set of their own, beside the page's: each bar narrows its own list and not the other.
+  const piOnly = (pi) =>
+    drawn({ filters: { firmware: { q: '', status: '' }, 'firmware.pi': { q: '', status: '', ...pi } } });
+  assert.deepEqual(piOnly({ status: 'active' }).pi, ['1.3.0']);
+  assert.deepEqual(piOnly({ status: 'building' }).pi, ['1.2.9', '1.2.7']);
+  assert.deepEqual(piOnly({ status: 'failed' }).pi, ['1.2.8', '1.2.6']);
+  const narrowed = piOnly({ status: 'building' });
+  assert.deepEqual(narrowed.board, ['1.20.0+0', '1.19.0+0']);
+  assert.deepEqual(
+    [narrowed.boardBar, narrowed.piBar].map((bar) => [
+      textOf(one(bar, 'p.filter-count')),
+      textOf(one(bar, 'button.filter-toggle')),
+      all(bar, 'button.filter-clear').length,
+      one(bar, 'select').value,
+    ]),
+    [
+      ['2 shown', 'Filters', 0, ''],
+      ['2 of 5 shown', 'Filters1', 1, 'building'],
+    ]
+  );
+  const boardOnly = drawn({
+    filters: { firmware: { q: '', status: 'revoked' }, 'firmware.pi': { q: '', status: '' } },
+  });
+  assert.deepEqual([boardOnly.board, boardOnly.pi.length], [['1.19.0+0'], 5]);
+  assert.equal(textOf(one(boardOnly.piBar, 'p.filter-count')), '5 shown');
+  // The search: by version, notes, who uploaded it, what the release holds, and why it was stopped.
+  for (const [q, found] of [
+    ['1.2.8', ['1.2.8']],
+    ['kernel', ['1.2.7']],
+    ['second@example', ['1.2.7']],
+    ['full image', ['1.2.7']],
+    ['delta 1.2.1 tryboot', ['1.3.0']],
+    ['out of disk', ['1.2.6']],
+    ['sha-256 arrived', ['1.2.8']],
+  ]) {
+    assert.deepEqual(piOnly({ q }).pi, found, q);
+  }
+  assert.deepEqual(piOnly({ q: '1.2', status: 'failed' }).pi, ['1.2.8', '1.2.6']);
+
+  // Nothing matches: said under the bar, in the list's own words, with its own Clear. The rest of the list stays.
+  const none = piOnly({ q: 'no such release' });
+  assert.deepEqual([none.pi, none.board.length], [[], 2]);
+  assert.match(textOf(none.piList), /No Pi OS releases match\./);
+  assert.equal(textOf(none.piList.children[0]), 'Versions and releases (5)');
+  assert.equal(all(none.piList, 'section.timeline-panel').length, 1);
+  assert.doesNotMatch(textOf(none.boardList), /match\./);
+
+  // What is typed and chosen goes to the page's actions with the set's name; the board's bar asks as it always did.
+  const told = drawn({
+    filters: { firmware: { q: 'x', status: '' }, 'firmware.pi': { q: 'no such release', status: '' } },
+  });
+  const type = (bar, text) => {
+    const input = one(bar, 'input.filter-input');
+    input.value = text;
+    input.dispatchEvent({ type: 'input' });
+  };
+  const choose = (bar, value) => {
+    const select = one(bar, 'select');
+    select.value = value;
+    select.dispatchEvent({ type: 'change' });
+  };
+  for (const bar of [told.piBar, told.boardBar]) {
+    type(bar, 'lab');
+    choose(bar, bar === told.piBar ? 'failed' : 'revoked');
+    one(bar, 'button.filter-clear').dispatchEvent({ type: 'click' });
+    one(bar, 'button.filter-toggle').dispatchEvent({ type: 'click' });
+  }
+  one(told.piList, 'button', 'Clear the search and filters').dispatchEvent({ type: 'click' });
+  assert.deepEqual(
+    told.calls.map(([name, ...args]) => [name, ...args.filter((value) => typeof value === 'string')]),
+    [
+      ['setFilter', 'firmware', 'q', 'lab', 'pi'],
+      ['setFilter', 'firmware', 'status', 'failed', 'pi'],
+      ['clearFilters', 'firmware', 'pi'],
+      ['toggleFilters', 'pi'],
+      ['setFilter', 'firmware', 'q', 'lab'],
+      ['setFilter', 'firmware', 'status', 'revoked'],
+      ['clearFilters', 'firmware'],
+      ['toggleFilters'],
+      ['clearFilters', 'firmware', 'pi'],
+    ]
+  );
+
+  // On a phone each bar unfolds its own filters.
+  const unfolded = (options) => {
+    const { boardBar, piBar } = drawn(options);
+    return [boardBar, piBar].map((bar) => [
+      /is-open/.test(bar.className),
+      one(bar, 'button.filter-toggle').getAttribute('aria-expanded'),
+    ]);
+  };
+  assert.deepEqual(unfolded(), [
+    [false, 'false'],
+    [false, 'false'],
+  ]);
+  assert.deepEqual(unfolded({ filterSetsOpen: { pi: true } }), [
+    [false, 'false'],
+    [true, 'true'],
+  ]);
+  assert.deepEqual(unfolded({ filtersOpen: true }), [
+    [true, 'true'],
+    [false, 'false'],
+  ]);
 });
 
 test('a list the reader folded stays folded when the page is drawn again, and what they opened stays open', () => {
