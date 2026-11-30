@@ -1,0 +1,179 @@
+#!/usr/bin/env bash
+# Images a new Pi's card with the golden Pi OS release (docs/pi-tryboot.md, "A new Pi"): slot A gets the golden
+# release's boot and root byte for byte, so every later release's delta applies to it and the Pi takes them from
+# the console on its own. It ERASES the card (or image file) it is given.
+#
+#   sudo pi/bin/cranium-flash-golden --device /dev/sda --erase /dev/sda --boot boot.img --root root.img \
+#        --boot-sha256 <sha> --root-sha256 <sha> --version 1.5.0
+#   sudo pi/bin/cranium-flash-golden --device /dev/sda --erase /dev/sda --from-console images.json
+#
+# --from-console takes the answer of GET /api/pi-os/golden/images (scripts/console/golden-images.py fetches it
+# with your API token): the version, and an hour-long download link, size and SHA-256 for each image. The images
+# are streamed onto the card, never kept on this Pi. --device may also be a file, for a card image to write later
+# (it is made at the card's size, sparse).
+#
+# The card gets, on GPT, as cranium-ab-setup lays it out:
+#   1 autoboot  64 MB  FAT   autoboot.txt: tryboot_a_b=1, slot A by default, slot B on tryboot
+#   2 boot_a           FAT   the golden boot image (it names root_a)
+#   3 boot_b           FAT   empty; the first update writes it
+#   4 root_a           ext4  the golden root image
+#   5 root_b           ext4  empty; the first update writes it
+#   6 data     the rest ext4 a fresh start: an empty /home/cranium, no Wi-Fi connections, no keys, no state
+# The slot sizes are the images' own. Each image is checked against its SHA-256 as it is written and again on
+# the card, as a release's hash (cranium_ota.release_hash). Nothing of this Pi is copied.
+set -euo pipefail
+
+PI="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+device="" erase="" boot="" root="" boot_sha="" root_sha="" version="" console=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --device) device="$2"; shift 2 ;;
+        --erase) erase="$2"; shift 2 ;;
+        --boot) boot="$2"; shift 2 ;;
+        --root) root="$2"; shift 2 ;;
+        --boot-sha256) boot_sha="$2"; shift 2 ;;
+        --root-sha256) root_sha="$2"; shift 2 ;;
+        --version) version="$2"; shift 2 ;;
+        --from-console) console="$2"; shift 2 ;;
+        -h|--help) sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        *) echo "unknown argument: $1 (see --help)" >&2; exit 2 ;;
+    esac
+done
+
+die() { echo "cranium-flash-golden: $*" >&2; exit 1; }
+[ "$(id -u)" -eq 0 ] || die "run it with sudo"
+[ -n "$device" ] || die "--device is needed: the card to erase (lsblk shows it), or an image file to make"
+[ "$erase" = "$device" ] || die "to erase $device, also give --erase $device"
+for tool in sgdisk mkfs.vfat mkfs.ext4 partprobe losetup python3 curl; do
+    command -v "$tool" > /dev/null || PATH="$PATH:/usr/sbin:/sbin"
+    command -v "$tool" > /dev/null || die "$tool is missing"
+done
+
+py() { python3 -I -c "$1" "${@:2}"; }
+if [ -n "$console" ]; then
+    read -r version boot root boot_sha root_sha boot_size root_size < <(py '
+import json, re, sys
+d = json.load(open(sys.argv[1]))
+v = d["version"]
+assert re.fullmatch(r"\d+(\.\d+)*", v), "no version"
+for n in ("boot", "root"):
+    assert re.fullmatch(r"https://[^\s]+", d[n]["url"]), f"no {n} link"
+    assert re.fullmatch(r"[0-9a-f]{64}", d[n]["sha256"]), f"no {n} sha256"
+print(v, d["boot"]["url"], d["root"]["url"], d["boot"]["sha256"], d["root"]["sha256"], d["boot"]["size"], d["root"]["size"])
+' "$console") || die "$console is not the console's answer to GET /api/pi-os/golden/images"
+else
+    for v in boot root boot_sha root_sha version; do [ -n "${!v}" ] || die "--${v//_/-} is needed (or --from-console)"; done
+    [ -f "$boot" ] && [ -f "$root" ] || die "--boot and --root are the golden release's image files"
+    boot_size=$(stat -c %s "$boot"); root_size=$(stat -c %s "$root")
+fi
+[[ "$version" =~ ^[0-9]+(\.[0-9]+)*$ ]] || die "the version must look like 1.5.0"
+[[ "$boot_sha$root_sha" =~ ^[0-9a-f]{128}$ ]] || die "the SHA-256s are 64 hex characters each"
+[ $((boot_size % 1048576)) -eq 0 ] && [ $((root_size % 1048576)) -eq 0 ] || die "the images are not whole MiB"
+
+# The target: a card, or a file made at a card's size and seen through a loop device.
+loop=""
+if [ -b "$device" ]; then
+    [ "$(lsblk -dno TYPE "$device")" = disk ] || die "$device is not a whole disk (give /dev/sda, not /dev/sda1)"
+    booted="/dev/$(lsblk -no PKNAME "$(findmnt -no SOURCE /media/root-ro 2>/dev/null || findmnt -no SOURCE /)" | head -1)"
+    [ "$(readlink -f "$device")" != "$(readlink -f "$booted")" ] || die "$device is the card this Pi runs from"
+    [ "$(readlink -f "$device")" != /dev/mmcblk0 ] || die "$device is this Pi's own card"
+    ! lsblk -no MOUNTPOINT "$device" | grep -q . || die "something on $device is mounted; unmount it first"
+    disk="$device"
+else
+    [ ! -e "$device" ] || [ -f "$device" ] || die "$device is neither a card nor an image file"
+    rm -f "$device"
+    truncate -s $(( 64 * 1048576 + 2 * boot_size + 2 * root_size + 1024 * 1048576 + 4 * 1048576 )) "$device"
+    loop=$(losetup --find --show --partscan "$device")
+    disk="$loop"
+fi
+need=$(( 64 * 1048576 + 2 * boot_size + 2 * root_size + 1024 * 1048576 ))
+have=$(blockdev --getsize64 "$disk")
+[ "$have" -ge "$need" ] || die "$device has $have bytes; it needs $need for two slots and 1 GiB of data"
+
+part() { if [[ "$disk" =~ [0-9]$ ]]; then echo "${disk}p$1"; else echo "${disk}$1"; fi; }
+work=$(mktemp -d)
+cleanup() {
+    set +e
+    for m in "$work/data" "$work/autoboot"; do mountpoint -q "$m" && umount "$m"; done
+    rm -rf "$work"
+    [ -z "$loop" ] || losetup --detach "$loop"
+}
+trap cleanup EXIT
+
+echo "# ERASING $device: Pi OS $version, golden, into slot A"
+wipefs -aq "$disk"
+sgdisk --zap-all "$disk" > /dev/null
+sgdisk -n1:0:+64M -t1:0700 -c1:autoboot \
+       -n2:0:+$((boot_size / 1048576))M -t2:0700 -c2:boot_a -n3:0:+$((boot_size / 1048576))M -t3:0700 -c3:boot_b \
+       -n4:0:+$((root_size / 1048576))M -t4:8300 -c4:root_a -n5:0:+$((root_size / 1048576))M -t5:8300 -c5:root_b \
+       -n6:0:0 -t6:8300 -c6:data "$disk" > /dev/null
+partprobe "$disk" 2>/dev/null || true
+[ -z "$loop" ] || { losetup --detach "$loop"; loop=$(losetup --find --show --partscan "$device"); disk="$loop"; }
+udevadm settle
+for n in 2 4; do
+    [ "$(blockdev --getsize64 "$(part $n)")" -eq "$([ $n = 2 ] && echo "$boot_size" || echo "$root_size")" ] ||
+        die "partition $n is not the image's size"
+done
+
+# Each image streamed onto its partition, its SHA-256 taken on the way (a link or a file).
+write_image() {  # name source partition sha256 size
+    py '
+import hashlib, sys, urllib.request
+name, src, dst, want, size = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], int(sys.argv[5])
+h, done = hashlib.sha256(), 0
+f = urllib.request.urlopen(src, timeout=120) if src.startswith("https://") else open(src, "rb")
+with f, open(dst, "r+b") as out:
+    while True:
+        chunk = f.read(8 << 20)
+        if not chunk:
+            break
+        out.write(chunk); h.update(chunk); done += len(chunk)
+        if done % (1 << 30) < (8 << 20):
+            print(f"#   {name}: {done >> 20} of {size >> 20} MiB", flush=True)
+    out.flush()
+if done != size or h.hexdigest() != want:
+    sys.exit(f"the {name} image is not the release ({done} bytes, sha256 {h.hexdigest()})")
+print(f"# {name} written and its SHA-256 checked", flush=True)
+' "$1" "$2" "$3" "$4" "$5" || die "writing the $1 image failed"
+}
+write_image boot "$boot" "$(part 2)" "$boot_sha" "$boot_size"
+write_image root "$root" "$(part 4)" "$root_sha" "$root_size"
+sync
+
+echo "# checking slot A as a release, as the Pi's updates will"
+py '
+import sys
+sys.path.insert(0, sys.argv[1])
+import cranium_ota as ota
+for name, dev, want, size in (("boot", sys.argv[2], sys.argv[4], int(sys.argv[6])), ("root", sys.argv[3], sys.argv[5], int(sys.argv[7]))):
+    got = ota.release_hash(dev, size, name)
+    assert got == want, f"slot A {name} is not the release: {got}"
+print("# slot A is the golden release, byte for byte")
+' "$PI" "$(part 2)" "$(part 4)" "$boot_sha" "$root_sha" "$boot_size" "$root_size" || die "slot A does not check out"
+
+echo "# the other partitions"
+mkfs.vfat -F 32 -n AUTOBOOT "$(part 1)" > /dev/null
+mkfs.vfat -F 32 -n BOOT_B "$(part 3)" > /dev/null
+mkfs.ext4 -qF -L root_b "$(part 5)"
+mkfs.ext4 -qF -L data "$(part 6)"
+mkdir -p "$work/autoboot" "$work/data"
+mount "$(part 1)" "$work/autoboot"
+mount "$(part 6)" "$work/data"
+cat > "$work/autoboot/autoboot.txt" <<'EOF'
+# Written by cranium-flash-golden; cranium-update changes it. The Pi's bootloader boots [all]'s partition,
+# and once [tryboot]'s after `reboot "0 tryboot"`.
+[all]
+tryboot_a_b=1
+boot_partition=2
+[tryboot]
+boot_partition=3
+EOF
+# A fresh start: the cranium user's empty home (uid 1000, as on Raspberry Pi OS), no Wi-Fi, no keys, no state.
+install -d -m 755 -o 1000 -g 1000 "$work/data/home/cranium"
+install -d -m 700 "$work/data/system-connections"
+install -d -m 755 "$work/data/cranium-ota"
+printf '{"last": null, "pending": null}\n' > "$work/data/cranium-ota/state.json"
+sync
+echo "Done. $device holds Pi OS $version (golden) in slot A and an empty slot B. Boot a new Pi from it, wired to"
+echo "its nRF7002 DK: it takes every later release from the console on its own. Its Wi-Fi and Mixxx are set up"
+echo "on the Pi as usual (docs/new-board-setup.md); nothing of another Pi is on it."
