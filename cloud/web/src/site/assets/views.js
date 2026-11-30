@@ -7970,27 +7970,39 @@ function choice({ key, type, name, checked, disabled = false, onChange }, title,
 
 const WIZARD_STEPS = ['Release', 'Boards', 'Review'];
 
-function wizardRelease(release, model, now) {
+/** A release to choose in a deployment's dialog: its version, its size, who uploaded it when, and its note. */
+function releaseChoice({ key, checked, onChoose, title, size, item, now }) {
   return choice(
     {
-      key: release.version,
+      key,
       type: 'radio',
       name: 'release',
-      checked: release.version === model.version,
-      onChange: () => model.choose(release.version),
+      checked,
+      onChange: onChoose,
     },
-    mono(release.version),
+    title,
     h(
       'span',
       { class: 'choice-note' },
-      fileSize(release.size),
-      ' · uploaded ',
-      when(release.uploadedAt, now),
+      size === null || size === undefined ? 'Uploaded ' : [fileSize(size), ' · uploaded '],
+      when(item.uploadedAt, now),
       ' by ',
-      who(release.uploadedBy)
+      who(item.uploadedBy)
     ),
-    release.notes ? h('span', { class: 'choice-note' }, release.notes) : null
+    item.notes ? h('span', { class: 'choice-note' }, item.notes) : null
   );
+}
+
+function wizardRelease(release, model, now) {
+  return releaseChoice({
+    key: release.version,
+    checked: release.version === model.version,
+    onChoose: () => model.choose(release.version),
+    title: mono(release.version),
+    size: release.size,
+    item: release,
+    now,
+  });
 }
 
 function willRefuse() {
@@ -7999,6 +8011,46 @@ function willRefuse() {
     { class: 'choice-warning' },
     icon('alert', 'is-small'),
     h('span', null, 'Reports that it already runs this version or a newer one, so it will refuse the offer.')
+  );
+}
+
+/** Said of a board that is offline when it is chosen: when it will see the offer. */
+function offlineHint(device) {
+  if (!device.online && !device.lastSeen) {
+    return h(
+      'span',
+      { class: 'choice-hint' },
+      `It will see the offer when it first connects. ${NEVER_REPORTED_HELP}`
+    );
+  }
+  if (!device.online) {
+    return h('span', { class: 'choice-hint' }, 'Offline: it will see the offer when it reconnects.');
+  }
+  return null;
+}
+
+/**
+ * A board to tick in a deployment's dialog, whatever is deployed: its name and whether it is online, what it
+ * runs (`runs`), and what is said of it for this deployment (`remark`).
+ */
+function boardChoice({ device, name, checked, disabled, onToggle, runs, remark, now }) {
+  return choice(
+    {
+      key: device.thing,
+      type: 'checkbox',
+      name,
+      checked,
+      disabled,
+      onChange: onToggle,
+    },
+    [mono(boardName(device)), boardThing(device), presence(device, now)],
+    h(
+      'span',
+      { class: 'choice-note' },
+      runs,
+      device.online || !device.lastSeen ? null : [' · last seen ', when(device.lastSeen, now)]
+    ),
+    remark
   );
 }
 
@@ -8025,32 +8077,20 @@ function wizardBoard(device, model, now) {
     );
   } else if (alreadyRuns(device, model.version)) {
     remark = willRefuse();
-  } else if (!device.online && !device.lastSeen) {
-    remark = h(
-      'span',
-      { class: 'choice-hint' },
-      `It will see the offer when it first connects. ${NEVER_REPORTED_HELP}`
-    );
-  } else if (!device.online) {
-    remark = h('span', { class: 'choice-hint' }, 'Offline: it will see the offer when it reconnects.');
+  } else {
+    remark = offlineHint(device);
   }
-  return choice(
-    {
-      key: device.thing,
-      type: 'checkbox',
-      checked: chosen,
-      disabled: Boolean(busy),
-      onChange: () => model.toggle(device.thing),
-    },
-    [mono(boardName(device)), boardThing(device), presence(device, now)],
-    h(
-      'span',
-      { class: 'choice-note' },
-      device.fw ? [device.online ? 'Runs ' : 'Last reported ', mono(device.fw.version)] : 'Has not reported a version',
-      device.online || !device.lastSeen ? null : [' · last seen ', when(device.lastSeen, now)]
-    ),
-    remark
-  );
+  return boardChoice({
+    device,
+    checked: chosen,
+    disabled: Boolean(busy),
+    onToggle: () => model.toggle(device.thing),
+    runs: device.fw
+      ? [device.online ? 'Runs ' : 'Last reported ', mono(device.fw.version)]
+      : 'Has not reported a version',
+    remark,
+    now,
+  });
 }
 
 /** For more than one board: how the staged rollout goes, and the numbers that steer it. */
@@ -8110,100 +8150,121 @@ function stagedChoices(model, chosen) {
   );
 }
 
-function wizardReview(model, release, chosen, now) {
-  const staged = chosen.length > 1 && model.staged;
+/** The release and the boards of a deployment about to start, as its last step shows them. */
+function reviewFacts(release, chosen, now, mark = () => null) {
+  return facts([
+    ['Release', release],
+    [
+      'Boards',
+      h(
+        'ul',
+        { class: 'plain-list' },
+        chosen.map((device) =>
+          h(
+            'li',
+            { key: device.thing, class: 'board-pick' },
+            mono(boardName(device)),
+            boardThing(device),
+            presence(device, now),
+            mark(device)
+          )
+        )
+      ),
+    ],
+  ]);
+}
+
+/** The note that goes with a deployment, in its dialog. */
+function deployNote(model) {
+  return h(
+    'label',
+    { class: 'field', key: 'note' },
+    h('span', { class: 'field-label' }, 'Note ', h('span', { class: 'quiet' }, '(optional, shown with the deployment)')),
+    h('input', {
+      class: 'input',
+      type: 'text',
+      maxlength: '200',
+      value: model.note,
+      onInput: (event) => model.setNote(event.target.value),
+    })
+  );
+}
+
+/** What a deployment sets off, said before it is started. */
+function whatHappens(items) {
+  return h(
+    'div',
+    { class: 'callout', key: 'what' },
+    h('p', { class: 'callout-title' }, 'What happens when you deploy'),
+    consequences(items)
+  );
+}
+
+/** What is said of boards that are offline when a deployment starts, and of those that never connected. */
+function offlineConsequences(chosen) {
   const offline = chosen.filter((device) => !device.online && device.lastSeen).length;
   const never = chosen.filter((device) => !device.online && !device.lastSeen).length;
+  return [
+    offline > 0
+      ? `${plural(offline, 'board is', 'boards are')} offline and will see the update after ` +
+        'reconnecting. It stays open until it is cancelled.'
+      : 'It stays open until a board acts on it or the deployment is cancelled.',
+    never > 0
+      ? `${plural(never, 'board has', 'boards have')} never connected and will see the update ` +
+        `when first connected. ${NEVER_REPORTED_HELP}`
+      : null,
+  ];
+}
+
+function wizardReview(model, release, chosen, now) {
+  const staged = chosen.length > 1 && model.staged;
   const asking = chosen.filter(asksForButton).length;
   return [
-    facts([
+    reviewFacts(
       [
-        'Release',
         mono(model.version, 'fact-strong'),
         release ? factNote(`${fileSize(release.size)} · SHA-256 ${release.sha256.slice(0, 12)}…`) : null,
       ],
-      [
-        'Boards',
-        h(
-          'ul',
-          { class: 'plain-list' },
-          chosen.map((device) =>
-            h(
-              'li',
-              { key: device.thing, class: 'board-pick' },
-              mono(boardName(device)),
-              boardThing(device),
-              presence(device, now),
-              alreadyRuns(device, model.version) ? willRefuse() : null
-            )
-          )
-        ),
-      ],
-    ]),
-    h(
-      'label',
-      { class: 'field', key: 'note' },
-      h(
-        'span',
-        { class: 'field-label' },
-        'Note ',
-        h('span', { class: 'quiet' }, '(optional, shown with the deployment)')
-      ),
-      h('input', {
-        class: 'input',
-        type: 'text',
-        maxlength: '200',
-        value: model.note,
-        onInput: (event) => model.setNote(event.target.value),
-      })
+      chosen,
+      now,
+      (device) => (alreadyRuns(device, model.version) ? willRefuse() : null)
     ),
+    deployNote(model),
     staged ? stagedChoices(model, chosen) : null,
-    h(
-      'div',
-      { class: 'callout', key: 'what' },
-      h('p', { class: 'callout-title' }, 'What happens when you deploy'),
-      consequences([
-        staged
-          ? [
-              `A staged rollout: ${plural(Math.min(model.canary, chosen.length - 1), 'board gets', 'boards get')} `,
-              mono(model.version),
-              ' first. The rest follow only once that canary has confirmed it, ' +
-                ((model.stages ?? 1) > 1
-                  ? `in ${model.stages} stages, each to all its boards at once and each only once the one before has ended` +
-                    `${(model.soakMinutes ?? 0) > 0 ? ` and ${plural(model.soakMinutes, 'minute')} have passed` : ''}. `
-                  : 'all at once. ') +
-                (model.healthGate !== false
-                  ? `Before each next stage the boards so far run it for ${plural(model.gateMinutes ?? 10, 'minute')} ` +
-                    'with no new Memfault issue and no unexpected reboot, or it stops. '
-                  : '') +
-                `It stops by itself, before what has not started, once ${model.abortPercent}% ` +
-                'of the boards that finished have failed. ' +
-                `If the canary has not confirmed within ${plural(model.canaryMinutes ?? 6, 'minute')}, and is not ` +
-                'visibly still downloading or restarting, the rest is not sent and the rollout stops.',
-            ]
-          : null,
-        [
-          'Each board gets ',
-          mono(model.version),
-          `. Firmware ${FIRST_WITH_NO_BUTTON} or newer installs it as soon as the board sees it, with nobody at the board.`,
-        ],
-        asking > 0
-          ? `${plural(asking, 'board runs', 'boards run')} older firmware, which installs nothing until ` +
-            'someone presses Button 1 on the board; Button 2 declines.'
-          : null,
-        offline > 0
-          ? `${plural(offline, 'board is', 'boards are')} offline and will see the update after ` +
-            'reconnecting. It stays open until it is cancelled.'
-          : 'It stays open until a board acts on it or the deployment is cancelled.',
-        never > 0
-          ? `${plural(never, 'board has', 'boards have')} never connected and will see the update ` +
-            `when first connected. ${NEVER_REPORTED_HELP}`
-          : null,
-        'A board checks the download and its bootloader checks the signature. If the new firmware ' +
-          'cannot reconnect, the bootloader puts the previous one back.',
-        'These boards cannot be given another deployment until this one has finished or been cancelled.',
-      ])
-    ),
+    whatHappens([
+      staged
+        ? [
+            `A staged rollout: ${plural(Math.min(model.canary, chosen.length - 1), 'board gets', 'boards get')} `,
+            mono(model.version),
+            ' first. The rest follow only once that canary has confirmed it, ' +
+              ((model.stages ?? 1) > 1
+                ? `in ${model.stages} stages, each to all its boards at once and each only once the one before has ended` +
+                  `${(model.soakMinutes ?? 0) > 0 ? ` and ${plural(model.soakMinutes, 'minute')} have passed` : ''}. `
+                : 'all at once. ') +
+              (model.healthGate !== false
+                ? `Before each next stage the boards so far run it for ${plural(model.gateMinutes ?? 10, 'minute')} ` +
+                  'with no new Memfault issue and no unexpected reboot, or it stops. '
+                : '') +
+              `It stops by itself, before what has not started, once ${model.abortPercent}% ` +
+              'of the boards that finished have failed. ' +
+              `If the canary has not confirmed within ${plural(model.canaryMinutes ?? 6, 'minute')}, and is not ` +
+              'visibly still downloading or restarting, the rest is not sent and the rollout stops.',
+          ]
+        : null,
+      [
+        'Each board gets ',
+        mono(model.version),
+        `. Firmware ${FIRST_WITH_NO_BUTTON} or newer installs it as soon as the board sees it, with nobody at the board.`,
+      ],
+      asking > 0
+        ? `${plural(asking, 'board runs', 'boards run')} older firmware, which installs nothing until ` +
+          'someone presses Button 1 on the board; Button 2 declines.'
+        : null,
+      ...offlineConsequences(chosen),
+      'A board checks the download and its bootloader checks the signature. If the new firmware ' +
+        'cannot reconnect, the bootloader puts the previous one back.',
+      'These boards cannot be given another deployment until this one has finished or been cancelled.',
+    ]),
   ];
 }
 
