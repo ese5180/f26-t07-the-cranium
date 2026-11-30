@@ -80,7 +80,7 @@ export function parseHeartbeatLine(text) {
   if (list === undefined) return null;
   const fields = match[2].split(',');
   // The format's values by position: fewer from an older board of that format are fine, and a newer board's
-  // values after them (a metric added at the end) wait for a console that knows them, numbers all the same.
+  // values after them (a metric added at the end) are left out, the hour kept, numbers all the same.
   if (fields.slice(list.length).some((field) => field !== '' && !VALUE.test(field))) return null;
   const values = {};
   for (let i = 0; i < list.length; i++) {
