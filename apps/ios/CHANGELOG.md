@@ -4,6 +4,10 @@ One entry per version, newest first. The version is `MARKETING_VERSION` in `apps
 `CURRENT_PROJECT_VERSION` counts the versions); each is tagged `ios-v<version>` on its commit. The two phone apps keep the
 same numbers for the same features. The first paragraph of an entry is what the console's Apps page shows.
 
+## 0.9.16
+
+The customer pages no longer allow the Pi upload origin, and iPhones before iOS 18.4 (no in-app file picker) use the website upload for Pi images.
+
 ## 0.9.15
 
 The Firmware page can build signed Raspberry Pi OS updates from boot and root images, upload them straight to the configured firmware bucket, and deploy the matching delta or full package. The in-app file picker and refusal messages now cover this flow. (build 54)

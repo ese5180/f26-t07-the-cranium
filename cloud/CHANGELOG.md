@@ -7,6 +7,10 @@ everything, the middle only for something big, never the first (docs/versions.md
 have been 1.11.0. The first paragraph of an entry is what the console shows under "What's new". Versions before 1.9.1
 were given later, from the history; each names its commit.
 
+## 2.31.13
+
+Pi OS updates, from the review of #419: a build that cannot start, or a builder that dies, no longer leaves a release stuck in building; a built release can't be verified as a single file; an upload described with other sizes gets fresh keys; deltas come only from older releases (the latest 3); the builder image is published before the stack update. The Firmware page shows the website-upload note for Pi OS images in apps that can't upload, and checks image sizes before sending. On the Pi, the OTA code and settings that run as root are a root-owned copy; a kept slot is finished after a power cut; an update is refused when the running version is unknown.
+
 ## 2.31.12
 
 The Firmware page can build and deploy signed Raspberry Pi OS updates from boot and root image files. A release manager uploads each source image directly to S3 from the website or a phone app; an on-demand Fargate task checks both images, signs a full package and a delta from each earlier active release with source images, and reports build progress. Deployment chooses the delta that matches each Pi's reported OS version and falls back to the full package. The signing key stays in Secrets Manager. iPhone's in-app file picker now supports the source image inputs.
