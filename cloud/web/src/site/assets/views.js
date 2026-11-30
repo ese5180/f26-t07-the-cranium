@@ -5739,7 +5739,7 @@ function piOsFilePanel(ctx) {
   const busy = Object.hasOwn(PI_OS_FILE_STEPS, upload.stage);
   const head = upload.head;
   return card(
-    { key: 'pi-os-file', className: 'pi-upload' },
+    { key: 'pi-os-file', title: 'Upload an update file', className: 'pi-upload' },
     h(
       'form',
       {
@@ -5837,7 +5837,7 @@ function piOsUploadPanel(ctx) {
   const builderReady = state.piOs.value?.builderReady === true;
   const ready = builderReady && /^\d+(\.\d+)*$/.test(upload.version) && upload.boot && upload.root;
   return card(
-    { key: 'pi-os-upload', className: 'pi-upload' },
+    { key: 'pi-os-upload', title: 'Build a release from images', className: 'pi-upload' },
     h(
       'form',
       {
