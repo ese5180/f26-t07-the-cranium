@@ -1674,12 +1674,28 @@ function stepList(
 
 /**
  * The way back when an update stops: an arc over the steps, from where it stopped to
- * where it began, with what the board runs now. Nothing to draw if it stopped nowhere
- * in particular.
+ * where it began, with what runs now (`words`). Nothing to draw if it stopped nowhere
+ * in particular. The arc is measured in steps: a firmware update has seven, which the
+ * style sheet takes for granted, and any other number is told to it.
  */
-function returnPath(execution, description) {
+function returnArc(description, words) {
   const at = description.steps.findIndex((step) => step.state === 'failed');
   if (at < 1) return null;
+  const count = description.steps.length;
+  return h(
+    'div',
+    {
+      class: `return-path is-${description.tone} ${at < 3 ? 'is-short' : ''}`.trim(),
+      key: 'return',
+      vars: count === STEPS.length ? { '--at': String(at) } : { '--at': String(at), '--steps': String(count) },
+    },
+    h('span', { class: 'return-arc', 'aria-hidden': 'true' }),
+    h('p', { class: 'return-label' }, icon('undo'), h('span', null, words))
+  );
+}
+
+/** The way back of a firmware update, with what the board runs now. */
+function returnPath(execution, description) {
   const { phase, ranAtEnd } = execution;
   // What the job recorded when it ended, which says nothing about the board today.
   let words = ['It stayed on the firmware it had', ranAtEnd ? [': ', mono(ranAtEnd)] : null];
@@ -1688,16 +1704,7 @@ function returnPath(execution, description) {
   } else if (phase === 'declined' || phase === 'refused') {
     words = ['Nothing was installed', ranAtEnd ? ['. It stayed on ', mono(ranAtEnd)] : null];
   }
-  return h(
-    'div',
-    {
-      class: `return-path is-${description.tone} ${at < 3 ? 'is-short' : ''}`.trim(),
-      key: 'return',
-      vars: { '--at': String(at) },
-    },
-    h('span', { class: 'return-arc', 'aria-hidden': 'true' }),
-    h('p', { class: 'return-label' }, icon('undo'), h('span', null, words))
-  );
+  return returnArc(description, words);
 }
 
 // Sign-in and other moments when there is no console to show.
@@ -6186,6 +6193,16 @@ function piOsDeploymentRow(deployment, ctx) {
   });
 }
 
+/**
+ * What a Pi runs once its update has stopped, for the way back over the steps. Until it restarts on trial a Pi
+ * runs the slot it ran, whatever came of the update; a trial that was rolled back ends there again.
+ */
+function piOsWayBack(row) {
+  if (row.reason === 'rolled_back') return 'Its Pi went back to the slot it ran before';
+  if (row.step === 'applied') return 'It stopped with its Pi on trial';
+  return 'Its Pi kept the slot it ran';
+}
+
 /** One board's part in a Pi OS deployment: the card a firmware update has (executionFrame), with the Pi's steps. */
 function piOsExecutionCard(row, ctx, boards = 1) {
   const { now } = ctx.state;
@@ -6220,13 +6237,16 @@ function piOsExecutionCard(row, ctx, boards = 1) {
     compact,
     more: executionCode(description.code),
     meterLabel: row.step === 'download' ? `Download on ${boardName(board)}` : `Read by the Pi on ${boardName(board)}`,
-    pipeline: stepList(description, {
-      compact,
-      viewer: !ctx.state.me.canWrite,
-      marks: PI_OS_STAGE_ICONS,
-      progressAt: description.steps.findIndex((step) => step.state === 'current'),
-      label: 'Steps of the Pi OS update',
-    }),
+    pipeline: [
+      returnArc(description, piOsWayBack(row)),
+      stepList(description, {
+        compact,
+        viewer: !ctx.state.me.canWrite,
+        marks: PI_OS_STAGE_ICONS,
+        progressAt: description.steps.findIndex((step) => step.state === 'current'),
+        label: 'Steps of the Pi OS update',
+      }),
+    ],
     lower: momentsOf(moments, compact),
   });
 }
@@ -6362,7 +6382,10 @@ function piOsCurrent(ctx) {
         : told.length === 0
           ? 'No board reports what its Pi runs yet.'
           : `${told.filter((device) => device.pi.os.version === newest.version).length} of ${plural(told.length, 'Pi')} on it`,
-    count: os ? [plural(os.updates.length, 'release'), golden ? [', golden ', mono(golden.version)] : null] : null,
+    count:
+      os && os.updates.length > 0
+        ? [plural(os.updates.length, 'release'), golden ? [', golden ', mono(golden.version)] : null]
+        : null,
   };
 }
 
@@ -6487,7 +6510,10 @@ function boardCurrent(ctx) {
     none:
       firmware && firmware.releases.length > 0 ? 'No release can be deployed.' : 'No release has been uploaded yet.',
     running,
-    count: firmware ? [plural(firmware.releases.length, 'release'), revoked > 0 ? `, ${revoked} revoked` : null] : null,
+    count:
+      firmware && firmware.releases.length > 0
+        ? [plural(firmware.releases.length, 'release'), revoked > 0 ? `, ${revoked} revoked` : null]
+        : null,
   };
 }
 
