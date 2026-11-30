@@ -480,62 +480,313 @@ test('both source images must be more than nothing and within the console’s li
   assert.equal(core.piOsSourcesFit({ boot: file(10), root: file(20) }, undefined), true);
 });
 
-test('a Pi OS deployment shows each board, then its end, and a release manager can cancel it', () => {
+test('a Pi OS deployment is a row that opens its page, where each board has its card, and it is cancelled there', () => {
   const deployment = {
     id: 'pi-os-1-3-0-20261129T110000Z-beef',
     version: '1.3.0',
     status: 'IN_PROGRESS',
     createdAt: at(3_600_000),
     createdBy: { sub: 's', email: 'manager@example.invalid' },
-    note: '',
+    note: 'To the two boards on the bench.',
     things: [A, B],
-    counts: { queued: 0, inProgress: 1, succeeded: 0, failed: 1, rejected: 0, canceled: 0, timedOut: 0, removed: 0 },
+    counts: counts({ inProgress: 1, failed: 1 }),
     executions: [
       { thing: A, status: 'IN_PROGRESS', step: 'fetched', progress: null, read: 4800, total: 10240 },
       { thing: B, status: 'FAILED', step: 'result', reason: 'refused', piReason: '1.3.0 is not newer than the runn' },
     ],
   };
-  const { box, calls } = page({ deployments: [deployment] });
-  const item = one(box, 'li.pi-os-deployment');
-  assert.match(textOf(item), /Its Pi is reading it/);
-  assert.match(textOf(item), /Failed: its Pi refused it \(“1.3.0 is not newer than the runn”\)/);
-  one(item, 'button', 'Cancel').dispatchEvent({ type: 'click' });
+  const devices = [
+    { ...board(A, '1.20.0+0', card(os('1.2.1'))), online: true, lastSeen: at(20_000) },
+    { ...board(B, '1.20.0+0', card(os('1.3.0'))), online: false, lastSeen: at(900_000) },
+  ];
+  // In the list: how it stands, who started it, and the boards by how each went. Nothing of one board.
+  const listed = page({ deployments: [deployment], devices });
+  const row = one(listed.box, 'li.pi-os-deployment');
+  assert.equal(row.className, 'row deployment-row pi-os-deployment');
+  const link = one(row, 'a.cover-link');
+  assert.equal(link.getAttribute('href'), `#/deployments/${deployment.id}`);
+  assert.equal(textOf(link), '1.3.0');
+  assert.equal(textOf(one(row, 'span.badge')), 'Updating');
+  assert.equal(textOf(one(row, 'p.release-notes')), 'To the two boards on the bench.');
+  assert.equal(textOf(one(row, 'p.row-note.dotted')), 'Started 1 h ago by manager@example.invalid 2 boards');
+  assert.equal(one(row, 'div.segments').getAttribute('aria-label'), 'Boards: 1 updating, 1 failed.');
+  assert.deepEqual(
+    all(one(row, 'ul.counts'), 'li.status').map((el) => textOf(el)),
+    ['1 updating · 46%', '1 failed']
+  );
+  assert.equal(all(row, 'button').length, 0, 'it is cancelled on its page, as a firmware deployment is');
+  assert.equal(all(row, 'ol.steps').length, 0);
+
+  // Its page: the head of a firmware deployment's page, the boards counted, and a card for each board.
+  const { box, calls } = deploymentPage(deployment, { devices });
+  assert.equal(one(box, 'a.back').getAttribute('href'), '#/firmware');
+  assert.equal(textOf(one(box, 'h1.page-title')), 'Deployment of Pi OS 1.3.0 Updating');
+  assert.equal(textOf(one(box, 'p.page-lede')), 'To the two boards on the bench.');
+  assert.match(textOf(one(box, 'div.page-meta')), /^Started .* · 1 h ago by manager@example\.invalid pi-os-1-3-0-20261129T110000Z-beef$/);
+  assert.equal(one(one(box, 'div.deployment-summary'), 'div.segments').getAttribute('aria-label'), 'Boards: 1 updating, 1 failed.');
+  const cards = all(box, 'article.execution');
+  assert.deepEqual(
+    cards.map((item) => item.className),
+    // Of two boards, the one at work keeps the whole panel, and the one that was turned down takes a line.
+    ['ui-card card execution is-live', 'ui-card card execution is-warn is-compact']
+  );
+  assert.equal(textOf(one(cards[0], 'span.badge')), 'Online');
+  assert.equal(textOf(one(cards[0], 'p.execution-title')), 'Pi reading 46%');
+  assert.equal(textOf(one(cards[0], 'p.execution-text')), 'Its Pi has read 5 KiB of 10 KiB.');
+  assert.equal(one(cards[0], 'div.meter').getAttribute('aria-valuenow'), '46');
+  assert.equal(textOf(one(cards[0], 'p.execution-figure')), '46%');
+  assert.equal(textOf(one(cards[1], 'span.badge')), 'Offline');
+  assert.equal(textOf(one(cards[1], 'p.execution-title')), 'Refused by its Pi');
+  assert.equal(textOf(one(cards[1], 'p.execution-text')), 'Its Pi refused it (“1.3.0 is not newer than the runn”).');
+  assert.match(textOf(one(cards[1], 'section.moments')), /Its Pi last reported 1\.3\.0, slot aBoard last seen 15 min ago$/);
+  one(box, 'button', 'Cancel deployment').dispatchEvent({ type: 'click' });
   assert.deepEqual(
     calls.filter(([name]) => name === 'openPiOsCancel').map(([, value]) => value.id),
     [deployment.id]
   );
+
+  // A viewer reads it and cancels nothing; and once it is over there is nothing to cancel.
+  const viewed = deploymentPage(deployment, { devices, canWrite: false });
+  assert.equal(all(viewed.box, 'button').some((el) => /Cancel/.test(textOf(el))), false);
+  const over = {
+    ...deployment,
+    status: 'COMPLETED',
+    completedAt: at(60_000),
+    counts: counts({ succeeded: 1, failed: 1 }),
+    executions: [{ thing: A, status: 'SUCCEEDED', piVersion: '1.3.0' }, deployment.executions[1]],
+  };
+  const ended = deploymentPage(over, { devices });
+  assert.equal(all(ended.box, 'button').some((el) => /Cancel/.test(textOf(el))), false);
+  assert.equal(textOf(one(ended.box, 'h1.page-title')), 'Deployment of Pi OS 1.3.0 Partly succeeded');
+  assert.match(textOf(one(ended.box, 'div.page-meta')), /, finished .* · 1 min ago/);
+  assert.equal(textOf(one(all(ended.box, 'article.execution')[0], 'p.execution-text')), 'Its Pi runs 1.3.0, kept after its trial.');
+  // An address that names no deployment of the list says so, and leads back.
+  const gone = page({
+    view: views.piOsDeploymentView,
+    route: { view: 'pi-os-deployment', id: 'pi-os-9-9-9-20261129T110000Z-0000' },
+  });
+  assert.match(textOf(gone.box), /There is no Pi OS deployment with this address among the newest\./);
+  assert.equal(one(gone.box, 'a.btn').getAttribute('href'), '#/firmware');
 });
 
-test('the deploy dialog ticks only the boards that take it, and says why the others do not', () => {
-  const boards = [
-    board(A, '1.20.0+0', card(os('1.2.1'))),
-    board(B, '1.20.0+0', card(os('1.1.0'))),
-    board(C, '1.20.0+0', card(null)),
-  ];
-  const model = {
+test('a Pi OS deployment has an address, as a firmware deployment has, and the update history leads to it', () => {
+  const id = 'pi-os-1-3-0-20261130T052725Z-446d';
+  assert.deepEqual(core.parseRoute(`#/deployments/${id}`), { view: 'pi-os-deployment', id });
+  assert.equal(core.routeHash({ view: 'pi-os-deployment', id }), `#/deployments/${id}`);
+  assert.equal(core.deploymentHref(id), `#/deployments/${id}`);
+  assert.equal(core.isPiOsDeploymentId('pi-2026-11-24-1-20261124T110000Z-beef'), false, 'a Pi image deployment has none');
+  assert.equal(core.parseRoute('#/deployments/pi-os-'), null);
+  assert.equal(core.parseRoute('#/deployments/pi-os-a_b'), null);
+  // A firmware deployment's address is its own still.
+  const firmware = 'cranium-1-2-3-b5-20261010T115400Z-0a0a';
+  assert.deepEqual(core.parseRoute(`#/deployments/${firmware}`), { view: 'deployment', id: firmware });
+});
+
+/** The model of the deploy dialog, as app.js makes it (openPiOsDeploy), at a step. */
+function deployModel(changes = {}) {
+  const calls = [];
+  const note = (name) => (...args) => calls.push([name, ...args]);
+  return {
+    calls,
+    step: 1,
     update: update(),
-    boards,
+    updates: [update(), update({ version: '2.0.0', from: null, notes: '' })],
+    boards: [
+      { ...board(A, '1.20.0+0', card(os('1.2.1'))), online: true, lastSeen: at(20_000) },
+      { ...board(B, '1.20.0+0', card(os('1.1.0'))), online: true, lastSeen: at(20_000) },
+      { ...board(C, '1.20.0+0', card(null)), online: false, lastSeen: at(900_000) },
+    ],
     chosen: new Set([A]),
     note: '',
     sending: false,
     error: null,
-    close() {},
-    submit() {},
-    toggle() {},
-    setNote() {},
+    close: note('close'),
+    signIn: note('signIn'),
+    submit: note('submit'),
+    choose: note('choose'),
+    next: note('next'),
+    back: note('back'),
+    toggle: note('toggle'),
+    toggleAll: note('toggleAll'),
+    setNote: note('setNote'),
+    ...changes,
   };
-  const box = draw(views.piOsDeployDialog(model));
+}
+
+const dialogCtx = (devices = []) => ({ state: { now: NOW, devices: loaded({ devices }) }, actions: {} });
+
+test('the deploy dialog has the steps of a firmware deployment, and ticks only the boards that take the release', () => {
+  // Opened from a release: at the boards, with the release behind it as done.
+  const model = deployModel();
+  const box = draw(views.piOsDeployDialog(model, dialogCtx([...model.boards, board(D, '1.20.0+0')])));
+  assert.equal(textOf(one(box, 'h2.dialog-title')), 'New Pi OS deployment');
+  assert.deepEqual(
+    all(one(box, 'ol.wizard-steps'), 'li').map((el) => [textOf(el), el.className]),
+    [
+      ['Release (done)', 'is-done'],
+      ['2Boards', 'is-current'],
+      ['3Review', ''],
+    ]
+  );
+  assert.equal(textOf(one(box, 'legend')), 'Which boards get Pi OS 1.3.0?');
+  assert.match(textOf(one(box, 'p.choice-hint')), /^For boards with a Raspberry Pi only: 1 board without one is not offered it\.$/);
   const boxes = all(box, 'input').filter((el) => el.getAttribute('type') === 'checkbox');
   assert.equal(boxes.length, 3);
   assert.deepEqual(
-    boxes.map((el) => el.disabled === true || el.getAttribute('disabled') !== null),
-    [false, true, true]
+    boxes.map((el) => [el.checked, el.disabled]),
+    [
+      [true, false],
+      [false, true],
+      [false, true],
+    ]
   );
-  const words = textOf(box);
-  assert.match(words, /Pi OS 1.2.1, slot a/);
-  assert.match(words, /this delta starts from 1.2.1/);
-  assert.match(words, /not said what it runs yet/);
-  assert.match(words, /Deploy to 1 board/);
+  const choices = all(box, 'label.choice').map((el) => textOf(el));
+  assert.equal(choices[0], `${A} Online Pi OS 1.2.1, slot a`);
+  assert.match(choices[1], /Pi OS 1\.1\.0, slot aIts Pi runs 1\.1\.0; this delta starts from 1\.2\.1\.$/);
+  assert.match(choices[2], /Offline Its Pi has not said what it runs · last seen 15 min agoIts Pi has not said what it runs yet\.$/);
+  // Why a board cannot take it stands where a firmware deployment says that a board is busy.
+  assert.equal(all(box, 'span.choice-warning').length, 2);
+  assert.deepEqual(
+    all(one(box, 'footer'), 'button').map((el) => textOf(el)),
+    ['Cancel', 'Back', 'Next']
+  );
+  one(one(box, 'footer'), 'button', 'Next').dispatchEvent({ type: 'click' });
+  one(box, 'form').dispatchEvent({ type: 'submit' });
+  boxes[0].dispatchEvent({ type: 'change' });
+  one(one(box, 'footer'), 'button', 'Back').dispatchEvent({ type: 'click' });
+  assert.deepEqual(model.calls, [['next'], ['toggle', A], ['back']]);
+
+  // No board ticked: Next says why it cannot be used.
+  const none = draw(views.piOsDeployDialog(deployModel({ chosen: new Set() }), dialogCtx()));
+  assert.equal(textOf(one(none, 'span.dialog-hint')), 'Choose at least one board.');
+  assert.equal(one(one(none, 'footer'), 'button', 'Next').disabled, true);
+  const nobody = draw(views.piOsDeployDialog(deployModel({ boards: [], chosen: new Set() }), dialogCtx()));
+  assert.match(textOf(nobody), /No board reports a Raspberry Pi\./);
+});
+
+test('its first step chooses among the releases that can be deployed, and its last says what will happen', () => {
+  const first = deployModel({ step: 0 });
+  const box = draw(views.piOsDeployDialog(first, dialogCtx()));
+  assert.equal(textOf(one(box, 'legend')), 'Which release?');
+  const radios = all(box, 'input').filter((el) => el.getAttribute('type') === 'radio');
+  assert.deepEqual(
+    radios.map((el) => el.checked),
+    [true, false]
+  );
+  assert.deepEqual(
+    all(box, 'label.choice').map((el) => textOf(el)),
+    [
+      '1.3.0 · Delta from 1.2.110 KiB · uploaded 1 min ago by manager@example.invalidtryboot demo',
+      '2.0.0 · Full image10 KiB · uploaded 1 min ago by manager@example.invalid',
+    ]
+  );
+  radios[1].dispatchEvent({ type: 'change' });
+  assert.deepEqual(first.calls, [['choose', '2.0.0']]);
+  assert.deepEqual(
+    all(one(box, 'footer'), 'button').map((el) => textOf(el)),
+    ['Cancel', 'Next']
+  );
+
+  const last = deployModel({ step: 2 });
+  const review = draw(views.piOsDeployDialog(last, dialogCtx()));
+  const facts = Object.fromEntries(all(review, 'div.fact').map((fact) => [textOf(one(fact, 'dt')), textOf(one(fact, 'dd'))]));
+  assert.equal(facts.Release, `1.3.0 Delta from 1.2.1 · 10 KiB · SHA-256 ${'e'.repeat(12)}…`);
+  assert.equal(facts.Boards, `${A} Online`);
+  assert.equal(textOf(one(review, 'span.field-label')), 'Note (optional, shown with the deployment)');
+  assert.equal(textOf(one(review, 'p.callout-title')), 'What happens when you deploy');
+  assert.deepEqual(
+    all(one(review, 'ul.consequences'), 'li').map((el) => textOf(el)),
+    [
+      'Each board gets Pi OS 1.3.0 and offers it to its Pi.',
+      'The Pi checks the signature, writes its spare slot and restarts into it once on trial, when no audio is playing.',
+      'It keeps the new slot only if the board answers its health check, and otherwise starts the old one again.',
+      'It stays open until a board acts on it or the deployment is cancelled.',
+    ]
+  );
+  assert.deepEqual(
+    all(one(review, 'footer'), 'button').map((el) => textOf(el)),
+    ['Cancel', 'Back', 'Deploy to 1 board']
+  );
+  one(review, 'form').dispatchEvent({ type: 'submit' });
+  assert.deepEqual(last.calls, [['submit']]);
+  // What the server said to a deployment it refused stands above the buttons, in the words of a firmware one.
+  const refused = draw(
+    views.piOsDeployDialog(
+      deployModel({ step: 2, error: new core.ApiError(409, 'pi_os_not_active', 'Pi OS update 1.3.0 is refused.', {}) }),
+      dialogCtx()
+    )
+  );
+  assert.match(textOf(one(refused, 'div.dialog-error')), /^The deployment was not started\. Pi OS update 1\.3\.0 is refused\./);
+  // A release the console built goes to each Pi as the package from what it runs.
+  const built = draw(
+    views.piOsDeployDialog(
+      deployModel({
+        step: 2,
+        update: update({
+          version: '1.8.0',
+          from: null,
+          size: null,
+          sha256: '',
+          variants: [
+            { from: null, size: 4096, sha256: 'a'.repeat(64) },
+            { from: '1.2.1', size: 512, sha256: 'b'.repeat(64) },
+          ],
+        }),
+      }),
+      dialogCtx()
+    )
+  );
+  assert.match(textOf(built), /1 delta \+ full package · 4 KiB · SHA-256 aaaaaaaaaaaa…/);
+  assert.match(textOf(built), /Each Pi gets the delta from the release it runs where this release has one, and otherwise the full image\./);
+});
+
+test('cancelling a Pi OS deployment is the dialog of a firmware deployment, with what the boards and their Pis do', () => {
+  const deployment = {
+    id: 'pi-os-1-3-0-20261129T110000Z-beef',
+    version: '1.3.0',
+    status: 'IN_PROGRESS',
+    executions: [
+      { thing: A, status: 'IN_PROGRESS' },
+      { thing: B, status: 'QUEUED' },
+      { thing: C, status: 'SUCCEEDED' },
+    ],
+  };
+  const calls = [];
+  const model = {
+    deployment,
+    force: false,
+    sending: false,
+    error: null,
+    close() {},
+    signIn() {},
+    setForce: (force) => calls.push(['setForce', force]),
+    submit: (force) => calls.push(['submit', force]),
+  };
+  const box = draw(views.piOsCancelDialog(model));
+  assert.equal(textOf(one(box, 'h2.dialog-title')), 'Cancel the deployment of Pi OS 1.3.0?');
+  assert.match(textOf(box), /Right now 1 board is waiting and 1 board has started\. Boards that already finished are not affected\./);
+  assert.deepEqual(
+    all(box, 'label.choice').map((el) => textOf(el)),
+    [
+      'Withdraw the offerBoards that have not started are no longer offered it. A board at work carries on.',
+      'Withdraw the offer and stop boards that have startedForced. A board at work stops at its next piece and ' +
+        'reports nothing more; its Pi keeps its own image.',
+    ]
+  );
+  assert.deepEqual(
+    all(one(box, 'footer'), 'button').map((el) => textOf(el)),
+    ['Keep the deployment', 'Cancel the deployment']
+  );
+  one(box, 'form').dispatchEvent({ type: 'submit' });
+  assert.deepEqual(calls, [['submit', false]]);
+  // The same shape as the firmware dialog for the same deployment: only the words differ.
+  assert.deepEqual(shape(box), shape(draw(views.cancelDialog(model))));
+  // Nothing left to cancel, once every board has ended.
+  const over = draw(
+    views.piOsCancelDialog({ ...model, deployment: { ...deployment, executions: [{ thing: C, status: 'SUCCEEDED' }] } })
+  );
+  assert.match(textOf(over), /Nothing is left to cancel\./);
+  assert.equal(one(over, 'button.is-danger').disabled, true);
 });
 
 test('the API client keeps every Pi OS deployment when a mixed fleet needs separate jobs', async () => {
@@ -564,6 +815,7 @@ test('the API client keeps every Pi OS deployment when a mixed fleet needs separ
     deployments.map((deployment) => ({
       ...deployment,
       createdAt: null,
+      completedAt: null,
       createdBy: null,
       note: '',
       counts: { queued: 0, inProgress: 0, succeeded: 0, failed: 0, rejected: 0, canceled: 0, timedOut: 0, removed: 0 },
