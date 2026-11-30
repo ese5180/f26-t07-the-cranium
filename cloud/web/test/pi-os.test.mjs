@@ -79,6 +79,7 @@ function page({
   firmwareDeployments = [],
   view = views.firmwareView,
   route = { view: 'firmware' },
+  piOsDeploymentRead = null,
 } = {}) {
   const calls = [];
   const box = draw(
@@ -102,6 +103,7 @@ function page({
         pi: loaded({ images: [], deployments: [], firstFirmware: '1.20.0', maxPackageSize: 5 * 1024 ** 3 }),
         piUpload: { stage: 'idle', file: null, header: null, notes: '', sent: 0, error: null, image: null },
         piOs: loaded({ updates, deployments, maxUpdateSize: 256 * 1024 ** 2, signatureKey: true }),
+        piOsDeploymentRead,
         piOsUpload: {
           stage: 'idle',
           file: null,
@@ -304,12 +306,15 @@ test('the Firmware page lists the Pi OS releases as it lists firmware releases, 
   const facts = Object.fromEntries(
     all(details, 'div.fact').map((fact) => [textOf(one(fact, 'dt')), textOf(one(fact, 'dd'))])
   );
-  assert.match(facts['Delta from 1.2.1'], /^10,240 bytes File SHA-256 e{64}: what a board checks after downloading\.$/);
+  assert.match(
+    facts['Delta from 1.2.1'],
+    /^10,240 bytes File SHA-256 e{64}: what the file is checked against before use\.$/
+  );
   assert.match(facts.Signature, /^Checked by this console against the Pi OS key\./);
   assert.match(facts.Uploaded, /account s$/);
   assert.match(
     textOf(one(rows[3], 'details.more')),
-    /Not checked by this console, which has no Pi OS key\. The Pi checks it again/
+    /Not checked by this console, which has no Pi OS key\. The Pi checks it before it writes its spare slot\./
   );
   one(rows[0], 'button', 'Deploy').dispatchEvent({ type: 'click' });
   assert.deepEqual(
@@ -589,12 +594,15 @@ test('a Pi OS deployment is a row that opens its page, where each board has its 
     'Its Pi runs 1.3.0, kept after its trial.'
   );
   // An address that names no deployment of the list says so, and leads back.
-  const gone = page({
-    view: views.piOsDeploymentView,
-    route: { view: 'pi-os-deployment', id: 'pi-os-9-9-9-20261129T110000Z-0000' },
-  });
+  const route = { view: 'pi-os-deployment', id: 'pi-os-9-9-9-20261129T110000Z-0000' };
+  const gone = page({ view: views.piOsDeploymentView, route, piOsDeploymentRead: route.id });
   assert.match(textOf(gone.box), /There is no Pi OS deployment with this address among the newest\./);
   assert.equal(one(gone.box, 'a.btn').getAttribute('href'), '#/firmware');
+  // Until the list has been read for this address, the one the page was opened with may only be behind.
+  const unread = page({ view: views.piOsDeploymentView, route });
+  assert.doesNotMatch(textOf(unread.box), /There is no Pi OS deployment/);
+  assert.match(textOf(unread.box), /Loading the deployment…/);
+  assert.equal(textOf(one(unread.box, 'h1.page-title')), 'Deployment of Pi OS 9.9.9');
 });
 
 test('a Pi OS deployment has an address, as a firmware deployment has, and the update history leads to it', () => {
