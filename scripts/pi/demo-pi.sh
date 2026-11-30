@@ -13,9 +13,10 @@
 #                              queue and are sent when the link starts again)
 #   scripts/pi/demo-pi.sh board         the board's own status, read from its USB serial console
 #
-# The Pi's address: PI=cranium@<address> scripts/pi/demo-pi.sh status   (the default below is CRDEMI0001's Pi on
-# campus Wi-Fi, where it can change: the Pi's desktop shows it in the Wi-Fi menu). The board's serial port:
-# BOARD_PORT=/dev/cu.usbmodem... (ls /dev/cu.usbmodem*). Needs ssh to the Pi with a key, as the cranium user.
+# The Pi's address has to be given: PI=cranium@<address> scripts/pi/demo-pi.sh status   (on campus Wi-Fi it can
+# change: the Pi's desktop shows it in the Wi-Fi menu). The board's serial port is the first /dev/cu.usbmodem*
+# unless BOARD_PORT names another. Needs ssh to the Pi with a key, as the cranium user, who must be able to use
+# sudo there without a password. Written for a Mac's Terminal: `board` uses macOS's stty -f and /dev/cu.* ports.
 #
 # THE DEMO, IN ORDER
 #   1. scripts/pi/demo-pi.sh status          Pi on 1.5.0, idle; board OPERATING, cloud connected
@@ -37,17 +38,18 @@
 
 set -uo pipefail
 
-PI="${PI:-cranium@10.103.17.229}"
-BOARD_PORT="${BOARD_PORT:-/dev/cu.usbmodem0010507237843}"
+PI="${PI:-}"
+BOARD_PORT="${BOARD_PORT:-$(ls /dev/cu.usbmodem* 2>/dev/null | head -1)}"
 
 # Run something on the Pi as the cranium user, with its desktop session's environment (for systemctl --user).
 on_pi() {
+  [ -n "$PI" ] || { echo "set PI=cranium@<the Pi's address>, for example: PI=cranium@192.0.2.10 $0 status" >&2; return 1; }
   ssh -o ConnectTimeout=10 "$PI" "export XDG_RUNTIME_DIR=/run/user/1000; $1"
 }
 
 pi_state() {
   # The running version, and the update state: pending (on trial), last (confirmed or rolled back).
-  on_pi 'printf "Pi OS %s   " "$(cat /etc/cranium-os)"; sudo python3 -c "
+  on_pi 'printf "Pi OS %s   " "$(cat /etc/cranium-os)"; sudo -n python3 -c "
 import json
 d = json.load(open(\"/data/cranium-ota/state.json\"))
 p, l = d.get(\"pending\"), d.get(\"last\") or {}
@@ -60,8 +62,8 @@ print((\"ON TRIAL: \" + p[\"version\"] if p else \"idle\")
 
 case "${1:-}" in
   status)
-    echo "== Pi ($PI)"
-    pi_state || { echo "the Pi does not answer at $PI (rebooting, or another address)"; exit 1; }
+    echo "== Pi (${PI:-not set})"
+    pi_state || { echo "the Pi does not answer at ${PI:-<PI is not set>} (rebooting, another address, or sudo there asks for a password)"; exit 1; }
     on_pi 'for u in cranium-mixxx-run cranium-collect-run cranium-link-run; do printf "  %-22s %s\n" "$u" "$(systemctl --user is-active $u)"; done
            tail -1 ~/.cranium/messages.jsonl 2>/dev/null | grep -q "\"pl\":1" && echo "  music: PLAYING (an update waits for it to stop)" || echo "  music: not playing"
            echo "  last update check: $(journalctl -u cranium-update-fetch -o cat --since -3min --no-pager | grep -E "nothing offered|busy|RESULT|taking|offered" | tail -1)"'
@@ -74,7 +76,7 @@ case "${1:-}" in
     on_pi 'systemctl --user stop cranium-link-run 2>/dev/null; echo "play link: $(systemctl --user is-active cranium-link-run)"'
     on_pi 'tail -1 ~/.cranium/messages.jsonl 2>/dev/null | grep -q "\"pl\":1" && echo "NOTE: music is playing in Mixxx; pause it, or the update waits to restart until it stops."'
     echo "waiting for the Pi's next update check (once a minute)..."
-    on_pi 't=$(date +%s); for i in $(seq 1 36); do r=$(journalctl -u cranium-update-fetch -o cat --since "@$t" --no-pager | grep -E "nothing offered|busy|taking|RESULT|offered" | tail -1); [ -n "$r" ] && { echo "update check: $r"; break; }; sleep 5; done'
+    on_pi 't=$(date +%s); r=""; for i in $(seq 1 36); do r=$(journalctl -u cranium-update-fetch -o cat --since "@$t" --no-pager | grep -E "nothing offered|busy|taking|RESULT|offered" | tail -1); [ -n "$r" ] && { echo "update check: $r"; break; }; sleep 5; done; [ -n "$r" ] || echo "no update check seen in 3 minutes: is cranium-update-fetch.timer running, and can this user read its journal?"'
     echo "If it says \"nothing offered\": ready. Deploy on the console now."
     ;;
 
@@ -96,7 +98,9 @@ case "${1:-}" in
       for u in cranium-link-run cranium-collect-run cranium-mixxx-run; do systemctl --user reset-failed $u 2>/dev/null; done
       systemctl --user is-active -q cranium-link-run    || systemd-run --user --unit=cranium-link-run /home/cranium/cranium/pi/bin/cranium-link
       systemctl --user is-active -q cranium-collect-run || systemd-run --user --unit=cranium-collect-run /home/cranium/cranium/pi/bin/cranium-collect
-      pgrep -x mixxx > /dev/null || systemd-run --user --unit=cranium-mixxx-run --setenv=DISPLAY=:0 \
+      # Mixxx is "mixxx", or "nauticmixxx" where CRANIUM Mix is installed (pi/bin/cranium-mixxx, MIXXX_BIN).
+      systemctl --user is-active -q cranium-mixxx-run || pgrep -x mixxx > /dev/null || pgrep -x nauticmixxx > /dev/null || \
+        systemd-run --user --unit=cranium-mixxx-run --setenv=DISPLAY=:0 \
           --setenv=XDG_RUNTIME_DIR=/run/user/1000 --setenv=QT_QPA_PLATFORM=xcb /home/cranium/cranium/pi/bin/cranium-mixxx
       sleep 8
       for u in cranium-mixxx-run cranium-collect-run cranium-link-run; do printf "  %-22s %s\n" "$u" "$(systemctl --user is-active $u)"; done'
@@ -111,7 +115,7 @@ case "${1:-}" in
   board)
     # Ask the board for STATUS on its serial console without opening screen (the port must not be open
     # elsewhere: leave screen with Ctrl-A, then K, then Y).
-    [ -e "$BOARD_PORT" ] || { echo "no board at $BOARD_PORT (ls /dev/cu.usbmodem* lists the ports)"; exit 1; }
+    [ -n "$BOARD_PORT" ] && [ -e "$BOARD_PORT" ] || { echo "no board at ${BOARD_PORT:-/dev/cu.usbmodem*} (ls /dev/cu.usbmodem* lists the ports)"; exit 1; }
     ( exec 3<>"$BOARD_PORT"; stty -f "$BOARD_PORT" 115200 raw -echo
       (cat <&3 & c=$!; sleep 6; kill $c) & sleep 1
       printf '\r\nSTATUS\r\n' >&3; wait ) 2>/dev/null | tr -d '\r' |
@@ -120,6 +124,6 @@ case "${1:-}" in
     ;;
 
   *)
-    sed -n '2,36p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,37p' "$0" | sed 's/^# \{0,1\}//'
     ;;
 esac
