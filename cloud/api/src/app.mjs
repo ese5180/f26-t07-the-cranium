@@ -518,6 +518,14 @@ export function createApp({
     // Raspberry Pi OS updates, A/B slots with tryboot (handlers/pi-os.mjs): the same actions, kind pi_os.
     route('GET', '/api/pi-os', piOs.list),
     route('POST', '/api/pi-os', piOs.upload, { action: 'firmware.pi_upload', maxBody: SMALL_BODY_LIMIT }),
+    route('POST', '/api/pi-os/releases', piOs.uploadSources, {
+      action: 'firmware.pi_upload',
+      maxBody: SMALL_BODY_LIMIT,
+    }),
+    route('POST', '/api/pi-os/{version}/build', piOs.build, {
+      action: 'firmware.pi_verify',
+      maxBody: SMALL_BODY_LIMIT,
+    }),
     route('POST', '/api/pi-os/{version}/verify', piOs.verify, {
       action: 'firmware.pi_verify',
       maxBody: SMALL_BODY_LIMIT,

@@ -4,6 +4,14 @@ One entry per version, newest first. The version is `craniumVersionName` in `app
 `craniumVersionCode` counts the versions); each is tagged `android-v<version>` on its commit. The two phone apps keep the
 same numbers for the same features. The first paragraph of an entry is what the console's Apps page shows.
 
+## 0.9.15
+
+The Firmware page can build signed Raspberry Pi OS updates from boot and root images, upload them straight to the configured firmware bucket, and deploy the matching delta or full package. The app's file picker and refusal messages cover the same flow. (versionCode 52)
+
+## 0.9.14
+
+Pi image packages can be selected and uploaded from the Firmware page in the app. The signed upload goes only to the firmware bucket configured for this build. (versionCode 51)
+
 ## 0.9.13
 
 The classic screens' Serial console offers STATUS's Bluetooth section in its form, between certs and update, as firmware 1.19.4 lists it: device, wifi, cloud, certs, bluetooth and update. Before, the form offered only the other five, and the Bluetooth section could only be typed. (versionCode 50)

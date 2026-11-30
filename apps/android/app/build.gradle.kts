@@ -185,6 +185,7 @@ val keystorePropertiesFile: File = file(
 android {
     namespace = "com.craniumiot.cranium"
     compileSdk = 37
+    compileSdkMinor = 1
 
     defaultConfig {
         applicationId = "com.craniumiot.cranium"

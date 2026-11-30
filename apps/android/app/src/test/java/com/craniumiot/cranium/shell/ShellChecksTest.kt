@@ -103,7 +103,7 @@ class ShellChecksTest {
         assertEquals(
             setOf(
                 "consoleUrl", "region", "userPoolId", "mobileClientId", "customerApiUrl", "customerRegion", "customerUserPoolId",
-                "customerClientId", "liveUrl", "example",
+                "customerClientId", "liveUrl", "piUploadOrigin", "example",
             ),
             shown.keys,
         )

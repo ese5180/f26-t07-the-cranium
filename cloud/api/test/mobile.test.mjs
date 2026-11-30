@@ -322,6 +322,13 @@ const ROUTES = [
   // Raspberry Pi OS updates (handlers/pi-os.mjs): the same, for the A/B updates' files.
   { route: 'GET /api/pi-os', status: 200, phone: true },
   {
+    route: 'POST /api/pi-os/releases',
+    status: 201,
+    phone: true,
+    body: { version: '1.4.0', boot: { size: 1 }, root: { size: 1 }, notes: '' },
+  },
+  { route: 'POST /api/pi-os/{version}/build', path: '/api/pi-os/1.4.0/build', status: 404, phone: true, body: {} },
+  {
     route: 'POST /api/pi-os',
     status: 422,
     phone: true,

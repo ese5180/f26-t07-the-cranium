@@ -177,7 +177,7 @@ test('the Firmware page lists the Pi OS updates, and a release manager deploys a
   const rows = all(box, 'li.pi-os-update');
   assert.equal(rows.length, 4);
   assert.match(textOf(rows[0]), /Delta from 1.2.1/);
-  assert.match(textOf(rows[1]), /Not checked yet/);
+  assert.match(textOf(rows[1]), /Images uploading/);
   assert.match(textOf(rows[2]), /Refused/);
   assert.match(textOf(rows[3]), /Full image/);
   assert.match(textOf(rows[3]), /Signature not checked/);
@@ -191,18 +191,16 @@ test('the Firmware page lists the Pi OS updates, and a release manager deploys a
       all(item, 'button').some((el) => textOf(el) === 'Deploy'),
       false
     );
-  assert.ok(all(box, 'input').some((el) => (el.getAttribute('accept') ?? '').includes('.update')));
+  assert.ok(all(box, 'input').some((el) => (el.getAttribute('accept') ?? '').includes('.img')));
 });
 
-test('a viewer reads them and deploys nothing; in the apps the file goes from the website', () => {
+test('a viewer reads them and deploys nothing; a release manager can upload in the apps too', () => {
   const viewer = page({ canWrite: false });
   assert.equal(all(viewer.box, 'li.pi-os-update button').length, 0);
   const inApp = page({ app: { name: 'iPhone' } });
-  assert.match(textOf(inApp.box), /A Pi OS update file is sent from the console’s website/);
-  assert.equal(
-    all(inApp.box, 'input').some((el) => (el.getAttribute('accept') ?? '').includes('.update')),
-    false
-  );
+  assert.match(textOf(inApp.box), /Boot image/);
+  assert.match(textOf(inApp.box), /Root image/);
+  assert.ok(all(inApp.box, 'input').some((el) => (el.getAttribute('accept') ?? '').includes('.img')));
 });
 
 test('a Pi OS deployment shows each board, then its end, and a release manager can cancel it', () => {
@@ -261,4 +259,39 @@ test('the deploy dialog ticks only the boards that take it, and says why the oth
   assert.match(words, /this delta starts from 1.2.1/);
   assert.match(words, /not said what it runs yet/);
   assert.match(words, /Deploy to 1 board/);
+});
+
+test('the API client keeps every Pi OS deployment when a mixed fleet needs separate jobs', async () => {
+  const deployments = ['a', 'b'].map((suffix) => ({
+    id: `pi-os-1-3-0-20261129T110000Z-${suffix.repeat(4)}`,
+    version: '1.3.0',
+    status: 'QUEUED',
+    things: [],
+    counts: {},
+    executions: [],
+  }));
+  const calls = [];
+  const api = core.createApi({
+    auth: { accessToken: () => 'token' },
+    crypto: globalThis.crypto,
+    clock: core.createClock(),
+    onUnauthorized() {},
+    pause: async () => {},
+    fetch: async (path, options) => {
+      calls.push({ path, options });
+      return new Response(JSON.stringify({ deployments }), { status: 201 });
+    },
+  });
+  assert.deepEqual(
+    await api.deployPiOs({ version: '1.3.0', things: [A, B] }),
+    deployments.map((deployment) => ({
+      ...deployment,
+      createdAt: null,
+      createdBy: null,
+      note: '',
+      counts: { queued: 0, inProgress: 0, succeeded: 0, failed: 0, rejected: 0, canceled: 0, timedOut: 0, removed: 0 },
+      executions: [],
+    }))
+  );
+  assert.equal(calls.length, 1);
 });

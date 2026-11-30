@@ -383,6 +383,15 @@ const MAP_PACKAGES = {
       DescribeSecretCommand: { required: ['SecretId'], optional: [] },
     },
   },
+  '@aws-sdk/client-ecs': {
+    client: 'ECSClient',
+    commands: {
+      RunTaskCommand: {
+        required: ['cluster', 'taskDefinition', 'launchType', 'networkConfiguration'],
+        optional: ['platformVersion', 'count', 'overrides'],
+      },
+    },
+  },
 };
 
 // The commands only src/aws-provision.mjs sends, which index.mjs loads too (provision-aws.test.mjs).
@@ -564,7 +573,17 @@ test('the SDK version is logged once when the module is loaded', () => {
 test("one client per service is created for the function's region", () => {
   sdk.clients.length = 0;
   createAws(ENV);
-  assert.deepEqual(sdk.clients.map((client) => client.package).sort(), Object.keys(REFERENCE).sort());
+  assert.deepEqual(
+    sdk.clients.map((client) => client.package).sort(),
+    [
+      '@aws-sdk/client-cognito-identity-provider',
+      '@aws-sdk/client-dynamodb',
+      '@aws-sdk/client-ecs',
+      '@aws-sdk/client-iot',
+      '@aws-sdk/client-iot-data-plane',
+      '@aws-sdk/client-s3',
+    ].sort()
+  );
   for (const client of sdk.clients) assert.equal(client.config.region, 'eu-west-1');
 
   for (const name of Object.keys(ENV)) {
@@ -579,7 +598,7 @@ test("one client per service is created for the function's region", () => {
 test('no client waits for AWS without a limit', () => {
   sdk.clients.length = 0;
   createAws(ENV);
-  assert.equal(sdk.clients.length, 5);
+  assert.equal(sdk.clients.length, 6);
   for (const { config } of sdk.clients) {
     assert.deepEqual(Object.keys(config).sort(), ['maxAttempts', 'region', 'requestHandler']);
     assert.equal(config.maxAttempts, 2);
@@ -597,8 +616,8 @@ test('no client waits for AWS without a limit', () => {
     assert.ok(config.maxAttempts * (connectionTimeout + requestTimeout) <= 10_000);
   }
   // Every client has settings of its own: the SDK keeps the object it is given.
-  assert.equal(new Set(sdk.clients.map((client) => client.config)).size, 5);
-  assert.equal(new Set(sdk.clients.map((client) => client.config.requestHandler)).size, 5);
+  assert.equal(new Set(sdk.clients.map((client) => client.config)).size, 6);
+  assert.equal(new Set(sdk.clients.map((client) => client.config.requestHandler)).size, 6);
 });
 
 test('the adapter and the in-memory fake have the same methods', () => {
@@ -649,6 +668,7 @@ test('the adapter and the in-memory fake have the same methods', () => {
       'putFleetItem',
       'setReleaseGolden',
       'setReleaseNotes',
+      'startPiOsBuild',
       'updateFleetItem',
       // The update history (lib/updates.mjs): a board's facts, read, and put by the backfill.
       'putUpdateFact',
@@ -1142,6 +1162,38 @@ test('createJob makes a snapshot job on thing ARNs with a presigned URL role', a
     sdk.inputs('CreateJobCommand')[0].targets[0],
     `arn:aws-us-gov:iot:us-gov-west-1:999999999999:thing/${THING}`
   );
+});
+
+test('startPiOsBuild runs one task in the configured builder network', async () => {
+  const aws = createAws({
+    ...ENV,
+    PI_OS_BUILDER_CLUSTER_ARN: 'cluster-arn',
+    PI_OS_BUILDER_TASK_ARN: 'task-arn',
+    PI_OS_BUILDER_SUBNET_IDS: 'subnet-a,subnet-b',
+    PI_OS_BUILDER_SECURITY_GROUP_ID: 'sg-builder',
+  });
+  sdk.reply('RunTaskCommand', { tasks: [{ taskArn: 'task-1' }], failures: [] });
+  assert.deepEqual(await aws.startPiOsBuild({ version: '1.3.0' }), { ok: true });
+  assert.deepEqual(sdk.inputs('RunTaskCommand')[0], {
+    cluster: 'cluster-arn',
+    taskDefinition: 'task-arn',
+    launchType: 'FARGATE',
+    platformVersion: 'LATEST',
+    count: 1,
+    networkConfiguration: {
+      awsvpcConfiguration: {
+        subnets: ['subnet-a', 'subnet-b'],
+        securityGroups: ['sg-builder'],
+        assignPublicIp: 'ENABLED',
+      },
+    },
+    overrides: {
+      containerOverrides: [{ name: 'pi-os-builder', environment: [{ name: 'PI_OS_VERSION', value: '1.3.0' }] }],
+    },
+  });
+  sdk.reset();
+  assert.deepEqual(await createAws(ENV).startPiOsBuild({ version: '1.3.0' }), { ok: false });
+  assert.equal(sdk.sent.length, 0);
 });
 
 test('cancelJob passes the force flag, the reason code and the comment', async () => {

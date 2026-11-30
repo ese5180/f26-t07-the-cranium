@@ -38,6 +38,9 @@ export const PI_OS_PK = 'PIOS';
 export const PI_OS_VERSION = /^(?=.{1,31}$)\d+(\.\d+)*$/;
 // What the console checks before the board serves it: every byte of the file is hashed on its way through.
 export const MAX_UPDATE_SIZE = 256 * 1024 * 1024;
+// The Pi's on-card file size and job document use a uint32. Builder output bypasses the
+// Lambda's whole-object verification and may legitimately be larger than a browser upload.
+export const MAX_PI_OS_PACKAGE_SIZE = 0xffffffff;
 // How much of the file the page sends to describe it: manifest.json and manifest.sig, the tar's first members.
 export const MAX_MANIFEST = 4096;
 const FORMAT = 1;
@@ -45,7 +48,8 @@ const BLOCK = 4096;
 const PARTS = ['boot', 'root'];
 const HEX64 = /^[0-9a-f]{64}$/;
 const PART_FILE = /^[A-Za-z0-9._-]{1,64}$/;
-const OBJECT_KEY = /^firmware\/pios-[0-9.]{1,31}-[0-9a-f]{64}\.update$/;
+const OBJECT_KEY =
+  /^firmware\/(?:pios-[0-9.]{1,31}-[0-9a-f]{64}|pi-os-built\/pi-os-[0-9.]{1,31}-(?:full|from-[0-9.]{1,31})-[0-9a-f]{64})\.update$/;
 const PI_OS_JOB_ID = /^pi-os-([0-9-]{1,31})-(\d{8}T\d{6}Z)-[0-9a-f]{4}$/;
 const DOCUMENT_LIMIT = 512;
 
@@ -309,7 +313,7 @@ export function readPiOs(pi) {
 
 // --- the record ------------------------------------------------------------------------------------
 
-export const PI_OS_STATUSES = Object.freeze(['uploading', 'active', 'refused']);
+export const PI_OS_STATUSES = Object.freeze(['uploading', 'building', 'active', 'failed', 'refused']);
 const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 
 function text(value, max) {
@@ -319,6 +323,84 @@ function text(value, max) {
 /** A stored Pi OS update, checked, or null if the item is not one. */
 export function piOsUpdateFromItem(item) {
   if (!isObject(item)) return null;
+  if (Array.isArray(item.variants)) {
+    const variants = item.variants.map((variant) => {
+      if (
+        !isObject(variant) ||
+        (variant.from !== null && versionKey(variant.from) === null) ||
+        !OBJECT_KEY.test(variant.object ?? '') ||
+        !Number.isSafeInteger(variant.size) ||
+        variant.size < 1 ||
+        variant.size > MAX_PI_OS_PACKAGE_SIZE ||
+        !HEX64.test(variant.sha256 ?? '') ||
+        typeof variant.manifest !== 'string' ||
+        variant.manifest.length > MAX_MANIFEST ||
+        !/^[0-9a-f]{128}$/.test(variant.signature ?? '')
+      )
+        return null;
+      return {
+        from: variant.from,
+        object: variant.object,
+        size: variant.size,
+        sha256: variant.sha256,
+        manifest: variant.manifest,
+        signature: variant.signature,
+      };
+    });
+    const bootSize = item.sourceBootSize;
+    const rootSize = item.sourceRootSize;
+    const progress =
+      isObject(item.buildProgress) &&
+      Number.isSafeInteger(item.buildProgress.done) &&
+      item.buildProgress.done >= 0 &&
+      Number.isSafeInteger(item.buildProgress.total) &&
+      item.buildProgress.total >= item.buildProgress.done
+        ? { done: item.buildProgress.done, total: item.buildProgress.total, from: text(item.buildProgress.from, 31) }
+        : null;
+    const sourcePrefix = `firmware/pi-os-source-${item.version}-`;
+    const sourceKeysHold =
+      typeof item.sourceBoot === 'string' &&
+      item.sourceBoot.startsWith(sourcePrefix) &&
+      /^[0-9a-f]{16}-boot\.img$/.test(item.sourceBoot.slice(sourcePrefix.length)) &&
+      typeof item.sourceRoot === 'string' &&
+      item.sourceRoot.startsWith(sourcePrefix) &&
+      /^[0-9a-f]{16}-root\.img$/.test(item.sourceRoot.slice(sourcePrefix.length));
+    if (
+      versionKey(item.version) === null ||
+      !PI_OS_STATUSES.includes(item.status) ||
+      !sourceKeysHold ||
+      !Number.isSafeInteger(bootSize) ||
+      bootSize < 1 ||
+      !Number.isSafeInteger(rootSize) ||
+      rootSize < 1 ||
+      (item.sourceBootSha256 !== '' && !HEX64.test(item.sourceBootSha256 ?? '')) ||
+      (item.sourceRootSha256 !== '' && !HEX64.test(item.sourceRootSha256 ?? '')) ||
+      (item.status === 'active' &&
+        (!HEX64.test(item.sourceBootSha256 ?? '') || !HEX64.test(item.sourceRootSha256 ?? ''))) ||
+      variants.some((variant) => variant === null) ||
+      new Set(variants.map((variant) => variant.from ?? '')).size !== variants.length
+    )
+      return null;
+    return {
+      version: item.version,
+      from: null,
+      status: item.status,
+      variants,
+      sourceBoot: item.sourceBoot,
+      sourceRoot: item.sourceRoot,
+      sourceBootSize: bootSize,
+      sourceRootSize: rootSize,
+      signatureChecked: item.signatureChecked === true,
+      buildProgress: progress,
+      notes: text(item.notes, 500),
+      uploadedBy: { sub: text(item.uploadedBy?.sub, 128), email: text(item.uploadedBy?.email, 320) },
+      uploadedAt: text(item.uploadedAt, 40),
+      verifiedAt: ISO_TIME.test(item.verifiedAt ?? '') ? item.verifiedAt : null,
+      refusedReason: text(item.refusedReason, 300),
+      failure: text(item.failure, 300),
+      rev: Number.isInteger(item.rev) ? item.rev : 0,
+    };
+  }
   const ok =
     versionKey(item.version) !== null &&
     (item.from === null || versionKey(item.from) !== null) &&
@@ -353,6 +435,22 @@ export function piOsUpdateFromItem(item) {
 
 /** A Pi OS update as the API returns it. */
 export function presentPiOsUpdate(update) {
-  const { manifest: _m, signature: _s, rev: _rev, object: _object, ...shown } = update;
+  const { manifest: _m, signature: _s, rev: _rev, object: _object, variants, ...shown } = update;
+  if (variants)
+    return {
+      ...shown,
+      variants: variants.map(({ manifest: _manifest, signature: _signature, ...v }) => v),
+      kind: 'pi_os',
+    };
   return { ...shown, kind: 'pi_os' };
+}
+
+/** Select the prebuilt package that exactly matches a Pi's reported current version. */
+export function piOsVariantFor(update, runningVersion) {
+  if (!Array.isArray(update?.variants)) return update?.from === null || update?.from === runningVersion ? update : null;
+  return (
+    update.variants.find((variant) => variant.from === runningVersion) ??
+    update.variants.find((variant) => variant.from === null) ??
+    null
+  );
 }

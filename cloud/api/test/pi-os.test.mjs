@@ -17,6 +17,8 @@ import {
   parsePiOsJobId,
   piOsExecutionDetails,
   piOsObjectKey,
+  piOsUpdateFromItem,
+  piOsVariantFor,
   readPiOs,
   tarMembers,
   updateSignatureHolds,
@@ -104,6 +106,48 @@ test('the file cranium_ota.py make wrote: its manifest reads as the Pi reads it,
   const full = decodeUpdateManifest(tarMembers(fileOf(FIXTURE.full))[0].data.toString('utf8'));
   assert.equal(full.from, null);
   assert.equal(full.version, '2.0.0');
+});
+
+test('a Pi OS release picks a matching delta and otherwise its full package', () => {
+  const update = {
+    variants: [
+      { from: null, object: 'full' },
+      { from: '1.2.1', object: 'delta-1.2.1' },
+      { from: '1.1.0', object: 'delta-1.1.0' },
+    ],
+  };
+  assert.equal(piOsVariantFor(update, '1.2.1').object, 'delta-1.2.1');
+  assert.equal(piOsVariantFor(update, '1.1.0').object, 'delta-1.1.0');
+  assert.equal(piOsVariantFor(update, '1.0.0').object, 'full');
+  assert.equal(piOsVariantFor(update, null).object, 'full');
+});
+
+test('a builder package may exceed the browser upload limit but never the Pi file format limit', () => {
+  const item = {
+    pk: 'PIOS',
+    sk: '2.0.0',
+    version: '2.0.0',
+    status: 'active',
+    sourceBoot: 'firmware/pi-os-source-2.0.0-aaaaaaaaaaaaaaaa-boot.img',
+    sourceRoot: 'firmware/pi-os-source-2.0.0-aaaaaaaaaaaaaaaa-root.img',
+    sourceBootSize: 1,
+    sourceRootSize: 1,
+    sourceBootSha256: 'a'.repeat(64),
+    sourceRootSha256: 'b'.repeat(64),
+    signatureChecked: true,
+    variants: [
+      {
+        from: null,
+        object: `firmware/pi-os-built/pi-os-2.0.0-full-${'c'.repeat(64)}.update`,
+        size: 300 * 1024 * 1024,
+        sha256: 'c'.repeat(64),
+        manifest: '{}',
+        signature: 'd'.repeat(128),
+      },
+    ],
+  };
+  assert.equal(piOsUpdateFromItem(item).variants[0].size, 300 * 1024 * 1024);
+  assert.equal(piOsUpdateFromItem({ ...item, variants: [{ ...item.variants[0], size: 0x100000000 }] }), null);
 });
 
 test('a manifest the Pi would refuse is refused, in words', () => {
@@ -276,6 +320,60 @@ test('without the Pi OS key on the stack, the signature is left to the Pi, and t
   assert.equal(made.status, 201);
   assert.equal(made.body.update.signatureChecked, false);
   assert.equal((await world.call('GET', '/api/pi-os', { as: manager })).body.signatureKey, false);
+});
+
+test('boot and root images upload separately, then start the signed release build', async () => {
+  const { world, manager } = setup();
+  const boot = Buffer.from('boot image bytes');
+  const root = Buffer.from('root image bytes');
+  const created = await world.call('POST', '/api/pi-os/releases', {
+    as: manager,
+    body: {
+      version: '1.4.0',
+      boot: { size: boot.length },
+      root: { size: root.length },
+      notes: 'Pi OS release',
+    },
+  });
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  assert.equal(created.body.update.status, 'uploading');
+  const bootKey = created.body.update.sourceBoot;
+  const rootKey = created.body.update.sourceRoot;
+  assert.match(bootKey, /^firmware\/pi-os-source-1\.4\.0-[0-9a-f]{16}-boot\.img$/);
+  assert.match(rootKey, /^firmware\/pi-os-source-1\.4\.0-[0-9a-f]{16}-root\.img$/);
+  assert.equal(created.body.update.sourceBoot, bootKey);
+  world.fake.piUploads.receive(bootKey, boot);
+  world.fake.piUploads.receive(rootKey, root);
+  assert.equal(world.fake.piUploads.object(bootKey).size, boot.length);
+  const started = await world.call('POST', '/api/pi-os/1.4.0/build', { as: manager, body: {} });
+  assert.equal(started.status, 202, JSON.stringify(started.body));
+  assert.equal(started.body.update.status, 'building');
+  assert.ok(world.fake.methodsCalled().includes('startPiOsBuild'));
+  assert.equal((await world.call('GET', '/api/pi-os', { as: manager })).body.updates[0].status, 'building');
+});
+
+test('a failed source-image build can be retried under fresh write-once S3 keys', async () => {
+  const { world, manager } = setup();
+  const images = {
+    version: '1.4.0',
+    boot: { size: 1024 },
+    root: { size: 2048 },
+    notes: '',
+  };
+  const first = await world.call('POST', '/api/pi-os/releases', { as: manager, body: images });
+  assert.equal(first.status, 201);
+  const item = await world.fake.getFleetItem({ pk: 'PIOS', sk: '1.4.0' });
+  assert.equal(
+    (await world.fake.updateFleetItem({ pk: 'PIOS', sk: '1.4.0', rev: item.rev, set: { status: 'failed' } })).ok,
+    true
+  );
+
+  const retry = await world.call('POST', '/api/pi-os/releases', { as: manager, body: images });
+  assert.equal(retry.status, 201, JSON.stringify(retry.body));
+  assert.equal(retry.body.update.status, 'uploading');
+  assert.notEqual(retry.body.update.sourceBoot, first.body.update.sourceBoot);
+  assert.notEqual(retry.body.update.sourceRoot, first.body.update.sourceRoot);
+  assert.match(retry.body.update.sourceBoot, /^firmware\/pi-os-source-1\.4\.0-[0-9a-f]{16}-boot\.img$/);
 });
 
 test('a deployment goes to boards whose Pi runs what the delta starts from, as a pi_os job', async () => {

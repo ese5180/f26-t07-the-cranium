@@ -59,6 +59,7 @@ const MEMFAULT_SLUG = /^(?:|[a-z0-9][a-z0-9-]{0,62})$/;
 // console 2.4.0 has none. The apps put its origin into their pages' policy, so nothing else is taken.
 const LIVE_URL =
   /^(?:|wss:\/\/[a-z0-9]{10}\.execute-api\.[a-z]{2}(?:-[a-z]+)+-\d{1,2}\.amazonaws\.com\/[A-Za-z0-9_-]{1,128})$/;
+const PI_OS_BUILDER_ENABLED = /^(?:|true|false)$/;
 
 /** A value that may be missing or empty, which is then ''. A value that is there must match. */
 function optional(env, name, pattern) {
@@ -98,6 +99,7 @@ export function loadConfig(env = process.env) {
   const goldenBase64 = optional(env, 'GOLDEN_PUBLIC_KEY_B64', GOLDEN_KEY);
   const goldenKey = loadGoldenKey(goldenBase64);
   const piOsBase64 = optional(env, 'PI_OS_PUBLIC_KEY_B64', PI_OS_KEY);
+  const piOsBuilderEnabled = optional(env, 'PI_OS_BUILDER_ENABLED', PI_OS_BUILDER_ENABLED) === 'true';
   const piOsKey =
     piOsBase64 === '' ? null : createPublicKey({ key: Buffer.from(piOsBase64, 'base64'), format: 'der', type: 'spki' });
   const slotSize = Number(read(env, 'SLOT_SIZE'));
@@ -127,6 +129,7 @@ export function loadConfig(env = process.env) {
       goldenKey === null ? '' : createHash('sha256').update(Buffer.from(goldenBase64, 'base64')).digest('hex'),
     // The Pi OS key (lib/pi-os.mjs): an Ed25519 KeyObject, or null when the stack has none.
     piOsKey,
+    piOsBuilderEnabled,
     slotSize,
     loadAddress,
     // Where the e-mail alerts go (docs/fleet.md). aws-map.mjs subscribes to it; nothing here publishes.

@@ -69,6 +69,8 @@ const stubDir = join(work, 'bin');
 mkdirSync(stubDir);
 writeFileSync(join(stubDir, 'aws'), STUB);
 chmodSync(join(stubDir, 'aws'), 0o755);
+writeFileSync(join(stubDir, 'docker'), '#!/usr/bin/env bash\nexit 0\n');
+chmodSync(join(stubDir, 'docker'), 0o755);
 
 let runs = 0;
 

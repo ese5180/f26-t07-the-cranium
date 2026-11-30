@@ -66,8 +66,8 @@ import {
 } from './core.js';
 // Raspberry Pi images (console 2.30.0): the package's header, read before it is sent; boards that take one.
 import { PI_HEADER_SIZE, piUnderWay, readPiHeader, takesPiImage } from './core.js';
-// Raspberry Pi OS updates: the start of the file read before it is sent, its SHA-256, boards that take one.
-import { fileSha256, piOsRefusal, readPiOsHead } from './core.js';
+// Raspberry Pi OS updates: board compatibility and per-device deployment choices.
+import { piOsRefusal } from './core.js';
 import {
   accountView,
   activityView,
@@ -174,9 +174,9 @@ const state = {
     error: null,
     image: null,
   },
-  // Raspberry Pi OS updates: GET /api/pi-os, and the update file being sent from this tab.
+  // Raspberry Pi OS updates: GET /api/pi-os, and source images being sent from this tab.
   piOs: resource(),
-  piOsUpload: { stage: 'idle', file: null, head: null, sha256: null, notes: '', sent: 0, error: null, update: null },
+  piOsUpload: { stage: 'idle', version: '', boot: null, root: null, notes: '', sent: 0, error: null, update: null },
   // The map, commands and alerts (docs/fleet.md): each board's last positions, by thing; the last
   // command sent to each board from this tab and what became of it; the caller's own e-mail alerts.
   positions: new Map(),
@@ -2511,7 +2511,7 @@ function openGolden(release) {
 // Raspberry Pi images (console 2.30.0, docs/pi-delta-update.md): a package goes from this tab straight to S3, with
 // a URL the console gives only once its header's signature holds; then the console checks what arrived.
 
-const PI_SENDING = new Set(['reading', 'describing', 'sending', 'verifying']);
+const PI_SENDING = new Set(['reading', 'describing', 'sending', 'verifying', 'building']);
 
 function piFileProblem(message) {
   return new ApiError(400, 'bad_file', message);
@@ -2690,36 +2690,22 @@ function openPiCancel(deployment) {
   self = openDialog(() => piCancelDialog(model));
 }
 
-// Raspberry Pi OS updates (docs/pi-tryboot.md): the file goes from this tab straight to S3, with a URL the console
-// gives once its manifest (and signature) are checked; then the console reads back what arrived, whole.
+// Raspberry Pi OS source images go from this tab straight to S3. Fargate builds the signed full and delta packages.
 
-async function choosePiOsFile(file) {
+async function choosePiOsSource(name, file) {
   const upload = state.piOsUpload;
   if (!state.me.canWrite || PI_SENDING.has(upload.stage)) return;
-  Object.assign(upload, { stage: 'idle', file: null, head: null, sha256: null, error: null, update: null, sent: 0 });
-  if (!file) {
-    draw();
-    return;
-  }
-  upload.stage = 'reading';
+  upload[name] = file ?? null;
+  upload.stage = 'idle';
+  upload.error = null;
+  upload.update = null;
   draw();
-  try {
-    const most = state.piOs.value?.maxUpdateSize ?? null;
-    if (most !== null && file.size > most) {
-      throw piFileProblem(`This file is larger than the console takes (${most} bytes): send a delta.`);
-    }
-    let head;
-    try {
-      head = readPiOsHead(new Uint8Array(await file.slice(0, 8192).arrayBuffer()));
-    } catch (error) {
-      throw piFileProblem(error.message);
-    }
-    const sha256 = await fileSha256(file);
-    Object.assign(upload, { stage: 'idle', file, head, sha256 });
-  } catch (error) {
-    Object.assign(upload, { stage: 'failed', error: asProblem(error) });
-  }
-  draw();
+}
+
+function setPiOsVersion(text) {
+  state.piOsUpload.version = String(text ?? '')
+    .trim()
+    .slice(0, 31);
 }
 
 function setPiOsNotes(text) {
@@ -2728,35 +2714,48 @@ function setPiOsNotes(text) {
 
 async function uploadPiOs() {
   const upload = state.piOsUpload;
-  if (!state.me.canWrite || !upload.file || !upload.head || PI_SENDING.has(upload.stage)) return;
+  if (
+    !state.me.canWrite ||
+    !upload.boot ||
+    !upload.root ||
+    !/^\d+(\.\d+)*$/.test(upload.version) ||
+    PI_SENDING.has(upload.stage)
+  )
+    return;
   upload.error = null;
   upload.update = null;
   try {
     upload.stage = 'describing';
     draw();
-    const described = await api.describePiOs({
-      manifest: upload.head.manifest,
-      signature: upload.head.signature,
-      size: upload.file.size,
-      sha256: upload.sha256,
+    const described = await api.describePiOsSources({
+      version: upload.version,
+      bootSize: upload.boot.size,
+      rootSize: upload.root.size,
       notes: upload.notes.trim(),
     });
     upload.stage = 'sending';
     upload.sent = 0;
     draw();
-    let shown = 0;
-    await api.sendPiPackage(described.upload, upload.file, (sent) => {
-      upload.sent = sent;
-      if (Math.floor(sent * 100) !== shown) {
-        shown = Math.floor(sent * 100);
+    const totalSize = upload.boot.size + upload.root.size;
+    upload.sentBytes = 0;
+    upload.shown = -1;
+    const progress = (size, sent) => {
+      upload.sent = Math.min(1, (upload.sentBytes + size * sent) / totalSize);
+      const percent = Math.floor(upload.sent * 100);
+      if (percent !== upload.shown) {
+        upload.shown = percent;
         draw();
       }
-    });
-    upload.stage = 'verifying';
+    };
+    await api.sendPiPackage(described.uploads.boot, upload.boot, (sent) => progress(upload.boot.size, sent));
+    upload.sentBytes = upload.boot.size;
+    await api.sendPiPackage(described.uploads.root, upload.root, (sent) => progress(upload.root.size, sent));
+    upload.stage = 'building';
     draw();
-    upload.update = await api.verifyPiOs(upload.head.version);
+    upload.update = await api.startPiOsBuild(upload.version);
+    if (upload.update?.status !== 'building') throw new Error('The release did not enter the building state.');
     upload.stage = 'done';
-    notify(`The Pi OS update ${upload.head.version} is checked and can be deployed.`);
+    notify(`Pi OS ${upload.version}: images uploaded; the signed full and delta packages are building.`);
   } catch (error) {
     upload.stage = 'failed';
     upload.error = asProblem(error);
@@ -3221,7 +3220,8 @@ const actions = {
   uploadPi,
   openPiDeploy,
   // Raspberry Pi OS updates.
-  choosePiOsFile,
+  choosePiOsSource,
+  setPiOsVersion,
   setPiOsNotes,
   uploadPiOs,
   openPiOsDeploy,

@@ -5689,26 +5689,19 @@ export function piSection(ctx) {
 }
 
 const PI_OS_UPLOAD_STEPS = Object.freeze({
-  reading: 'Reading the file and its SHA-256',
-  describing: 'Checking the manifest and its signature',
-  sending: 'Sending the file to S3',
-  verifying: 'Checking what arrived',
+  describing: 'Preparing the release',
+  sending: 'Sending the images to S3',
+  building: 'Starting the signed package build',
 });
 
 function piOsUploadPanel(ctx) {
   const { state, actions } = ctx;
   if (!state.me.canWrite) return null;
-  if (state.app) {
-    return h(
-      'p',
-      { class: 'row-note pi-upload is-app', key: 'pi-os-upload' },
-      'A Pi OS update file is sent from the console’s website. ',
-      onTheWebsite(ctx, 'firmware', 'Upload on the website')
-    );
-  }
   const upload = state.piOsUpload;
   const busy = Object.hasOwn(PI_OS_UPLOAD_STEPS, upload.stage);
-  const head = upload.head;
+  const sourceMax = state.piOs.value?.maxSourceSize ?? 5_000_000_000;
+  const builderReady = state.piOs.value?.builderReady === true;
+  const ready = builderReady && /^\d+(\.\d+)*$/.test(upload.version) && upload.boot && upload.root;
   return card(
     { key: 'pi-os-upload', className: 'pi-upload' },
     h(
@@ -5717,29 +5710,66 @@ function piOsUploadPanel(ctx) {
         class: 'pi-upload-form',
         onSubmit: (event) => {
           event.preventDefault();
-          if (!busy && head) actions.uploadPiOs();
+          if (!busy && ready) actions.uploadPiOs();
         },
       },
       h(
         'label',
         { class: 'field' },
-        h('span', { class: 'field-label' }, 'Pi OS update (.update, from pi/cranium_ota.py make)'),
+        h('span', { class: 'field-label' }, 'Pi OS version (for example, 1.4.0)'),
+        h('input', {
+          type: 'text',
+          class: 'input',
+          inputmode: 'decimal',
+          maxlength: '31',
+          pattern: '\\d+(\\.\\d+)*',
+          value: upload.version,
+          disabled: busy,
+          onInput: (event) => actions.setPiOsVersion(event.target.value),
+        })
+      ),
+      h(
+        'label',
+        { class: 'field' },
+        h('span', { class: 'field-label' }, `Boot image (up to ${fileSize(sourceMax)})`),
         h('input', {
           type: 'file',
           class: 'input',
-          accept: '.update,application/x-tar,application/octet-stream',
+          accept: '.img,.bin,application/octet-stream',
           disabled: busy,
-          onChange: (event) => actions.choosePiOsFile(event.target.files?.[0] ?? null),
+          onChange: (event) => actions.choosePiOsSource('boot', event.target.files?.[0] ?? null),
         })
       ),
-      head
+      upload.boot
         ? h(
             'p',
             { class: 'row-note dotted' },
-            h('span', null, mono(head.version)),
-            h('span', null, head.from ? `a delta from ${head.from}` : 'a full image'),
-            upload.file ? h('span', null, fileSize(upload.file.size)) : null
+            h('span', null, upload.boot.name),
+            h('span', null, fileSize(upload.boot.size))
           )
+        : null,
+      h(
+        'label',
+        { class: 'field' },
+        h('span', { class: 'field-label' }, `Root image (up to ${fileSize(sourceMax)})`),
+        h('input', {
+          type: 'file',
+          class: 'input',
+          accept: '.img,.bin,application/octet-stream',
+          disabled: busy,
+          onChange: (event) => actions.choosePiOsSource('root', event.target.files?.[0] ?? null),
+        })
+      ),
+      upload.root
+        ? h(
+            'p',
+            { class: 'row-note dotted' },
+            h('span', null, upload.root.name),
+            h('span', null, fileSize(upload.root.size))
+          )
+        : null,
+      !builderReady
+        ? h('p', { class: 'row-note', role: 'status' }, 'Signed Pi OS builds are not configured on this console yet.')
         : null,
       h(
         'label',
@@ -5774,15 +5804,19 @@ function piOsUploadPanel(ctx) {
             icon('check-circle', 'is-small'),
             ' ',
             mono(upload.update.version),
-            ' is checked and can be deployed.'
+            ' images were accepted. The signed full package and version deltas are building; deployment appears here when ready.'
           )
         : null,
       upload.error ? failure('The update was not taken.', upload.error, null, actions.signIn) : null,
       h(
         'button',
-        { type: 'submit', class: 'ui-btn btn is-primary', disabled: busy || !head },
+        {
+          type: 'submit',
+          class: 'ui-btn btn is-primary',
+          disabled: busy || !ready || upload.boot.size > sourceMax || upload.root.size > sourceMax,
+        },
         icon('upload'),
-        busy ? 'Uploading…' : 'Upload and check'
+        busy ? 'Working…' : 'Upload images and build packages'
       )
     )
   );
@@ -5809,8 +5843,18 @@ function piOsUpdateRow(update, ctx) {
           mono(update.version, 'release-version'),
           badge('info', 'chip', 'Pi OS', 'A Raspberry Pi OS update, into the Pi’s spare slot'),
           update.status === 'uploading'
-            ? badge('warn', 'hourglass', 'Not checked yet', 'Its file has not arrived, or was not checked yet')
+            ? badge('warn', 'hourglass', 'Images uploading', 'Both source images are needed before the builder starts')
             : null,
+          update.status === 'building'
+            ? badge(
+                'warn',
+                'hourglass',
+                update.buildProgress
+                  ? `Building packages ${update.buildProgress.done}/${update.buildProgress.total}`
+                  : 'Building packages'
+              )
+            : null,
+          update.status === 'failed' ? badge('bad', 'ban', 'Build failed', update.failure) : null,
           update.status === 'refused' ? badge('bad', 'ban', 'Refused', update.refusedReason) : null,
           update.status !== 'refused' && !update.signatureChecked
             ? badge('warn', 'shield', 'Signature not checked', 'This console has no Pi OS key: the Pi checks it')
@@ -5819,6 +5863,9 @@ function piOsUpdateRow(update, ctx) {
         update.notes ? h('p', { class: 'release-notes is-clamped', title: update.notes }, update.notes) : null,
         update.status === 'refused'
           ? h('p', { class: 'release-revoked' }, icon('ban', 'is-small'), update.refusedReason)
+          : null,
+        update.status === 'failed' && update.failure
+          ? h('p', { class: 'release-revoked' }, icon('ban', 'is-small'), update.failure)
           : null
       ),
       h(
@@ -5827,8 +5874,16 @@ function piOsUpdateRow(update, ctx) {
         h(
           'p',
           { class: 'row-note dotted' },
-          h('span', null, update.from ? `Delta from ${update.from}` : 'Full image'),
-          h('span', null, fileSize(update.size)),
+          h(
+            'span',
+            null,
+            update.variants?.length
+              ? `${update.variants.filter((variant) => variant.from !== null).length} deltas + full package`
+              : update.from
+                ? `Delta from ${update.from}`
+                : 'Full image'
+          ),
+          update.size ? h('span', null, fileSize(update.size)) : null,
           h('span', null, 'Uploaded ', when(update.uploadedAt, now), ' by ', who(update.uploadedBy))
         ),
         update.sha256
