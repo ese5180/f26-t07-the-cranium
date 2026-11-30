@@ -820,6 +820,49 @@ test('a refresh by the clock waits while it would get in the way', async (t) => 
   ]);
 });
 
+test('a list the reader folded on the Firmware page stays folded when the clock reads the page again', async (t) => {
+  const piOsUpdates = [
+    {
+      kind: 'pi_os',
+      version: '1.3.0',
+      key: '1.3.0',
+      from: null,
+      status: 'active',
+      size: 10240,
+      sha256: 'e'.repeat(64),
+      signatureChecked: true,
+      notes: '',
+      uploadedBy: MANAGER,
+      uploadedAt: ago(600),
+      verifiedAt: ago(590),
+      refusedReason: '',
+    },
+  ];
+  const tab = await openTab(t, { hash: '#/firmware', world: { ...WORLD, piOsUpdates } });
+  const lists = () => all(tab.main, 'details.firmware-history');
+  const open = () => lists().map((el) => el.hasAttribute('open'));
+  // Both kinds' versions and releases show when the page opens.
+  assert.deepEqual(
+    lists().map((el) => textOf(el.children[0])),
+    [`Versions and releases (${WORLD.releases.length})`, 'Versions and releases (1)']
+  );
+  assert.deepEqual(open(), [true, true]);
+  // The reader folds the board's list: the browser takes the attribute away, and the page hears nothing of it.
+  const [folded] = lists();
+  folded.removeAttribute('open');
+  const mark = tab.requests.length;
+  await tab.wait(30000);
+  assert.equal(tab.since(mark).includes('GET /api/firmware'), true, 'the page was read and drawn again');
+  assert.equal(lists()[0], folded, 'the same list, brought up to date');
+  assert.deepEqual(open(), [false, true]);
+  await tab.wait(30000);
+  assert.deepEqual(open(), [false, true]);
+  // The page opened again has both unfolded.
+  await tab.goto('#/overview');
+  await tab.goto('#/firmware');
+  assert.deepEqual(open(), [true, true]);
+});
+
 test('the log does not take away the pages that were loaded by hand', async (t) => {
   const entries = Array.from({ length: 51 }, () => WORLD.entries[0]);
   const tab = await openTab(t, {
