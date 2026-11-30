@@ -47,6 +47,7 @@ import {
   PLAYS,
 } from './page.mjs';
 import {
+  FINISHED,
   INSTALLING,
   MANAGER,
   NEVER,
@@ -778,8 +779,8 @@ test('a page whose boards are at rest is read every 30 s, and so are lists that 
   await tab.wait(1000);
   assert.deepEqual(
     tab.since(mark).sort(),
-    ['GET /api/firmware', 'GET /api/fleet', 'GET /api/pi-images', 'GET /api/pi-os'],
-    'and what fleet.js shows of it, and the Raspberry Pi images and OS updates'
+    ['GET /api/deployments', 'GET /api/firmware', 'GET /api/fleet', 'GET /api/pi-images', 'GET /api/pi-os'],
+    'and what fleet.js shows of it, the newest deployments, and the Raspberry Pi images and OS updates'
   );
 
   await tab.goto('#/activity');
@@ -798,7 +799,10 @@ test('a refresh by the clock waits while it would get in the way', async (t) => 
   await tab.press(tab.dialog(), 'button', 'Keep the release');
   mark = tab.requests.length;
   await tab.wait(30000);
+  // The page lists the newest deployments, and one is under way: its row says what the boards say.
   assert.deepEqual(tab.since(mark).sort(), [
+    'GET /api/deployments',
+    'GET /api/devices',
     'GET /api/firmware',
     'GET /api/fleet',
     'GET /api/pi-images',
@@ -813,6 +817,8 @@ test('a refresh by the clock waits while it would get in the way', async (t) => 
   await tab.press(tab.main, 'button', 'Choose another file');
   await tab.wait(30000);
   assert.deepEqual(tab.since(mark).sort(), [
+    'GET /api/deployments',
+    'GET /api/devices',
     'GET /api/firmware',
     'GET /api/fleet',
     'GET /api/pi-images',
@@ -861,6 +867,179 @@ test('a list the reader folded on the Firmware page stays folded when the clock 
   await tab.goto('#/overview');
   await tab.goto('#/firmware');
   assert.deepEqual(open(), [true, true]);
+});
+
+// A Raspberry Pi OS release and a deployment of it, as GET /api/pi-os lists them.
+const PI_OS_RELEASE = {
+  kind: 'pi_os',
+  version: '1.3.0',
+  key: '1.3.0',
+  from: null,
+  status: 'active',
+  size: 10240,
+  sha256: 'e'.repeat(64),
+  signatureChecked: true,
+  notes: '',
+  uploadedBy: MANAGER,
+  uploadedAt: ago(600),
+  verifiedAt: ago(590),
+  refusedReason: '',
+};
+const piOsJob = (id, changes = {}) => ({
+  id,
+  version: '1.3.0',
+  status: 'COMPLETED',
+  createdAt: ago(3600),
+  createdBy: MANAGER,
+  note: '',
+  things: [WAITING],
+  counts: { succeeded: 1 },
+  executions: [{ thing: WAITING, status: 'SUCCEEDED', piVersion: '1.3.0' }],
+  ...changes,
+});
+const PI_OS_DONE = 'pi-os-1-3-0-20261010T110000Z-beef';
+const PI_OS_AT_WORK = 'pi-os-1-3-0-20261010T115000Z-cafe';
+
+test('the Firmware page lists the newest deployments of each kind, and reads them as often as a board at work asks', async (t) => {
+  // Nothing under way: the deployments of both kinds are read with the page, every 30 s, and the boards are not.
+  const calm = {
+    ...WORLD,
+    devices: [WORLD.devices[2]],
+    deployments: [WORLD.deployments[2]],
+    piOsUpdates: [PI_OS_RELEASE],
+    piOsDeployments: [piOsJob(PI_OS_DONE)],
+  };
+  const tab = await openTab(t, { world: calm, hash: '#/firmware' });
+  const rows = () =>
+    all(tab.main, 'li.deployment-row').map((row) => [
+      one(row, 'a.cover-link').getAttribute('href'),
+      /pi-os-deployment/.test(row.className),
+    ]);
+  assert.deepEqual(rows(), [
+    [`#/deployments/${FINISHED}`, false],
+    [`#/deployments/${PI_OS_DONE}`, true],
+  ]);
+  assert.deepEqual(
+    all(tab.main, 'p.rows-more').map((line) => [textOf(line), one(line, 'a').getAttribute('href')]),
+    [
+      ['All board firmware deployments', '#/deployments'],
+      ['All Pi OS deployments', '#/deployments'],
+    ]
+  );
+  let mark = tab.requests.length;
+  await tab.wait(29000);
+  assert.deepEqual(tab.since(mark), []);
+  await tab.wait(1000);
+  assert.deepEqual(tab.since(mark).sort(), [
+    'GET /api/deployments',
+    'GET /api/firmware',
+    'GET /api/fleet',
+    'GET /api/pi-images',
+    'GET /api/pi-os',
+  ]);
+
+  // A deployment that waits for a board that is off: its row is there, the boards are read with it, and the page
+  // keeps its pace.
+  const waiting = deployment(OFFERED, { executions: [execution(NEVER, 'offline', { online: false })] });
+  tab.becomes({ ...calm, deployments: [waiting, WORLD.deployments[2]] });
+  await tab.wait(30000);
+  assert.deepEqual(rows()[0], [`#/deployments/${OFFERED}`, false]);
+  mark = tab.requests.length;
+  await tab.wait(29000);
+  assert.deepEqual(tab.since(mark), []);
+  await tab.wait(1000);
+  assert.equal(tab.since(mark).includes('GET /api/deployments'), true);
+  assert.equal(tab.since(mark).includes('GET /api/devices'), true);
+
+  // A board at work on one: the page is read every 15 s, as it is while a Pi takes an update.
+  tab.becomes({ ...calm, devices: [WORLD.devices[0], WORLD.devices[2]], deployments: WORLD.deployments });
+  await tab.wait(30000);
+  assert.equal(rows().filter(([, pi]) => !pi).length, 3);
+  mark = tab.requests.length;
+  await tab.wait(14000);
+  assert.deepEqual(tab.since(mark), []);
+  await tab.wait(1000);
+  assert.equal(tab.since(mark).includes('GET /api/deployments'), true);
+  assert.equal(tab.since(mark).includes('GET /api/devices'), true);
+  // The row of the board that waits says what the board says: its button.
+  assert.match(textOf(one(tab.main, 'li.deployment-row', 'waiting for Button 1')), /1\.2\.3\+5/);
+});
+
+test('the Deployments page lists the deployments of both kinds, each under its title, and reads the Pi OS ones at their pace', async (t) => {
+  const calm = {
+    ...WORLD,
+    devices: [WORLD.devices[2]],
+    deployments: [WORLD.deployments[2]],
+    piOsUpdates: [PI_OS_RELEASE],
+    piOsDeployments: [piOsJob(PI_OS_DONE)],
+  };
+  const tab = await openTab(t, { world: calm, hash: '#/deployments' });
+  assert.equal(
+    tab.requests.some((request) => request.url === '/api/pi-os'),
+    true,
+    'read with the page'
+  );
+  assert.deepEqual(
+    all(tab.main, 'h2.part-title').map((title) => textOf(title)),
+    ['Board firmware (nRF)', 'Raspberry Pi OS']
+  );
+  const rows = () =>
+    all(tab.main, 'li.deployment-row').map((row) => [
+      one(row, 'a.cover-link').getAttribute('href'),
+      /pi-os-deployment/.test(row.className),
+    ]);
+  assert.deepEqual(rows(), [
+    [`#/deployments/${FINISHED}`, false],
+    [`#/deployments/${PI_OS_DONE}`, true],
+  ]);
+  // Nothing under way: both lists are read again every 30 s, with what fleet.js shows of the page.
+  let mark = tab.requests.length;
+  await tab.wait(29000);
+  assert.deepEqual(tab.since(mark), []);
+  await tab.wait(1000);
+  assert.equal(tab.since(mark).includes('GET /api/deployments'), true);
+  assert.equal(tab.since(mark).includes('GET /api/pi-os'), true);
+
+  // A Pi takes an update: its deployment is under way, and the page is read every 15 s.
+  const atWork = piOsJob(PI_OS_AT_WORK, {
+    status: 'IN_PROGRESS',
+    createdAt: ago(60),
+    counts: { inProgress: 1 },
+    executions: [{ thing: WAITING, status: 'IN_PROGRESS', step: 'fetched', read: 4800, total: 10240 }],
+  });
+  tab.becomes({ ...calm, piOsDeployments: [atWork, piOsJob(PI_OS_DONE)] });
+  await tab.wait(30000);
+  assert.deepEqual(rows()[1], [`#/deployments/${PI_OS_AT_WORK}`, true]);
+  mark = tab.requests.length;
+  await tab.wait(14000);
+  assert.deepEqual(tab.since(mark), []);
+  await tab.wait(1000);
+  assert.equal(tab.since(mark).includes('GET /api/pi-os'), true);
+
+  // While a board is at work on a deployment of board firmware the page is read every 3 s: the Pi OS list is not
+  // read along with each of those, only as often as its own deployments ask.
+  tab.becomes({ ...WORLD, piOsUpdates: [PI_OS_RELEASE], piOsDeployments: [atWork, piOsJob(PI_OS_DONE)] });
+  await tab.wait(15000);
+  mark = tab.requests.length;
+  for (let second = 0; second < 12; second += 3) await tab.wait(3000);
+  const asked = tab.since(mark);
+  assert.equal(asked.filter((request) => request === 'GET /api/deployments').length, 4);
+  assert.equal(asked.filter((request) => request === 'GET /api/pi-os').length, 0);
+  await tab.wait(3000);
+  assert.equal(tab.since(mark).filter((request) => request === 'GET /api/pi-os').length, 1);
+
+  // Each row leads to its own deployment's page, and each list has its filters in the page's address.
+  await tab.goto('#/deployments?status=ended&pi.status=underway');
+  assert.deepEqual(rows(), [
+    [`#/deployments/${FINISHED}`, false],
+    [`#/deployments/${PI_OS_AT_WORK}`, true],
+  ]);
+  const [, piBar] = all(tab.main, 'section.filter-bar');
+  await tab.press(piBar, 'button.filter-clear', 'Clear');
+  assert.equal(tab.location.hash, '#/deployments?status=ended');
+  assert.equal(rows().filter(([, pi]) => pi).length, 2);
+  await tab.goto(`#/deployments/${PI_OS_AT_WORK}`);
+  assert.equal(textOf(one(tab.main, 'h1.page-title')), 'Deployment of Pi OS 1.3.0 Updating');
 });
 
 test('the log does not take away the pages that were loaded by hand', async (t) => {

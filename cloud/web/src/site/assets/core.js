@@ -448,6 +448,8 @@ export const PI_OS_STATUS_FILTER = Object.freeze({
 export const FILTER_SETS = Object.freeze({
   // The Raspberry Pi OS releases, under the board's own on the Firmware page.
   firmware: Object.freeze({ pi: { q: searchText, status: oneOf(Object.keys(PI_OS_STATUS_FILTER)) } }),
+  // The Raspberry Pi OS deployments, under the board firmware's on the Deployments page: the same two filters.
+  deployments: Object.freeze({ pi: { q: searchText, status: oneOf(['underway', 'ended']) } }),
 });
 
 /** The named sets of a page, in the order the address writes them: none for a page with one list. */

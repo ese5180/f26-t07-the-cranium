@@ -14,7 +14,8 @@ desktop app show the same pages, so they all have it.
 | Devices (`#/devices`) | name, thing name, version, type, groups | state (online, offline, updating), firmware version | the page |
 | Firmware (`#/firmware`), board firmware | version, note, file, who uploaded it, why it was revoked, board type | active or revoked | the page |
 | Firmware (`#/firmware`), Raspberry Pi OS | version, note, who uploaded it, what the release holds (a delta, a full image), why it was refused or its build failed | active, uploading or building, failed or refused | the page |
-| Deployments (`#/deployments`) | version, id, note, who made it, its boards by name or thing | under way or ended | the page |
+| Deployments (`#/deployments`), board firmware | version, id, note, who made it, its boards by name or thing | under way or ended | the page |
+| Deployments (`#/deployments`), Raspberry Pi OS | the same | under way or ended | the page |
 | API tokens (`#/tokens`) | name, id | active, expired, revoked | the page |
 | Customers (`#/customers`) | e-mail, name, their boards and labels | invited, active, disabled, gone | the page |
 | Memfault (`#/memfault`) | issue title, number, version | the version it was last seen on | the page |
@@ -39,9 +40,10 @@ page a range chosen by zooming or with Custom… is the page's own and is not wr
 ### A page with two lists
 
 A page that shows a second list gives it a bar of its own, with its own filters: a **named set**. The Firmware page
-has one, `pi`, for the Raspberry Pi OS releases under the board firmware's. The address holds both, the page's own
-fields as they always were and the set's with its name and a dot before each:
-`#/firmware?status=revoked&pi.q=1.3&pi.status=active`.
+has one, `pi`, for the Raspberry Pi OS releases under the board firmware's, and so has the Deployments page, for the
+Raspberry Pi OS deployments under the board firmware's. The address holds both, the page's own fields as they
+always were and the set's with its name and a dot before each:
+`#/firmware?status=revoked&pi.q=1.3&pi.status=active`, `#/deployments?status=ended&pi.status=underway`.
 
 - `core.js FILTER_SETS` lists each page's named sets and how their values are checked; `readFilterSet` takes a set
   out of an address, and `filtersHash(route, filters, sets)` writes the page's own filters and then each set's.

@@ -87,6 +87,7 @@ function page({
   filters = {},
   filtersOpen = false,
   filterSetsOpen = {},
+  overrides = {},
 } = {}) {
   const calls = [];
   const box = draw(
@@ -124,6 +125,7 @@ function page({
           error: null,
           update: null,
         },
+        ...overrides,
       },
       actions: new Proxy(
         {},
@@ -358,6 +360,13 @@ test('the Firmware page has a part for each kind of update, in the same order, w
     ],
     devices: [board(A, '1.20.0+0', card(os('1.2.1'))), board(B, '1.20.0+0', card(os('1.3.0')))],
     firmwareReleases: [release('1.20.0+0')],
+    firmwareDeployments: [
+      firmwareDeployment('cranium-1-20-0-b0-20261129T100000Z-0a0a', {
+        status: 'COMPLETED',
+        things: [A],
+        counts: counts({ succeeded: 1 }),
+      }),
+    ],
   });
   const main = box.children[0];
   // The two titles, each with an address of its own on the page, in this order.
@@ -391,7 +400,16 @@ test('the Firmware page has a part for each kind of update, in the same order, w
     const pi = /pi-os-update|pi-image/.test(row.className);
     assert.equal(position(row) > piTitle, pi, textOf(one(row, 'span.release-version')));
   }
-  for (const row of all(main, 'li.deployment-row')) assert.equal(position(row) > piTitle, true);
+  // And a deployment of each kind under its own title, in the same row.
+  const jobs = all(main, 'li.deployment-row');
+  assert.deepEqual(
+    jobs.map((row) => [textOf(one(row, 'a.cover-link')), position(row) > piTitle]),
+    [
+      ['1.20.0+0', false],
+      ['1.3.0', true],
+    ]
+  );
+  for (const row of jobs) assert.equal(position(row) > piTitle, /pi-os-deployment/.test(row.className));
   // The versions and releases are the same disclosure in both, open when the page opens, so that neither kind is
   // out of sight. Each has the timeline and then the list.
   const histories = all(main, 'details.firmware-history');
@@ -724,6 +742,298 @@ test('a list the reader folded stays folded when the page is drawn again, and wh
     all(page(world).box, 'details.firmware-history').map((el) => el.hasAttribute('open')),
     [true, true]
   );
+});
+
+// A deployment of each kind, `index` minutes into the hour, newest first when listed by falling index.
+const boardJob = (index, changes = {}) =>
+  firmwareDeployment(`cranium-1-20-${index}-b0-20261129T11${String(index).padStart(2, '0')}00Z-0a0a`, {
+    status: 'COMPLETED',
+    createdAt: at((60 - index) * 60_000),
+    createdBy: { sub: 's', email: 'manager@example.invalid' },
+    things: [A],
+    counts: counts({ succeeded: 1 }),
+    ...changes,
+  });
+const piJob = (index, changes = {}) => ({
+  id: `pi-os-1-3-${index}-20261129T11${String(index).padStart(2, '0')}00Z-beef`,
+  version: `1.3.${index}`,
+  status: 'COMPLETED',
+  createdAt: at((60 - index) * 60_000),
+  createdBy: { sub: 's', email: 'manager@example.invalid' },
+  note: '',
+  things: [A],
+  counts: counts({ succeeded: 1 }),
+  executions: [{ thing: A, status: 'SUCCEEDED', piVersion: `1.3.${index}` }],
+  ...changes,
+});
+const newestFirst = (make, count) => Array.from({ length: count }, (_, index) => make(count - index));
+
+test('each part of the Firmware page lists its newest deployments, five at most, and leads to all of them', () => {
+  const { box } = page({
+    firmwareReleases: [release('1.20.0+0')],
+    firmwareDeployments: newestFirst(boardJob, 7),
+    deployments: newestFirst(piJob, 6),
+  });
+  const main = box.children[0];
+  // Under each part's "Deployments" heading: the card of its rows, which ends in the line that leads on.
+  const headings = all(main, 'h2.section-title').filter((el) => textOf(el) === 'Deployments');
+  assert.equal(headings.length, 2);
+  const cards = headings.map((heading) => main.children[main.children.indexOf(heading) + 1]);
+  const [boardCard, piCard] = cards;
+  for (const item of cards) assert.equal(item.className, 'ui-card card is-flush');
+  // The same card, element for element: five rows of the same frame, then the closing line.
+  assert.deepEqual(shape(piCard, ['pi-os-deployment']), shape(boardCard));
+  const held = (item) => one(item, 'div.card-body').children.map((el) => `${el.localName}.${el.className}`);
+  assert.deepEqual(held(boardCard), ['ul.rows', 'p.ui-card-note card-note rows-more']);
+  assert.deepEqual(held(piCard), held(boardCard));
+  const rows = (item) => all(item, 'li.deployment-row');
+  assert.deepEqual(
+    cards.map((item) => rows(item).map((row) => row.className)),
+    [Array(5).fill('row deployment-row'), Array(5).fill('row deployment-row pi-os-deployment')]
+  );
+  // The newest five of each, newest first; each row opens its own deployment's page.
+  assert.deepEqual(
+    cards.map((item) => rows(item).map((row) => textOf(one(row, 'a.cover-link')))),
+    [
+      ['1.20.7+0', '1.20.6+0', '1.20.5+0', '1.20.4+0', '1.20.3+0'],
+      ['1.3.6', '1.3.5', '1.3.4', '1.3.3', '1.3.2'],
+    ]
+  );
+  assert.deepEqual(
+    cards.map((item) => one(rows(item)[0], 'a.cover-link').getAttribute('href')),
+    ['#/deployments/cranium-1-20-7-b0-20261129T110700Z-0a0a', '#/deployments/pi-os-1-3-6-20261129T110600Z-beef']
+  );
+  // The closing line: how many of them these are, and the way to all of them, in the same words for both.
+  const closing = (item) => {
+    const line = one(item, 'p.rows-more');
+    const link = one(line, 'a');
+    return [textOf(line), textOf(link), link.getAttribute('href')];
+  };
+  assert.deepEqual(closing(boardCard), [
+    'The newest 5 of 7 are shown. All board firmware deployments',
+    'All board firmware deployments',
+    '#/deployments',
+  ]);
+  assert.deepEqual(closing(piCard), [
+    'The newest 5 of 6 are shown. All Pi OS deployments',
+    'All Pi OS deployments',
+    '#/deployments',
+  ]);
+
+  // Five or fewer: all of them, and the line only leads on.
+  const few = page({
+    firmwareReleases: [release('1.20.0+0')],
+    firmwareDeployments: newestFirst(boardJob, 5),
+    deployments: newestFirst(piJob, 1),
+  }).box;
+  assert.deepEqual(
+    all(few, 'p.rows-more').map((line) => textOf(line)),
+    ['All board firmware deployments', 'All Pi OS deployments']
+  );
+  assert.deepEqual(
+    all(few, 'p.rows-more').map((line) => all(line.parentNode, 'li.deployment-row').length),
+    [5, 1]
+  );
+
+  // None yet: each part says so in a line, under the same heading.
+  const none = page({ firmwareReleases: [release('1.20.0+0')] }).box.children[0];
+  const lines = all(none, 'h2.section-title')
+    .filter((el) => textOf(el) === 'Deployments')
+    .map((heading) => none.children[none.children.indexOf(heading) + 1]);
+  assert.deepEqual(
+    lines.map((item) => [item.className, shape(item)]),
+    lines.map(() => ['ui-card card', ['section.ui-card.card', ['div.ui-card-body.card-body', ['p.quiet']]]])
+  );
+  assert.deepEqual(
+    lines.map((item) => textOf(item)),
+    [
+      'No firmware release has been deployed yet. Deploy sends one to the boards that can take it.',
+      'No Pi OS release has been deployed yet. Deploy sends one to the boards whose Pi can take it.',
+    ]
+  );
+  assert.equal(all(none, 'li.deployment-row').length, 0);
+  assert.equal(all(none, 'p.rows-more').length, 0);
+
+  // Not read yet: each part says that it is loading; and a list that could not be read says so in its part.
+  const unread = { value: null, error: null, loadedAt: 0, loading: true };
+  const loading = page({
+    firmwareReleases: [release('1.20.0+0')],
+    overrides: { deployments: unread, piOs: unread },
+  }).box;
+  assert.equal(all(loading, 'p.loading').filter((el) => textOf(el) === 'Loading the deployments…').length, 2);
+  const failed = page({
+    firmwareReleases: [release('1.20.0+0')],
+    overrides: { deployments: { ...unread, loading: false, error: { message: 'No connection.', status: 0 } } },
+  }).box;
+  assert.match(textOf(failed), /Could not load the deployments\. No connection\./);
+  assert.equal(all(failed, 'li.pi-os-deployment').length, 0);
+});
+
+test('the Deployments page has the two parts of the Firmware page, each with its deployments in the same form', () => {
+  const underWay = piJob(9, {
+    status: 'IN_PROGRESS',
+    note: 'To the bench.',
+    things: [A, B],
+    counts: counts({ inProgress: 1, queued: 1 }),
+    executions: [
+      { thing: A, status: 'IN_PROGRESS', step: 'fetched', progress: null, read: 4800, total: 10240 },
+      { thing: B, status: 'QUEUED', step: null },
+    ],
+  });
+  const world = {
+    view: views.deploymentsView,
+    route: { view: 'deployments' },
+    firmwareReleases: [release('1.20.0+0')],
+    firmwareDeployments: [boardJob(8, { status: 'IN_PROGRESS', counts: counts({ queued: 1 }) }), boardJob(3)],
+    deployments: [underWay, piJob(2)],
+    devices: [
+      { ...board(A, '1.20.0+0', card(os('1.2.1'))), online: true, lastSeen: at(20_000) },
+      { ...board(B, '1.20.0+0', card(os('1.2.1'))), online: false, lastSeen: at(900_000) },
+    ],
+    overrides: { updates: loaded({ updates: [], cursor: null }) },
+  };
+  const { box } = page(world);
+  const main = box.children[0];
+  // The two titles of the Firmware page, in its order, each with what its deployments are.
+  const titles = all(main, 'h2.part-title');
+  assert.deepEqual(
+    titles.map((title) => [title.getAttribute('id'), textOf(title)]),
+    [
+      ['board-firmware', 'Board firmware (nRF)'],
+      ['pi-os', 'Raspberry Pi OS'],
+    ]
+  );
+  const at0 = (el) => main.children.indexOf(el);
+  for (const title of titles) assert.equal(main.children[at0(title) + 1].className, 'card-lede');
+  // Under each title the same things in the same order: the heading, the boards by how each went, the search bar,
+  // and the rows in their card.
+  const part = (title, next) =>
+    main.children.slice(at0(title) + 2, next ? at0(next) : undefined).map((el) => `${el.localName}.${el.className}`);
+  assert.deepEqual(part(titles[0], titles[1]), [
+    'h2.section-title',
+    'section.deployments-panel jobs-panel',
+    'section.ui-filter-bar filter-bar has-controls',
+    'section.ui-card card is-flush',
+  ]);
+  assert.deepEqual(part(titles[1]), part(titles[0], titles[1]));
+  const inPart = (index) => main.children.slice(at0(titles[index]) + 2, index === 0 ? at0(titles[1]) : undefined);
+  const [boardPart, piPart] = [inPart(0), inPart(1)];
+  assert.deepEqual([textOf(boardPart[0]), textOf(piPart[0])], ['Deployments', 'Deployments']);
+  // The figures: the same panel, each of its own kind's boards.
+  assert.deepEqual(
+    [boardPart[1], piPart[1]].map((panel) => panel.getAttribute('aria-label')),
+    ['Board firmware deployments at a glance', 'Pi OS deployments at a glance']
+  );
+  assert.deepEqual(
+    [boardPart[1], piPart[1]].map((panel) => all(panel, 'div.stat').map((stat) => textOf(stat))),
+    [
+      ['Deployments 2 sent to boards', 'Under way 1 deployments'],
+      ['Deployments 2 sent to boards', 'Under way 1 deployments'],
+    ]
+  );
+  assert.match(textOf(piPart[1]), /updating · 46%/);
+  // The search bar: the same bar, the Pi's with its own name; and the same row, each leading to its own page.
+  assert.deepEqual(shape(piPart[2]), shape(boardPart[2]));
+  assert.deepEqual(
+    [boardPart[2], piPart[2]].map((bar) => [bar.getAttribute('aria-label'), textOf(one(bar, 'p.filter-count'))]),
+    [
+      ['Search and filter deployments', '2 shown'],
+      ['Search and filter Pi OS deployments', '2 shown'],
+    ]
+  );
+  const rows = (item) => all(item, 'li.deployment-row');
+  assert.deepEqual(
+    [boardPart[3], piPart[3]].map((item) => rows(item).map((row) => row.className)),
+    [
+      ['row deployment-row', 'row deployment-row'],
+      ['row deployment-row pi-os-deployment', 'row deployment-row pi-os-deployment'],
+    ]
+  );
+  assert.deepEqual(
+    [boardPart[3], piPart[3]].map((item) => rows(item).map((row) => one(row, 'a.cover-link').getAttribute('href'))),
+    [
+      [
+        '#/deployments/cranium-1-20-8-b0-20261129T110800Z-0a0a',
+        '#/deployments/cranium-1-20-3-b0-20261129T110300Z-0a0a',
+      ],
+      ['#/deployments/pi-os-1-3-9-20261129T110900Z-beef', '#/deployments/pi-os-1-3-2-20261129T110200Z-beef'],
+    ]
+  );
+  // At the top of the page, the deployments under way are of both kinds; and the page says where each kind starts.
+  const top = one(main, 'section.updates-panel');
+  assert.match(textOf(top), /Deployments under way 2 of 4 deployments/);
+  assert.match(
+    textOf(one(main, 'details.page-how')),
+    /New deployment offers a release of board firmware\. A deployment of the Raspberry Pi’s OS starts from its release on the Firmware page, and goes to boards whose Pi can take it\.$/
+  );
+
+  // The Pi's list has filters of its own, beside the page's: each bar narrows its own list.
+  const versions = (drawn) => {
+    const [first, second] = all(drawn, 'section.is-flush');
+    return [first, second].map((item) => rows(item).map((row) => textOf(one(row, 'a.cover-link'))));
+  };
+  assert.deepEqual(versions(box), [
+    ['1.20.8+0', '1.20.3+0'],
+    ['1.3.9', '1.3.2'],
+  ]);
+  const filtered = (filters) => versions(page({ ...world, filters }).box);
+  assert.deepEqual(filtered({ deployments: { q: '', status: '' }, 'deployments.pi': { q: '', status: 'ended' } }), [
+    ['1.20.8+0', '1.20.3+0'],
+    ['1.3.2'],
+  ]);
+  assert.deepEqual(
+    filtered({ deployments: { q: '', status: 'underway' }, 'deployments.pi': { q: 'bench', status: '' } }),
+    [['1.20.8+0'], ['1.3.9']]
+  );
+  // By a board's name too, as the board firmware's are.
+  assert.deepEqual(filtered({ deployments: { q: '', status: '' }, 'deployments.pi': { q: B, status: '' } })[1], [
+    '1.3.9',
+  ]);
+  const noPi = page({
+    ...world,
+    filters: { deployments: { q: '', status: '' }, 'deployments.pi': { q: 'no such', status: '' } },
+  });
+  assert.match(textOf(noPi.box), /No Pi OS deployments match\./);
+  one(noPi.box, 'button', 'Clear the search and filters').dispatchEvent({ type: 'click' });
+  assert.deepEqual(
+    noPi.calls.filter(([name]) => name === 'clearFilters'),
+    [['clearFilters', 'deployments', 'pi']]
+  );
+
+  // With no deployment of a kind, its part says so; a release manager is told where a Pi OS deployment starts.
+  const bare = page({ ...world, firmwareDeployments: [], deployments: [] }).box;
+  assert.equal(all(bare, 'h2.part-title').length, 2);
+  assert.deepEqual(
+    all(bare, 'p.empty-title').map((el) => textOf(el)),
+    ['No deployments yet.', 'No Pi OS deployments yet.']
+  );
+  assert.match(textOf(bare), /Deploy a Pi OS release from the Firmware page; its deployment then appears here\./);
+  assert.match(
+    textOf(page({ ...world, firmwareDeployments: [], deployments: [], canWrite: false }).box),
+    /When a release manager deploys a Pi OS release, it appears here\./
+  );
+  // Until the Pi OS deployments have been read, their part says that it is loading; a failed read says so there.
+  const unread = { value: null, error: null, loadedAt: 0, loading: true };
+  const loading = page({ ...world, overrides: { ...world.overrides, piOs: unread } }).box;
+  assert.equal(all(loading, 'h2.part-title').length, 2);
+  assert.equal(all(loading, 'li.deployment-row').length, 2);
+  assert.match(textOf(loading), /Loading deployments…/);
+  const failed = page({
+    ...world,
+    overrides: {
+      ...world.overrides,
+      piOs: { ...unread, loading: false, error: { message: 'No connection.', status: 0 } },
+    },
+  }).box;
+  assert.match(textOf(failed), /Could not load the Pi OS deployments\. No connection\./);
+  assert.equal(all(failed, 'li.deployment-row').length, 2);
+
+  // A console that has no Pi OS state has one list, as it always had, and no titles of parts.
+  const one0 = page({ ...world, overrides: { ...world.overrides, piOs: undefined } }).box;
+  assert.equal(all(one0, 'h2.part-title').length, 0);
+  assert.equal(all(one0, 'li.deployment-row').length, 2);
+  assert.equal(one(one0, 'section.jobs-panel').getAttribute('aria-label'), 'All deployments at a glance');
+  assert.doesNotMatch(textOf(one(one0, 'details.page-how')), /Raspberry Pi/);
 });
 
 test('at the top of the Firmware page each kind says what is current of it, in the same card', () => {
