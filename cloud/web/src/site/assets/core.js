@@ -4526,6 +4526,9 @@ export function createBoardsWatch() {
 // that makes it online: the page reads at once, and once more this long after.
 export const LIVE_SETTLE_MS = 3000;
 
+/** A read of the boards alone this close before the page's own read is folded into it: one request, not two. */
+export const READ_APART_MS = 2000;
+
 /**
  * When a page reads next, and what. `own` is the ms until its own pace has it read all that it shows, `boards`
  * the ms until its boards call for a read (createBoardsWatch; 0 for none), and `settle` what is left of the
@@ -4534,7 +4537,8 @@ export const LIVE_SETTLE_MS = 3000;
  */
 export function nextRead({ own, boards = 0, settle = 0 }) {
   const sooner = Math.min(boards > 0 ? boards : Infinity, settle > 0 ? settle : Infinity);
-  return sooner < own ? { wait: sooner, boardsOnly: true } : { wait: Math.max(0, own), boardsOnly: false };
+  if (sooner < own - READ_APART_MS) return { wait: sooner, boardsOnly: true };
+  return { wait: Math.max(0, Math.min(sooner, own)), boardsOnly: false };
 }
 
 /** True while a chosen file is in hand: being read, waiting to be sent, on its way or refused. */

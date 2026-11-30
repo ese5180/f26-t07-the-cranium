@@ -828,6 +828,26 @@ test('the Customers page keeps its 30 s for five minutes, and reads the boards a
   );
 });
 
+test("a read of the boards less than 2 s before the page's own is folded into it: never two within 2 s", async (t) => {
+  const beating = device('cranium-00000000000000dd', { window: 13, silent: 5 });
+  const tab = await openTab(t, {
+    world: { ...WORLD, devices: [beating], deployments: [WORLD.deployments[2]] },
+    hash: '#/diagnostics',
+  });
+  await settle();
+  const mark = tab.requests.length;
+  const at = [];
+  let seen = 0;
+  for (let second = 1; second <= 40; second += 1) {
+    await tab.wait(1000);
+    const now = readsOf(tab, mark, '/api/devices');
+    if (now > seen) at.push(second);
+    seen = now;
+  }
+  for (let i = 1; i < at.length; i += 1) assert.ok(at[i] - at[i - 1] >= 2, 'never twice within 2 s: ' + at);
+  assert.deepEqual(at.slice(0, 4), [9, 18, 27, 36]);
+});
+
 test('the Events page keeps its 15 s with a board on the light heartbeat, and reads the boards at their time', async (t) => {
   const beating = device('cranium-00000000000000dd', { window: 13, silent: 2 });
   const tab = await openTab(t, {
