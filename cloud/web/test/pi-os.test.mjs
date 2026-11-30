@@ -1216,6 +1216,94 @@ test('a Pi OS release and a firmware release are the same row, and so are their 
   assert.match(one(piJobRow, 'a.cover-link').getAttribute('href'), /^#\/deployments\/pi-os-/);
 });
 
+test('deploying a Pi OS release and deploying firmware are the same dialog, step for step', () => {
+  const boards = [
+    { ...board(A, '1.20.0+0', card(os('1.2.1'))), online: true, lastSeen: at(20_000) },
+    { ...board(B, '1.20.0+0', card(os('1.2.1'))), online: true, lastSeen: at(20_000) },
+  ];
+  const firmwareRelease = release('1.21.0+0', { notes: 'Reconnects faster.' });
+  const firmwareModel = (changes) => ({
+    step: 1,
+    version: '1.21.0+0',
+    things: new Set([A]),
+    note: '',
+    busy: new Map(),
+    releases: [firmwareRelease],
+    devices: boards,
+    types: null,
+    loading: false,
+    loadError: null,
+    sending: false,
+    error: null,
+    gone: null,
+    canary: 1,
+    abortPercent: 20,
+    close() {},
+    signIn() {},
+    choose() {},
+    next() {},
+    back() {},
+    setNote() {},
+    toggle() {},
+    toggleAll() {},
+    reload() {},
+    submit() {},
+    ...changes,
+  });
+  const piModel = (changes) => deployModel({ boards, updates: [update()], ...changes });
+  const ctx = dialogCtx(boards);
+  const drawn = (step, changes = {}) => [
+    draw(views.deployDialog(firmwareModel({ step, ...changes }), ctx)),
+    draw(views.piOsDeployDialog(piModel({ step, ...changes }), ctx)),
+  ];
+  const parts = (box) => one(box, 'form').children.map((el) => `${el.localName}.${el.className}`);
+  for (const step of [0, 1, 2]) {
+    const [firmware, pi] = drawn(step);
+    // The head, the body with the steps over it, and the foot.
+    assert.deepEqual(parts(firmware), [
+      'header.ui-dialog-head dialog-head',
+      'div.ui-dialog-body dialog-body',
+      'footer.ui-dialog-foot dialog-foot',
+    ]);
+    assert.deepEqual(parts(pi), parts(firmware), `step ${step}`);
+    for (const selector of ['header', 'ol.wizard-steps', 'footer']) {
+      assert.deepEqual(shape(one(pi, selector)), shape(one(firmware, selector)), `${selector} at step ${step}`);
+    }
+    assert.equal(textOf(one(pi, 'ol.wizard-steps')), textOf(one(firmware, 'ol.wizard-steps')));
+    assert.equal(textOf(one(pi, 'footer')), textOf(one(firmware, 'footer')));
+    assert.equal(
+      one(pi, 'div.wizard-body').getAttribute('aria-label'),
+      one(firmware, 'div.wizard-body').getAttribute('aria-label')
+    );
+  }
+  // The release to choose, the board to tick and the review are the same pieces.
+  const [firmwareFirst, piFirst] = drawn(0);
+  assert.equal(textOf(one(piFirst, 'legend')), textOf(one(firmwareFirst, 'legend')));
+  assert.deepEqual(shape(one(piFirst, 'label.choice')), shape(one(firmwareFirst, 'label.choice')));
+  const [firmwareBoards, piBoards] = drawn(1);
+  assert.deepEqual(shape(all(piBoards, 'label.choice')[0]), shape(all(firmwareBoards, 'label.choice')[0]));
+  assert.equal(
+    textOf(one(firmwareBoards, 'button', 'Select all')),
+    textOf(one(piBoards, 'button', 'Select all')),
+    'Select all 2 available boards'
+  );
+  const [firmwareReview, piReview] = drawn(2);
+  for (const selector of ['dl.facts', 'label.field', 'p.callout-title']) {
+    assert.deepEqual(shape(one(piReview, selector)), shape(one(firmwareReview, selector)), selector);
+  }
+  assert.equal(textOf(one(piReview, 'p.callout-title')), textOf(one(firmwareReview, 'p.callout-title')));
+  assert.equal(textOf(one(piReview, 'label.field')), textOf(one(firmwareReview, 'label.field')));
+  // A deployment the server refused: said in the same place, in the same words.
+  const refusal = new core.ApiError(409, 'conflict', 'It was refused.', {});
+  const [firmwareRefused, piRefused] = drawn(2, { error: refusal });
+  assert.equal(textOf(one(piRefused, 'div.dialog-error')), textOf(one(firmwareRefused, 'div.dialog-error')));
+  assert.deepEqual(shape(one(piRefused, 'div.dialog-error')), shape(one(firmwareRefused, 'div.dialog-error')));
+  // And while it is sent, the same button waits.
+  const [firmwareSending, piSending] = drawn(2, { sending: true });
+  assert.equal(textOf(one(piSending, 'button.is-primary')), 'Starting…');
+  assert.equal(textOf(one(firmwareSending, 'button.is-primary')), 'Starting…');
+});
+
 test('a board in a Pi OS deployment and a board in a firmware deployment are the same card', () => {
   const id = 'cranium-1-20-0-b0-20261129T110000Z-0a0a';
   const firmwareJob = {
