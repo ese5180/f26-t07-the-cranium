@@ -79,6 +79,10 @@ LOG_MODULE_REGISTER(app, CONFIG_APP_LOG_LEVEL);
 #if CONFIG_APP_BEAT_INTERVAL_SECONDS > 0
 /* The pace of the light heartbeat, as every full report says it: the console goes by it. */
 #define REPORT_BEAT             "\"beat\":" STRINGIFY(CONFIG_APP_BEAT_INTERVAL_SECONDS) ","
+/* Kconfig hands the number on as typed: 05 or +5 would be no JSON, and 010 is 8 to the compiler. */
+BUILD_ASSERT(sizeof(STRINGIFY(CONFIG_APP_BEAT_INTERVAL_SECONDS)) - 1 ==
+		     (CONFIG_APP_BEAT_INTERVAL_SECONDS < 10 ? 1 : 2),
+	     "CONFIG_APP_BEAT_INTERVAL_SECONDS must be written without a sign or a leading zero");
 /* In ms, half a tick before the pace: the tick nearest to it sends, and not the one after. */
 #define BEAT_DUE_MS             (CONFIG_APP_BEAT_INTERVAL_SECONDS * 1000U - 500U)
 #else
