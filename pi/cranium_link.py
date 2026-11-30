@@ -136,13 +136,27 @@ class SpiLock:
 
     def __enter__(self):
         if self.fd is None:
-            self.fd = os.open(self.path, os.O_RDONLY | os.O_CREAT, 0o666)
-            try:
-                os.fchmod(self.fd, 0o666)
-            except OSError:
-                pass                    # another user's file: reading it is enough for flock
+            self.fd = self._open()
         fcntl.flock(self.fd, fcntl.LOCK_EX)
         return self
+
+    def _open(self):
+        # Open it as it is when it exists: /run/lock is sticky and shared, and with fs.protected_regular
+        # (2 on Debian) an O_CREAT open of another user's file there is refused, even to root. So
+        # cranium-link (the user) and fetch (root) would each fail on the file the other made first.
+        try:
+            return os.open(self.path, os.O_RDONLY)
+        except FileNotFoundError:
+            pass
+        try:
+            fd = os.open(self.path, os.O_RDONLY | os.O_CREAT, 0o666)
+        except PermissionError:
+            return os.open(self.path, os.O_RDONLY)  # the other one made it in between
+        try:
+            os.fchmod(fd, 0o666)
+        except OSError:
+            pass                        # another user's file: reading it is enough for flock
+        return fd
 
     def __exit__(self, *exc):
         fcntl.flock(self.fd, fcntl.LOCK_UN)

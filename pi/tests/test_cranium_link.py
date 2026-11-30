@@ -123,5 +123,41 @@ class LinkTest(unittest.TestCase):
         self.assertEqual(restarted.delivered, ["b"])
 
 
+class SpiLockTest(unittest.TestCase):
+    """The lock is shared by cranium-link (the user) and fetch (root). /run/lock is sticky, and with
+    fs.protected_regular an O_CREAT open of a file another user made there is refused, even to root:
+    imitated here by refusing every O_CREAT open of a file that exists."""
+
+    def setUp(self):
+        import tempfile
+        self.dir = tempfile.TemporaryDirectory()
+        self.path = os.path.join(self.dir.name, "cranium-spi.lock")
+        self.real_open = os.open
+
+    def tearDown(self):
+        os.open = self.real_open
+        self.dir.cleanup()
+
+    def protected_regular(self):
+        real = self.real_open
+
+        def guarded(path, flags, *mode):
+            if flags & os.O_CREAT and os.path.exists(path):
+                raise PermissionError(13, "Permission denied", path)
+            return real(path, flags, *mode)
+        os.open = guarded
+
+    def test_a_lock_another_user_made_is_taken(self):
+        os.close(self.real_open(self.path, os.O_RDONLY | os.O_CREAT, 0o666))   # the other program's
+        self.protected_regular()
+        with cl.SpiLock(self.path) as lock:
+            self.assertIsNotNone(lock.fd)
+
+    def test_the_first_program_makes_it(self):
+        self.protected_regular()
+        with cl.SpiLock(self.path):
+            self.assertTrue(os.path.exists(self.path))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
