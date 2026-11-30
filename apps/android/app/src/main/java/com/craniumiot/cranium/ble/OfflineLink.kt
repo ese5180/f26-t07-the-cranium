@@ -18,6 +18,12 @@ import java.util.UUID
 
 data class OfflineConnectResult(val payload: ByteArray, val boardId: String?)
 
+internal fun parseOfflineBoardIdentity(value: ByteArray?): String? {
+    if (value == null || value.size != 16) return null
+    val id = value.toString(Charsets.US_ASCII)
+    return id.takeIf { it.all { ch -> ch in '0'..'9' || ch in 'a'..'f' } }
+}
+
 /**
  * Offline mode's link to one board (firmware 1.19.0, docs/mobile-apps.md, "Offline mode"), for the
  * bridge's ble.offline.* (shell/ShellBle.kt): connect, read the offline status (which makes the phone ask
@@ -230,9 +236,8 @@ class OfflineLink(
                 if (status != BluetoothGatt.GATT_SUCCESS || value == null) {
                     fail("The phone could not read the board identity.")
                 } else {
-                    val id = value.toString(Charsets.UTF_8)
-                    if (!id.matches(Regex("^[0-9a-f]{16}$"))) fail("The board's identity could not be read.")
-                    else {
+                    val id = parseOfflineBoardIdentity(value)
+                    if (id == null) fail("The board's identity could not be read.") else {
                         boardId = id
                         readStatus()
                     }
