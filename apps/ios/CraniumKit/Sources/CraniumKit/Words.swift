@@ -1157,6 +1157,10 @@ public enum Words {
                                        icon: "send"),
         "customer.assign": AuditAction(done: "gave {} to a customer", tried: "tried to give {} to a customer",
                                        triedAlone: "tried to give a board to a customer", icon: "chip"),
+        "customer.claim_issue": AuditAction(done: "prepared a board claim for {} to a customer",
+                                             doneAlone: "prepared a board claim",
+                                             tried: "tried to prepare a board claim for {} for a customer",
+                                             triedAlone: "tried to prepare a board claim", icon: "key"),
         "customer.unassign": AuditAction(done: "took {} back from a customer", tried: "tried to take {} back from a customer",
                                          triedAlone: "tried to take a board back from a customer", icon: "undo"),
         // What a customer did on the customer site: "A customer" did it (actor).
@@ -1165,6 +1169,14 @@ public enum Words {
         "customer_action.notifications": AuditAction(done: "chose their e-mails on the customer site",
                                                      tried: "tried to choose their e-mails on the customer site",
                                                      triedAlone: "tried to choose their e-mails on the customer site", icon: "send"),
+        "customer_action.claim": AuditAction(done: "claimed {} on the customer site",
+                                             doneAlone: "claimed a board on the customer site",
+                                             tried: "tried to claim {} on the customer site",
+                                             triedAlone: "tried to claim a board on the customer site", icon: "key"),
+        "customer_action.unclaim": AuditAction(done: "unclaimed {} on the customer site",
+                                               doneAlone: "unclaimed a board on the customer site",
+                                               tried: "tried to unclaim {} on the customer site",
+                                               triedAlone: "tried to unclaim a board on the customer site", icon: "undo"),
         "customer.disable": AuditAction(done: "switched off the customer account of", tried: "tried to switch off the customer account of",
                                         triedAlone: "tried to switch off a customer account", icon: "ban"),
         "customer.enable": AuditAction(done: "switched on the customer account of", tried: "tried to switch on the customer account of",
@@ -1213,7 +1225,8 @@ public enum Words {
     ]
 
     /// The customer actions whose target is a board, and whose sentence ends with the customer.
-    static let customerBoard: Set<String> = ["customer.assign", "customer.unassign"]
+    static let customerBoard: Set<String> = ["customer.assign", "customer.claim_issue", "customer.unassign",
+                                             "customer_action.claim", "customer_action.unclaim"]
 
     static let signedInOn = ["web": "signed in on the website", "phone": "signed in on the phone app"]
 
@@ -1451,6 +1464,9 @@ public enum Words {
         "customer_not_invited": "That customer has signed in already, so there was no invitation to send again",
         "customer_not_signed_in": "That customer had not chosen a password yet, so there was none to reset",
         "customer_disabled": "That customer was switched off",
+        "invalid_claim": "That claim code is invalid, expired or already used",
+        "claim_exists": "A claim is already prepared for this board",
+        "too_many_claim_attempts": "Too many claim attempts. Wait before trying again",
         "invalid_account": "Not a valid account ID",
         "invalid_tier": "Not a tier: viewer or release manager",
         "unknown_account": "There is no account with that ID",

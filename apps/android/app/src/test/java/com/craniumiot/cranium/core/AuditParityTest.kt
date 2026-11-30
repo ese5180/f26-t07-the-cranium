@@ -289,10 +289,14 @@ class AuditParityTest {
         assertEquals("a@b tried to give a board to a customer",
             sentence("customer.assign", "", "denied", listOf("code" to "release_manager_required")))
         assertEquals("a@b sent an invitation again", sentence("customer.resend", "", "ok", emptyList()))
+        assertEquals("a@b prepared a board claim for $thingOfTest to ada@example.invalid",
+            sentence("customer.claim_issue", thingOfTest, "ok", given))
         assertEquals("a@b switched off the customer account of ada@example.invalid",
             sentence("customer.disable", sub, "ok", listOf(email)))
         assertEquals("a@b tried to switch on a customer account", sentence("customer.enable", "", "denied", emptyList()))
         assertEquals("That board belongs to another customer",
             describe("customer.assign", thingOfTest, "rejected", listOf("code" to "board_taken")).facts[0].words)
+        assertEquals("That claim code is invalid, expired or already used",
+            describe("customer_action.claim", thingOfTest, "rejected", listOf("code" to "invalid_claim")).facts[0].words)
     }
 }

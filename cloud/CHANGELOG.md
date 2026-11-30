@@ -11,6 +11,12 @@ were given later, from the history; each names its commit.
 
 The activity log has words for a refused check of a Pi OS release that the console built (pi_os_built_release).
 
+## 2.31.15
+
+Customers can claim a board with a one-time code handed to them by a release manager, and unclaim it from its page. The console prepares customer-bound codes that expire after 24 hours; the shared customer site works on desktop and in the iPhone and Android apps.
+
+Closes #434
+
 ## 2.31.13
 
 Pi OS updates, from the review of #419: a build that cannot start, or a builder that dies, no longer leaves a release stuck in building; a built release can't be verified as a single file; an upload described with other sizes gets fresh keys; deltas come only from older releases (the latest 3); the builder image is published before the stack update. The Firmware page shows the website-upload note for Pi OS images in apps that can't upload, and checks image sizes before sending. On the Pi, the OTA code and settings that run as root are a root-owned copy; a kept slot is finished after a power cut; an update is refused when the running version is unknown.

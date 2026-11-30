@@ -63,14 +63,23 @@ activity log keep the old id. If a reset stops between the delete and the new in
 ## The Customers page
 
 Each customer now shows whether they set up an authenticator app (theirs to choose), next to whether they are switched
-on and have signed in. Besides inviting, giving boards and switching accounts off and on:
+on and have signed in. Besides inviting customers and switching accounts off and on, release managers prepare board
+claims for handoff:
 
 | Action | What happens | Activity log |
 | --- | --- | --- |
+| Prepare board claim | A 256-bit code, bound to one existing customer and an unowned board, is shown once and expires after 24 hours. Hand it to the customer with the physical board. The customer redeems it in the shared site; a release manager can still use direct assignment as recovery override | `customer.claim_issue` |
+| Customer claim / unclaim | The customer redeems the code once, or releases a board only while its owner and assignment id match. Attempts are limited to 5/minute and 20/hour per customer | `customer_action.claim`, `customer_action.unclaim` |
 | Reset password | Cognito's admin reset: the old password stops working and Cognito e-mails a code to choose a new one with (the customer pool's recovery is by e-mail). Not for an invited customer, nor a switched-off one | `customer.reset_password` |
 | Remove | Signed out everywhere and deleted. Boards still given to the account stay listed under it, as gone, to be taken back | `customer.remove` |
 
 Both ask a second time before they act.
+
+Claim codes are never logged in plaintext. The backend stores only a SHA-256 digest, and failed, reused and expired code
+submissions return the same not-found result. A customer claim is supported by the shared customer website used by
+desktop and the iPhone/Android customer modes, so the native apps do not need a separate pairing implementation.
+Factory reset does not remove a cloud ownership record; unclaim in the customer site or take the board back from the
+console before transferring it.
 
 ## IAM
 

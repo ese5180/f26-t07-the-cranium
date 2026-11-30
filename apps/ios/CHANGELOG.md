@@ -4,6 +4,10 @@ One entry per version, newest first. The version is `MARKETING_VERSION` in `apps
 `CURRENT_PROJECT_VERSION` counts the versions); each is tagged `ios-v<version>` on its commit. The two phone apps keep the
 same numbers for the same features. The first paragraph of an entry is what the console's Apps page shows.
 
+## 0.9.17
+
+Customers can claim a board from its one-time handoff code and unclaim it from the shared customer pages. The activity log has words for claim issue, redemption and release. (build 56)
+
 ## 0.9.16
 
 The customer pages no longer allow the Pi upload origin, and iPhones before iOS 18.4 (no in-app file picker) use the website upload for Pi images.

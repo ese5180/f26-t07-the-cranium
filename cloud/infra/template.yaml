@@ -1225,6 +1225,9 @@ Resources:
         StreamViewType: KEYS_ONLY
       PointInTimeRecoverySpecification:
         PointInTimeRecoveryEnabled: true
+      TimeToLiveSpecification:
+        AttributeName: ttl
+        Enabled: true
 
   # Pi OS signing material is set by cloud/deploy.sh from the owner's local key file. Only the
   # isolated builder task can read it; neither the API nor the task definition receives its value.

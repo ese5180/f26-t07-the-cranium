@@ -3075,6 +3075,73 @@ test('who owns which board: one owner, conditional writes, and the fake agrees w
   );
 });
 
+test('customer board claim codes are one-time transactions and releases check owner and assignment id', async () => {
+  sdk.reset();
+  const store = createCustomerStore(CUSTOMER_ENV);
+  const at = new Date(T0).toISOString();
+  const expiry = Math.floor((T0 + 86_400_000) / 1000);
+
+  sdk.reply('TransactWriteItemsCommand', {});
+  assert.deepEqual(
+    await store.createBoardClaim({
+      codeHash: 'a'.repeat(64),
+      thing: THING,
+      owner: CUSTOMER_SUB,
+      label: 'Deck',
+      at,
+      expiresAt: expiry,
+      by: 'admin',
+    }),
+    { ok: true }
+  );
+  const [issued] = sdk.inputs('TransactWriteItemsCommand');
+  assert.equal(issued.TransactItems.length, 2);
+  assert.equal(issued.TransactItems[0].Put.Item.sk.S, `CODE#${'a'.repeat(64)}`);
+  assert.equal(issued.TransactItems[0].Put.Item.ttl.N, String(expiry + 86_400));
+  assert.equal(issued.TransactItems[1].Put.Item.sk.S, `BOARD#${THING}`);
+  assert.match(issued.TransactItems[1].Put.ConditionExpression, /expiresAt <= :now/);
+
+  sdk.reply('GetItemCommand', {
+    Item: {
+      pk: { S: 'CLM' },
+      sk: { S: `CODE#${'a'.repeat(64)}` },
+      thing: { S: THING },
+      owner: { S: CUSTOMER_SUB },
+      label: { S: 'Deck' },
+      expiresAt: { N: String(expiry) },
+      status: { S: 'pending' },
+    },
+  });
+  sdk.reply('TransactWriteItemsCommand', {});
+  const redeemed = await store.redeemBoardClaim({
+    codeHash: 'a'.repeat(64),
+    owner: CUSTOMER_SUB,
+    ref: '0123456789abcdef',
+    at,
+  });
+  assert.deepEqual(redeemed, {
+    ok: true,
+    thing: THING,
+    ref: '0123456789abcdef',
+    assignedAt: at,
+    label: 'Deck',
+  });
+  const [, redemption] = sdk.inputs('TransactWriteItemsCommand');
+  assert.equal(redemption.TransactItems.length, 3);
+  assert.match(redemption.TransactItems[0].Update.ConditionExpression, /#expiresAt > :now/);
+  assert.equal(redemption.TransactItems[1].Put.Item.pk.S, 'OWN');
+  assert.equal(redemption.TransactItems[1].Put.Item.owner.S, CUSTOMER_SUB);
+  assert.equal(redemption.TransactItems[2].Delete.Key.sk.S, `BOARD#${THING}`);
+
+  sdk.reply('UpdateItemCommand', {});
+  assert.deepEqual(
+    await store.releaseCustomerBoard({ thing: THING, owner: CUSTOMER_SUB, ref: '0123456789abcdef', at }),
+    { ok: true }
+  );
+  const [release] = sdk.inputs('UpdateItemCommand');
+  assert.equal(release.ConditionExpression, '#owner = :owner AND #ref = :ref');
+});
+
 test("a customer's own name for a board and their e-mails: conditional on the owner and the id, and the fake agrees", async () => {
   sdk.reset();
   const store = createCustomerStore(CUSTOMER_ENV);

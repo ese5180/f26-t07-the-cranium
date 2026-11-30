@@ -159,6 +159,7 @@ test('an audit item carries who, what, when and how it ended', () => {
     'customer.create',
     'customer.resend',
     'customer.assign',
+    'customer.claim_issue',
     'customer.unassign',
     'customer.disable',
     'customer.enable',
@@ -177,6 +178,8 @@ test('an audit item carries who, what, when and how it ended', () => {
     'db.export',
     'customer_action.rename',
     'customer_action.notifications',
+    'customer_action.claim',
+    'customer_action.unclaim',
     'report.export',
     'report.settings',
   ]);

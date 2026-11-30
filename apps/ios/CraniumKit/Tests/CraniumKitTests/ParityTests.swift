@@ -197,6 +197,8 @@ import Testing
                 == "a@b tried to invite the customer ada@example.invalid")
         let given = customer("customer.assign", thing, "ok", [("customer", sub), email, ("label", "Deck")])
         #expect(Words.auditSentence(given) == "a@b gave \(thing) to ada@example.invalid")
+        #expect(Words.auditSentence(customer("customer.claim_issue", thing, "ok", [("customer", sub), email]))
+                == "a@b prepared a board claim for \(thing) to ada@example.invalid")
         #expect(Words.describeAudit(given).facts.map { [$0.label, $0.value] } == [["Customer", sub], ["Called", "Deck"]])
         #expect(Words.auditSentence(customer("customer.unassign", thing, "ok", [("customer", sub)])) == "a@b took \(thing) back from a customer")
         #expect(Words.auditSentence(customer("customer.assign", "", "denied", [("code", "release_manager_required")]))
@@ -234,10 +236,11 @@ import Testing
         #expect(try map("const SIGNED_IN_ON") == Words.signedInOn)
         for action in ["firmware.upload", "firmware.revoke", "deployment.create", "deployment.cancel", "firmware.download",
                        "pairing.read", "firmware.bluetooth_send", "token.create", "token.revoke", "account.sign_in", "serial.command",
-                       "customer.create", "customer.resend", "customer.assign", "customer.unassign", "customer.disable",
+                       "customer.create", "customer.resend", "customer.assign", "customer.claim_issue", "customer.unassign", "customer.disable",
                        "customer.enable", "customer.reset_password", "customer.remove", "account.invite", "account.resend",
                        "account.tier", "account.disable", "account.enable", "account.reset", "account.remove",
                        "device.register", "setup.wifi_defaults", "db.export", "customer_action.rename", "customer_action.notifications",
+                       "customer_action.claim", "customer_action.unclaim",
                        "report.export", "report.settings"] {
             #expect(source.contains("'\(action)': {"), "\(action) on the website")
             #expect(Words.auditActions[action] != nil, "\(action) in the app")

@@ -8,7 +8,7 @@
  *   invite a customer      Cognito makes the account in the customer pool and e-mails the
  *                          invitation, with a temporary password nobody here sees
  *   send it again          while the customer has not signed in yet
- *   give a board           to one customer; a board has one owner at most
+ *   prepare a board claim  for one customer; a board has one owner at most
  *   take it back           the customer no longer sees it, and a link they kept leads nowhere
  *   switch an account off  the customer cannot sign in, and stops reading within a minute
  *   reset the password     Cognito's admin reset: it e-mails the customer a code to choose a new
@@ -126,7 +126,7 @@ export async function refresh(full) {
 // Changes.
 
 function rowOf(id) {
-  if (!rows.has(id)) rows.set(id, { thing: '', label: '', busy: false, error: null, done: null });
+  if (!rows.has(id)) rows.set(id, { thing: '', label: '', busy: false, error: null, done: null, claim: null });
   return rows.get(id);
 }
 
@@ -308,6 +308,43 @@ function freeBoards(ctx, customers) {
 
 function assignForm(customer, free) {
   const row = rowOf(customer.id);
+  if (row.claim) {
+    return h(
+      'section',
+      { class: 'customer-assign customer-claim', 'aria-label': 'Board claim code' },
+      h(
+        'p',
+        { class: 'card-note' },
+        `Give this one-time code to ${customer.email || 'the customer'} with the board. It expires ${dateAndTime(row.claim.expiresAt)}. This code is shown only once.`
+      ),
+      h(
+        'label',
+        { class: 'field' },
+        h('span', { class: 'field-label' }, 'One-time claim code'),
+        h('input', {
+          class: 'input',
+          type: 'text',
+          value: row.claim.code,
+          readonly: true,
+          spellcheck: 'false',
+          autocomplete: 'off',
+          onFocus: (event) => event.target.select(),
+        })
+      ),
+      h(
+        'div',
+        { class: 'ui-button-row button-row' },
+        button(
+          'is-small',
+          () => {
+            row.claim = null;
+            app.draw();
+          },
+          'Close'
+        )
+      )
+    );
+  }
   if (free.length === 0) return h('p', { class: 'ui-card-note card-note' }, 'Every board has a customer already.');
   return h(
     'form',
@@ -321,18 +358,23 @@ function assignForm(customer, free) {
         act(
           customer.id,
           async () => {
-            await app.api.assignBoard(customer.id, { thing, label: label.trim() });
+            const reply = await app.api.prepareBoardClaim(customer.id, { thing, label: label.trim() });
+            if (!reply?.claim || !/^[0-9a-f]{64}$/.test(reply.claim.code)) {
+              throw new ApiError(0, 'unreadable', 'The server returned an invalid claim code.');
+            }
+            row.claim = reply.claim;
             row.thing = '';
             row.label = '';
+            app.draw();
           },
-          `${boardName(boardOf(thing, free))} is ${customer.email || 'the customer'}'s now.`
+          `A claim code for ${boardName(boardOf(thing, free))} is ready.`
         );
       },
     },
     h(
       'label',
       { class: 'field' },
-      h('span', { class: 'field-label' }, 'Give a board'),
+      h('span', { class: 'field-label' }, 'Prepare a board claim'),
       h(
         'select',
         {
@@ -374,7 +416,7 @@ function assignForm(customer, free) {
         'button',
         { type: 'submit', class: 'ui-btn btn', 'aria-disabled': row.busy || !isThing(row.thing) ? 'true' : null },
         icon('plus'),
-        row.busy ? 'Giving…' : 'Give board'
+        row.busy ? 'Preparing…' : 'Prepare claim'
       )
     )
   );

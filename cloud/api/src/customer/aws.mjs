@@ -352,6 +352,7 @@ export function createCustomerStore(env) {
                     label,
                     createdAt: at,
                     expiresAt,
+                    ttl: expiresAt + 86_400,
                     status: 'pending',
                     issuedBy: by,
                   }),
@@ -362,7 +363,15 @@ export function createCustomerStore(env) {
               {
                 Put: {
                   TableName: stateTable,
-                  Item: toItem({ pk: CLAIM_PK, sk: `BOARD#${thing}`, codeHash, owner, expiresAt, status: 'pending' }),
+                  Item: toItem({
+                    pk: CLAIM_PK,
+                    sk: `BOARD#${thing}`,
+                    codeHash,
+                    owner,
+                    expiresAt,
+                    ttl: expiresAt + 86_400,
+                    status: 'pending',
+                  }),
                   ConditionExpression: 'attribute_not_exists(#sk) OR #expiresAt <= :now',
                   ExpressionAttributeNames: { '#sk': 'sk', '#expiresAt': 'expiresAt' },
                   ExpressionAttributeValues: { ':now': { N: String(Math.floor(Date.parse(at) / 1000)) } },
