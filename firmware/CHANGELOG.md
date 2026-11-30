@@ -24,16 +24,17 @@ Kconfig hands on as they are and which would be no JSON.
 
 The report itself is as it was, every 30 s and at once on a change, with one member more: `"beat":5`, just before
 `"uptime"`, in a build with the light heartbeat on. The console goes by it: a board whose last report said `"beat": N`,
-and which is not updating, is online while its uptime's stamp is under 2 x N + 3 seconds old (13 s for 5, and never
-more than 90 s); a board that does not say it, the golden image and a board that is updating (`downloading`,
-`verifying` or, over Bluetooth, `bluetooth`) keep 90 s, and `rebooting` keeps 240 s. A board on this firmware with a
+and which is not updating, is online while its uptime's stamp is under 2 x N + 3 seconds old (13 s for 5, never more
+than 90 s, and never less than 13 s: the console counts a pace under 5 as 5); a board that does not say it, the
+golden image and a board that is updating (`downloading`, `verifying` or, over Bluetooth, `bluetooth`) keep 90 s,
+and `rebooting` keeps 240 s. A board on this firmware with a
 console that does not read `beat` yet is online and offline as before, by the 90 s.
 
 A link that stalls costs more than it did, and that is the firmware's doing, whatever the console reads. TCP on the
 board ends a connection 15 to 23 s after the first segment that got no answer (it goes again after 0.2 to 0.3 s, then
 after half as long again each time, nine times: `CONFIG_NET_TCP_RETRY_COUNT`), and the main loop then waits 30 s
 (`CONFIG_APP_CLOUD_RETRY_SECONDS`) before it connects again, with a new TLS handshake. With something sent every 5 s
-such a segment is at most 5.5 s into a stall: one of over 28 s always ends the connection, one of under 15 s never
+such a segment is at most 5.5 s into a stall: one of over 28.5 s always ends the connection, one of under 15 s never
 does, and the board is then away for about a minute. Up to 1.20.3 a stall that fell between two reports went unnoticed,
 and only one of over 53 s was sure to end the connection. That is from the SDK's source (`subsys/net/ip/tcp.c`) and the
 build's `.config`, not timed on a board; neither setting is changed here.

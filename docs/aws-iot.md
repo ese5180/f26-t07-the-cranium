@@ -250,7 +250,8 @@ online board from an offline one in about 15 seconds instead of 90 (`publish_bea
 - **`beat`.** A report says the pace, `"beat": 5`, and the console goes by it. A board whose last report said
   `"beat": N`, and which is not updating, is online while its uptime's stamp is under 2 x N + 3 seconds old (13 s for
   5): two heartbeats missed, and 3 s for the way there. It is never more than 90 s, which is what 44 and above come
-  to. A board that does not say it, the golden image and a board that is updating keep 90 s, where updating is
+  to, and never less than 13 s: the console counts a pace under 5 as 5. A board that does not say it, the golden
+  image and a board that is updating keep 90 s, where updating is
   `downloading`, `verifying` and, in a build that takes firmware over Bluetooth, `bluetooth`; `rebooting` keeps
   240 s. The console's side of this is PR #452. AWS IoT keeps a member until it is set to null, so a board that goes
   back to firmware without the light heartbeat leaves its old `beat` in the shadow, with an old stamp: what counts
@@ -262,7 +263,7 @@ online board from an offline one in about 15 seconds instead of 90 (`publish_bea
   [`firmware/README.md`](../firmware/README.md#the-light-heartbeat) has the list.
 - **A link that stalls.** TCP on the board ends a connection 15 to 23 seconds after the first segment that got no
   answer, and the board then waits 30 seconds before it connects again. With something sent every 5 seconds such a
-  segment is at most 5.5 seconds into a stall, so a link that passes nothing for more than 28 seconds, with the board
+  segment is at most 5.5 seconds into a stall, so a link that passes nothing for more than 28.5 seconds, with the board
   still on its Wi-Fi, always ends the connection and takes the board away for about a minute. Up to 1.20.3 a stall
   between two reports went unnoticed, and only one of over 53 seconds was sure to end the connection. From the SDK's
   source, not timed on a board.
