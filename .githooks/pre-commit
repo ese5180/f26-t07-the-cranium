@@ -22,9 +22,10 @@ if have npx && [ -n "$(staged 'cloud/*.js' 'cloud/*.mjs' 'cloud/*.css' 'cloud/*.
   fi
 fi
 
-# ShellCheck on the shell scripts (build_image.sh is zsh, which shellcheck does not read).
-if have shellcheck && [ -n "$(staged '*.sh' ':!firmware/tests/hil/build_image.sh' | tr -d '\0')" ]; then
-  staged '*.sh' ':!firmware/tests/hil/build_image.sh' | xargs -0 shellcheck -S warning -f gcc || failed=1
+# ShellCheck on the shell scripts (build_image.sh is zsh, which shellcheck does not read; the imported
+# Mixxx engine and the CRANIUM Mix packaging scripts are left out, as in lint.yml).
+if have shellcheck && [ -n "$(staged '*.sh' ':!firmware/tests/hil/build_image.sh' ':!pi/cranium-mix/cranium-nauticmixxx-engine/**' ':!pi/cranium-mix/cranium-nauticmixxx/scripts/**' ':!pi/cranium-mix/cranium-nauticmixxx/skins/**' | tr -d '\0')" ]; then
+  staged '*.sh' ':!firmware/tests/hil/build_image.sh' ':!pi/cranium-mix/cranium-nauticmixxx-engine/**' ':!pi/cranium-mix/cranium-nauticmixxx/scripts/**' ':!pi/cranium-mix/cranium-nauticmixxx/skins/**' | xargs -0 shellcheck -S warning -f gcc || failed=1
 fi
 
 # actionlint, when a workflow changes.
