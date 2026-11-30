@@ -226,8 +226,8 @@ $(BUILD)/app_no_beat_tests: test_app.c $(SRC)/main.c $(SRC)/net.c $(SRC)/diag.c 
 
 # main.c at the other paces Kconfig takes for the light heartbeat (1 to 60 s; BEAT_PACES above): 1 s, a
 # heartbeat at every tick but a full report's own; 10 s, the pace that halves its cost; and 30 and 60 s, at and
-# above the full report's interval, where no light heartbeat is ever sent and the report says the pace all the
-# same. Every other test of the file runs in each, as on a board built that way.
+# above the full report's interval, where a light heartbeat goes only when a full report is late, and the report
+# says the pace all the same. Every other test of the file runs in each, as on a board built that way.
 $(BUILD)/app_beat_%_tests: test_app.c $(SRC)/main.c $(SRC)/net.c $(SRC)/diag.c $(SRC)/stuck.c $(SRC)/policy/stuck_policy.c $(SRC)/policy/join_policy.c \
 		$(CONSOLE_HEADERS)
 	@mkdir -p $(BUILD)
