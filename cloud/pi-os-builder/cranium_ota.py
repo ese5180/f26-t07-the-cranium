@@ -129,10 +129,28 @@ def image_info(path):
 
 
 def version_key(text):
+    """A version as a tuple of numbers, without trailing zeros: 1.2 and 1.2.0 are the same version."""
     try:
-        return tuple(int(x) for x in text.split("."))
+        parts = [int(x) for x in text.split(".")]
     except (AttributeError, ValueError):
         raise UpdateError(f"not a version: {text!r}")
+    while len(parts) > 1 and parts[-1] == 0:
+        parts.pop()
+    return tuple(parts)
+
+
+def newest_known(card, state=None):
+    """The version to compare an update with: the running release's own, or, if /etc/cranium-os cannot
+    be read, the last one this Pi confirmed. UpdateError if neither is known: an update is not
+    installed blind, as it could be an old one."""
+    running = card.running_version()
+    if running:
+        return running
+    last = (state if state is not None else card.load_state()).get("last") or {}
+    if last.get("result") == "confirmed" and last.get("version"):
+        return last["version"]
+    raise UpdateError("the running version is unknown (no readable /etc/cranium-os, and no confirmed "
+                      "update on record): refusing to install, as the update might be an older one")
 
 
 # ---- deltas
@@ -242,6 +260,8 @@ def sign(data, key):
 
 
 def verify(data, signature, pubkey):
+    if not os.path.isfile(pubkey):
+        raise UpdateError(f"the pinned public key is missing: {pubkey}")
     with tempfile.TemporaryDirectory() as d:
         msg, sig = os.path.join(d, "m"), os.path.join(d, "s")
         with open(msg, "wb") as f:
@@ -514,12 +534,12 @@ def apply_update(card, conf, update_path, reboot=True, log=print):
     spare = card.other(active)
     if trial_undecided(card, state, active):
         raise UpdateError("this boot is a trial: confirm or roll it back before the next update")
-    running = card.running_version()
+    running = newest_known(card, state)
     with tempfile.TemporaryDirectory(dir=conf.get("CRANIUM_OTA_WORKDIR") or None) as work:
         m = open_update(update_path, conf["CRANIUM_OTA_PUBKEY"], work)
         log(f"# update {m['version']} ({'delta from ' + m['from']['version'] if m['from'] else 'full image'}),"
-            f" running slot {active} ({running or 'unknown version'})")
-        if running and version_key(m["version"]) <= version_key(running):
+            f" running slot {active} ({running})")
+        if version_key(m["version"]) <= version_key(running):
             raise UpdateError(f"{m['version']} is not newer than the running {running}")
         if m["from"]:
             for name in PARTS:
@@ -550,13 +570,32 @@ def apply_update(card, conf, update_path, reboot=True, log=print):
     return spare
 
 
+def health_commands(text):
+    """CRANIUM_OTA_HEALTH as a list of commands that must all succeed: one command, or several on
+    separate lines or joined by &&. An empty list is not a check at all: it is refused."""
+    cmds, cur = [], []
+    for line in text.splitlines():
+        for tok in shlex.split(line):
+            if tok == "&&":
+                cmds.append(cur)
+                cur = []
+            else:
+                cur.append(tok)
+        cmds.append(cur)
+        cur = []
+    cmds = [c for c in cmds if c]
+    if not cmds:
+        raise UpdateError("CRANIUM_OTA_HEALTH is empty: a trial would be kept without a check")
+    return cmds
+
+
 def healthy(conf, log=print, clock=time.monotonic, sleep=time.sleep):
     """The health check, again and again until it passes or CRANIUM_OTA_CONFIRM_SECONDS run out."""
     deadline = clock() + float(conf["CRANIUM_OTA_CONFIRM_SECONDS"])
-    cmd = shlex.split(conf["CRANIUM_OTA_HEALTH"])
+    cmds = health_commands(conf["CRANIUM_OTA_HEALTH"])
     while True:
         try:
-            if subprocess.run(cmd, capture_output=True, timeout=30).returncode == 0:
+            if all(subprocess.run(c, capture_output=True, timeout=30).returncode == 0 for c in cmds):
                 return True
         except (OSError, subprocess.TimeoutExpired) as e:
             log(f"# health check: {e}")
@@ -571,6 +610,13 @@ def confirm(card, conf, reboot=True, log=print, check=None):
     active = card.active()
     pending = state.get("pending")
     if not card.is_tryboot():
+        if pending and pending["slot"] == active and card.default_slot() == active:
+            # Kept, but the power went between making the slot the default and clearing the record.
+            log(f"# slot {active} ({pending['version']}) was kept before the power went: confirmed")
+            state["last"] = {**pending, "result": "confirmed", "at": int(time.time())}
+            state["pending"] = None
+            card.save_state(state)
+            return "confirmed"
         if pending:
             # The trial is over and the old slot booted: the new one was not kept.
             log(f"# slot {pending['slot']} ({pending['version']}) was on trial and is not kept")
