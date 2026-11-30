@@ -34,6 +34,10 @@
  *       of counts on stderr, then one of the file and of what the Pi
  *       said (its status, and its result, whose reason ends the line); the card, with what the
  *       board wrote to it, is saved.
+ *       --report VERSION       also, before those lines, the job report the board would send for
+ *                              the "pi_os" job of VERSION: "report status= details={...}"
+ *                              (--bytes N, what os-update downloaded; --read-before N, the most
+ *                              the Pi read in earlier sessions; --running FW, the firmware)
  */
 
 #include <errno.h>
@@ -330,6 +334,67 @@ static int os_update(int argc, char **argv)
 	return 0;
 }
 
+static const char *string_option(int argc, char **argv, const char *name, const char *fallback)
+{
+	for (int i = 0; i + 1 < argc; i++) {
+		if (strcmp(argv[i], name) == 0) {
+			return argv[i + 1];
+		}
+	}
+	return fallback;
+}
+
+/*
+ * serve --report VERSION [--bytes N] [--running FW]: once the link closes, the job report the board
+ * would send for the "pi_os" job of VERSION that offered the card's file, as pi_delta_ota.c's
+ * watch_offer() makes it (pi_os_watch(), then pi_os_details_*()). One line on stderr, before the
+ * counts: "report status=<IN_PROGRESS|SUCCEEDED|FAILED> details={...}", the details being the job
+ * execution's statusDetails as AWS IoT would hold them, or "report status=NOT_OFFERED details={}" when
+ * the card holds no checked file to offer. --bytes is what os-update downloaded.
+ */
+static void report(int argc, char **argv, const struct pi_card *card, uint32_t generation)
+{
+	struct pi_os_job job;
+	const char *version = string_option(argc, argv, "--report", "");
+	const char *running = string_option(argc, argv, "--running", "1.20.0+0");
+	uint64_t bytes = (uint64_t)option(argc, argv, "--bytes", 0);
+	/* The most the Pi read in earlier sessions of this job: the board keeps it (pi.watch_read). */
+	uint32_t read_before = (uint32_t)option(argc, argv, "--read-before", 0);
+	uint32_t read = card->file.read > read_before ? card->file.read : read_before;
+	char details[192];
+	const char *status = "IN_PROGRESS";
+	enum pi_os_watch watch;
+	int n;
+
+	memset(&job, 0, sizeof(job));
+	strncpy(job.version, version, PI_VERSION_MAX);
+	job.size = card->file.size;
+	watch = pi_os_watch(card, &job, generation);
+	switch (watch) {
+	case PI_OS_SUCCEEDED:
+		status = "SUCCEEDED";
+		n = pi_os_details_succeeded(details, sizeof(details), job.version, generation, bytes,
+					    read, running);
+		break;
+	case PI_OS_FAILED:
+		status = "FAILED";
+		n = pi_os_details_failed(details, sizeof(details), card->file.result, card->file.reason,
+					 running);
+		break;
+	case PI_OS_LOST:
+	case PI_OS_WAIT_CARD:
+		/* The board takes the file again rather than report (watch_offer()): nothing is offered. */
+		status = "NOT_OFFERED";
+		n = 0;
+		break;
+	default:
+		n = pi_os_details_offer(details, sizeof(details), (uint8_t)watch, generation, read,
+					card->file.size);
+		break;
+	}
+	fprintf(stderr, "report status=%s details={%s}\n", status, n > 0 ? details : "");
+}
+
 static int serve(int argc, char **argv)
 {
 	struct fake_disk disk;
@@ -342,6 +407,7 @@ static int serve(int argc, char **argv)
 	uint8_t tx[PI_FRAME_SIZE];
 	long busy_every = 0;
 	unsigned long requests = 0;
+	uint32_t offered_generation;
 
 	if (argc < 3 || !load_card(&disk, argv[2], 0) || disk.sectors == 0) {
 		fprintf(stderr, "cannot read the card\n");
@@ -351,6 +417,7 @@ static int serve(int argc, char **argv)
 	(void)pi_card_open(&card, (uint32_t)option(argc, argv, "--max-blocks", 1024));
 	/* As pi_delta_ota.c offers a checked file while its job waits for the Pi. */
 	card.file.offered = has_flag(argc, argv, "--offer") && card.file.state == PI_FILE_READY;
+	offered_generation = card.file.generation;
 	pi_dlink_init(&link, &card);
 	pi_rx_init(&link_rx);
 	busy_every = option(argc, argv, "--busy-every", 0);
@@ -375,6 +442,9 @@ static int serve(int argc, char **argv)
 		}
 		(void)pi_dlink_answer(&link, &link_rx, result, &frame, tx, sizeof(tx));
 		disk.held = false;
+	}
+	if (has_flag(argc, argv, "--report")) {
+		report(argc, argv, &card, offered_generation);
 	}
 	fprintf(stderr,
 		"answered=%u refused=%u delta=%u delivered=%u duplicates=%u polls=%u bad=%u bad_crc=%u "
