@@ -143,8 +143,11 @@ This report is the heartbeat. There is no second message, and no last will: the 
 publish to its own shadow, jobs and board-log topics only, and a connection that announces any other topic is refused. AWS IoT
 stamps the time at which it received `uptime`, and a board is online when that is less than 90 seconds ago
 (`ONLINE_WINDOW_MS` in `cloud/api/src/lib/shadow.mjs`). A board that dies counts as offline in the API after 90
-seconds. A page that is open can take about 125 seconds to show it: the API keeps a shadow for 5 seconds, and a page
-with nothing under way asks every 30 seconds. (What a board says it is doing, such as connecting, restarting or an
+seconds, and a page that is open shows it a second or two later (console 2.31.26): each board says how many seconds it
+may stay silent (`window`) and how many it had been when the API answered (`silent`), and the page reads its boards
+again a moment after the first of them would turn offline (`boardsCheckIn`, in the console's `core.js` and the
+customer site's `customer-core.js`), by its own clock from when the answer came. Before that it could take about 125
+seconds: the API kept a shadow for 5 seconds (now 2), and a page with nothing under way asks every 30 seconds. (What a board says it is doing, such as connecting, restarting or an
 update's steps, reaches an open page within about a second from console 2.4.0: [live updates](live.md). A board that
 just stops says nothing: it turns offline when its heartbeat is late, which no table records, and AWS IoT's word that
 it disconnected, when that comes, is told like any event.) A board on the golden image, which reports every 60 seconds, stays online
@@ -158,6 +161,32 @@ flag and the time, and the page shows them, as `Online, heartbeat 6 s ago` or `O
 without working out the flag again.
 
 A heartbeat costs 2,880 messages a day per board.
+
+#### The light heartbeat (firmware 1.20.4)
+
+Between its reports a board sends an update that holds its uptime and nothing else, every 5 seconds
+(`CONFIG_APP_BEAT_INTERVAL_SECONDS`; 0 turns it off), and its report says the pace (`"beat": 5`). Such a board is
+online while the stamp of its uptime is less than two paces and 3 seconds old: 13 seconds for a pace of 5, so one
+heartbeat may be lost on the way, and the console shows a board that died within about 15 seconds instead of 90 to
+125. What keeps that from calling a board offline that is not:
+
+- **The pace counts only with the board's last report.** AWS IoT stamps each member of the shadow with the time of the
+  update that carried it, and only a report carries the version and the pace. A pace with another stamp than the
+  version's is what firmware the board no longer runs left there (an older image after a way back, the golden image):
+  that board sends no light heartbeat, and keeps 90 seconds.
+- **A busy board keeps 90 seconds.** While it downloads or checks an update, or its Pi's card or update file is being
+  written, a heartbeat can be late, and late is not gone. On 2026-11-30 the four boards' reports came every 30.0
+  seconds over six hours (31 at the 99th percentile), and one board once went 126 seconds without one during an update.
+- **A board that just turned offline is looked at again.** The page reads every 5 seconds for two minutes after a
+  board with the light heartbeat was last heard, so one late heartbeat does not leave it offline on the page for half
+  a minute.
+- **The recorder keeps nothing of it.** A light heartbeat is the document whose stamps are those of the one before it
+  but for the uptime's (`isBeat` in `cloud/api/src/lib/events.mjs`): no event, no reading, no line in the recorder's
+  log. A board's readings stay one every 30 seconds.
+
+The light heartbeat costs 17,280 shadow updates a day per board at a pace of 5 seconds, six times the heartbeat alone.
+AWS IoT meters a shadow update by the size of the shadow, about 2.2 KB here. A pace of 10 seconds halves it, and the
+console then needs about 25 seconds.
 
 Nothing else goes out with it, and nothing comes back: the board subscribes to its jobs topics only, so it gets no
 `update/accepted` for it. It goes out from the main loop on the MQTT connection, which a download does not use: a

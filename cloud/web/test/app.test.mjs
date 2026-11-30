@@ -761,6 +761,38 @@ test('a page is read again while boards are busy, and not while the tab is hidde
   assert.equal(tab.since(mark).includes('GET /api/devices'), true, 'and the schedule goes on');
 });
 
+test('the boards are read again the moment one would turn offline, not at the next 30 s', async (t) => {
+  // A board with the light heartbeat: it may stay silent for 13 s, and had been for 5 when the API answered.
+  const beating = device('cranium-00000000000000dd', { window: 13, silent: 5 });
+  const calm = { ...WORLD, devices: [beating], deployments: [WORLD.deployments[2]] };
+  const tab = await openTab(t, { world: calm, hash: '#/devices' });
+  let mark = tab.requests.length;
+  await tab.wait(8000);
+  assert.deepEqual(tab.since(mark), [], 'not before its time is up');
+  await tab.wait(1000);
+  assert.equal(tab.since(mark).includes('GET /api/devices'), true, 'a second after it would be');
+  // The page still says that it is read every 30 s: that is its pace, and this read is the board's.
+  assert.equal(all(tab.main, 'span.freshness-live').length, 0);
+
+  // On the board's own page too.
+  await tab.goto('#/devices/cranium-00000000000000dd');
+  mark = tab.requests.length;
+  await tab.wait(8000);
+  assert.equal(tab.since(mark).includes('GET /api/devices/cranium-00000000000000dd'), false);
+  await tab.wait(1500);
+  assert.equal(tab.since(mark).includes('GET /api/devices/cranium-00000000000000dd'), true);
+});
+
+test('a board that says no time of its own, as from an older API, leaves the 30 s as they were', async (t) => {
+  const plain = { ...WORLD, devices: [device('cranium-00000000000000dd')], deployments: [WORLD.deployments[2]] };
+  const tab = await openTab(t, { world: plain, hash: '#/devices' });
+  const mark = tab.requests.length;
+  await tab.wait(29000);
+  assert.deepEqual(tab.since(mark), []);
+  await tab.wait(1000);
+  assert.equal(tab.since(mark).includes('GET /api/devices'), true);
+});
+
 test('a page whose boards are at rest is read every 30 s, and so are lists that others can change', async (t) => {
   const calm = { ...WORLD, devices: [WORLD.devices[2]], deployments: [WORLD.deployments[2]] };
   const tab = await openTab(t, { world: calm });
@@ -2701,6 +2733,51 @@ test('with the live API, a change it tells makes the page read again once, at on
   await tab.hide(true);
   await tab.wait(5000);
   assert.equal(sockets[0].onmessage, null);
+});
+
+test('a live message about a board is followed by one more read, 3 s later', async (t) => {
+  const sockets = [];
+  class FakeSocket {
+    constructor(url, protocols) {
+      Object.assign(this, { url, protocols, sent: [] });
+      sockets.push(this);
+    }
+    send(text) {
+      this.sent.push(text);
+    }
+    close() {}
+  }
+  // Boards at rest, so that nothing but the message makes the page read.
+  const calm = { ...WORLD, devices: [WORLD.devices[2]], deployments: [WORLD.deployments[2]] };
+  const tab = await openTab(t, { world: calm, liveUrl: 'wss://live.example/live', WebSocket: FakeSocket });
+  await until(() => sockets.length === 1, 'the WebSocket');
+  sockets[0].onopen({});
+  await settle();
+  const reads = (mark) => tab.since(mark).filter((line) => line === 'GET /api/devices').length;
+  const tell = (what) => sockets[0].onmessage({ data: JSON.stringify({ type: 'changed', things: [], what, at: 'x' }) });
+
+  // The message comes the moment AWS IoT says the board connected, a second or so before the report that
+  // makes it online: the page reads at once, and once more.
+  let mark = tab.requests.length;
+  tell(['board']);
+  await tab.wait(300);
+  await until(() => reads(mark) === 1, 'the boards read again');
+  await tab.wait(2500);
+  assert.equal(reads(mark), 1, 'not before 3 s');
+  await tab.wait(500);
+  await until(() => reads(mark) === 2, 'the read after it');
+  await settle();
+  await tab.wait(20000);
+  assert.equal(reads(mark), 2, 'and then the usual pace');
+
+  // What is not about a board has no read after it.
+  mark = tab.requests.length;
+  tell(['releases']);
+  await tab.wait(300);
+  await settle();
+  const once = reads(mark);
+  await tab.wait(6000);
+  assert.equal(reads(mark), once);
 });
 
 test('without the live API in its settings, the console opens no WebSocket', async (t) => {

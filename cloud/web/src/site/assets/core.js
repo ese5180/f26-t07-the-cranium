@@ -912,10 +912,16 @@ function readDevice(raw) {
     label: isBoardLabel(item.label) ? item.label : null,
     online: item.online === true,
     lastSeen: instant(item.lastSeen),
+    // How many seconds it may stay silent before it counts as offline, and how many it had been when the API
+    // answered (boardsCheckIn): null from a server that does not say.
+    window: whole(item.window, 1, 3600),
+    silent: whole(item.silent, 0, 2 ** 32),
     fw,
     ota,
     rssi: whole(item.rssi, -127, 0),
     uptime: whole(item.uptime, 0, 2 ** 32),
+    // The pace of its light heartbeat in seconds (firmware 1.20.4), or null: what makes its time short.
+    beat: whole(item.beat, 1, 60),
     stuck: readStuck(item.stuck),
     diag: readDiag(item.diag),
     diary: readDiary(item.diary),
