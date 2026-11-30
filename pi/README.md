@@ -29,11 +29,11 @@ raw metrics). The values are integers;
 a key ending in `10` is in tenths:
 
 ```json
-{"t":"np","ti":"Title","ar":"Artist","ge":"House","bpm10":1240,"dur":312}
+{"t":"np","ti":"Title","ar":"Artist","ge":"House","bpm10":1240,"dur":312,"ky":"8A","ageS":2}
 {"t":"hb","up":600,"mx":1,"pl":1,"bpm10":1240,"cpu10":24,"cpux10":31,"lat10":213,"xr":0,"xrd":0,"tp":7,"min10":315}
 ```
 
-The full list of keys is at the top of `cranium_collect.py`. A few things to know:
+The full list of keys is at the top of `cranium_collect.py`. `np.ky` is Mixxx's key when known; `np.ageS` is optional and says how many whole seconds passed since Mixxx added that play to its history. The nRF forwards the message unchanged, and the cloud adds the board's own waiting time when it dates the play. A few things to know:
 
 - `np` comes from Mixxx's History, which records a track when it becomes the main track. If a track was
   played within Mixxx's last 6 history entries, Mixxx does not record it again, so it gets no `np`. An

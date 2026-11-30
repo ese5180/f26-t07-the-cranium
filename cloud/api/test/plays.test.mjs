@@ -84,6 +84,13 @@ test("the Pi's key, once it sends one, is kept; a field the cloud does not know 
   assert.deepEqual([playFromItem(item).key, playFromItem(item).bpm], ['8A', 124.5]);
 });
 
+test("the Pi's Mixxx age is combined with time held by the board", () => {
+  const [item] = made({ np: np({ ky: '8A', ageS: 14 }) }).items;
+  assert.equal(item.key, '8A');
+  assert.equal(item.playedAt, iso(NOW - 500 - 2_000 - 14_000));
+  assert.equal(made({ ageS: 7 * 86_400, np: np({ ageS: 1 }) }).ignored, 'bad_age');
+});
+
 test("the Pi's texts are cleaned rather than refused, and what it did not say is left out", () => {
   const long = 'x'.repeat(MAX_TEXT + 30);
   const [item] = made({ np: np({ ti: ` Can I\u0007Live\n${long}`, ar: 'Jaÿ‐Z', ge: '', ky: ' C#m\u0000 ' }) }).items;
@@ -130,6 +137,9 @@ test('a play that is not one is dropped whole, by a reason that never quotes it'
     [{ np: np({ bpm10: 128.5 }) }, 'bad_np'],
     [{ np: np({ dur: -5 }) }, 'bad_np'],
     [{ np: np({ ky: 8 }) }, 'bad_np'],
+    [{ np: np({ ageS: -1 }) }, 'bad_np'],
+    [{ np: np({ ageS: 1.5 }) }, 'bad_np'],
+    [{ np: np({ ageS: 8 * 86_400 }) }, 'bad_np'],
     [{ v: 2 }, 'bad_version'],
   ];
   for (const [body, reason] of cases) assert.equal(made(body).ignored, reason, JSON.stringify(body));

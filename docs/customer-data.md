@@ -124,23 +124,24 @@ them when there are any.
 
 ## Plays (firmware 1.20.1 and console 2.29.0)
 
-Firmware 1.20.1 is still in review (draft PR #322); the console's side is on `main`.
+Firmware 1.20.1 forwards Pi plays from the SPI link on `main`; this PR adds the Pi's key and original age so the customer site can show the key and date queued plays correctly.
 
 A play is one track the Pi's collector reported playing (its `np` message, `pi/cranium_collect.py`), which the board
 forwards whole on the same topic, at most one every 5 seconds (newest first when tracks change faster):
 
 ```json
 { "v": 1, "type": "play", "ageS": 3,
-  "np": { "t": "np", "ti": "Strobe", "ar": "deadmau5", "ge": "House", "bpm10": 1280, "dur": 600, "ky": "8A" } }
+  "np": { "t": "np", "ti": "Strobe", "ar": "deadmau5", "ge": "House", "bpm10": 1280, "dur": 600, "ky": "8A", "ageS": 12 } }
 ```
 
 | Field | Meaning | Kept as |
 | --- | --- | --- |
-| `ageS` | Seconds since the `np` reached the board, 0 to 604800 (it waits while the board is offline) | The play's time: when AWS IoT took the message, less this. The board has no clock |
+| `ageS` | Seconds since the `np` reached the board, 0 to 604800 (it waits while the board is offline) | Added to `np.ageS` when calculating the play's time; the board has no clock |
+| `np.ageS` | Optional seconds since Mixxx added this track to its history (the Pi's sender can queue it while the board is away) | The play's time: when AWS IoT took the message, less both ages |
 | `np.ti`, `np.ar`, `np.ge` | Title, artist, genre | Texts of at most 120 characters; a control character becomes a space. An empty title is shown as "Untitled" |
 | `np.bpm10` | BPM × 10, 0 to 9999; 0 is not known | `bpm10`; served as `bpm` = `bpm10` / 10 |
 | `np.dur` | The track's length in seconds; 0, or more than a day, is not known | `lengthS` |
-| `np.ky` | The key, at most 12 characters (not sent by the Pi yet) | `key`; "—" until there is one |
+| `np.ky` | The key, at most 12 characters; empty if Mixxx does not know it | `key`; "—" until there is one |
 
 The message itself may hold only `v`, `type`, `ageS` and `np`, and `np` must say `"t": "np"`; a value of the wrong type
 or out of range drops the whole play (`bad_age`, `bad_np`). A field of `np` the cloud does not know yet is left out,
@@ -157,9 +158,9 @@ title, artist, BPM, key, time played and when, the track playing now marked "Pla
 newest `limit` plays (200 unless asked) oldest first, each `{ title, artist, genre, bpm, key, lengthS, playedAt,
 playedS, playing }`.
 
-**What the Pi does not send yet:** the key (`ky`), and a time of its own. An `np` has no time, so one that waited on the
-Pi while the board did not answer (the Pi's sender keeps up to 500) is dated when it reached the board; most of such a
-backlog is skipped by the board's rate limit.
+The Pi supplies the key when Mixxx has one and an optional `np.ageS` from Mixxx's history timestamp. If Mixxx has no
+usable time, `np.ageS` is omitted and the cloud uses the board's age as before. A play older than the seven-day window
+is refused rather than shown with a misleading recent time.
 
 ## What a customer can change (console 2.18.0)
 
