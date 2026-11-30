@@ -8412,7 +8412,6 @@ export function deployDialog(model, ctx) {
   const timeReady = !later || ctx.fleet.scheduleReady(model);
 
   const refusedBoards = model.error ? busyBoards(model.error) : [];
-  const last = model.step === WIZARD_STEPS.length - 1;
   const canGoOn = model.step === 0 ? release !== null : chosen.length > 0;
   // Why "Next" cannot be used yet, said next to it.
   let hint = null;
@@ -8421,11 +8420,44 @@ export function deployDialog(model, ctx) {
   } else if (ready && model.step === 1 && devices.length > 0 && chosen.length === 0) {
     hint = free.length === 0 ? 'Every board has an unfinished update.' : 'Choose at least one board.';
   }
-  return dialogFrame({
+  let label = `Deploy to ${plural(chosen.length, 'board')}`;
+  if (model.sending) label = 'Starting…';
+  else if (later) {
+    label = `Schedule ${chosen.length > 1 && model.staged ? 'staged rollout' : 'deployment'} to ${plural(chosen.length, 'board')}`;
+  } else if (chosen.length > 1 && model.staged) {
+    label = `Start staged rollout to ${plural(chosen.length, 'board')}`;
+  }
+  return deployFrame({
     title: 'New deployment',
+    model,
+    body,
+    error: model.error
+      ? failure(
+          'The deployment was not started.',
+          model.error,
+          refusedBoards.length > 0 ? heldBy(refusedBoards, devices) : null,
+          model.signIn
+        )
+      : null,
+    hint,
+    canGoOn,
+    onGo: timeReady ? model.submit : null,
+    go: { disabled: chosen.length === 0 || !timeReady, icon: later ? 'clock' : 'send', label },
+  });
+}
+
+/**
+ * The frame of a deployment's dialog, whatever is deployed: its three steps with the one the reader is at, that
+ * step's body, what the server said to a deployment it refused, and the foot: Cancel, why Next cannot be used
+ * yet, Back, and Next or, at the last step, the button that deploys (`go`).
+ */
+function deployFrame({ title, model, body, error, hint, canGoOn, onGo, go }) {
+  const last = model.step === WIZARD_STEPS.length - 1;
+  return dialogFrame({
+    title,
     busy: model.sending,
     onClose: model.close,
-    onSubmit: last ? (timeReady ? model.submit : null) : canGoOn ? model.next : null,
+    onSubmit: last ? onGo : canGoOn ? model.next : null,
     body: [
       h(
         'ol',
@@ -8463,14 +8495,7 @@ export function deployDialog(model, ctx) {
         body
       ),
     ],
-    error: model.error
-      ? failure(
-          'The deployment was not started.',
-          model.error,
-          refusedBoards.length > 0 ? heldBy(refusedBoards, devices) : null,
-          model.signIn
-        )
-      : null,
+    error,
     foot: [
       dialogButton({ key: 'cancel', disabled: model.sending, onClick: model.close }, 'Cancel'),
       SPACER(),
@@ -8482,17 +8507,11 @@ export function deployDialog(model, ctx) {
               key: 'go',
               className: 'is-primary',
               submit: true,
-              disabled: chosen.length === 0 || !timeReady,
+              disabled: go.disabled,
               sending: model.sending,
             },
-            icon(later ? 'clock' : 'send'),
-            model.sending
-              ? 'Starting…'
-              : later
-                ? `Schedule ${chosen.length > 1 && model.staged ? 'staged rollout' : 'deployment'} to ${plural(chosen.length, 'board')}`
-                : chosen.length > 1 && model.staged
-                  ? `Start staged rollout to ${plural(chosen.length, 'board')}`
-                  : `Deploy to ${plural(chosen.length, 'board')}`
+            icon(go.icon),
+            go.label
           )
         : dialogButton(
             {
@@ -8514,11 +8533,31 @@ function cancelLabel({ sending, withdrawn, force }) {
   return force ? 'Cancel and stop boards' : 'Cancel the deployment';
 }
 
+// What cancelling says of the boards, which is the one thing that differs by what is deployed: the board's own
+// firmware, or the Raspberry Pi's OS.
+const FIRMWARE_CANCEL = Object.freeze({
+  kind: null,
+  carriesOn:
+    'Boards that have not started are no longer offered this update. A board that is ' +
+    'already downloading or installing carries on and finishes.',
+  forced:
+    'Forced. A board that is downloading or checking the image stops before installing, because ' +
+    'it asks AWS first and finds the update cancelled. A board that is already restarting into ' +
+    'the new firmware cannot be stopped; it may still finish, but it can no longer report the ' +
+    'result here.',
+});
+const PI_OS_CANCEL = Object.freeze({
+  kind: 'Pi OS ',
+  carriesOn: 'Boards that have not started are no longer offered it. A board at work carries on.',
+  forced: 'Forced. A board at work stops at its next piece and reports nothing more; its Pi keeps its own image.',
+});
+
 /**
  * The dialog counts from the newest record of the deployment there is, so that it says
  * what is true after somebody else has cancelled, or after the last board has finished.
+ * `words` are FIRMWARE_CANCEL, or PI_OS_CANCEL for a Pi OS deployment (piOsCancelDialog).
  */
-export function cancelDialog(model) {
+export function cancelDialog(model, words = FIRMWARE_CANCEL) {
   const { deployment } = model;
   const count = (status) => deployment.executions.filter((execution) => execution.status === status).length;
   const waiting = count('QUEUED');
@@ -8542,7 +8581,7 @@ export function cancelDialog(model) {
       h('span', { class: 'choice-note' }, text)
     );
 
-  const version = mono(deployment.version ?? 'this release');
+  const version = [words.kind, mono(deployment.version ?? 'this release')];
   return dialogFrame({
     title: withdrawn
       ? ['Stop the boards that are installing ', version, '?']
@@ -8581,20 +8620,8 @@ export function cancelDialog(model) {
                     'are no longer offered it.',
                   true
                 )
-              : option(
-                  false,
-                  'Withdraw the offer',
-                  'Boards that have not started are no longer offered this update. A board that is ' +
-                    'already downloading or installing carries on and finishes.'
-                ),
-            option(
-              true,
-              'Withdraw the offer and stop boards that have started',
-              'Forced. A board that is downloading or checking the image stops before installing, because ' +
-                'it asks AWS first and finds the update cancelled. A board that is already restarting into ' +
-                'the new firmware cannot be stopped; it may still finish, but it can no longer report the ' +
-                'result here.'
-            )
+              : option(false, 'Withdraw the offer', words.carriesOn),
+            option(true, 'Withdraw the offer and stop boards that have started', words.forced)
           ),
       over
         ? null
@@ -8628,6 +8655,11 @@ export function cancelDialog(model) {
       ),
     ],
   });
+}
+
+/** Cancelling a Pi OS deployment: the dialog a firmware deployment has, with what its boards and their Pis do. */
+export function piOsCancelDialog(model) {
+  return cancelDialog(model, PI_OS_CANCEL);
 }
 
 const REASON_LIMIT = 200;
@@ -9007,69 +9039,145 @@ export function piDeployDialog(model) {
   });
 }
 
-export function piOsDeployDialog(model) {
+/**
+ * Deploying a Pi OS release: the dialog a firmware deployment has (deployFrame), with the same three steps. The
+ * release, among those that can be deployed; the boards with a Raspberry Pi, each with what its Pi runs and, where
+ * it cannot take this release, why not; then the review, with what happens and the note.
+ */
+export function piOsDeployDialog(model, ctx) {
+  const { now } = ctx.state;
   const { update } = model;
-  const chosen = model.boards.filter((device) => model.chosen.has(device.thing));
-  const boardChoice = (device) => {
-    const refusal = piOsRefusal(device, update);
-    return choice(
-      {
-        key: device.thing,
-        type: 'checkbox',
-        name: 'board',
-        checked: refusal === null && model.chosen.has(device.thing),
-        disabled: refusal !== null || model.sending,
-        onChange: () => model.toggle(device.thing),
-      },
-      [device.label ?? device.name ?? device.thing, ' · ', piOsWords(device.pi?.os)],
-      h('span', { class: 'choice-note' }, refusal ?? `Takes ${update.version}`)
+  const { step } = model;
+  const releases = model.updates ?? [];
+  const able = (device) => update !== null && piOsRefusal(device, update) === null;
+  const chosen = model.boards.filter((device) => model.chosen.has(device.thing) && able(device));
+  const selectable = model.boards.filter(able);
+  // The boards that report no Raspberry Pi are not offered it, and are counted.
+  const others = (ctx.state.devices?.value?.devices ?? []).filter((device) => !device.pi).length;
+  // A release the console built has a package for each start: the size and digest named are its full image's.
+  const full = update?.variants?.find((variant) => variant.from === null) ?? null;
+  const size = update?.size ?? full?.size ?? null;
+  const sha256 = update?.sha256 || full?.sha256 || '';
+
+  let body;
+  if (step === 0 && releases.length === 0) {
+    body = empty({
+      iconName: 'package',
+      title: 'There is no release to deploy.',
+      text: 'Upload a Pi OS release on the Firmware page first. Only an active release can be deployed.',
+    });
+  } else if (step === 0) {
+    body = h(
+      'fieldset',
+      { class: 'choices', key: 'releases' },
+      h('legend', null, 'Which release?'),
+      releases.map((candidate) => {
+        const whole = candidate.variants?.find((variant) => variant.from === null) ?? null;
+        return releaseChoice({
+          key: candidate.key ?? candidate.version,
+          checked: update !== null && (candidate.key ?? candidate.version) === (update.key ?? update.version),
+          onChoose: () => model.choose(candidate.key ?? candidate.version),
+          title: [mono(candidate.version), ' · ', piOsPackageWords(candidate)],
+          size: candidate.size ?? whole?.size ?? null,
+          item: candidate,
+          now,
+        });
+      })
     );
-  };
-  return dialogFrame({
-    title: ['Deploy the Pi OS update ', mono(update.version)],
-    busy: model.sending,
-    onClose: model.close,
-    onSubmit: model.submit,
-    body: [
-      h(
-        'p',
-        { class: 'dialog-lede', key: 'lede' },
-        'Each board downloads the update onto its SD card and offers it to its Pi. The Pi checks the signature, ' +
-          'writes its spare slot and restarts into it once on trial, when no audio is playing; it keeps the new slot ' +
-          'only if the board answers its health check, and otherwise starts the old one again.'
-      ),
-      model.boards.length === 0
-        ? h('p', { class: 'quiet', key: 'none' }, 'No board reports a Raspberry Pi.')
-        : h(
-            'fieldset',
-            { class: 'choices', key: 'boards' },
-            h('legend', null, 'Boards with a Raspberry Pi'),
-            model.boards.map(boardChoice)
+  } else if (step === 1 && model.boards.length === 0) {
+    body = empty({
+      iconName: 'chip',
+      title: 'No board reports a Raspberry Pi.',
+      text: 'A board reports its Pi from firmware 1.20.0 built with --pi.',
+    });
+  } else if (step === 1) {
+    body = h(
+      'fieldset',
+      { class: 'choices' },
+      h('legend', null, 'Which boards get Pi OS ', mono(update.version), '?'),
+      others > 0
+        ? h(
+            'p',
+            { class: 'choice-hint', key: 'types' },
+            'For boards with a Raspberry Pi only: ',
+            `${plural(others, 'board', 'boards')} without one ${others === 1 ? 'is' : 'are'} not offered it.`
+          )
+        : null,
+      model.boards.map((device) => {
+        const refusal = piOsRefusal(device, update);
+        return boardChoice({
+          device,
+          name: 'board',
+          checked: refusal === null && model.chosen.has(device.thing),
+          disabled: refusal !== null || model.sending,
+          onToggle: () => model.toggle(device.thing),
+          runs: piOsWords(device.pi?.os),
+          // Why a board cannot take it, in the place a firmware deployment says that a board is busy.
+          remark:
+            refusal === null
+              ? offlineHint(device)
+              : h('span', { class: 'choice-warning' }, icon('lock', 'is-small'), h('span', null, sentence(refusal))),
+          now,
+        });
+      }),
+      selectable.length > 1
+        ? button(
+            'is-small is-quiet',
+            model.toggleAll,
+            selectable.every((device) => model.chosen.has(device.thing))
+              ? 'Clear the selection'
+              : `Select all ${selectable.length} available boards`
+          )
+        : null
+    );
+  } else {
+    body = [
+      reviewFacts(
+        [
+          mono(update.version, 'fact-strong'),
+          factNote(
+            [piOsPackageWords(update), size ? fileSize(size) : null, sha256 ? `SHA-256 ${sha256.slice(0, 12)}…` : null]
+              .filter(Boolean)
+              .join(' · ')
           ),
-      h(
-        'label',
-        { class: 'field', key: 'note' },
-        h('span', { class: 'field-label' }, 'Note (optional)'),
-        h('input', {
-          type: 'text',
-          class: 'input',
-          maxlength: '200',
-          value: model.note,
-          disabled: model.sending,
-          onInput: (event) => model.setNote(event.target.value),
-        })
+        ],
+        chosen,
+        now
       ),
-    ],
-    error: model.error ? failure('The deployment did not start.', model.error, null, model.signIn) : null,
-    foot: [
-      dialogButton({ key: 'cancel', disabled: model.sending, onClick: model.close }, 'Cancel'),
-      SPACER(),
-      dialogButton(
-        { key: 'deploy', className: 'is-primary', submit: true, sending: model.sending, disabled: chosen.length === 0 },
-        icon('send'),
-        model.sending ? 'Starting…' : `Deploy to ${plural(chosen.length, 'board')}`
-      ),
-    ],
+      deployNote(model),
+      whatHappens([
+        ['Each board gets Pi OS ', mono(update.version), ' and offers it to its Pi.'],
+        update.variants?.length
+          ? 'Each Pi gets the delta from the release it runs where this release has one, and otherwise the full image.'
+          : null,
+        'The Pi checks the signature, writes its spare slot and restarts into it once on trial, when no audio ' +
+          'is playing.',
+        'It keeps the new slot only if the board answers its health check, and otherwise starts the old one again.',
+        ...offlineConsequences(chosen),
+      ]),
+    ];
+  }
+
+  const canGoOn = step === 0 ? update !== null : chosen.length > 0;
+  // Why "Next" cannot be used yet, said next to it.
+  let hint = null;
+  if (step === 0 && releases.length > 0 && update === null) hint = 'Choose a release.';
+  else if (step === 1 && model.boards.length > 0 && chosen.length === 0) {
+    hint = selectable.length === 0 ? 'No board can take this release.' : 'Choose at least one board.';
+  }
+  return deployFrame({
+    title: 'New Pi OS deployment',
+    model,
+    body,
+    error: model.error ? failure('The deployment was not started.', model.error, null, model.signIn) : null,
+    hint,
+    canGoOn,
+    onGo: model.submit,
+    go: {
+      disabled: chosen.length === 0,
+      icon: 'send',
+      label: model.sending ? 'Starting…' : `Deploy to ${plural(chosen.length, 'board')}`,
+    },
   });
 }
 

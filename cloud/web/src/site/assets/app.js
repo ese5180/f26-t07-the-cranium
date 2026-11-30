@@ -67,7 +67,7 @@ import {
 // Raspberry Pi images (console 2.30.0): the package's header, read before it is sent; boards that take one.
 import { PI_HEADER_SIZE, piUnderWay, readPiHeader, takesPiImage } from './core.js';
 // Raspberry Pi OS updates: board compatibility and per-device deployment choices.
-import { PI_OS_SOURCE_DEFAULT_MAX, piOsRefusal, piOsSourcesFit } from './core.js';
+import { PI_OS_SOURCE_DEFAULT_MAX, piOsJobLabel, piOsRefusal, piOsSourcesFit } from './core.js';
 // A Pi OS update file: its manifest and signature read before anything is sent, and its SHA-256.
 import { fileSha256, readPiOsHead } from './core.js';
 import {
@@ -87,7 +87,9 @@ import {
   goldenDialog,
   piCancelDialog,
   piDeployDialog,
+  piOsCancelDialog,
   piOsDeployDialog,
+  piOsDeploymentView,
   piOsImagesDialog,
   overviewView,
   render,
@@ -731,6 +733,27 @@ const pages = {
       // While it can be offered again, somebody else can revoke its release: the page would then say so.
       return pollInterval(statuses) || (canBeOfferedAgain(detail) ? IDLE_REFRESH_MS : 0);
     },
+  },
+  // One Raspberry Pi OS deployment, as a firmware deployment has a page: its boards, each at its step. It is
+  // read with the Firmware page's list (GET /api/pi-os), and the boards say which is online and what its Pi runs.
+  'pi-os-deployment': {
+    title(route) {
+      const label = piOsJobLabel(route.id);
+      return label ? `Deployment of ${label}` : 'Pi OS deployment';
+    },
+    view: piOsDeploymentView,
+    resources: () => [state.piOs],
+    async refresh(full) {
+      await load(state.piOs, api.piOs);
+      const shown = (state.piOs.value?.deployments ?? []).find((item) => item.id === state.route.id);
+      if (full || state.devices.loadedAt === 0 || (shown && piUnderWay(shown))) await load(state.devices, api.devices);
+    },
+    interval() {
+      const shown = (state.piOs.value?.deployments ?? []).find((item) => item.id === state.route.id);
+      if (!shown) return 0;
+      return piUnderWay(shown) ? PI_ACTIVE_REFRESH_MS : IDLE_REFRESH_MS;
+    },
+    holdStill: () => dialogOpen(),
   },
   activity: {
     title: 'Activity',
@@ -2888,55 +2911,104 @@ async function buildPiOsDelta(update, from) {
   await load(state.piOs, api.piOs);
 }
 
+/**
+ * The dialog that deploys a Pi OS release: the three steps of a firmware deployment's (openDeploy). Opened from a
+ * release, it starts at the boards; Back leads to the releases that can be deployed.
+ */
 function openPiOsDeploy(update) {
   if (!state.me.canWrite || dialogOpen() || !update) return;
   let self = null;
   const boards = () => (state.devices.value?.devices ?? []).filter((device) => device.pi);
-  const able = (device) => piOsRefusal(device, update) === null;
-  const model = {
-    update,
-    get boards() {
-      return boards();
-    },
-    // Every board that can take it, ticked.
-    chosen: new Set(
+  const able = (device) => model.update !== null && piOsRefusal(device, model.update) === null;
+  const keyOf = (item) => item.key ?? item.version;
+  // Every board that can take it, ticked; from the first tick by hand on, the choice is the user's own.
+  const suggest = () => {
+    if (model.chosenByHand) return;
+    model.chosen = new Set(
       boards()
         .filter(able)
         .map((device) => device.thing)
-    ),
+    );
+  };
+  const change =
+    (apply) =>
+    (...args) => {
+      apply(...args);
+      model.error = null;
+      self.redraw();
+    };
+  const model = {
+    step: 1,
+    update,
+    // The releases that can be deployed, for the first step: as the page behind the dialog last read them.
+    get updates() {
+      return (state.piOs.value?.updates ?? []).filter((item) => item.status === 'active');
+    },
+    get boards() {
+      return boards();
+    },
+    chosen: new Set(),
+    chosenByHand: false,
     note: '',
     sending: false,
     error: null,
     close: () => self.close(),
     signIn: beginSignIn,
-    toggle(thing) {
+    choose: change((key) => {
+      model.update = model.updates.find((item) => keyOf(item) === key) ?? model.update;
+      // Another release is taken by other boards: the ticks start again from those that can take it.
+      model.chosenByHand = false;
+      suggest();
+    }),
+    next: change(() => {
+      model.step += 1;
+    }),
+    back: change(() => {
+      model.step -= 1;
+    }),
+    toggle: change((thing) => {
+      model.chosenByHand = true;
       if (model.chosen.has(thing)) model.chosen.delete(thing);
       else model.chosen.add(thing);
-      model.error = null;
-      self.redraw();
-    },
+    }),
+    toggleAll: change(() => {
+      model.chosenByHand = true;
+      const free = boards().filter(able);
+      const all = free.every((device) => model.chosen.has(device.thing));
+      model.chosen = new Set(all ? [] : free.map((device) => device.thing));
+    }),
     setNote(text) {
       model.note = String(text ?? '').slice(0, 200);
       self.redraw();
     },
     submit: () =>
       submitFrom(self, model, async () => {
+        const release = model.update;
         const things = model.boards
           .filter((device) => model.chosen.has(device.thing) && able(device))
           .map((device) => device.thing);
-        await api.deployPiOs({ version: update.key ?? update.version, things, note: model.note.trim() });
+        const made = await api.deployPiOs({ version: keyOf(release), things, note: model.note.trim() });
         self.close(true);
-        notify(
-          `The Pi OS update ${update.version} goes to ${things.length === 1 ? '1 board' : `${things.length} boards`}. ` +
-            'Each one’s progress is under Pi OS deployments.'
-        );
+        const count = things.length === 1 ? '1 board' : `${things.length} boards`;
         await load(state.piOs, api.piOs);
+        // One deployment: its own page, as after a firmware deployment. Pis on different releases take
+        // different packages, and so several deployments, which the Firmware page lists.
+        if (made && !Array.isArray(made)) {
+          notify(`Deployment of Pi OS ${release.version} started, to ${count}.`);
+          location.hash = routeHash({ view: 'pi-os-deployment', id: made.id });
+          return;
+        }
+        notify(
+          `The Pi OS update ${release.version} goes to ${count}. ` +
+            'Each deployment is under Raspberry Pi OS, Deployments.'
+        );
       }),
   };
-  self = openDialog(() => piOsDeployDialog(model));
+  suggest();
+  self = openDialog(() => piOsDeployDialog(model, { state, actions }));
   if (state.devices.loadedAt === 0) {
     load(state.devices, api.devices).then(() => {
-      for (const device of boards().filter(able)) model.chosen.add(device.thing);
+      suggest();
       if (self.isOpen()) self.redraw();
     });
   }
@@ -2946,7 +3018,10 @@ function openPiOsCancel(deployment) {
   if (!state.me.canWrite || dialogOpen() || !deployment) return;
   let self = null;
   const model = {
-    deployment,
+    // The dialog counts waiting and started boards from the newest record there is.
+    get deployment() {
+      return (state.piOs.value?.deployments ?? []).find((item) => item.id === deployment.id) ?? deployment;
+    },
     force: false,
     sending: false,
     error: null,
@@ -2964,7 +3039,7 @@ function openPiOsCancel(deployment) {
         await load(state.piOs, api.piOs);
       }),
   };
-  self = openDialog(() => piCancelDialog(model));
+  self = openDialog(() => piOsCancelDialog(model));
 }
 
 // API tokens. A new token is shown once, in the dialog that made it, and is gone with
