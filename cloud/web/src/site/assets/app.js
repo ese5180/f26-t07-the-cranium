@@ -2996,17 +2996,20 @@ function openPiOsDeploy(update) {
           .map((device) => device.thing);
         const made = await api.deployPiOs({ version: keyOf(release), things, note: model.note.trim() });
         self.close(true);
-        const count = things.length === 1 ? '1 board' : `${things.length} boards`;
+        const boardsOf = (count) => (count === 1 ? '1 board' : `${count} boards`);
         await load(state.piOs, api.piOs);
         // One deployment: its own page, as after a firmware deployment. Pis on different releases take
         // different packages, and so several deployments, which the Firmware page lists.
         if (made && !Array.isArray(made)) {
-          notify(`Deployment of Pi OS ${release.version} started, to ${count}.`);
+          // A board whose Pi waits for a delta to be made is left out of it: the deployment says how many it has.
+          notify(
+            `Deployment of Pi OS ${release.version} started, to ${boardsOf(made.things.length || things.length)}.`
+          );
           location.hash = routeHash({ view: 'pi-os-deployment', id: made.id });
           return;
         }
         notify(
-          `The Pi OS update ${release.version} goes to ${count}. ` +
+          `The Pi OS update ${release.version} goes to ${boardsOf(things.length)}. ` +
             'Each deployment is under Raspberry Pi OS, Deployments.'
         );
       }),
