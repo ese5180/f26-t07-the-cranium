@@ -23,7 +23,7 @@ enough to come from the nRF over SPI.
 | `pi/bin/cranium-update` | Pi | Runs `cranium_ota.py` (or, for `fetch`, `cranium_fetch.py`) with the settings of `cranium.conf` |
 | `pi/cranium_fetch.py` | Pi | `cranium-update fetch`: takes the update the nRF offers over SPI, and tells it each result (phase 2) |
 | `pi/bin/cranium-ab-setup` | Pi | Sets up a second SD card for A/B from the running system (it erases that card) |
-| `pi/ota/cranium-update-confirm.service` | Pi, at boot | Runs `cranium-update confirm` at every boot |
+| `pi/ota/cranium-update-confirm.service` | Pi, at boot | Runs `cranium-update confirm` at every boot (from `/usr/local/lib/cranium-ota`, [root's copy](#what-runs-as-root-and-from-where)) |
 | `pi/ota/cranium-update-fetch.timer`, `.service` | Pi | Runs `cranium-update fetch` a minute after boot, then every minute |
 | `pi/cranium.conf.default` | Pi | The health check and its time limit (`CRANIUM_OTA_HEALTH`, `CRANIUM_OTA_CONFIRM_SECONDS`); the audio check (`CRANIUM_OTA_AUDIO_SNAPSHOT`, `CRANIUM_OTA_AUDIO_MAX_AGE`) |
 | `pi/tests/test_cranium_ota.py` | PC, Pi, CI | 39 tests on files that stand for the card's partitions |
@@ -141,13 +141,47 @@ names it.
 **Not while audio is playing** (SEC 04): `apply` first reads the collector's `latest.json`. While a deck plays,
 or while Mixxx (or CRANIUM Mix's `nauticmixxx`) runs and `latest.json` is missing, older than 30 s or not
 live, it changes nothing and exits 3 (`not now: audio is playing`). With Mixxx not running, nothing plays.
-The restart into the trial waits the same way. Under `sudo`, the settings and `latest.json` are the user's
-(`SUDO_USER`), not root's.
+The restart into the trial waits the same way. Under `sudo`, only `latest.json` (the audio check) is the user's
+(`SUDO_USER`); the code and the settings are root's, as below.
+
+### What runs as root, and from where
+
+Everything that runs as root (the two services, and `sudo cranium-update`) comes from a root-owned copy that
+`cranium-ab-setup` installs in `/usr/local/lib/cranium-ota` (root:root, folders 755, files 644, scripts 755):
+`cranium_ota.py`, `cranium_fetch.py`, `cranium_link.py`, `bin/cranium-update`, `bin/cranium-env`,
+`bin/cranium-link`, `cranium.conf.default`, the public key (`ota/pi_os_signing_pub.pem`) and the root's own
+`cranium.conf`. The units point there. Nothing root runs, sources or trusts is under `/home`, which the
+`cranium` user (and so Mixxx, the collector and anything that gets into them) can change:
+
+- Run as root, `bin/cranium-env` ignores `~/.config/cranium/cranium.conf` and any `CRANIUM_OTA_*` in the
+  environment (the pinned key, the health check, the restart commands), and uses only
+  `/usr/local/lib/cranium-ota/cranium.conf`, which it refuses if it is not owned by root or can be written by
+  anyone else. Edit it with `sudo`.
+- `sudo ~/cranium/pi/bin/cranium-update ...` from a checkout runs the installed copy instead; as root, it never
+  runs a copy under `/home`. After changing `pi/`, install the new code with a new release (the copy is part
+  of the slot's root, so it is updated with the system) or by hand with `sudo install`.
+- `cranium-ab-setup` stops if `pi/ota/pi_os_signing_pub.pem` is missing, rather than make a Pi that takes
+  nothing.
 
 ### Step 6: the trial (automatic)
 
 The Pi starts slot B once. `cranium-update-confirm.service` runs the health check, `cranium-link --status`
 (the nRF answers over SPI), every 10 s for up to 5 min:
+
+What the default check proves, exactly: that the Pi's SPI link answers `cranium-link --status` and the nRF
+answers over it, that is, the kernel, the SPI driver, Python and `cranium_link.py` work in the new slot, and
+the nRF is alive. It does not prove that Mixxx or the collector run, or that the network, audio or the
+desktop do. To check more, make `CRANIUM_OTA_HEALTH` (in the root's `cranium.conf`) several commands, on
+separate lines or joined by `&&`; all of them must succeed in the same try. A sample that also needs
+the services up (the unit names here are examples: use the Pi's real ones):
+
+```bash
+CRANIUM_OTA_HEALTH="$CRANIUM_PI/bin/cranium-link --status
+systemctl is-active --quiet mixxx.service
+systemctl is-active --quiet cranium-collect.service"
+```
+
+A check that is empty is refused, not treated as passing.
 
 - **It passes:** `[all]` now names slot B, and it boots from now on. `status` says `"slot": "b"`,
   `"version": "1.1.0"`, `"last": {"result": "confirmed"}`.
@@ -155,6 +189,13 @@ The Pi starts slot B once. `cranium-update-confirm.service` runs the health chec
   `[all]` still names it. `status` says `"version": "1.0.0"`, `"last": {"result": "rolled back"}`, and
   `last.reason` says why: `health check failed`, or `the trial ended before its health check passed` (it
   hung, lost power or restarted first).
+- **The power goes just after it passes** (slot B is the default, the trial not yet recorded as kept): the next
+  normal boot sees slot B running as the default and records it as confirmed, not as rolled back.
+
+The updates that come in are never older than what the Pi runs: when `/etc/cranium-os` cannot be read, the
+last confirmed version is the one to beat, and with neither on record the Pi refuses the update (it says
+`the running version is unknown`) instead of installing blind. Versions compare by number, so `1.2` and
+`1.2.0` are the same.
 
 A slot that does not boot should give way too, as `tryboot` holds for one boot only: `cmdline.txt` has
 `panic=10` (`cranium-ab-setup` adds it), so a kernel that panics restarts after 10 s and the bootloader starts
