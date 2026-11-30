@@ -72,7 +72,7 @@ import {
 } from '../http.mjs';
 import { auditDigest, auditItem } from '../lib/audit.mjs';
 import { eventFromItem, eventRange } from '../lib/events.mjs';
-import { deviceFromShadow, pairingFromShadow, unknownDevice } from '../lib/shadow.mjs';
+import { deviceFromShadow, pairingNameFromShadow, unknownDevice } from '../lib/shadow.mjs';
 import { CUSTOMER_KINDS, LABEL_LIMIT, REF, boardStatus, customerBoard, customerEvent } from './boards.mjs';
 import { boardSessions } from './sessions.mjs';
 import { HEALTH_DAYS, HEALTH_EVENTS, HEALTH_KINDS, boardHealth } from './health.mjs';
@@ -583,7 +583,7 @@ export function createCustomerApp({
         // A printed QR selects the hardware; it is not proof of ownership. Only the owner gets
         // its short-lived advertised name, and only while the board reports an active pairing
         // window. Never return the passkey: the phone OS handles that prompt directly.
-        const pairing = pairingFromShadow(found.shadow, now());
+        const pairing = pairingNameFromShadow(found.shadow, now());
         return { board, bluetoothName: pairing?.name ?? null };
       }
       case 'board': {

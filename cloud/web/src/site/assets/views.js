@@ -6106,6 +6106,17 @@ export function firmwareView(ctx) {
     firmware && firmware.releases.length > 0
       ? releaseTimeline(firmware, state.devices.value?.devices ?? null, state.now, !canWrite)
       : null;
+  const history =
+    firmware && firmware.releases.length > 0
+      ? h(
+          'details',
+          { class: 'firmware-history', key: 'firmware-history' },
+          h('summary', { class: 'section-title' }, `Versions and releases (${firmware.releases.length})`),
+          timeline,
+          h('h2', { class: 'section-title', key: 'title' }, 'Releases'),
+          releases
+        )
+      : [timeline, h('h2', { class: 'section-title', key: 'title' }, 'Releases'), releases];
   return h(
     'div',
     { class: 'page' },
@@ -6132,14 +6143,12 @@ export function firmwareView(ctx) {
           state.upload.stage === 'done' && stillRegistered(ctx) ? verifiedProof(ctx) : trustPanel(ctx)
         )
       : null,
-    timeline,
     canWrite ? null : h('section', { class: 'ui-card card upload is-readonly', key: 'upload' }, trustPanel(ctx)),
-    h('h2', { class: 'section-title', key: 'title' }, 'Releases'),
-    releases,
+    // Raspberry Pi OS updates, A/B slots with tryboot: the same.
+    state.piOs ? piOsSection(ctx) : null,
     // Raspberry Pi images (console 2.30.0): on a console that has the state for them.
     state.pi ? piSection(ctx) : null,
-    // Raspberry Pi OS updates, A/B slots with tryboot: the same.
-    state.piOs ? piOsSection(ctx) : null
+    history
   );
 }
 

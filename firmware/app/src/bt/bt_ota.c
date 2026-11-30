@@ -139,7 +139,7 @@ static bool controller_failed;
 static bool report_waiting;
 static enum bt_ota_proof_result last_proof = BT_OTA_PROVED;
 static char name[ADV_NAME_SIZE];
-/* A passkey went into the device shadow, and has not been taken out again. */
+/* The active pairing name went into the device shadow, and has not been taken out again. */
 static bool pairing_reported;
 
 /*
@@ -991,6 +991,56 @@ static int start_bluetooth(void)
 	return 0;
 }
 
+/* The advertised name is stable for one open window and contains no cloud identity. */
+static bool prepare_advertised_name(void)
+{
+	uint16_t tag = 0;
+	int len;
+
+	if (name[0] != '\0') {
+		return true;
+	}
+
+#if defined(CONFIG_APP_BT_STATIC_PASSKEY)
+	if (bt_passkey_tag(&tag)) {
+		(void)bt_passkey_name(tag, CONFIG_BT_DEVICE_NAME, name, sizeof(name));
+	} else
+#endif
+	{
+		if (bt_rand(&tag, sizeof(tag)) != 0) {
+			return false;
+		}
+		len = snprintk(name, sizeof(name), "%s-%04X", CONFIG_BT_DEVICE_NAME, tag);
+		if (len < 0 || len >= sizeof(name)) {
+			name[0] = '\0';
+			return false;
+		}
+	}
+
+	if (name[0] == '\0') {
+		return false;
+	}
+	console_event("BT", "advertising as %s", name);
+	return true;
+}
+
+/* Give the signed-in owner a fresh discovery name, never the board's stored passkey. */
+static void report_pairing_window(void)
+{
+	char json[80];
+	int len;
+
+	if (!cloud_is_connected() || !prepare_advertised_name()) {
+		return;
+	}
+
+	len = snprintk(json, sizeof(json),
+		       "{\"btpair\":{\"name\":\"%s\",\"passkey\":null,\"window\":true}}", name);
+	if (len >= 0 && len < sizeof(json) && cloud_shadow_report(json) == 0) {
+		pairing_reported = true;
+	}
+}
+
 static void reset_link_state(void)
 {
 	(void)atomic_set(&failed_pairings, 0);
@@ -1263,6 +1313,7 @@ static void open_window(bool proof_only)
 	reset_link_state();
 	memset(&track, 0, sizeof(track));
 	name[0] = '\0';
+	pairing_reported = false;
 	last_proof = BT_OTA_PROVED;
 	bt_ota_window_open(&window, proof_only, CONFIG_APP_BT_OTA_WINDOW_SECONDS);
 #if defined(CONFIG_APP_BT_STATIC_PASSKEY)
@@ -1276,6 +1327,7 @@ static void open_window(bool proof_only)
 		ota_bt_enter();
 		atomic_set(&gate, GATE_OPEN | GATE_UPLOADS);
 	}
+	report_pairing_window();
 
 	console_event("BT", "open for %d s%s", CONFIG_APP_BT_OTA_WINDOW_SECONDS,
 		      proof_only ? ", to prove the image on trial" : "");
@@ -1318,29 +1370,15 @@ static void advertise(void)
 {
 	bool status_only = window.phase == BT_OTA_CLOSED;
 	struct bt_data sd[1];
-	uint16_t tag = 0;
 	int err;
 
 	if (!atomic_get(&ready) || atomic_get(&connected)) {
 		return;
 	}
 
-	/*
-	 * Not the board's name in the cloud: nothing that identifies it there goes on the air. A board
-	 * with a passkey of its own has a name of its own as well, the one the console knows its passkey
-	 * by, so that a phone knows which passkey to ask for: see bt_passkey.h.
-	 */
-	if (name[0] == '\0') {
-#if defined(CONFIG_APP_BT_STATIC_PASSKEY)
-		if (bt_passkey_tag(&tag)) {
-			(void)bt_passkey_name(tag, CONFIG_BT_DEVICE_NAME, name, sizeof(name));
-		} else
-#endif
-		{
-			(void)bt_rand(&tag, sizeof(tag));
-			(void)snprintk(name, sizeof(name), "%s-%04X", CONFIG_BT_DEVICE_NAME, tag);
-		}
-		console_event("BT", "advertising as %s", name);
+	/* The name is a nearby discovery hint, separate from the device's cloud identity. */
+	if (!prepare_advertised_name()) {
+		return;
 	}
 
 	sd[0].type = BT_DATA_NAME_COMPLETE;
@@ -1353,6 +1391,9 @@ static void advertise(void)
 			      ARRAY_SIZE(sd));
 	if (err != 0 && err != -EALREADY && err != -ENOMEM) {
 		LOG_WRN("Advertising did not start: %d", err);
+	}
+	if (err == 0 || err == -EALREADY) {
+		report_pairing_window();
 	}
 }
 
@@ -1737,6 +1778,9 @@ void bt_ota_on_tick(void)
 		}
 		/* Otherwise nobody can read the status, and the slots' trailers are not read for it. */
 		return;
+	}
+	if (!pairing_reported) {
+		report_pairing_window();
 	}
 
 	link = (struct bt_ota_link){

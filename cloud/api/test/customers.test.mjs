@@ -189,7 +189,7 @@ test('a customer sees their own boards and no other: by assignment id, never by 
   const socId = BOARD_A.slice('cranium-'.length);
   const closedWindow = await w.customer(`/api/c/pairing/${socId}`, { as: w.ada });
   assert.equal(closedWindow.body.bluetoothName, null);
-  w.fake.device(BOARD_A).report({ btpair: { name: 'Cranium-1A2B', passkey: '012345' } });
+  w.fake.device(BOARD_A).report({ btpair: { name: 'Cranium-1A2B', passkey: null, window: true } });
   const target = await w.customer(`/api/c/pairing/${socId}`, { as: w.ada });
   assert.equal(target.status, 200, JSON.stringify(target.body));
   assert.equal(target.body.bluetoothName, 'Cranium-1A2B');

@@ -306,13 +306,13 @@ export function deviceFromShadow(thing, shadow, nowMs) {
   return device;
 }
 
-// While a person has a board's Bluetooth window open and a phone is pairing, the board also
-// reports the name it advertises and the passkey it shows on its console:
+// While a person has the board's Bluetooth window open, it reports its advertised name. Boards
+// with an on-board passkey report no passkey; a temporary passkey is reported only when pairing starts:
 //
-//   { "btpair": { "name": "Cranium-1A2B", "passkey": "012345" } }
+//   { "btpair": { "name": "Cranium-1A2B", "passkey": null, "window": true } }
 //
-// and clears it when the window closes. A passkey is good for one attempt, in a window of
-// 2 minutes, so a report older than this is not handed out, whatever the board last said.
+// The name and window marker clear when the window closes. The name is only a discovery hint and
+// is returned to an owner; possession is checked by the passkey-protected BLE identity.
 export const PAIRING_NAME = BLUETOOTH_NAME;
 export const PAIRING_FRESH_MS = 150_000;
 const PASSKEY = /^\d{6}$/;
@@ -334,4 +334,17 @@ export function pairingFromShadow(shadow, nowMs) {
   const atMs = sec * 1000;
   if (nowMs - atMs > PAIRING_FRESH_MS || atMs - nowMs > CLOCK_SLACK_MS) return null;
   return { name, passkey, reportedAt: new Date(atMs).toISOString() };
+}
+
+/** The active, recent advertising name, without requiring or returning a passkey. */
+export function pairingNameFromShadow(shadow, nowMs) {
+  const pair = own(own(own(shadow, 'state'), 'reported'), 'btpair');
+  const name = own(pair, 'name');
+  if (typeof name !== 'string' || !PAIRING_NAME.test(name)) return null;
+  if (own(pair, 'window') !== true && typeof own(pair, 'passkey') !== 'string') return null;
+  const sec = own(own(own(own(own(shadow, 'metadata'), 'reported'), 'btpair'), 'name'), 'timestamp');
+  if (!Number.isInteger(sec) || sec <= 0 || sec > MAX_EPOCH_SEC) return null;
+  const atMs = sec * 1000;
+  if (nowMs - atMs > PAIRING_FRESH_MS || atMs - nowMs > CLOCK_SLACK_MS) return null;
+  return { name, reportedAt: new Date(atMs).toISOString() };
 }

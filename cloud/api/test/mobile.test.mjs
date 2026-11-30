@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import { objectKey } from '../src/handlers/firmware.mjs';
-import { PAIRING_FRESH_MS, deviceFromShadow, pairingFromShadow } from '../src/lib/shadow.mjs';
+import { PAIRING_FRESH_MS, deviceFromShadow, pairingFromShadow, pairingNameFromShadow } from '../src/lib/shadow.mjs';
 import { accessClaims, createTestConsole, fixture } from './fake-aws.mjs';
 import { makeCsr } from './fake-provision.mjs';
 
@@ -143,6 +143,18 @@ test('a fresh, well-formed pairing is read from a shadow, and nothing else is', 
   }
   assert.equal(pairingFromShadow(null, now), null);
   assert.equal(pairingFromShadow({ state: { reported: {} } }, now), null);
+});
+
+test('customer pairing gets a fresh window name without a passkey', () => {
+  const now = Date.parse('2026-11-02T18:00:00Z');
+  const nameOnly = { name: 'Cranium-1A2B', passkey: null, window: true };
+  assert.deepEqual(pairingNameFromShadow(shadowWithPairing(now, 10_000, nameOnly), now), {
+    name: 'Cranium-1A2B',
+    reportedAt: '2026-11-02T17:59:50.000Z',
+  });
+  assert.equal(pairingNameFromShadow(shadowWithPairing(now, PAIRING_FRESH_MS + 1000, nameOnly), now), null);
+  assert.equal(pairingNameFromShadow(shadowWithPairing(now, 1000, { name: 'Cranium-1A2B' }), now), null);
+  assert.equal(pairingNameFromShadow(null, now), null);
 });
 
 test('a release manager gets the passkey of the board that is pairing, on record', async () => {

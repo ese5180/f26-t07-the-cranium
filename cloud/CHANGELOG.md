@@ -9,7 +9,7 @@ were given later, from the history; each names its commit.
 
 ## 2.31.17
 
-Customers tap Pair on Devices and scan the QR code on their board's printed label. The site checks account ownership before connecting and confirms the board's identity over Bluetooth.
+Customers tap Pair on Devices and scan the QR code on their board's printed label. The site checks account ownership before connecting and confirms the board's identity over Bluetooth. The Firmware page keeps Pi OS image upload above a collapsible firmware-version history.
 
 Closes #435
 

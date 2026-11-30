@@ -11157,6 +11157,14 @@ body.console {
   border-top: 0;
 }
 
+.console .firmware-history > summary {
+  cursor: pointer;
+}
+
+.console .firmware-history[open] > summary {
+  margin-bottom: var(--space-3);
+}
+
 .console .timeline-panel.is-on-paper {
   padding: var(--space-4);
   border-top: 0;
