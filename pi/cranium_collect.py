@@ -46,6 +46,7 @@ HOME = os.path.expanduser("~")
 METRICS_RE = re.compile(r"CRANIUM_METRICS (\{.*\})\s*$")
 TEXT_MAX = 40
 KEY_MAX = 12
+NP_MAX_BYTES = 255  # the board forwards a play only if its whole np fits PI_LINK_PLAY_NP_MAX
 LATE_S = 3          # a metrics line written this many seconds after its "t": Mixxx is not flushing its log
 HEARTBEAT_MIN = 1.0
 
@@ -129,6 +130,20 @@ def np_fields(play, now=None):
     age = play_age_s(play.added, now)
     if age is not None:
         fields["ageS"] = age
+    return fit_np(fields)
+
+
+def np_bytes(fields):
+    """The np's size as emit() writes it: compact JSON in UTF-8."""
+    return len(json.dumps({"t": "np", **fields}, ensure_ascii=False, separators=(",", ":")).encode())
+
+
+def fit_np(fields):
+    """Shorten the genre, then the artist, then the title until the np fits the board's NP_MAX_BYTES,
+    so a play with long or accented texts is sent shortened rather than skipped by the board."""
+    for name in ("ge", "ar", "ti"):
+        while np_bytes(fields) > NP_MAX_BYTES and len(fields[name]) > 1:
+            fields[name] = fields[name].rstrip("…")[:-1] + "…"
     return fields
 
 

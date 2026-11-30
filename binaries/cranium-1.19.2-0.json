@@ -1,0 +1,12 @@
+{
+  "version": "1.19.2+0",
+  "file": "cranium-1.19.2-0.signed.bin",
+  "size": 885213,
+  "sha256": "302c2456e01b84ebd1b0539971369b18be9444514955bf0f3e433833277cf83b",
+  "bluetooth": true,
+  "board": "nrf7002dk",
+  "layout": 1,
+  "commit": "56440f05",
+  "command_line": [],
+  "built": "2026-11-16T17:34:18Z"
+}

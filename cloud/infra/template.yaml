@@ -1225,6 +1225,9 @@ Resources:
         StreamViewType: KEYS_ONLY
       PointInTimeRecoverySpecification:
         PointInTimeRecoveryEnabled: true
+      TimeToLiveSpecification:
+        AttributeName: ttl
+        Enabled: true
 
   # Pi OS signing material is set by cloud/deploy.sh from the owner's local key file. Only the
   # isolated builder task can read it; neither the API nor the task definition receives its value.
@@ -2313,6 +2316,33 @@ Resources:
                   ForAllValues:StringEquals:
                     dynamodb:LeadingKeys:
                       - OWN
+              # One-time customer claim codes and attempt counters. Claim redemption is a transaction
+              # over an OWN item and CLM items only; it cannot create any other ownership record.
+              - Sid: ReadBoardClaim
+                Effect: Allow
+                Action: dynamodb:GetItem
+                Resource: !GetAtt StateTable.Arn
+                Condition:
+                  ForAllValues:StringEquals:
+                    dynamodb:LeadingKeys:
+                      - CLM
+              - Sid: CountBoardClaimAttempts
+                Effect: Allow
+                Action: dynamodb:UpdateItem
+                Resource: !GetAtt StateTable.Arn
+                Condition:
+                  ForAllValues:StringEquals:
+                    dynamodb:LeadingKeys:
+                      - CLM
+              - Sid: RedeemBoardClaim
+                Effect: Allow
+                Action: dynamodb:TransactWriteItems
+                Resource: !GetAtt StateTable.Arn
+                Condition:
+                  ForAllValues:StringEquals:
+                    dynamodb:LeadingKeys:
+                      - OWN
+                      - CLM
               # Each customer's choice of e-mails, an item of the PRF partition keyed by their sub.
               - Sid: CustomerPreferences
                 Effect: Allow

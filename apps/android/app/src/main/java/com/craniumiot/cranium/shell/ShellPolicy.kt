@@ -54,7 +54,7 @@ object ShellPolicy {
         "img-src 'self' {self} data: https://tile.openstreetmap.org; connect-src 'self' {self} {console} {customer} {idp} {live} {upload}; " +
         "base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'"
     const val CUSTOMER_TEMPLATE = "default-src 'none'; script-src 'self' {self}; style-src 'self' {self}; " +
-        "img-src 'self' {self} data:; connect-src 'self' {self} {console} {customer} {idp} {live} {upload}; " +
+        "img-src 'self' {self} data:; connect-src 'self' {self} {console} {customer} {idp} {live}; " +
         "base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'; " +
         "require-trusted-types-for 'script'; trusted-types 'none'"
 

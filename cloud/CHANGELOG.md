@@ -7,17 +7,31 @@ everything, the middle only for something big, never the first (docs/versions.md
 have been 1.11.0. The first paragraph of an entry is what the console shows under "What's new". Versions before 1.9.1
 were given later, from the history; each names its commit.
 
+## 2.31.16
+
+Pi play messages now carry the Mixxx key and original play age through the SPI queue (Mixxx's history time is read as UTC, as SQLite stores it), and the Pi shortens a play's texts so it always fits the board's 255 bytes. The cloud combines the Pi and board ages so customer Mixes show keys and preserve the order and time played when messages were queued.
+
+Closes #425
+
+## 2.31.15
+
+Customers can claim a board with a one-time code handed to them by a release manager, and unclaim it from its page. The console prepares customer-bound codes that expire after 24 hours; the shared customer site works on desktop and in the iPhone and Android apps.
+
+Closes #434
+
+## 2.31.14
+
+The activity log has words for a refused check of a Pi OS release that the console built (pi_os_built_release).
+
+## 2.31.13
+
+Pi OS updates, from the review of #419: a build that cannot start, or a builder that dies, no longer leaves a release stuck in building; a built release can't be verified as a single file; an upload described with other sizes gets fresh keys; deltas come only from older releases (the latest 3); the builder image is published before the stack update. The Firmware page shows the website-upload note for Pi OS images in apps that can't upload, and checks image sizes before sending. On the Pi, the OTA code and settings that run as root are a root-owned copy; a kept slot is finished after a power cut; an update is refused when the running version is unknown.
+
 ## 2.31.12
 
 The Firmware page can build and deploy signed Raspberry Pi OS updates from boot and root image files. A release manager uploads each source image directly to S3 from the website or a phone app; an on-demand Fargate task checks both images, signs a full package and a delta from each earlier active release with source images, and reports build progress. Deployment chooses the delta that matches each Pi's reported OS version and falls back to the full package. The signing key stays in Secrets Manager. iPhone's in-app file picker now supports the source image inputs.
 
 Closes #423
-
-## 2.31.13
-
-Pi play messages now carry the Mixxx key and original play age through the SPI queue. The cloud combines the Pi and board ages so customer Mixes show keys and preserve the order and time played when messages were queued.
-
-Closes #425
 
 ## 2.31.11
 
@@ -293,6 +307,7 @@ lib/names.mjs): trimmed, 1 to 40 printable characters on one line, else `400 inv
 `device.rename` on record. Every Device carries `label`. The names are kept in the state table (pk `NAME`, an item per
 board, `label: null` when taken away), which the API role already reads and writes: no template change. `boardName()`
 in core.js puts the label first. docs/fleet.md, "Board names".
+
 ## 2.25.13
 
 Readable rows. A board without a name of its own is shown by the end of its ID, "…5da0b9e5", everywhere it is listed: the Devices list and its groups, the Fleet page, a board's page, Deployments, Events and Activity. Copying the ID gives the whole of it, and it never breaks onto two lines. A time in a row reads "1:04 PM · 42 min ago" (another day's "Nov 9, 1:04 PM · 2 d ago"). A cell says one thing once: the Devices list drops the dot beside each board, its firmware cell shows one badge, and the line under a board's name says when an offline board was last heard of, not the state its badge already says. A board's version timeline gives its dates without seconds, and its deployment as a link that reads "in a deployment", as Deployments' list of updates does. In the activity log, the account, the request, a deployment's or token's ID and a digest are behind a closed Details under each entry.
@@ -855,6 +870,7 @@ gains only the IoT actions this takes, on `thing/cranium-*`, the device group an
 (aws-provision.mjs, template.yaml `RegisterBoards` to `IssueBoardCertificates`); the function is told the device
 policy and the download prefix. `tools/provision_device.py` and `scripts/board/new-board.sh` use the route when there
 is a console token and no AWS sign-in (docs/new-board-setup.md).
+
 ## 2.6.0
 
 The console shows what Memfault knows: a Memfault page with the boards' issues, each issue with its traces, backtraces and registers, and on each board's page its reboots with their reasons, its update events and its issues.

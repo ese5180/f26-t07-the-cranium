@@ -10157,6 +10157,15 @@ body:has(.gate) .masthead:has(.nav[hidden]) {
   align-items: end;
 }
 
+.customer-claim {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+}
+
+.customer-claim > p {
+  grid-column: 1 / -1;
+}
+
 .customer-actions .card-note {
   flex-basis: 100%;
 }

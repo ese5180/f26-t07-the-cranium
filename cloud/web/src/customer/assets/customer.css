@@ -885,6 +885,11 @@
   margin-bottom: 0;
 }
 
+.customer-claim-form {
+  display: grid;
+  gap: 12px;
+}
+
 .cs-admin-title {
   font-size: var(--type-heading);
   font-weight: 700;

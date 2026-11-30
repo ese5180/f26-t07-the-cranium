@@ -89,7 +89,7 @@ import { takesGolden } from './core.js';
 // Raspberry Pi images (console 2.30.0): boards with a Pi, the packages, their deployments.
 import { PI_CARD_WORDS, piCardWords, piEstimateWords, piProgressWords, piUnderWay, takesPiImage } from './core.js';
 // Raspberry Pi OS updates: what a board's Pi runs, which boards take an update, the progress in words.
-import { piOsProgressWords, piOsRefusal, piOsWords } from './core.js';
+import { PI_OS_SOURCE_DEFAULT_MAX, piOsProgressWords, piOsRefusal, piOsSourcesFit, piOsWords } from './core.js';
 // Search and filters of the long lists (docs/search-filters.md).
 import {
   ACTIVITY_KINDS,
@@ -5697,9 +5697,18 @@ const PI_OS_UPLOAD_STEPS = Object.freeze({
 function piOsUploadPanel(ctx) {
   const { state, actions } = ctx;
   if (!state.me.canWrite) return null;
+  // The same bucket origin as the Pi package upload: an app without it in its policy cannot send the images.
+  if (state.app && !state.app.piUpload) {
+    return h(
+      'p',
+      { class: 'row-note pi-upload is-app', key: 'pi-os-upload' },
+      'Pi OS images are sent from the console’s website. ',
+      onTheWebsite(ctx, 'firmware', 'Upload on the website')
+    );
+  }
   const upload = state.piOsUpload;
   const busy = Object.hasOwn(PI_OS_UPLOAD_STEPS, upload.stage);
-  const sourceMax = state.piOs.value?.maxSourceSize ?? 5_000_000_000;
+  const sourceMax = state.piOs.value?.maxSourceSize ?? PI_OS_SOURCE_DEFAULT_MAX;
   const builderReady = state.piOs.value?.builderReady === true;
   const ready = builderReady && /^\d+(\.\d+)*$/.test(upload.version) && upload.boot && upload.root;
   return card(
@@ -5813,7 +5822,7 @@ function piOsUploadPanel(ctx) {
         {
           type: 'submit',
           class: 'ui-btn btn is-primary',
-          disabled: busy || !ready || upload.boot.size > sourceMax || upload.root.size > sourceMax,
+          disabled: busy || !ready || !piOsSourcesFit(upload, sourceMax),
         },
         icon('upload'),
         busy ? 'Working…' : 'Upload images and build packages'

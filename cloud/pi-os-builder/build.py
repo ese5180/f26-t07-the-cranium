@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 import boto3
 from boto3.dynamodb.conditions import Key
 import cranium_ota
+from delta_sources import delta_sources
 
 
 def require(name):
@@ -38,19 +39,21 @@ def main():
     table_name = require("STATE_TABLE")
     secret_arn = require("PI_OS_SIGNING_SECRET_ARN")
     version = require("PI_OS_VERSION")
-    s3 = boto3.client("s3", region_name=region)
-    table = boto3.resource("dynamodb", region_name=region).Table(table_name)
-
-    current = table.get_item(Key={"pk": "PIOS", "sk": version}, ConsistentRead=True).get("Item")
-    if not current or current.get("status") != "building":
-        raise RuntimeError("release is not in the building state")
-
-    secret = boto3.client("secretsmanager", region_name=region).get_secret_value(SecretId=secret_arn)
-    key_data = secret.get("SecretString")
-    if key_data is None:
-        key_data = secret["SecretBinary"].decode("utf-8")
+    table = None
 
     try:
+        s3 = boto3.client("s3", region_name=region)
+        table = boto3.resource("dynamodb", region_name=region).Table(table_name)
+
+        current = table.get_item(Key={"pk": "PIOS", "sk": version}, ConsistentRead=True).get("Item")
+        if not current or current.get("status") != "building":
+            raise RuntimeError("release is not in the building state")
+
+        secret = boto3.client("secretsmanager", region_name=region).get_secret_value(SecretId=secret_arn)
+        key_data = secret.get("SecretString")
+        if key_data is None:
+            key_data = secret["SecretBinary"].decode("utf-8")
+
         old_releases = []
         query = {"KeyConditionExpression": Key("pk").eq("PIOS"), "ConsistentRead": True}
         while True:
@@ -61,8 +64,7 @@ def main():
             query["ExclusiveStartKey"] = page["LastEvaluatedKey"]
         old_releases = [
             item for item in old_releases
-            if item["sk"] != version
-            and item.get("status") == "active"
+            if item.get("status") == "active"
             and item.get("sourceBoot")
             and item.get("sourceRoot")
             and item.get("sourceBootSha256")
@@ -70,6 +72,7 @@ def main():
             and item.get("sourceBootSize")
             and item.get("sourceRootSize")
         ]
+        old_releases = delta_sources(old_releases, version)
         old_releases_by_version = {item["sk"]: item for item in old_releases}
 
         with tempfile.TemporaryDirectory(prefix="pi-os-") as work:
@@ -209,13 +212,20 @@ def main():
             ReturnValues="NONE",
         )
     except Exception as error:
-        table.update_item(
-            Key={"pk": "PIOS", "sk": version},
-            ConditionExpression="#status = :building",
-            UpdateExpression="SET #status = :failed, failure = :failure",
-            ExpressionAttributeNames={"#status": "status"},
-            ExpressionAttributeValues={":building": "building", ":failed": "failed", ":failure": str(error)[:240]},
-        )
+        try:
+            if table is None:
+                raise RuntimeError("the release table could not be opened")
+            # Only a release that is still building is marked failed; any other state is left as it is.
+            table.update_item(
+                Key={"pk": "PIOS", "sk": version},
+                ConditionExpression="#status = :building",
+                UpdateExpression="SET #status = :failed, failure = :failure",
+                ExpressionAttributeNames={"#status": "status"},
+                ExpressionAttributeValues={":building": "building", ":failed": "failed", ":failure": str(error)[:240]},
+            )
+        except Exception as marking:
+            # The release is no longer building (or DynamoDB is out of reach): the first error is the one to report.
+            print(f"could not mark the release failed: {marking}", flush=True)
         raise
 
 

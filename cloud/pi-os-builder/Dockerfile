@@ -6,6 +6,6 @@ RUN apt-get update \
     && pip install --no-cache-dir boto3==1.43.111
 
 WORKDIR /builder
-COPY cranium_ota.py build.py ./
+COPY cranium_ota.py delta_sources.py build.py ./
 USER 10001:10001
 ENTRYPOINT ["python3", "build.py"]

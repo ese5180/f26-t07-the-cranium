@@ -406,6 +406,16 @@ pi_os_builder_network() {
   printf '%s\n%s\n' "$vpc" "$subnets"
 }
 
+# Whether the stack already has its private builder repository (it does not on a first creation).
+pi_os_builder_repository_exists() {
+  local uri
+  uri="$(stack_output "$STACK" PiOsBuilderRepositoryUri 2> /dev/null)" || return 1
+  case "$uri" in
+    ""|None) return 1 ;;
+  esac
+  return 0
+}
+
 build_and_push_pi_os_builder() {
   local repository uri registry
   repository="${STACK}-pi-os-builder"
@@ -968,11 +978,21 @@ main() {
     "PiOsSigningPublicKey=$pi_os_key" "PiOsBuilderVpcId=$pi_builder_vpc" "PiOsBuilderSubnetIds=$pi_builder_subnets"
     "DeployedCommit=$commit" "DeployedTree=$tree"
     ${creation[@]+"${creation[@]}"} ${extra[@]+"${extra[@]}"})
+  # The task definition names this commit's builder image, so the image goes up before the stack changes. On a
+  # first creation the repository does not exist yet, and the image follows the stack.
+  local builder_first=no
+  if pi_os_builder_repository_exists; then
+    build_and_push_pi_os_builder
+    builder_first=yes
+  fi
   deploy_stack "$STACK" "$DEPLOY_DIR/packaged.yaml" \
     --s3-bucket "$artifacts_bucket" --s3-prefix "$STACK" \
     --capabilities CAPABILITY_IAM --parameter-overrides "${overrides[@]}"
-  DEPLOYED_SO_FAR="the console stack was updated; the Pi OS builder image is not yet published"
-  build_and_push_pi_os_builder
+  DEPLOYED_SO_FAR="the console stack was updated"
+  if [ "$builder_first" = no ]; then
+    DEPLOYED_SO_FAR="the console stack was created; the Pi OS builder image is not yet published"
+    build_and_push_pi_os_builder
+  fi
 
   step "7/9 Outputs"
   write_outputs

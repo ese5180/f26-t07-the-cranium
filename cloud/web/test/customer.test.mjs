@@ -772,6 +772,25 @@ test("the customer API's client sends the customer's token, and a refusal ends t
   assert.equal(sent.length, 2, 'a board that is not an id is never asked for');
 });
 
+test('the customer API redeems a claim code and releases only a well-formed assignment id', async () => {
+  const sent = [];
+  const api = site.createCustomerApi({
+    auth: { accessToken: () => 'CUSTOMER-TOKEN', tokenRefused() {} },
+    onUnauthorized() {},
+    async fetch(path, init) {
+      sent.push([path, init.method, JSON.parse(init.body)]);
+      return path === '/api/c/claims' ? Response.json({ board: BOARD }) : Response.json({ ok: true });
+    },
+  });
+  assert.deepEqual(await api.claimBoard('A'.repeat(64)), BOARD);
+  assert.equal(await api.unclaimBoard(BOARD.id), true);
+  await assert.rejects(api.unclaimBoard('cranium-0123456789abcdef'), (error) => error.status === 404);
+  assert.deepEqual(sent, [
+    ['/api/c/claims', 'POST', { code: 'a'.repeat(64) }],
+    [`/api/c/boards/${BOARD.id}/unclaim`, 'POST', {}],
+  ]);
+});
+
 // What the console's sign-in code does for the customer site.
 
 const NOW = Date.parse('2026-11-04T12:00:00.000Z');

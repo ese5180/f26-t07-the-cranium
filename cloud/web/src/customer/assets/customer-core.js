@@ -350,6 +350,19 @@ export function createCustomerApi({ auth, fetch, onUnauthorized, base = '' }) {
       if (board === null) throw unreadable();
       return board;
     },
+    /** Claim a board with its one-time handoff code. */
+    async claimBoard(code) {
+      const body = await get('/api/c/claims', { code: String(code).toLowerCase() });
+      const board = readBoard(body.board);
+      if (board === null) throw unreadable();
+      return board;
+    },
+    /** Release a board from this account; the old assignment id stops working at once. */
+    async unclaimBoard(id) {
+      if (!BOARD_ID.test(id)) throw new ApiError(404, 'not_your_board', 'There is no board of yours at this address.');
+      await get(`/api/c/boards/${id}/unclaim`, {});
+      return true;
+    },
     async preferences() {
       return readPreferences(await get('/api/c/preferences'));
     },

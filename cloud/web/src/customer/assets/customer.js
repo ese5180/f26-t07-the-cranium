@@ -122,6 +122,7 @@ const state = {
   details: new Map(),
   // A customer's changes (docs/customer-site.md, "Customer actions"): the rename dialog, and their e-mails.
   boardDialog: null,
+  claimForm: { code: '', busy: false, problem: null },
   preferences: resource(),
   preferencesSave: { busy: false, problem: null, done: false },
   account: {
@@ -911,6 +912,7 @@ function context() {
       signOut,
       mix: mixActions,
       board: boardActions,
+      claim: claimActions,
       preferences: preferenceActions,
       ...appActions,
     },
@@ -1155,6 +1157,28 @@ const boardActions = {
     state.boardDialog = { kind: 'waiting', id: board.id, shown: board.name };
     draw();
   },
+  unclaim(board) {
+    state.boardDialog = { kind: 'unclaim', id: board.id, shown: board.name, busy: false, problem: null };
+    draw();
+  },
+  async release() {
+    const model = state.boardDialog;
+    if (model?.kind !== 'unclaim' || model.busy) return;
+    state.boardDialog = { ...model, busy: true, problem: null };
+    draw();
+    try {
+      await api.unclaimBoard(model.id);
+      state.boards.value = (state.boards.value ?? []).filter((board) => board.id !== model.id);
+      state.details.delete(model.id);
+      state.boardDialog = null;
+      toast('The board was removed from your account.');
+      go({ view: 'devices' });
+      await refresh(true);
+    } catch (error) {
+      state.boardDialog = { ...model, busy: false, problem: error?.message || 'The board could not be unclaimed.' };
+    }
+    draw();
+  },
   setName(value) {
     if (state.boardDialog?.kind !== 'rename') return;
     state.boardDialog = { ...state.boardDialog, name: String(value), problem: null };
@@ -1183,6 +1207,41 @@ const boardActions = {
       toast(board.label ? `Renamed to “${board.label}”.` : 'Your name for the board is taken away.');
     } catch (error) {
       state.boardDialog = { ...model, busy: false, problem: error?.message || 'The name could not be saved.' };
+    }
+    draw();
+  },
+};
+
+const claimActions = {
+  setCode(code) {
+    state.claimForm = {
+      ...state.claimForm,
+      code: String(code)
+        .replace(/[^0-9a-f]/gi, '')
+        .toLowerCase()
+        .slice(0, 64),
+      problem: null,
+    };
+    draw();
+  },
+  async submit() {
+    const model = state.claimForm;
+    if (model.busy) return;
+    if (!/^[0-9a-f]{64}$/.test(model.code)) {
+      state.claimForm = { ...model, problem: 'Enter the 64-character claim code that came with your board.' };
+      draw();
+      return;
+    }
+    state.claimForm = { ...model, busy: true, problem: null };
+    draw();
+    try {
+      const board = await api.claimBoard(model.code);
+      state.boards.value = [...(Array.isArray(state.boards.value) ? state.boards.value : []), board];
+      state.claimForm = { code: '', busy: false, problem: null };
+      toast(`${board.name || 'Your board'} is on your account.`);
+      await refresh(true);
+    } catch (error) {
+      state.claimForm = { ...model, busy: false, problem: error?.message || 'The board could not be claimed.' };
     }
     draw();
   },

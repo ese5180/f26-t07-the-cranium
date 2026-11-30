@@ -48,6 +48,7 @@ wifi_secrets.h
 !/cloud/api/test/fixtures/other_signing_pub.pem
 !/cloud/api/test/fixtures/test_signing_pub.pem
 !/cloud/api/test/fixtures/pi_test_signing_pub.pem
+!/pi/ota/pi_os_signing_pub.pem
 
 # Account-specific deployment output and local environment files
 /cloud/.deploy/

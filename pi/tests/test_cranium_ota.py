@@ -452,12 +452,70 @@ class Confirm(CardTest):
         self.assertEqual(self.confirm(True), "normal")
         self.assertEqual(self.autoboot(), before)
 
+    def test_a_power_cut_between_the_default_and_the_record_still_confirms(self):
+        self.trial()
+        self.card.write_autoboot(default_slot="b", try_slot="a")     # confirm got this far, then the power went
+        self.boot_from(partition=3, tryboot=False)
+        self.assertEqual(self.confirm(False), "confirmed")
+        state = self.card.load_state()
+        self.assertIsNone(state["pending"])
+        self.assertEqual((state["last"]["version"], state["last"]["result"]), ("1.1.0", "confirmed"))
+
+    def test_health_may_be_several_commands_that_must_all_pass(self):
+        py = f'"{sys.executable}" -c'
+        both = dict(self.conf, CRANIUM_OTA_HEALTH=f'{py} "raise SystemExit(0)"\n{py} "raise SystemExit(0)"')
+        self.assertTrue(ota.healthy(both, log=self.log.append))
+        joined = dict(self.conf, CRANIUM_OTA_HEALTH=f'{py} "raise SystemExit(0)" && {py} "raise SystemExit(1)"')
+        self.assertFalse(ota.healthy(joined, log=self.log.append))
+        self.assertEqual(len(ota.health_commands("a b && c\nd")), 3)
+        with self.assertRaises(ota.UpdateError):
+            ota.health_commands("  \n")
+
     def test_the_health_check_runs_the_command_until_it_passes_or_time_runs_out(self):
         conf = dict(self.conf, CRANIUM_OTA_HEALTH=f'"{sys.executable}" -c "raise SystemExit(0)"')
         self.assertTrue(ota.healthy(conf, log=self.log.append))
         conf = dict(self.conf, CRANIUM_OTA_HEALTH=f'"{sys.executable}" -c "raise SystemExit(1)"',
                     CRANIUM_OTA_CONFIRM_SECONDS="0")
         self.assertFalse(ota.healthy(conf, log=self.log.append))
+
+
+class Versions(CardTest):
+    def test_1_2_and_1_2_0_are_the_same_version(self):
+        self.assertEqual(ota.version_key("1.2"), ota.version_key("1.2.0"))
+        self.assertLess(ota.version_key("1.2"), ota.version_key("1.2.1"))
+        self.assertGreater(ota.version_key("1.10"), ota.version_key("1.9.9"))
+
+    def test_an_update_equal_to_the_running_one_with_a_shorter_number_is_refused(self):
+        update = self.make("1.1.0", self.new_version("1.1.0"))
+        self.slot_versions["a"] = "1.1"
+        self.boot_from(partition=2, tryboot=False)
+        with self.assertRaisesRegex(ota.UpdateError, "not newer"):
+            self.apply(update)
+
+    def test_an_unreadable_version_file_with_nothing_confirmed_refuses(self):
+        update = self.make("1.1.0", self.new_version("1.1.0"))
+        os.unlink(self.conf["CRANIUM_OTA_VERSION_FILE"])
+        with self.assertRaisesRegex(ota.UpdateError, "running version is unknown"):
+            self.apply(update)
+
+    def test_an_unreadable_version_file_falls_back_to_the_last_confirmed_one(self):
+        update = self.make("1.1.0", self.new_version("1.1.0"))
+        os.unlink(self.conf["CRANIUM_OTA_VERSION_FILE"])
+        state = self.card.load_state()
+        state["last"] = {"slot": "a", "version": "1.5.0", "result": "confirmed"}
+        self.card.save_state(state)
+        with self.assertRaisesRegex(ota.UpdateError, "not newer than the running 1.5.0"):
+            self.apply(update)
+        state["last"]["result"] = "rolled back"
+        self.card.save_state(state)
+        with self.assertRaisesRegex(ota.UpdateError, "running version is unknown"):
+            self.apply(update)
+
+    def test_a_missing_public_key_is_its_own_error(self):
+        update = self.make("1.1.0", self.new_version("1.1.0"))
+        self.conf["CRANIUM_OTA_PUBKEY"] = self.path("no-such-key.pem")
+        with self.assertRaisesRegex(ota.UpdateError, "pinned public key is missing"):
+            self.apply(update)
 
 
 class Audio(CardTest):

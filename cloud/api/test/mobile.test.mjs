@@ -574,6 +574,13 @@ const ROUTES = [
     body: { thing: THING },
   },
   {
+    route: 'POST /api/customers/{id}/boards/{thing}/claim',
+    path: `/api/customers/${CUSTOMER}/boards/${THING}/claim`,
+    status: 409,
+    phone: false,
+    body: {},
+  },
+  {
     route: 'POST /api/customers/{id}/boards/{thing}/remove',
     path: `/api/customers/${CUSTOMER}/boards/${THING}/remove`,
     status: 409,

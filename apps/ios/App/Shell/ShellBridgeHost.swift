@@ -97,7 +97,9 @@ final class ShellBridgeHost {
                 "customerClientId": .string(customer?.clientId),
                 // The live API's WebSocket (docs/live.md); null for a build whose configuration has none.
                 "liveUrl": .string(config.liveURL?.absoluteString),
-                "piUploadOrigin": .string(config.piUploadOrigin?.absoluteString),
+                // Only where the web view can open a file picker (iOS 18.4, ShellWebView); before it the page
+                // falls back to uploading on the website.
+                "piUploadOrigin": .string(Self.filePickerAvailable ? config.piUploadOrigin?.absoluteString : nil),
                 "example": .bool(loaded.source == .example),
             ]
         }
@@ -127,6 +129,12 @@ final class ShellBridgeHost {
             UIApplication.shared.isIdleTimerDisabled = params.bool("on")
             return [:]
         }
+    }
+
+    /// Whether the web view can show a file picker for the page's file inputs: `ShellWebView` implements it from iOS 18.4.
+    static var filePickerAvailable: Bool {
+        if #available(iOS 18.4, *) { return true }
+        return false
     }
 
     static func trimmed(_ url: URL) -> String {

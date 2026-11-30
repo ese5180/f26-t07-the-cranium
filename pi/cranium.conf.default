@@ -46,6 +46,12 @@ CRANIUM_READY_GPIO=25
 # OS updates with A/B slots and tryboot (bin/cranium-update, docs/pi-tryboot.md), on a card set up by
 # bin/cranium-ab-setup. A slot on trial is kept if CRANIUM_OTA_HEALTH succeeds within
 # CRANIUM_OTA_CONFIRM_SECONDS; otherwise the Pi goes back to the old slot.
+# The default proves only that the SPI link and the nRF answer (docs/pi-tryboot.md). CRANIUM_OTA_HEALTH may
+# be several commands, on separate lines or joined by &&, which must all succeed. To also need the
+# services up, set this in the root's cranium.conf (/usr/local/lib/cranium-ota/cranium.conf):
+#CRANIUM_OTA_HEALTH="$CRANIUM_PI/bin/cranium-link --status
+#systemctl is-active --quiet mixxx.service
+#systemctl is-active --quiet cranium-collect.service"
 CRANIUM_OTA_HEALTH="$CRANIUM_PI/bin/cranium-link --status"
 CRANIUM_OTA_CONFIRM_SECONDS=300
 # No update is installed, and the Pi does not restart into one, while audio is playing: the collector's

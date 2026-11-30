@@ -487,3 +487,73 @@ test("progress while the Pi reads it, then the trial's result, and a cancellatio
     400
   );
 });
+
+// --- a build that cannot start, a builder that died, and releases that cannot recover --------------------
+
+async function readyRelease(world, manager, version = '1.4.0', sizes = { boot: 16, root: 16 }) {
+  const created = await world.call('POST', '/api/pi-os/releases', {
+    as: manager,
+    body: { version, boot: { size: sizes.boot }, root: { size: sizes.root }, notes: '' },
+  });
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  world.fake.piUploads.receive(created.body.update.sourceBoot, Buffer.alloc(sizes.boot, 1));
+  world.fake.piUploads.receive(created.body.update.sourceRoot, Buffer.alloc(sizes.root, 2));
+  return created;
+}
+
+test('a build the task start fails on leaves the release uploading, so it can be tried again', async () => {
+  const { world, manager } = setup();
+  await readyRelease(world, manager);
+  const original = world.fake.startPiOsBuild;
+  world.fake.startPiOsBuild = async () => {
+    throw new Error('throttled');
+  };
+  const failed = await world.call('POST', '/api/pi-os/1.4.0/build', { as: manager, body: {} });
+  assert.ok(failed.status >= 400, JSON.stringify(failed.body));
+  assert.equal((await world.fake.getFleetItem({ pk: 'PIOS', sk: '1.4.0' })).status, 'uploading');
+  world.fake.startPiOsBuild = original;
+  const again = await world.call('POST', '/api/pi-os/1.4.0/build', { as: manager, body: {} });
+  assert.equal(again.status, 202, JSON.stringify(again.body));
+});
+
+test('a release whose builder died may be built again after the timeout, and not before', async () => {
+  const { world, manager } = setup();
+  await readyRelease(world, manager);
+  assert.equal((await world.call('POST', '/api/pi-os/1.4.0/build', { as: manager, body: {} })).status, 202);
+  world.advance(60 * 60 * 1000);
+  const early = await world.call('POST', '/api/pi-os/1.4.0/build', { as: manager, body: {} });
+  assert.equal(early.status, 409);
+  assert.equal(early.body.error.code, 'pi_os_building');
+  world.advance(61 * 60 * 1000);
+  const late = await world.call('POST', '/api/pi-os/1.4.0/build', { as: manager, body: {} });
+  assert.equal(late.status, 202, JSON.stringify(late.body));
+  assert.equal(world.fake.methodsCalled().filter((name) => name === 'startPiOsBuild').length, 2);
+});
+
+test('verify of a release the console builds is a clear conflict, not a server error', async () => {
+  const { world, manager } = setup();
+  await readyRelease(world, manager);
+  const verify = await world.call('POST', '/api/pi-os/1.4.0/verify', { as: manager });
+  assert.equal(verify.status, 409, JSON.stringify(verify.body));
+  assert.equal(verify.body.error.code, 'pi_os_built_release');
+});
+
+test('an upload described with other sizes gets fresh keys and the new sizes', async () => {
+  const { world, manager } = setup();
+  const first = await readyRelease(world, manager, '1.4.0', { boot: 16, root: 16 });
+  const retry = await world.call('POST', '/api/pi-os/releases', {
+    as: manager,
+    body: { version: '1.4.0', boot: { size: 32 }, root: { size: 48 }, notes: '' },
+  });
+  assert.equal(retry.status, 201, JSON.stringify(retry.body));
+  assert.notEqual(retry.body.update.sourceBoot, first.body.update.sourceBoot);
+  assert.equal(retry.body.update.status, 'uploading');
+  const item = await world.fake.getFleetItem({ pk: 'PIOS', sk: '1.4.0' });
+  assert.equal(item.sourceBootSize, 32);
+  assert.equal(item.sourceRootSize, 48);
+});
+
+test("the builder's copy of cranium_ota.py is the Pi's, byte for byte", () => {
+  const read = (path) => readFileSync(new URL(path, import.meta.url));
+  assert.ok(read('../../pi-os-builder/cranium_ota.py').equals(read('../../../pi/cranium_ota.py')));
+});

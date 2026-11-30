@@ -534,11 +534,35 @@ function waitingDialog(ctx, model) {
   );
 }
 
+function unclaimDialog(ctx, model) {
+  return boardFrame(
+    ctx,
+    'unclaim',
+    'Unclaim this board?',
+    [
+      h(
+        'p',
+        { key: 'explain' },
+        `${model.shown || 'This board'} will disappear from your account. Its current claim code will no longer work.`
+      ),
+      model.problem
+        ? h('p', { class: 'signin-problem', role: 'alert', key: 'problem' }, icon('alert'), model.problem)
+        : null,
+    ],
+    [
+      h('span', { class: 'dialog-spacer', key: 'spacer' }),
+      button('', () => ctx.actions.board.close(), 'Cancel'),
+      button('is-primary', () => ctx.actions.board.release(), model.busy ? 'Unclaiming…' : 'Unclaim board'),
+    ]
+  );
+}
+
 function boardDialog(ctx) {
   const model = ctx.state.boardDialog;
   if (!model || !ctx.state.customer) return null;
   if (model.kind === 'rename') return renameDialog(ctx, model);
   if (model.kind === 'waiting') return waitingDialog(ctx, model);
+  if (model.kind === 'unclaim') return unclaimDialog(ctx, model);
   return null;
 }
 
@@ -835,7 +859,7 @@ function adminOverview(ctx) {
         (me?.email ? `Signed in as ${`${me.email} · ${me.canWrite ? 'release manager' : 'viewer'}`}. ` : '') +
           'A customer sees their own boards here. Admin mode opens the firmware console with this sign-in: the ' +
           'boards, firmware, deployments, the activity log, and the Customers page, where you invite customers and ' +
-          'give them their boards.'
+          'prepare board claims.'
       ),
       h('a', { class: 'btn is-primary is-large', href: ctx.site.adminPath }, icon('key'), 'Open admin mode')
     ),
@@ -844,6 +868,47 @@ function adminOverview(ctx) {
 }
 
 /** A customer's Overview: their boards and how each is first (#122), what they did beside them, then the mixes. */
+function claimBoardCard(ctx) {
+  const model = ctx.state.claimForm;
+  return card(
+    { key: 'claim-board', title: 'Claim a board' },
+    h('p', { class: 'card-note' }, 'Enter the one-time code that came with your board. It expires after 24 hours.'),
+    h(
+      'form',
+      {
+        class: 'customer-claim-form',
+        onSubmit(event) {
+          event.preventDefault();
+          ctx.actions.claim.submit();
+        },
+      },
+      h(
+        'label',
+        { class: 'field' },
+        h('span', { class: 'field-label' }, 'Board claim code'),
+        h('input', {
+          class: 'input mono',
+          type: 'text',
+          inputmode: 'text',
+          autocomplete: 'off',
+          autocapitalize: 'off',
+          spellcheck: 'false',
+          maxlength: '64',
+          value: model.code,
+          disabled: model.busy,
+          onInput: (event) => ctx.actions.claim.setCode(event.currentTarget.value),
+        })
+      ),
+      model.problem ? h('p', { class: 'signin-problem', role: 'alert' }, icon('alert'), model.problem) : null,
+      h(
+        'button',
+        { type: 'submit', class: 'btn is-primary', disabled: model.busy },
+        model.busy ? 'Claiming…' : 'Claim board'
+      )
+    )
+  );
+}
+
 export function overviewView(ctx) {
   if (!ctx.state.customer) return adminOverview(ctx);
   const { boards, activity, me } = ctx.state;
@@ -917,6 +982,7 @@ export function overviewView(ctx) {
             tiles(list, ctx.now),
           ]
     ),
+    claimBoardCard(ctx),
     mixesPart(ctx)
   );
 }
@@ -954,6 +1020,7 @@ export function devicesView(ctx) {
     'div',
     { class: 'cs-page', key: 'devices' },
     head({ eyebrow: 'Your studio', title: 'Your boards', lede: 'Every Cranium on your account, as it last reported.' }),
+    claimBoardCard(ctx),
     problem(boards, 'your boards', ctx),
     list === null
       ? boards.error
@@ -1065,6 +1132,9 @@ export function deviceView(ctx) {
         badge(words.tone, words.icon, words.label),
         ctx.state.customer
           ? button('is-small cs-rename', () => ctx.actions.board.rename(board), siteIcon('pencil'), 'Rename')
+          : null,
+        ctx.state.customer
+          ? button('is-small', () => ctx.actions.board.unclaim(board), siteIcon('minus'), 'Unclaim')
           : null,
       ],
     }),

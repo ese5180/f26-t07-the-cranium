@@ -209,6 +209,10 @@ object AuditText {
         "customer.assign" to Action(
             "gave {} to a customer", "tried to give {} to a customer", "tried to give a board to a customer", Glyph.CHIP,
         ),
+        "customer.claim_issue" to Action(
+            "prepared a board claim for {} to a customer", "tried to prepare a board claim for {} for a customer",
+            "tried to prepare a board claim", Glyph.KEY, doneAlone = "prepared a board claim",
+        ),
         "customer.unassign" to Action(
             "took {} back from a customer", "tried to take {} back from a customer", "tried to take a board back from a customer",
             Glyph.UNDO,
@@ -221,6 +225,15 @@ object AuditText {
         "customer_action.notifications" to Action(
             "chose their e-mails on the customer site", "tried to choose their e-mails on the customer site",
             "tried to choose their e-mails on the customer site", Glyph.SEND,
+        ),
+        "customer_action.claim" to Action(
+            "claimed {} on the customer site", "tried to claim {} on the customer site",
+            "tried to claim a board on the customer site", Glyph.KEY, doneAlone = "claimed a board on the customer site",
+        ),
+        "customer_action.unclaim" to Action(
+            "unclaimed {} on the customer site", "tried to unclaim {} on the customer site",
+            "tried to unclaim a board on the customer site", Glyph.UNDO,
+            doneAlone = "unclaimed a board on the customer site",
         ),
         "customer.disable" to Action(
             "switched off the customer account of", "tried to switch off the customer account of",
@@ -292,7 +305,9 @@ object AuditText {
     )
 
     /** The customer actions whose target is a board, and whose sentence ends with the customer. */
-    private val CUSTOMER_BOARD = setOf("customer.assign", "customer.unassign")
+    private val CUSTOMER_BOARD = setOf(
+        "customer.assign", "customer.claim_issue", "customer.unassign", "customer_action.claim", "customer_action.unclaim",
+    )
 
     /** What the schedule that moves staged rollouts on did is the console's own: no person asked for it. */
     private val CONSOLE_ACTIONS = setOf("rollout.advance", "rollout.stop")
@@ -547,6 +562,10 @@ object AuditText {
         "customer_not_invited" to "That customer has signed in already, so there was no invitation to send again",
         "customer_not_signed_in" to "That customer had not chosen a password yet, so there was none to reset",
         "customer_disabled" to "That customer was switched off",
+        "invalid_claim" to "That claim code is invalid, expired or already used",
+        "claim_exists" to "A claim is already prepared for this board",
+        "too_many_claim_attempts" to "Too many claim attempts. Wait before trying again",
+        "pi_os_built_release" to "This Pi OS release is built by the console; check its build instead",
         "invalid_account" to "Not a valid account ID",
         "invalid_tier" to "Not a tier: viewer or release manager",
         "unknown_account" to "There is no account with that ID",

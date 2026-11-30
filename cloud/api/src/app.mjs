@@ -727,6 +727,13 @@ export function createApp({
     route('POST', '/api/customers/{id}/boards', customers.assign, customerChange('customer.assign'), customerAdmin),
     route(
       'POST',
+      '/api/customers/{id}/boards/{thing}/claim',
+      customers.issueClaim,
+      customerChange('customer.claim_issue'),
+      customerAdmin
+    ),
+    route(
+      'POST',
       '/api/customers/{id}/boards/{thing}/remove',
       customers.unassign,
       customerChange('customer.unassign'),

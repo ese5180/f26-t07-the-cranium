@@ -1435,6 +1435,17 @@ function tarHead(bytes, limit = 2) {
   return out;
 }
 
+/** The most one Pi OS source image may be when the console has not said (its own limit is in the reply). */
+export const PI_OS_SOURCE_DEFAULT_MAX = 5_000_000_000;
+
+/** Whether both source images are chosen and each is more than nothing and at most `max` bytes. */
+export function piOsSourcesFit(upload, max) {
+  const limit = Number.isSafeInteger(max) && max > 0 ? max : PI_OS_SOURCE_DEFAULT_MAX;
+  return [upload?.boot, upload?.root].every(
+    (file) => Number.isSafeInteger(file?.size) && file.size > 0 && file.size <= limit
+  );
+}
+
 /**
  * The start of a Pi OS update file, read as a preview so that a wrong file is noticed before anything is sent:
  * { version, from, manifest, signature (hex) }. The server checks the manifest again, and its signature.
@@ -3947,6 +3958,13 @@ export function createApi({
           label ? { thing: checked(isThing, thing), label } : { thing: checked(isThing, thing) }
         )
       ),
+    prepareBoardClaim: async (id, { thing, label }) =>
+      record(
+        await post(
+          `/api/customers/${checked(isCustomerId, id)}/boards/${checked(isThing, thing)}/claim`,
+          label ? { label } : {}
+        )
+      ),
     unassignBoard: async (id, thing) =>
       record(await post(`/api/customers/${checked(isCustomerId, id)}/boards/${checked(isThing, thing)}/remove`, {})),
     setCustomerEnabled: async (id, enabled) =>
@@ -5414,6 +5432,13 @@ const AUDIT_ACTIONS = {
     triedAlone: 'tried to give a board to a customer',
     icon: 'chip',
   },
+  'customer.claim_issue': {
+    done: 'prepared a board claim for {} to a customer',
+    doneAlone: 'prepared a board claim',
+    tried: 'tried to prepare a board claim for {} for a customer',
+    triedAlone: 'tried to prepare a board claim',
+    icon: 'key',
+  },
   'customer.unassign': {
     done: 'took {} back from a customer',
     tried: 'tried to take {} back from a customer',
@@ -5456,6 +5481,20 @@ const AUDIT_ACTIONS = {
     tried: 'tried to choose their e-mails on the customer site',
     triedAlone: 'tried to choose their e-mails on the customer site',
     icon: 'send',
+  },
+  'customer_action.claim': {
+    done: 'claimed {} on the customer site',
+    doneAlone: 'claimed a board on the customer site',
+    tried: 'tried to claim {} on the customer site',
+    triedAlone: 'tried to claim a board on the customer site',
+    icon: 'key',
+  },
+  'customer_action.unclaim': {
+    done: 'unclaimed {} on the customer site',
+    doneAlone: 'unclaimed a board on the customer site',
+    tried: 'tried to unclaim {} on the customer site',
+    triedAlone: 'tried to unclaim a board on the customer site',
+    icon: 'undo',
   },
   // The team's accounts, from the Team page (docs/accounts.md): a person by their address where the entry has it.
   'account.invite': {
@@ -5559,7 +5598,13 @@ export function actorOf(entry) {
 }
 
 // The two customer actions whose target is a board, and whose sentence ends with the customer.
-const CUSTOMER_BOARD = new Set(['customer.assign', 'customer.unassign']);
+const CUSTOMER_BOARD = new Set([
+  'customer.assign',
+  'customer.claim_issue',
+  'customer.unassign',
+  'customer_action.claim',
+  'customer_action.unclaim',
+]);
 
 const SIGNED_IN_ON = { web: 'signed in on the website', phone: 'signed in on the phone app' };
 
@@ -5649,6 +5694,7 @@ export const REFUSAL_WORDS = {
   pi_os_key_missing: 'The Pi OS signing key is not configured on this console',
   pi_os_builder_unavailable: 'The Pi OS builder could not start',
   pi_os_building: 'This Pi OS release is already building',
+  pi_os_built_release: 'This Pi OS release is built by the console; check its build instead',
   pi_os_build_failed: 'The Pi OS package build did not finish',
   pi_os_build_invalid: 'The signed Pi OS packages failed validation',
   pi_os_deploy_stopped: 'The Pi OS deployment could not start every version group; jobs already started were canceled',
@@ -5659,6 +5705,9 @@ export const REFUSAL_WORDS = {
   pi_os_not_newer: 'A chosen board’s Pi runs that version or a newer one already',
   pi_os_wrong_start: 'A chosen board’s Pi does not run the version this delta starts from',
   internal_error: 'Something went wrong on the server',
+  invalid_claim: 'That claim code is invalid, expired or already used',
+  claim_exists: 'A claim is already prepared for this board',
+  too_many_claim_attempts: 'Too many claim attempts. Wait before trying again',
   invalid_body: 'The request could not be read',
   invalid_deployment: 'Not a valid deployment ID',
   invalid_filename: 'The file name has characters the server does not accept, or is too long',
@@ -6050,6 +6099,7 @@ export const CHANGE_ACTIONS = Object.freeze([
   'schedule.start',
   'customer.create',
   'customer.assign',
+  'customer.claim_issue',
   'customer.unassign',
   'customer.disable',
   'customer.enable',
@@ -6057,6 +6107,8 @@ export const CHANGE_ACTIONS = Object.freeze([
   'customer.remove',
   'customer_action.rename',
   'customer_action.notifications',
+  'customer_action.claim',
+  'customer_action.unclaim',
   'account.invite',
   'account.tier',
   'account.disable',

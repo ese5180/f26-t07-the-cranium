@@ -1046,6 +1046,9 @@ test('the customer API reads the boards, their events, the owners and the pool, 
       'WriteOwnLog',
       'ReadOwnership',
       'NameOwnedBoards',
+      'ReadBoardClaim',
+      'CountBoardClaimAttempts',
+      'RedeemBoardClaim',
       'CustomerPreferences',
       'RecordCustomerActions',
       'NeverChangeCustomerActions',
@@ -1060,6 +1063,9 @@ test('the customer API reads the boards, their events, the owners and the pool, 
       'sts:AssumeRole',
       'dynamodb:Query',
       'dynamodb:UpdateItem',
+      'dynamodb:GetItem',
+      'dynamodb:UpdateItem',
+      'dynamodb:TransactWriteItems',
       'dynamodb:Query',
       'iot:GetThingShadow',
       'cognito-idp:AdminGetUser',
@@ -1073,6 +1079,9 @@ test('the customer API reads the boards, their events, the owners and the pool, 
   // A customer's own name for a board: an update of an ownership item, never a new one.
   assert.ok(statement(role, 'NameOwnedBoards').includes('Resource: !GetAtt StateTable.Arn'));
   assert.deepEqual(leading('NameOwnedBoards'), ['OWN']);
+  assert.deepEqual(leading('ReadBoardClaim'), ['CLM']);
+  assert.deepEqual(leading('CountBoardClaimAttempts'), ['CLM']);
+  assert.deepEqual(leading('RedeemBoardClaim'), ['OWN', 'CLM']);
   // Their e-mails: their own preferences item.
   const preferences = statement(role, 'CustomerPreferences');
   assert.deepEqual(

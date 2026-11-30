@@ -1155,3 +1155,14 @@ test(
     assert.equal(console_.fake.releases.size, 0);
   }
 );
+
+test('deploy.sh publishes the Pi OS builder image before it updates a stack that already has its repository', () => {
+  const script = readFileSync(join(CLOUD, 'deploy.sh'), 'utf8');
+  const early = script.indexOf('  if pi_os_builder_repository_exists; then\n    build_and_push_pi_os_builder');
+  const update = script.indexOf(
+    '  deploy_stack "$STACK" "$DEPLOY_DIR/packaged.yaml" \\\n    --s3-bucket "$artifacts_bucket" --s3-prefix "$STACK" \\\n    --capabilities CAPABILITY_IAM --parameter-overrides "${overrides[@]}"\n'
+  );
+  assert.ok(early > 0 && update > early, 'the image is built and pushed before the stack update');
+  assert.equal(script.split('\n  build_and_push_pi_os_builder\n').length - 1, 0);
+  assert.match(script, /command -v docker > \/dev\/null \|\| die/);
+});

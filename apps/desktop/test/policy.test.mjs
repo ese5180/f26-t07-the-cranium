@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import { readContract } from '../src/lib/bridge.mjs';
-import { readConfig } from '../src/lib/config.mjs';
+import { configResult, readConfig } from '../src/lib/config.mjs';
 import {
   ORIGIN,
   contentSecurityPolicy,
@@ -101,4 +101,10 @@ test('the paths, the headers and where the window starts', () => {
   assert.equal(startUrl(config), 'cranium-app://bundle/');
   assert.equal(originOf('wss://live.example.com/live'), 'wss://live.example.com');
   assert.equal(originOf('http://example.com'), null);
+});
+
+test('the customer site\'s policy has no upload origin, and the desktop app never claims one', () => {
+  assert.doesNotMatch(contract.policies.customer, /\{upload\}/);
+  assert.match(contract.policies.console, /\{upload\}/);
+  assert.equal('piUploadOrigin' in configResult(config), false);
 });

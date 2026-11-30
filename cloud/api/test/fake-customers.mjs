@@ -39,6 +39,9 @@ function subOf(count) {
 export function createFakeCustomers({ now = Date.now } = {}) {
   const accounts = new Map(); // sub -> { sub, email, name, enabled, status, createdAt }
   const owned = new Map(); // thing -> item of the ownership partition
+  const claims = new Map(); // codeHash -> pending one-time board claim
+  const boardClaims = new Map(); // thing -> active codeHash
+  const claimSlots = new Map();
   const preferences = new Map(); // sub -> item of the preferences partition
   const faults = new Map();
   const calls = [];
@@ -123,6 +126,58 @@ export function createFakeCustomers({ now = Date.now } = {}) {
       const item = { pk: OWNERSHIP_PK, sk: thing, owner, ref, assignedAt: at, assignedBy: by };
       if (label) item.label = label;
       owned.set(thing, item);
+      return { ok: true };
+    },
+    async createBoardClaim({ codeHash, thing, owner, label, at, expiresAt, by }) {
+      const ownedBoard = owned.get(thing);
+      const activeHash = boardClaims.get(thing);
+      const active = activeHash ? claims.get(activeHash) : null;
+      if (ownedBoard?.owner || (active && active.expiresAt > Math.floor(clock() / 1000)))
+        return { ok: false, reason: 'exists' };
+      claims.set(codeHash, {
+        codeHash,
+        thing,
+        owner,
+        label,
+        createdAt: at,
+        expiresAt,
+        status: 'pending',
+        issuedBy: by,
+      });
+      boardClaims.set(thing, codeHash);
+      return { ok: true };
+    },
+    async redeemBoardClaim({ codeHash, owner, ref, at }) {
+      const claim = claims.get(codeHash);
+      if (
+        !claim ||
+        claim.status !== 'pending' ||
+        claim.owner !== owner ||
+        claim.expiresAt <= Math.floor(Date.parse(at) / 1000)
+      ) {
+        return { ok: false, reason: 'invalid' };
+      }
+      const existing = owned.get(claim.thing);
+      if (existing?.owner) return { ok: false, reason: 'invalid' };
+      claim.status = 'used';
+      claim.usedAt = at;
+      boardClaims.delete(claim.thing);
+      const item = { pk: OWNERSHIP_PK, sk: claim.thing, owner, ref, assignedAt: at, assignedBy: 'customer_claim' };
+      if (claim.label) item.label = claim.label;
+      owned.set(claim.thing, item);
+      return { ok: true, thing: claim.thing, ref, assignedAt: at, label: claim.label ?? '' };
+    },
+    async takeClaimAttemptSlot({ sub, bucket, limit }) {
+      const key = `${sub}#${bucket}`;
+      const count = claimSlots.get(key) ?? 0;
+      if (count >= limit) return { ok: false, reason: 'limit' };
+      claimSlots.set(key, count + 1);
+      return { ok: true };
+    },
+    async releaseCustomerBoard({ thing, owner, ref, at }) {
+      const item = owned.get(thing);
+      if (!item || item.owner !== owner || item.ref !== ref) return { ok: false, reason: 'not_owner' };
+      owned.set(thing, { pk: OWNERSHIP_PK, sk: thing, unassignedAt: at });
       return { ok: true };
     },
     async unassignBoard({ thing, owner, at }) {

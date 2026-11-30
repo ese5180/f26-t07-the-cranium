@@ -1,7 +1,41 @@
 # Sourced by the scripts in this folder: the settings of cranium.conf.default, then of
 # ~/.config/cranium/cranium.conf (or $CRANIUM_CONF) over them. Sets CRANIUM_PI to the pi/ folder.
+#
+# Run as root (the update services, sudo cranium-update), nothing comes from a user's files: the code
+# is the root-owned copy that cranium-ab-setup installed, and the settings are that copy's own
+# cranium.conf, which must be owned by the user running it (root) and not writable by anyone else. The
+# user's conf and any CRANIUM_OTA_* in the environment are ignored, as a root that sourced a file in
+# /home would run whatever that file says. CRANIUM_ASSUME_ROOT (tests only) can only make this
+# stricter; CRANIUM_INSTALL_DIR is honoured under it only.
 
 CRANIUM_PI=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)
+CRANIUM_PRIVILEGED=
+if [ "$(id -u)" = 0 ] || [ -n "${CRANIUM_ASSUME_ROOT:-}" ]; then
+    CRANIUM_PRIVILEGED=1
+    if [ "$(id -u)" = 0 ]; then
+        CRANIUM_INSTALL_DIR=/usr/local/lib/cranium-ota
+    else
+        CRANIUM_INSTALL_DIR=${CRANIUM_INSTALL_DIR:-/usr/local/lib/cranium-ota}
+    fi
+    # Not the installed copy (a checkout in /home, say): run the installed one instead, or refuse.
+    if [ "$CRANIUM_PI" != "$(cd "$CRANIUM_INSTALL_DIR" 2> /dev/null && pwd -P || echo none)" ]; then
+        if [ -x "$CRANIUM_INSTALL_DIR/bin/$(basename "$0")" ]; then
+            exec "$CRANIUM_INSTALL_DIR/bin/$(basename "$0")" "$@"
+        fi
+        echo "$(basename "$0"): as root it runs only the copy in $CRANIUM_INSTALL_DIR (cranium-ab-setup installs it)" >&2
+        exit 1
+    fi
+    for name in "${!CRANIUM_OTA_@}"; do
+        unset "$name"
+    done
+    CRANIUM_CONF=$CRANIUM_PI/cranium.conf
+    if [ -e "$CRANIUM_CONF" ]; then
+        python3 -I -c 'import os, sys
+st = os.stat(sys.argv[1])
+sys.exit(0 if st.st_uid == os.geteuid() and not st.st_mode & 0o022 else 1)' "$CRANIUM_CONF" ||
+            { echo "$CRANIUM_CONF must belong to root and be writable by no one else" >&2; exit 1; }
+    fi
+fi
 # A systemd service (cranium-update-confirm) starts with no HOME, and the settings use it.
 HOME=${HOME:-$(getent passwd "$(id -u)" | cut -d: -f6)}
 export HOME

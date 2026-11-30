@@ -172,9 +172,10 @@ A customer's token never opens the console's API, and a staff token never opens 
   refused. There is no `POST /api/c/`: a POST there meets the console's authorizer, which refuses a customer's token.
 - **In the functions.** The console's API checks `client_id` against the staff clients, as before. The customer API
   checks `token_use`, `client_id` and `iss` again, and asks Cognito whether the account is on (kept for a minute).
-- **By role.** The customer API is a function of its own (`CustomerApiFn`), whose role may query the ownership partition
-  of the state table (`dynamodb:LeadingKeys` = `OWN`), query the events table, read the boards' shadows and look up a
-  customer: no firmware, no deployments, no activity log, no staff pool, no writes.
+- **By role.** The customer API is a function of its own (`CustomerApiFn`). Its role may read customer ownership and
+  claim items, conditionally write customer labels/preferences/claim attempt counters, atomically consume claims and
+  create/release an `OWN` item, query the events table, read board shadows and look up a customer. Its writes are
+  restricted to `OWN`, `CUS` and `CLM` keys; it has no firmware, deployment, staff-pool or console-audit permissions.
 
 ## Admin mode
 
@@ -209,12 +210,54 @@ string cannot become markup or script even if a bug tried.
 
 ## Ownership
 
-A board belongs to one customer at most. An admin gives a board from the Customers page; the item is
+A board belongs to one customer at most. The console prepares a customer-bound claim from the Customers page; the customer enters its one-time code on the site or phone app. A release manager can still assign it directly as a privileged recovery action. The ownership item is
 `pk = OWN, sk = <thing name>` in the state table, with the owner's `sub`, an **assignment id** (16 hex digits drawn
 from the CSPRNG), an optional name the admin gives it (what the customer sees), and when and by whom. A customer reaches
 a board only by that id, among the boards they own now: never by its thing name, which the customer API never sends.
 Taking a board back removes the owner; giving it to someone else draws a new id, so a link an earlier owner kept leads
 nowhere. Another customer's board answers as if it did not exist (404).
+
+### Claiming a board
+
+In the console, a release manager chooses an unowned registered board and prepares a claim for an existing customer.
+The API makes a 32-byte random code, stores only its SHA-256 digest, binds it to that board and customer, and expires it
+after 24 hours. The console shows the code once; the manager gives it to that customer as part of the physical board
+handoff. The customer enters it under Overview or Devices. A single DynamoDB transaction consumes the pending code,
+creates the `OWN` item and removes the board's pending-claim marker. A code issued to one customer returns the same
+not-found response to any other customer; an expired or consumed code also fails without revealing why. A pending claim
+prevents a second claim being prepared for that board. The customer can unclaim from the board page; the owner and
+assignment id are checked together, and the old page link stops working. DynamoDB TTL removes expired claim records.
+
+The code is a bearer proof that the intended customer received the handoff secret. It does not prove Bluetooth
+proximity or cryptographically attest the board. This flow makes no firmware change and does not use the board's
+Bluetooth pairing passkey. A factory reset does not erase cloud ownership or a pending claim: the customer must
+unclaim while signed in, or a release manager must take back/reissue the board in the console. A pending code expires
+after 24 hours. Direct admin assignment remains a privileged override and is audited separately.
+
+### Claim flow verification plan
+
+Use a non-production stack and two confirmed test customers, Ada and Ben. The API and web tests use a fake clock and
+fake board store; the account-level attempt budget is 5/minute and 20/hour, in addition to the normal customer write
+limit. The board simulator in draft [#417](https://github.com/ese5180/f26-t07-the-cranium/pull/417) exercises firmware
+and board behavior, but its cloud connection phase is still open and it does not model customer ownership or claim
+codes. Use it to exercise a simulated board's normal boot/reset behavior, and use the API/site test stack for claim
+authorization. Do not count a simulator run as an end-to-end claim test.
+
+1. Prepare a claim for Ada and a test board. Redeem it as Ada; verify the board appears in Ada's Overview and Devices
+   pages and that its `OWN` record names Ada with a fresh assignment id.
+2. Before and after redemption, sign in as Ben. Try the code and then try Ada's board id against each board read, rename,
+   and unclaim route. Ben must see no board or details (404), and the code must not transfer ownership.
+3. Advance the API test clock past 24 hours and verify expiry; redeem a valid code twice and verify the second attempt
+   fails; submit guessed codes and verify they return the same response as an unknown code, do not appear in logs, and
+   are rate limited at the configured thresholds.
+4. Unclaim as Ada and check the former assignment id no longer works. Restart or power-cycle the simulated board and
+   confirm the firmware has no claim protocol; #417 does not model customer ownership or factory reset. Confirm through
+   the test API that the cloud owner remains until Ada unclaims it or a release manager takes it back. On a provisioned,
+   non-production real board, perform the actual factory reset as the final hardware check; verify claim,
+   cross-account denial, reset retention and unclaim before considering the flow verified.
+
+The simulator cannot prove possession of the handoff code or Bluetooth proximity. Only the real-board handoff checks
+those operational steps; this code design still does not attest radio proximity.
 
 What a customer is sent of a board: its name, its own device name, online/offline/updating/restarting, the firmware
 version and whether it is on trial, when it was last heard from, the update's step, progress and last result, the Wi-Fi
@@ -238,6 +281,13 @@ loads the same site, so it shows the same.
 
 From console 2.18.0 a customer can change three things, on the site and in the phone apps' customer mode (which loads
 the same pages):
+
+- **Claim or unclaim a board.** The Overview and Devices pages accept the one-time code supplied with the board, and a
+  board's page offers Unclaim. The iPhone and Android customer modes use these same pages and API routes; they need no
+  separate native pairing screen or app-store release. Desktop uses the website. Codes are accepted only once, for
+  the customer they were issued to, within 24 hours. Attempts are limited to five per minute and twenty per hour per
+  customer, and every attempt and unclaim is audited without storing the code. Factory reset does not change cloud
+  ownership. See [Claiming a board](#claiming-a-board).
 
 - **Rename a board.** "Rename" on a board's page opens a dialog for the customer's own name for it, at most 40
   characters of Latin letters, digits, spaces and punctuation; empty takes it away. It is `customerLabel` on the
@@ -309,11 +359,14 @@ A board's activity, sessions, tracks, now playing and health are read from the t
 | `GET /api/c/me`, `/api/c/boards`, `/api/c/boards/{id}`, `/api/c/activity`, `/api/c/preferences` | a customer, their own only | no |
 | `GET /api/c/sessions` | a customer, their own boards only | no |
 | `POST /api/c/boards/{id}/label` `{ label }` | a customer, their own boards only | `customer_action.rename` (partition `CUS`) |
+| `POST /api/c/claims` `{ code }` | a customer, the customer bound to the pending code | `customer_action.claim` (partition `CUS`) |
+| `POST /api/c/boards/{id}/unclaim` `{}` | a customer, their own board and assignment id | `customer_action.unclaim` (partition `CUS`) |
 | `POST /api/c/preferences` `{ offline?, updated?, unexpectedRestart? }` | a customer, their own | `customer_action.notifications` (partition `CUS`) |
 | `GET /api/customers` | release managers, asked of Cognito now | no |
 | `POST /api/customers` `{ email, name? }` | release managers | `customer.create` |
 | `POST /api/customers/{id}/resend` | release managers | `customer.resend` |
 | `POST /api/customers/{id}/boards` `{ thing, label? }` | release managers | `customer.assign` |
+| `POST /api/customers/{id}/boards/{thing}/claim` `{ label? }` | release managers | `customer.claim_issue` |
 | `POST /api/customers/{id}/boards/{thing}/remove` | release managers | `customer.unassign` |
 | `POST /api/customers/{id}/disable`, `.../enable` | release managers | `customer.disable`, `customer.enable` |
 
