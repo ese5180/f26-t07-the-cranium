@@ -197,10 +197,34 @@ test('the Firmware page lists the Pi OS updates, and a release manager deploys a
 test('a viewer reads them and deploys nothing; a release manager can upload in the apps too', () => {
   const viewer = page({ canWrite: false });
   assert.equal(all(viewer.box, 'li.pi-os-update button').length, 0);
-  const inApp = page({ app: { name: 'iPhone' } });
+  const inApp = page({ app: { name: 'iPhone', piUpload: true } });
   assert.match(textOf(inApp.box), /Boot image/);
   assert.match(textOf(inApp.box), /Root image/);
   assert.ok(all(inApp.box, 'input').some((el) => (el.getAttribute('accept') ?? '').includes('.img')));
+});
+
+test('an app without the upload origin, such as the desktop apps, sends the images from the website', () => {
+  const noOrigin = page({ app: { name: 'Mac', piUpload: false } });
+  assert.match(textOf(noOrigin.box), /Pi OS images are sent from the console’s website/);
+  assert.doesNotMatch(textOf(noOrigin.box), /Boot image/);
+  assert.equal(
+    all(noOrigin.box, 'input').some((el) => (el.getAttribute('accept') ?? '').includes('.img')),
+    false
+  );
+  const absent = page({ app: { name: 'Mac' } });
+  assert.doesNotMatch(textOf(absent.box), /Boot image/);
+  // The website itself, with no app, still shows the form.
+  assert.match(textOf(page().box), /Boot image/);
+});
+
+test('both source images must be more than nothing and within the console’s limit', () => {
+  const file = (size) => ({ size });
+  assert.equal(core.piOsSourcesFit({ boot: file(10), root: file(20) }, 100), true);
+  assert.equal(core.piOsSourcesFit({ boot: file(100), root: file(100) }, 100), true);
+  assert.equal(core.piOsSourcesFit({ boot: file(0), root: file(20) }, 100), false);
+  assert.equal(core.piOsSourcesFit({ boot: file(10), root: file(101) }, 100), false);
+  assert.equal(core.piOsSourcesFit({ boot: file(10), root: null }, 100), false);
+  assert.equal(core.piOsSourcesFit({ boot: file(10), root: file(20) }, undefined), true);
 });
 
 test('a Pi OS deployment shows each board, then its end, and a release manager can cancel it', () => {

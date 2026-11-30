@@ -1435,6 +1435,17 @@ function tarHead(bytes, limit = 2) {
   return out;
 }
 
+/** The most one Pi OS source image may be when the console has not said (its own limit is in the reply). */
+export const PI_OS_SOURCE_DEFAULT_MAX = 5_000_000_000;
+
+/** Whether both source images are chosen and each is more than nothing and at most `max` bytes. */
+export function piOsSourcesFit(upload, max) {
+  const limit = Number.isSafeInteger(max) && max > 0 ? max : PI_OS_SOURCE_DEFAULT_MAX;
+  return [upload?.boot, upload?.root].every(
+    (file) => Number.isSafeInteger(file?.size) && file.size > 0 && file.size <= limit
+  );
+}
+
 /**
  * The start of a Pi OS update file, read as a preview so that a wrong file is noticed before anything is sent:
  * { version, from, manifest, signature (hex) }. The server checks the manifest again, and its signature.

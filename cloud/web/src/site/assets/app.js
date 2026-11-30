@@ -67,7 +67,7 @@ import {
 // Raspberry Pi images (console 2.30.0): the package's header, read before it is sent; boards that take one.
 import { PI_HEADER_SIZE, piUnderWay, readPiHeader, takesPiImage } from './core.js';
 // Raspberry Pi OS updates: board compatibility and per-device deployment choices.
-import { piOsRefusal } from './core.js';
+import { PI_OS_SOURCE_DEFAULT_MAX, piOsRefusal, piOsSourcesFit } from './core.js';
 import {
   accountView,
   activityView,
@@ -2719,6 +2719,7 @@ async function uploadPiOs() {
     !upload.boot ||
     !upload.root ||
     !/^\d+(\.\d+)*$/.test(upload.version) ||
+    !piOsSourcesFit(upload, state.piOs.value?.maxSourceSize ?? PI_OS_SOURCE_DEFAULT_MAX) ||
     PI_SENDING.has(upload.stage)
   )
     return;
