@@ -6467,14 +6467,18 @@ export function piOsSection(ctx) {
             deployments.map((deployment) => piOsDeploymentRow(deployment, ctx))
           )
         )
-      : card(
+      : null,
+    // Said once the list has been read: until then there is nothing to say of them.
+    os && deployments.length === 0
+      ? card(
           { key: 'pi-os-deployments-none' },
           h(
             'p',
             { class: 'quiet' },
             'No Pi OS release has been deployed yet. Deploy sends one to the boards whose Pi can take it.'
           )
-        ),
+        )
+      : null,
   ];
 }
 
@@ -6530,7 +6534,8 @@ function boardCurrent(ctx) {
  * same card for both, and each leads to its part of the page.
  */
 function firmwareKinds(ctx) {
-  const { now } = ctx.state;
+  const { now, me } = ctx.state;
+  const leads = me.canWrite ? 'Its upload, releases and deployments' : 'Its releases and deployments';
   const kind = (id, title, current) =>
     card(
       { key: `kind-${id}`, title, className: 'firmware-kind' },
@@ -6554,7 +6559,7 @@ function firmwareKinds(ctx) {
       h(
         'p',
         { class: 'kind-jump', key: 'jump' },
-        button('is-small is-quiet', () => jumpTo(id), 'Its upload, releases and deployments', icon('arrow-right'))
+        button('is-small is-quiet', () => jumpTo(id), leads, icon('arrow-right'))
       )
     );
   return h(
