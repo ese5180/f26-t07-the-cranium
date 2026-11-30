@@ -4533,7 +4533,8 @@ export const READ_APART_MS = 2000;
  * When a page reads next, and what. `own` is the ms until its own pace has it read all that it shows, `boards`
  * the ms until its boards call for a read (createBoardsWatch; 0 for none), and `settle` what is left of the
  * wait after a live message (0 for none). A read that comes before the page's own is made on a board's
- * account and is of the boards alone: the rest of the page keeps its pace.
+ * account and is of the boards alone: the rest of the page keeps its pace. One that would come less than
+ * READ_APART_MS before the page's own is the page's own, made then, so the page's own only ever comes sooner.
  */
 export function nextRead({ own, boards = 0, settle = 0 }) {
   const sooner = Math.min(boards > 0 ? boards : Infinity, settle > 0 ? settle : Infinity);
