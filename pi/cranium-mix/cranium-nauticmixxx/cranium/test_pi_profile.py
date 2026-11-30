@@ -12,6 +12,40 @@ spec.loader.exec_module(installer)
 
 
 class TrialProfileChecks(unittest.TestCase):
+    def test_color_filter_update_preserves_other_effects_and_audio_with_backup(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app,home,backup=(Path(directory)/p for p in ('app','pi','backup'))
+            name='RX3 FILTER.xml'
+            source=app/'share/mixxx/effects/chains'/name
+            target=home/'.cranium-nauticmixxx/effects/chains'/name
+            source.parent.mkdir(parents=True);target.parent.mkdir(parents=True)
+            source.write_bytes(b'new audible filter');target.write_bytes(b'old full-range filter')
+            other=target.with_name('custom.xml');other.write_bytes(b'personal effect')
+            audio=home/'.cranium-nauticmixxx/soundconfig.xml';audio.write_bytes(b'keep chosen audio output')
+            state=home/'.cranium-nauticmixxx/effects.xml';state.write_bytes(b'preserve effect state')
+            self.assertTrue(installer.update_color_filter_profile(app,home,backup))
+            self.assertEqual(target.read_bytes(),source.read_bytes())
+            self.assertEqual((backup/(name+'.before-cfx-tuning')).read_bytes(),b'old full-range filter')
+            self.assertEqual(other.read_bytes(),b'personal effect')
+            self.assertEqual(audio.read_bytes(),b'keep chosen audio output')
+            self.assertEqual(state.read_bytes(),b'preserve effect state')
+            self.assertFalse(installer.update_color_filter_profile(app,home,backup))
+
+    def test_master_level_update_refreshes_preset_and_preserves_audio_with_backup(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app,home,backup=(Path(directory)/p for p in ('app','pi','backup'))
+            name='Pioneer-DDJ-FLX4-RX3.midi.xml'
+            source=app/'share/mixxx/controllers'/name
+            target=home/'.cranium-nauticmixxx/controllers'/name
+            source.parent.mkdir(parents=True);target.parent.mkdir(parents=True)
+            source.write_bytes(b'new master mapping');target.write_bytes(b'old full mapping')
+            audio=home/'.cranium-nauticmixxx/soundconfig.xml';audio.write_bytes(b'keep chosen audio output')
+            self.assertTrue(installer.update_flx4_preset_profile(app,home,backup))
+            self.assertEqual(target.read_bytes(),source.read_bytes())
+            self.assertEqual((backup/(name+'.before-master-level')).read_bytes(),b'old full mapping')
+            self.assertEqual(audio.read_bytes(),b'keep chosen audio output')
+            self.assertFalse(installer.update_flx4_preset_profile(app,home,backup))
+
     def test_fx_update_refreshes_saved_script_without_resetting_audio(self):
         with tempfile.TemporaryDirectory() as directory:
             app,home,backup=(Path(directory)/p for p in ('app','pi','backup'))

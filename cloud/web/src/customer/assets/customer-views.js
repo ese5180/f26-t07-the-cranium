@@ -1019,8 +1019,45 @@ export function devicesView(ctx) {
   return h(
     'div',
     { class: 'cs-page', key: 'devices' },
-    head({ eyebrow: 'Your studio', title: 'Your boards', lede: 'Every Cranium on your account, as it last reported.' }),
+    head({
+      eyebrow: 'Your studio',
+      title: 'Your boards',
+      lede: 'Every Cranium on your account, as it last reported.',
+      tools: [
+        button(
+          'is-small is-primary',
+          () => (ctx.state.app?.offline ? ctx.actions.pairing.scan() : ctx.actions.mix.open({ kind: 'connect' })),
+          mixIcon('bluetooth'),
+          'Pair'
+        ),
+      ],
+    }),
     claimBoardCard(ctx),
+    ctx.state.pairing?.problem
+      ? h('p', { class: 'notice is-error', role: 'alert' }, ctx.state.pairing.problem)
+      : ['reading-label', 'scanning', 'connecting'].includes(ctx.state.pairing?.step)
+        ? h(
+            'p',
+            { class: 'notice', role: 'status' },
+            {
+              'reading-label': 'Scan the QR code on the board’s printed label.',
+              scanning: 'Board selected. Looking for its Bluetooth signal…',
+              connecting: 'Connecting to the QR-selected board. Follow your phone’s passkey prompt.',
+            }[ctx.state.pairing.step]
+          )
+        : ctx.state.pairing?.step === 'connected'
+          ? h(
+              'section',
+              { class: 'notice is-success', role: 'status' },
+              h('p', null, `Connected to ${ctx.state.pairing.accountBoard?.name ?? 'your board'}.`),
+              h(
+                'p',
+                null,
+                `Firmware ${ctx.state.pairing.status?.running ?? 'unknown'} · ${ctx.state.pairing.status?.wifi ?? 'Wi-Fi status unknown'} · ${ctx.state.pairing.status?.cloud ?? 'Cloud status unknown'}`
+              ),
+              button('is-small is-quiet', ctx.actions.pairing.disconnect, 'Disconnect')
+            )
+          : null,
     problem(boards, 'your boards', ctx),
     list === null
       ? boards.error

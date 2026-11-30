@@ -215,7 +215,7 @@
       "params": {
         "id": { "type": "string", "max": 64, "pattern": "^[A-Za-z0-9:-]{1,64}$" }
       },
-      "result": "{name, payload: base64 of the board's offline status}. Offline mode (firmware 1.19.0 and later; docs/mobile-apps.md, 'Offline mode'): connects to a board from ble.boards (ble.scan finds them), finds its offline service (9112B1B6-2A51-40F0-94D3-A76440F0E6CC) and reads its status characteristic (...B7). The board answers that read only on a link paired with its own passkey, so the system of the phone or the Mac asks the person for the passkey here; the app never sees it. Answers once the first status is read. While the link is up the app reads the status again every 3 s and sends each as ble.offline.status. busy while ble.connect's link is up (and ble.connect is busy while this one is); failed, in words for a person, for a board without the service (firmware before 1.19.0), a passkey the board refused, or 40 s with no answer."
+      "result": "{name, payload: base64 of the board's offline status, boardId?: its 16-character hardware id}. Offline mode (firmware 1.19.0 and later; docs/mobile-apps.md, 'Offline mode'): connects to a board from ble.boards (ble.scan finds them), finds its offline service (9112B1B6-2A51-40F0-94D3-A76440F0E6CC) and reads its status characteristic (...B7). On firmware 1.20.1 and later it also reads the hardware id characteristic (...B9) on the same authenticated link. The board answers those reads only on a link paired with its own passkey, so the system of the phone or the Mac asks the person for the passkey here; the app never sees it. Answers once the first status is read. While the link is up the app reads the status again every 3 s and sends each as ble.offline.status. busy while ble.connect's link is up (and ble.connect is busy while this one); failed, in words for a person, for a board without the service (firmware before 1.19.0), a passkey the board refused, or 40 s with no answer."
     },
     "ble.offline.status": {
       "feature": "bleOffline",
@@ -259,7 +259,7 @@
     "camera.scan": {
       "feature": "camera",
       "params": {},
-      "result": "{thing}. Phones only, and only when the person taps Scan board: the app asks for the camera (the first time), shows it full screen and reads one QR code. A code whose link is not a board's page on this console (the origin of consoleUrl exactly, the root path, no user or query, and #/devices/<thing> with a thing name of A-Z a-z 0-9 _ : - up to 128 long) is refused with not_allowed and nothing is opened; closing the camera is cancelled; a camera the person did not allow is unavailable. The page then opens #/devices/<thing>."
+      "result": "{thing}. Phones only, and only when the person taps Scan board: the app asks for the camera (the first time), shows it full screen and reads one QR code. The code must be an HTTPS board-label URL (root path, no user or query, and #/devices/<thing> with a thing name of A-Z a-z 0-9 _ : - up to 128 long). The app extracts the thing name only; it does not open the QR URL. The signed-in API checks access to that board. Closing the camera is cancelled; a camera the person did not allow is unavailable."
     },
     "update.check": {
       "feature": "appUpdate",

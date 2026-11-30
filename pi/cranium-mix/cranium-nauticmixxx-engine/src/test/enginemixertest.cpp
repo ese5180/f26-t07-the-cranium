@@ -58,6 +58,16 @@ class EngineMixerTest : public BaseSignalPathTest {
     };
 };
 
+TEST_F(EngineMixerTest, CraniumMasterLevelDefaultsToUnityAndDoesNotOverwriteMixerOrHeadphoneGain) {
+    ControlProxy level("[Cranium]", "master_level");
+    ControlProxy master("[Master]", "gain");
+    ControlProxy headphones("[Master]", "headGain");
+    EXPECT_EQ(1, level.get());
+    const double previousMaster=master.get(),previousHeadphones=headphones.get();
+    level.set(0);
+    EXPECT_EQ(previousMaster,master.get());EXPECT_EQ(previousHeadphones,headphones.get());
+}
+
 TEST_F(EngineMixerTest, SingleChannelOutputWorks) {
     const QString testName = "SingleChannelOutputWorks";
 

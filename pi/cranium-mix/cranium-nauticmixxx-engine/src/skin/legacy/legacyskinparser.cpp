@@ -63,6 +63,7 @@
 #include "widget/rx3displaystate.h"
 #include "widget/wrx3shortcut.h"
 #include "widget/wrx3beatfx.h"
+#include "widget/craniumperformancedefaults.h"
 #include "widget/wrx3info.h"
 #include "widget/wrx3emergency.h"
 #include "widget/wrx3countdown.h"
@@ -459,7 +460,12 @@ QWidget* LegacySkinParser::parseSkin(const QString& skinPath, QWidget* pParent) 
         }
     }
     if (rx3State) {
-        if (auto* strip = widgets[0]->findChild<QWidget*>("RX3BeatStrip")) {
+        const bool cranium = widgets[0]->findChild<QWidget*>("CraniumTouchNavigation") != nullptr;
+        if (cranium) {
+            // Command bindings do not depend on hidden pad pages or their tabs.
+            auto* bindings = new WRx3BeatFx(m_pConfig, m_pEffectsManager, widgets[0]);
+            bindings->hide();
+        } else if (auto* strip = widgets[0]->findChild<QWidget*>("RX3BeatStrip")) {
             if (strip->layout()) strip->layout()->addWidget(new WRx3BeatFx(m_pConfig, m_pEffectsManager, strip));
         }
         new WRx3Shortcut(m_pConfig,m_pEffectsManager,widgets[0]);
@@ -467,6 +473,13 @@ QWidget* LegacySkinParser::parseSkin(const QString& skinPath, QWidget* pParent) 
         new WRx3Info(m_pLibrary,widgets[0]);
         new WRx3Emergency(widgets[0]);
         rx3State->bindCanvas(widgets[0]);
+        if (cranium) {
+            initializeCraniumPerformance(m_pConfig,m_pEffectsManager);
+            // The controller mapping may connect to native skin controls in
+            // init(). Signal readiness only after all of those owners exist.
+            const ConfigKey ready("[Cranium]","interface_ready");
+            if(ControlObject::exists(ready))ControlObject::set(ready,1);
+        }
     }
     const QString reference = m_pContext->selectString(skinDocument, "ReferenceSize");
     const auto dimensions = reference.split(',');

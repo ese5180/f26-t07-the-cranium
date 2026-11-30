@@ -281,6 +281,7 @@ RekordboxUsbSession::~RekordboxUsbSession() {
 }
 
 QString RekordboxUsbSession::writeList(const QString& name, const QList<quint32>& ids, bool history) {
+    if(qEnvironmentVariableIntValue("CRANIUM_APPLIANCE")==1) return "Music USB is protected. Changes are not written to the export.";
     const std::lock_guard<std::mutex> lock(m_mutex);
     if (m_state != UsbSessionState::Ready || !m_catalog || !m_sessionState->isActive()) return "USB session is unavailable.";
     quint32 id = 0; const auto error = writeUsbList(&m_snapshot, name, ids, history, &id);
@@ -292,6 +293,7 @@ QString RekordboxUsbSession::writeList(const QString& name, const QList<quint32>
 }
 
 QString RekordboxUsbSession::writePerformance(const PerformanceEdit& edit) {
+    if(qEnvironmentVariableIntValue("CRANIUM_APPLIANCE")==1) return "Music USB is protected. Changes are not written to the export.";
     const std::lock_guard<std::mutex> lock(m_mutex);
     if (m_state != UsbSessionState::Ready || !m_catalog || !m_sessionState->isActive()) return "USB session is unavailable.";
     auto track = m_catalog->findTrack(edit.trackId);
@@ -305,6 +307,7 @@ QString RekordboxUsbSession::writePerformance(const PerformanceEdit& edit) {
 }
 
 QString RekordboxUsbSession::writeRating(quint32 trackId,int rating) {
+    if(qEnvironmentVariableIntValue("CRANIUM_APPLIANCE")==1) return "Music USB is protected. Changes are not written to the export.";
     const std::lock_guard<std::mutex> lock(m_mutex);
     if(m_state!=UsbSessionState::Ready || !m_catalog || !m_sessionState->isActive())
         return QStringLiteral("USB session is unavailable.");

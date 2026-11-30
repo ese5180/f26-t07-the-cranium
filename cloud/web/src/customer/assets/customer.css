@@ -2309,6 +2309,20 @@ a.cs-panel-foot:hover {
   margin-top: 6px;
 }
 
+.cs-device-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.cs-device-picker [role="status"] {
+  flex-basis: 100%;
+  margin: 4px 0;
+  color: var(--ink-2);
+}
+
 .cs-boards-part,
 .cs-mixes-part {
   display: grid;

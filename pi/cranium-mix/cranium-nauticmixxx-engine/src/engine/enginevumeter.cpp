@@ -1,4 +1,5 @@
 #include "engine/enginevumeter.h"
+#include "engine/craniumoutputlimiter.h"
 
 #include "audio/types.h"
 #include "moc_enginevumeter.cpp"
@@ -18,7 +19,9 @@ constexpr CSAMPLE kDecaySmoothing = 0.1f;  //.16//.4
 } // namespace
 
 EngineVuMeter::EngineVuMeter(const QString& group, const QString& legacyGroup)
-        : m_vuMeter(ConfigKey(group, QStringLiteral("vu_meter"))),
+        : m_craniumAudioProtected("[App]","cranium_audio_protection",ControlFlag::AllowMissingOrInvalid),
+          m_craniumPeak(ConfigKey(group,QStringLiteral("cranium_peak"))),
+          m_vuMeter(ConfigKey(group, QStringLiteral("vu_meter"))),
           m_vuMeterLeft(ConfigKey(group, QStringLiteral("vu_meter_left"))),
           m_vuMeterRight(ConfigKey(group, QStringLiteral("vu_meter_right"))),
           m_peakIndicator(ConfigKey(group, QStringLiteral("peak_indicator"))),
@@ -38,6 +41,8 @@ EngineVuMeter::EngineVuMeter(const QString& group, const QString& legacyGroup)
 
 void EngineVuMeter::process(CSAMPLE* pIn, const int iBufferSize) {
     CSAMPLE fVolSumL, fVolSumR;
+    if(m_craniumAudioProtected.toBool())for(int i=0;i<iBufferSize;++i)
+        m_craniumWindowPeak=std::max(m_craniumWindowPeak,std::abs(CraniumOutputLimiter::finiteOrZero(pIn[i])));
 
     const auto sampleRate = mixxx::audio::SampleRate::fromDouble(m_sampleRate.get());
 
@@ -73,6 +78,11 @@ void EngineVuMeter::process(CSAMPLE* pIn, const int iBufferSize) {
             m_vuMeter.set(fRMSvolume);
         }
 
+        if(m_craniumAudioProtected.toBool()) {
+            const auto decay=std::exp(-double(m_samplesCalculated)/(.18*sampleRate.value()));
+            m_craniumHeldPeak=std::max(m_craniumWindowPeak,float(m_craniumHeldPeak*decay));
+            m_craniumPeak.set(m_craniumHeldPeak);m_craniumWindowPeak=0;
+        }
         // Reset calculation:
         m_samplesCalculated = 0;
         m_fRMSvolumeSumL = 0;
@@ -119,6 +129,7 @@ void EngineVuMeter::doSmooth(CSAMPLE &currentVolume, CSAMPLE newVolume)
 }
 
 void EngineVuMeter::reset() {
+    m_craniumWindowPeak=m_craniumHeldPeak=0;m_craniumPeak.set(0);
     m_vuMeter.set(0);
     m_vuMeterLeft.set(0);
     m_vuMeterRight.set(0);

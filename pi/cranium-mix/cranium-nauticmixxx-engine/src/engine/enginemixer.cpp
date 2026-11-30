@@ -51,6 +51,12 @@ EngineMixer::EngineMixer(
           m_busCrossfaderLeftHandle(registerChannelGroup("[BusLeft]")),
           m_busCrossfaderCenterHandle(registerChannelGroup("[BusCenter]")),
           m_busCrossfaderRightHandle(registerChannelGroup("[BusRight]")) {
+    const bool protectedAudio=qEnvironmentVariableIntValue("CRANIUM_APPLIANCE")==1 ||
+            pConfig->getValue<bool>(ConfigKey("[Cranium]","AudioProtection"),false);
+    m_craniumAudioProtected=std::make_unique<ControlObject>(ConfigKey("[App]","cranium_audio_protection"),false,false,false,protectedAudio?1:0);
+    m_craniumMasterLevel = std::make_unique<ControlPotmeter>(ConfigKey("[Cranium]", "master_level"), 0, 1);
+    m_craniumMasterLevel->setDefaultValue(1);
+    m_craniumMasterLevel->set(1); // No attenuation until a physical position is received.
     m_rx3AutoDeck=std::make_unique<ControlObject>(ConfigKey("[RX3BeatFx]","auto_deck"),false,false,false,0);
     pEffectsManager->registerInputChannel(m_mainHandle);
     pEffectsManager->registerInputChannel(m_headphoneHandle);
@@ -769,6 +775,7 @@ void EngineMixer::process(const int iBufferSize) {
         // EngineSideChain::receiveBuffer has copied the input buffer to m_pSidechainMix
         // via before (called by SoundManager::pushInputBuffers())
         if (m_pEngineSideChain) {
+            if(m_craniumAudioProtected->toBool())m_craniumRecordLimiter.process(m_sidechainMix.data(),iFrames,int(m_sampleRate.value()));
             m_pEngineSideChain->writeSamples(m_sidechainMix.data(), iFrames);
         }
 

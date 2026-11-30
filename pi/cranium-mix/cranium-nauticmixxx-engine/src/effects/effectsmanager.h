@@ -26,6 +26,12 @@ class EffectsManager {
     virtual ~EffectsManager();
 
     void setup();
+    // Once per engine lifetime, not on skin reload or controller hot-plug.
+    bool claimCraniumStartupDefaults() {
+        if (m_craniumStartupDefaultsApplied) return false;
+        m_craniumStartupDefaultsApplied = true;
+        return true;
+    }
     void addDeck(const ChannelHandleAndGroup& deckHandleGroup);
 
     void loadDefaultEqsAndQuickEffects();
@@ -119,6 +125,7 @@ class EffectsManager {
     // and QuickEffect chains) have been initialized, either with defaults or the
     // previous state read from effects.xml
     bool m_initializedFromEffectsXml;
+    bool m_craniumStartupDefaultsApplied = false;
 
     DISALLOW_COPY_AND_ASSIGN(EffectsManager);
 };

@@ -44,6 +44,7 @@ BuiltInBackend::BuiltInBackend() {
     registerEffect<LoudnessContourEffect>();
     // Fading Effects
     registerEffect<FilterEffect>();
+    registerEffect<CraniumColorFilterEffect>();
     registerEffect<MoogLadder4FilterEffect>();
     registerEffect<BitCrusherEffect>();
     registerEffect<WhiteNoiseEffect>();

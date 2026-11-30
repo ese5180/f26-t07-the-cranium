@@ -3,6 +3,8 @@
 #include <portmidi.h>
 
 #include <QScopedPointer>
+#include <QElapsedTimer>
+#include <QVariantMap>
 
 #include "controllers/midi/midicontroller.h"
 #include "controllers/midi/portmididevice.h"
@@ -62,6 +64,10 @@ class PortMidiController : public MidiController {
             const PmDeviceInfo* outputDeviceInfo,
             int inputDeviceIndex, int outputDeviceIndex);
 
+    // Read on the controller thread; an open stream alone does not establish
+    // that input has actually arrived from a cold-started controller.
+    QVariantMap inputHealth() const;
+
   private slots:
     bool poll() override;
 
@@ -99,6 +105,16 @@ class PortMidiController : public MidiController {
     unsigned char m_cReceiveMsg[MIXXX_SYSEX_BUFFER_LEN];
     int m_cReceiveMsg_index;
     bool m_bInSysex;
+    QElapsedTimer m_inputClock;
+    quint64 m_readCalls = 0;
+    quint64 m_inputEvents = 0;
+    quint64 m_channelMessages = 0;
+    quint64 m_readErrors = 0;
+    int m_openAttempts = 0;
+    QString m_lastInputError;
+    int m_lastInputStatus = -1;
+    int m_lastInputControl = -1;
+    int m_lastInputValue = -1;
 
     friend class PortMidiControllerTest;
 };

@@ -22,8 +22,14 @@ inline bool isRx3BeatFx(const EffectManifestPointer& manifest) {
 inline QList<EffectManifestPointer> rx3BeatFxManifests(
         const EffectsBackendManagerPointer& backend) {
     QList<EffectManifestPointer> result;
-    for (const auto& manifest : backend->getManifests())
+    // Backend enumeration order is not the performance selector's order.
+    for (const auto& id : {"org.mixxx.effects.reverb", "org.mixxx.effects.echo",
+                 "org.mixxx.effects.flanger", "org.mixxx.effects.phaser",
+                 "org.mixxx.effects.filter", "org.mixxx.effects.pitchshift",
+                 "org.mixxx.effects.tremolo", "org.mixxx.effects.glitch"}) {
+        const auto manifest = backend->getManifestFromUniqueId(id);
         if (isRx3BeatFx(manifest)) result.append(manifest);
+    }
     return result;
 }
 

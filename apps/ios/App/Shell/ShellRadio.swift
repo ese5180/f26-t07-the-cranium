@@ -205,7 +205,9 @@ final class ShellRadio {
                 let text = JSONValue.string(payload.base64EncodedString())
                 if let waiting = self.offlineConnecting {
                     self.offlineConnecting = nil
-                    waiting.resume(returning: ["name": .string(name), "payload": text])
+                    var answer: [String: JSONValue] = ["name": .string(name), "payload": text]
+                    if let boardId = link.boardId { answer["boardId"] = .string(boardId) }
+                    waiting.resume(returning: answer)
                 } else {
                     self.send("ble.offline.status", ["payload": text])
                 }

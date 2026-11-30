@@ -5,6 +5,58 @@
 
 class PortMidiEnumeratorTest : public testing::Test {};
 
+class CraniumMidiDiscoveryTestAccess {
+  public:
+    static void reset(PortMidiEnumerator& enumerator) {
+        enumerator.m_hasScanned = false;
+        enumerator.m_devices.clear();
+        enumerator.m_topology.clear();
+        enumerator.m_pendingTopology.clear();
+        enumerator.m_emptyScanAttempts = 0;
+    }
+    static bool due(PortMidiEnumerator& enumerator, qint64 time, QStringList topology = {}) {
+        return enumerator.needsRefreshAt(topology, time);
+    }
+    static void scanned(PortMidiEnumerator& enumerator, qint64 time, bool empty = true) {
+        enumerator.m_devices.clear();
+        // Only list emptiness is used by scheduling; no device is dereferenced.
+        if (!empty) enumerator.m_devices.append(nullptr);
+        enumerator.recordScanAt(time);
+    }
+};
+
+TEST_F(PortMidiEnumeratorTest, EmptyStartupSnapshotsRetryEvenWithoutKernelNodes) {
+    PortMidiEnumerator enumerator;
+    using Access = CraniumMidiDiscoveryTestAccess;
+    Access::reset(enumerator);
+    EXPECT_TRUE(Access::due(enumerator, 0));
+    Access::scanned(enumerator, 0);
+    EXPECT_FALSE(Access::due(enumerator, 999));
+    EXPECT_TRUE(Access::due(enumerator, 1000));
+    Access::scanned(enumerator, 1000);
+    EXPECT_FALSE(Access::due(enumerator, 2999));
+    EXPECT_TRUE(Access::due(enumerator, 3000));
+    Access::scanned(enumerator, 3000);
+    EXPECT_FALSE(Access::due(enumerator, 6999));
+    EXPECT_TRUE(Access::due(enumerator, 7000));
+    for (int i = 0; i < 20; ++i) {
+        Access::scanned(enumerator, i * 30000);
+        EXPECT_TRUE(Access::due(enumerator, i * 30000 + 30000));
+    }
+    Access::scanned(enumerator, 700000, false);
+    EXPECT_FALSE(Access::due(enumerator, 999999));
+}
+
+TEST_F(PortMidiEnumeratorTest, NewHardwareBypassesEmptyBackoffAfterSettling) {
+    PortMidiEnumerator enumerator;
+    using Access = CraniumMidiDiscoveryTestAccess;
+    Access::reset(enumerator);
+    for (int i = 0; i < 10; ++i) Access::scanned(enumerator, 0);
+    EXPECT_FALSE(Access::due(enumerator, 100));
+    EXPECT_FALSE(Access::due(enumerator, 101, {"new-midi-node"}));
+    EXPECT_TRUE(Access::due(enumerator, 102, {"new-midi-node"}));
+}
+
 TEST_F(PortMidiEnumeratorTest, InputOutputPortsLinked) {
     // Identical device names should link.
     ASSERT_TRUE(shouldLinkInputToOutput(
@@ -133,4 +185,15 @@ TEST_F(PortMidiEnumeratorTest, InputOutputPortsLinked) {
         "nanoKONTROL 2 1 CTRL",
         "nanoKONTROL 2 3 SLIDER/KNOB"));
 
+}
+
+TEST_F(PortMidiEnumeratorTest, HardwareSequencerPortsDetectLateReadinessWithoutRescanningOwnConnections) {
+    const QString hardware="Client 20 : \"DDJ-FLX4\" [Kernel]\n  Port 0 : \"DDJ-FLX4 MIDI 1\" (RWeX)\n";
+    const QString own="Client 128 : \"PortMidi\" [User]\n Port 0 : \"Mixxx input\" (RWeX)\n";
+    const QString subscriber="    Connecting To: 128:0\n    Connected From: 129:0\n";
+    const QString ignored="Client 0 : \"System\" [Kernel]\n Port 0 : \"Timer\" (Rwe-)\nClient 14 : \"Midi Through\" [Kernel]\n Port 0 : \"Midi Through Port-0\" (RWe-)\n";
+    EXPECT_TRUE(portMidiKernelTopology(ignored+own).isEmpty());
+    EXPECT_EQ(portMidiKernelTopology(hardware),portMidiKernelTopology(ignored+hardware+subscriber+own));
+    EXPECT_NE(portMidiKernelTopology(hardware),portMidiKernelTopology(hardware+" Port 1 : \"DDJ-FLX4 MIDI 2\" (RWeX)\n"));
+    EXPECT_NE(portMidiKernelTopology(hardware),portMidiKernelTopology(ignored));
 }

@@ -80,6 +80,25 @@ inline void WRx3Browser::showUtility() {
     shared("MIXER","HEADPHONES MONO SPLIT/STEREO","headphones",{"MONO SPLIT","STEREO"},{1,0});
     action("MIXER","MIXER / MIC / AUX / BOOTH",[this]{showAudioTools();});
     action("EFFECTS","BEAT FX",[this]{showBeatFxTools();});
+    // This Library-owned state survives browser navigation and skin reloads.
+    // Only the display preference persists; the played identities never do.
+    if (m_backend) {
+        auto* playback = m_backend->browserPlaybackState();
+        settings.push_back({"BROWSER", "PLAYED TRACK COLOR", {"OFF", "ON"},
+                [playback]{return playback->playedColorEnabled()?QString("ON"):QString("OFF");},
+                [playback]{return playback->playedColorEnabled()?1:0;},
+                [playback](int index){if(index<0 || index>1)return false;
+                    playback->setPlayedColorEnabled(index==1);return true;},
+                "Green after playback with the channel fader above zero. Tags reset on restart. OFF hides tags; session tracking continues."});
+        Setting resetTags{"BROWSER", "RESET PLAYED TAGS", {},
+                [playback]{return QString("%1 tagged · RESET ›").arg(playback->playedTagCount());},
+                {}, {}, "Clears this session's tags, without deleting listening history. Currently playing tracks remain bright green."};
+        resetTags.execute = [this, playback]{
+            playback->resetPlayedTags();m_utility->refresh();
+            m_utility->message("Played tags reset. An on-air track is tagged again after its next play or fader opening.");
+        };
+        settings.push_back(std::move(resetTags));
+    }
     action("BROWSER","TAG LIST / TAG TRACK",[this]{showTagTools();});
     action("BROWSER","PLAYLIST BANK",[this]{showBankTools();});
     action("BROWSER","TRACK FILTER",[this]{showFilterTools();});

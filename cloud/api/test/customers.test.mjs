@@ -186,6 +186,16 @@ test('a customer sees their own boards and no other: by assignment id, never by 
 
   const [first] = ada.body.boards;
   assert.match(first.id, /^[0-9a-f]{16}$/);
+  const socId = BOARD_A.slice('cranium-'.length);
+  const closedWindow = await w.customer(`/api/c/pairing/${socId}`, { as: w.ada });
+  assert.equal(closedWindow.body.bluetoothName, null);
+  w.fake.device(BOARD_A).report({ btpair: { name: 'Cranium-1A2B', passkey: null, window: true } });
+  const target = await w.customer(`/api/c/pairing/${socId}`, { as: w.ada });
+  assert.equal(target.status, 200, JSON.stringify(target.body));
+  assert.equal(target.body.bluetoothName, 'Cranium-1A2B');
+  assert.equal(JSON.stringify(target.body).includes('012345'), false, 'the BLE passkey never leaves the API');
+  const deniedTarget = await w.customer(`/api/c/pairing/${socId}`, { as: w.ben });
+  assert.deepEqual([deniedTarget.status, deniedTarget.body.error.code], [404, 'not_your_board']);
   assert.deepEqual(
     [first.status, first.online, first.firmware, first.update, first.rssi, first.boardName, first.location],
     [

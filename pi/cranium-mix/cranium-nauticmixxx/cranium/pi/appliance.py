@@ -8,8 +8,9 @@ import os
 from pathlib import Path
 import re
 import shutil
+import subprocess
 
-FILES = (
+LEGACY_FILES = (
     '/boot/firmware/cmdline.txt', '/boot/firmware/config.txt',
     '/home/pi/.config/sway/config',
     '/usr/local/bin/cranium-launch', '/usr/local/bin/cranium-app-menu',
@@ -19,6 +20,10 @@ FILES = (
     '/home/pi/.config/systemd/user/waybar.service.d/cranium.conf',
     '/etc/systemd/system/getty@tty1.service.d/cranium-appliance.conf',
 )
+USB_FILES = ('/usr/local/bin/cranium-usb',
+             '/etc/systemd/system/cranium-usb-startup.service',
+             '/etc/systemd/system/sysinit.target.d/cranium-usb.conf')
+FILES = LEGACY_FILES + USB_FILES
 BEGIN = '# BEGIN CRANIUM quiet startup'
 END = '# END CRANIUM quiet startup'
 OPTIONS = ('quiet', 'loglevel=3', 'logo.nologo', 'vt.global_cursor_default=0',
@@ -113,7 +118,11 @@ def seal(backup, root=Path('/')):
 def restore(backup, root=Path('/')):
     folder = backup / 'startup'
     entries = json.loads((folder / 'files.json').read_text())
-    if [entry['path'] for entry in entries] != list(FILES):
+    names = [entry['path'] for entry in entries]
+    if names == list(LEGACY_FILES):
+        if any((root / name.lstrip('/')).exists() for name in USB_FILES):
+            raise ValueError('Restore the latest startup backup first; USB startup files are still installed.')
+    elif names != list(FILES):
         raise ValueError('Unrecognized startup backup.')
     # Validate the entire restore before writing anything. Later updates or
     # manual edits require deliberate reconciliation, never silent overwrites.
@@ -147,11 +156,53 @@ def apply_boot(plan):
         raise
 
 
+
+def cap_analog_output(cards=None, run=subprocess.run):
+    """Only remove positive hardware gain on the Pi 4's built-in headphone DAC.
+
+    Never selects a card by number, touches USB/HDMI levels or raises a quieter
+    saved level. Called before the app opens audio, not from the audio thread.
+    """
+    if cards is None:
+        try:
+            cards=Path('/proc/asound/cards').read_text()
+        except OSError:
+            return {'status':'not_present'}
+    if not re.search(r'\[Headphones\s*\].*bcm2835 Headphones',cards):
+        return {'status':'not_present'}
+    def query(control):
+        return run(['amixer','-c','Headphones','sget',control],capture_output=True,text=True,timeout=3)
+    try:
+        for control in ('Headphone','PCM'):
+            before=query(control)
+            if before.returncode:
+                continue
+            levels=[float(value) for value in re.findall(r'Playback[^\n]*?\[(-?\d+(?:\.\d+)?)dB\]',before.stdout)]
+            if not levels:
+                return {'status':'unavailable','reason':'Hardware dB scale was not reported.'}
+            if max(levels)<=0:
+                return {'status':'unchanged','levels_db':levels}
+            requested=','.join(f'{min(value,0):g}dB' for value in levels)
+            result=run(['amixer','-q','-c','Headphones','--','sset',control,requested],capture_output=True,text=True,timeout=3)
+            after=query(control)
+            measured=[float(value) for value in re.findall(r'Playback[^\n]*?\[(-?\d+(?:\.\d+)?)dB\]',after.stdout)]
+            if result.returncode or after.returncode or not measured or max(measured)>0:
+                return {'status':'failed','reason':'Hardware gain could not be verified.'}
+            return {'status':'capped','before_db':levels,'after_db':measured}
+        return {'status':'unavailable','reason':'Built-in headphone mixer control was not found.'}
+    except (OSError,subprocess.TimeoutExpired):
+        return {'status':'unavailable','reason':'Hardware mixer could not be queried.'}
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=['restore'])
-    parser.add_argument('backup', type=Path)
+    parser.add_argument('action', choices=['restore','cap-analog'])
+    parser.add_argument('backup', type=Path, nargs='?')
     args = parser.parse_args()
+    if args.action=='cap-analog':
+        print(json.dumps(cap_analog_output()))
+        raise SystemExit(0)
+    if args.backup is None:
+        parser.error('Restore requires a backup directory.')
     if os.geteuid() != 0:
         parser.error('Restore requires sudo on the device.')
     restore(args.backup.resolve())

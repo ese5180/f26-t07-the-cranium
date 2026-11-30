@@ -203,7 +203,11 @@ class Rx3TrackDelegate : public QStyledItemDelegate {
             const bool compact = field == "bpm" || field == "genre";
             const QFont font = rx3RowFont(option.rect.height(), compact);
             p->setFont(font);
-            p->setPen(textColor);
+            // Key compatibility and played-title green have separate meanings.
+            // An unplayed matching track may have a green key but a white title.
+            p->setPen(field == "key" ?
+                    (m_playback && rx3::keyRangeMatches({rx3::keyFromBrowserText(label)},
+                            m_playback->keyReference().key) ? QColor("#01FF02") : QColor("#FFFFFF")) : textColor);
             QRect r = option.rect.adjusted(7, 0, -6, 0);
             if (field == "title") {
                 const qreal unit = option.rect.height()/48.0;
@@ -1531,7 +1535,7 @@ void WTrackTableView::setRx3Browser(bool enabled) {
     const auto* tm = getTrackModel();
     if (!tm) return;
     for (const auto& field : {LIBRARYTABLE_PREVIEW, LIBRARYTABLE_TRACKNUMBER,
-                 LIBRARYTABLE_TITLE, LIBRARYTABLE_ARTIST, LIBRARYTABLE_BPM, LIBRARYTABLE_GENRE}) {
+                 LIBRARYTABLE_TITLE, LIBRARYTABLE_ARTIST, LIBRARYTABLE_BPM, LIBRARYTABLE_GENRE, LIBRARYTABLE_KEY}) {
         const int column = tm->fieldIndex(field);
         if (column < 0) continue;
         if (!dynamic_cast<Rx3TrackDelegate*>(itemDelegateForColumn(column))) {
@@ -1566,9 +1570,10 @@ void WTrackTableView::applyRx3Columns() {
     const auto* tm = getTrackModel();
     if (!tm) return;
     const bool search=property("rx3SearchTracks").toBool();
+    const auto detail=property("rx3KeyTracks").toBool()?LIBRARYTABLE_KEY:LIBRARYTABLE_GENRE;
     const QStringList fields = search ? QStringList{LIBRARYTABLE_PREVIEW,LIBRARYTABLE_TITLE} : m_rx3ExpandedTracks
             ? QStringList{LIBRARYTABLE_PREVIEW, LIBRARYTABLE_TITLE,
-                    LIBRARYTABLE_ARTIST, LIBRARYTABLE_BPM, LIBRARYTABLE_GENRE}
+                    LIBRARYTABLE_ARTIST, LIBRARYTABLE_BPM, detail}
             : QStringList{LIBRARYTABLE_PREVIEW, LIBRARYTABLE_COVERART,
                     LIBRARYTABLE_TRACKNUMBER, LIBRARYTABLE_TITLE, LIBRARYTABLE_ARTIST};
     for (int c = 0; c < model()->columnCount(); ++c) {

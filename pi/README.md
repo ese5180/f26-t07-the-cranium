@@ -94,6 +94,18 @@ Mixxx rotates `mixxx.log` each time it starts (to `mixxx.log.1`, ...). The colle
 
 ## With CRANIUM Mix
 
+The native touchscreen application in [`cranium-mix/`](cranium-mix/README.md) is
+updated through the harmonic key-browser release (`1405e71`, November 30, 2026).
+It includes the recent audio protection, controller startup, Master Level, CFX,
+channel LED, session played-tag and related-key browsing changes. Exact source
+provenance and application validation are in
+[`cranium-mix-source.json`](cranium-mix-source.json); build instructions are in
+[`cranium-mix/README.md`](cranium-mix/README.md).
+
+The collector-specific compatibility assessment below was made against the older
+source indicated. It is not a fresh physical telemetry/OTA integration test of
+the updated application.
+
 Checked against cranium-mix `0cd82db` (2026-11-20), from its source; not yet on its Pi.
 
 - **Same files and tables.** Its engine writes `mixxx.log` and `mixxxdb.sqlite` under the same names, keeps

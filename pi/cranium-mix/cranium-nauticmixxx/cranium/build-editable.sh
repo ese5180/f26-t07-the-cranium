@@ -23,7 +23,7 @@ cmake --build "$build_root/native" --target mixxx mixxx-test --parallel "$jobs"
 QT_QPA_PLATFORM=offscreen NAUTIC_SKIN_DIR="$project/skins/XDJ_RX3_Mixxx" \
   NAUTIC_RX3_STYLESHEET="$project/skins/XDJ_RX3_Mixxx/style.qss" \
   "$build_root/native/mixxx-test" --resource-path "$engine/res" \
-  --gtest_filter='Rx3*:RekordboxDecoderTimingTest.*:RekordboxUsbSessionAudioTest.*:RekordboxWaveformImporterTest.*:TrackCapabilityPolicyTest.*' \
+  --gtest_filter='CraniumBackgroundTaskTest.*:CraniumControllerStartupTest.*:PortMidiEnumeratorTest.*:PortMidiControllerTest.*:MidiControllerTest.*:CraniumMasterLevelTest.*:CraniumOutputLimiterTest.*:CraniumAudioDeviceTest.*:EngineMixerTest.*:EngineBufferTest.*:EngineBufferE2ETest.*:AudioTaperPotTest.*:Rx3*:RekordboxUsbSessionTest.*:RekordboxDecoderTimingTest.*:RekordboxUsbSessionAudioTest.*:RekordboxWaveformImporterTest.*:TrackCapabilityPolicyTest.*' \
   --gtest_output="xml:$build_root/cranium-native-tests.xml"
 cmake --install "$build_root/native" --strip
 python3 "$project/packaging/linux/stage-package.py" "$build_root/stage" "$engine" "$project"

@@ -3275,3 +3275,8 @@ QPushButton[rx3Bank="true"]:disabled { color: #777; }
 }
 #CraniumTouchNavigation QPushButton:pressed { background: #005f85; }
 #CraniumTouchNavigation QPushButton:disabled { color: #818b95; background: #171c22; }
+
+/* Direct, per-deck performance toggles in the former hidden-pad toolbar. */
+#CraniumDeckToggles, #CraniumDeckToggleRow { margin: 0; padding: 0; qproperty-layoutSpacing: 4; }
+#CraniumDeckToggle { min-height: 48px; max-height: 52px; margin: 0; padding: 0; background: #15191e; color: #a7adb4; border: 1px solid #4e5964; font-size: 23px; font-weight: bold; }
+#CraniumDeckToggle[displayValue="1"] { background: #b93131; color: white; border-color: #f36962; }

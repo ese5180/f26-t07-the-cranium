@@ -123,6 +123,9 @@ const state = {
   // A customer's changes (docs/customer-site.md, "Customer actions"): the rename dialog, and their e-mails.
   boardDialog: null,
   claimForm: { code: '', busy: false, problem: null },
+  // A nearby board is a local Bluetooth connection. Account data still comes only from the
+  // customer API, which checks ownership on every request.
+  pairing: { step: 'start', boards: [], board: null, target: null, accountBoard: null, status: null, problem: null },
   preferences: resource(),
   preferencesSave: { busy: false, problem: null, done: false },
   account: {
@@ -303,6 +306,12 @@ function follow() {
   if (!PUBLIC_VIEWS.includes(route.view) && !signedIn) {
     state.after = route;
     return go({ view: 'sign-in' });
+  }
+  if (
+    route.view !== 'devices' &&
+    ['reading-label', 'scanning', 'connecting', 'connected'].includes(state.pairing.step)
+  ) {
+    pairingActions.close();
   }
   // An admin without a customer account has no boards of their own: a board's page is the list's page.
   if (route.view === 'device' && !state.customer) return go({ view: 'devices' });
@@ -914,6 +923,7 @@ function context() {
       board: boardActions,
       claim: claimActions,
       preferences: preferenceActions,
+      pairing: pairingActions,
       ...appActions,
     },
     now: Date.now(),
@@ -1295,6 +1305,7 @@ const mixActions = {
   },
   close() {
     if (mixes.dialog === null) return;
+    if (mixes.dialog.kind === 'connect') pairingActions.close();
     mixes.dialog = null;
     draw();
   },
@@ -1384,6 +1395,122 @@ const mixActions = {
   },
 };
 
+function pairingStatus(payload) {
+  if (typeof payload !== 'string' || payload.length > 64) return null;
+  try {
+    const raw = atob(payload);
+    if (raw.length < 20 || raw.charCodeAt(0) !== 1) return null;
+    const byte = (at) => raw.charCodeAt(at);
+    const u16 = (at) => byte(at) | (byte(at + 1) << 8);
+    const u32 = (at) => (u16(at) + u16(at + 2) * 65536) >>> 0;
+    return {
+      wifi: ['No Wi-Fi', 'Wi-Fi disconnected', 'Wi-Fi connected'][byte(1)] ?? 'Wi-Fi status unknown',
+      cloud: ['No cloud connection', 'Cloud disconnected', 'Cloud connected'][byte(2)] ?? 'Cloud status unknown',
+      running: `${byte(6)}.${byte(7)}.${u16(8)}+${u32(10)}`,
+    };
+  } catch {
+    return null;
+  }
+}
+
+const pairingActions = {
+  async scan() {
+    if (!appBridge?.has('bleOffline') || !appBridge.has('camera')) {
+      state.mixes.dialog = { kind: 'connect' };
+      draw();
+      return;
+    }
+    const previousStep = state.pairing.step;
+    if (['scanning', 'connecting', 'connected'].includes(previousStep)) {
+      await appBridge.call('ble.scan', { on: false }).catch(() => {});
+      if (['connecting', 'connected'].includes(previousStep)) {
+        await appBridge.call('ble.offline.disconnect').catch(() => {});
+      }
+    }
+    state.pairing = { step: 'reading-label', boards: [], board: null, target: null, status: null, problem: null };
+    draw();
+    try {
+      const { thing } = await appBridge.call('camera.scan');
+      const match = /^cranium-([0-9a-f]{16})$/.exec(thing ?? '');
+      if (!match) throw new Error('This QR code is not a Cranium board label.');
+      const target = { ...(await api.pairingTarget(match[1])), socId: match[1] };
+      if (!target.bluetoothName) {
+        throw new Error(
+          'Board selected. Hold Button 1 for 5 seconds to open Bluetooth, keep the board online, then scan its label again.'
+        );
+      }
+      state.pairing = { ...state.pairing, step: 'scanning', target, boards: [] };
+      draw();
+      await appBridge.call('ble.scan', { on: true });
+    } catch (error) {
+      state.pairing = { ...state.pairing, step: 'failed', problem: error?.message || 'Bluetooth could not scan.' };
+      draw();
+    }
+  },
+  async connect(board) {
+    if (!appBridge?.has('bleOffline') || typeof board?.id !== 'string' || !state.pairing.target) return;
+    await appBridge.call('ble.scan', { on: false }).catch(() => {});
+    state.pairing = { ...state.pairing, step: 'connecting', board, problem: null };
+    draw();
+    try {
+      const result = await appBridge.call('ble.offline.connect', { id: board.id });
+      const status = pairingStatus(result?.payload);
+      if (!status) throw new Error('The board sent a status this app cannot read.');
+      if (!/^[0-9a-f]{16}$/.test(result?.boardId ?? '')) {
+        throw new Error('This board needs firmware 1.20.1 or later before it can be linked to your account.');
+      }
+      if (result.boardId !== state.pairing.target.socId) {
+        throw new Error('The board answering over Bluetooth does not match the QR label.');
+      }
+      const accountBoard = await api.verifyPairing(result.boardId);
+      state.pairing = {
+        ...state.pairing,
+        step: 'connected',
+        board: { ...board, name: result.name || board.name },
+        accountBoard,
+        status,
+      };
+    } catch (error) {
+      await appBridge.call('ble.offline.disconnect').catch(() => {});
+      state.pairing = {
+        ...state.pairing,
+        step: 'failed',
+        problem: error?.message || 'The board could not be connected.',
+      };
+    }
+    draw();
+  },
+  async close() {
+    const wasConnected = ['connecting', 'connected'].includes(state.pairing.step);
+    state.pairing = {
+      step: 'start',
+      boards: [],
+      board: null,
+      target: null,
+      accountBoard: null,
+      status: null,
+      problem: null,
+    };
+    if (appBridge?.has('bleOffline')) {
+      await appBridge.call('ble.scan', { on: false }).catch(() => {});
+      if (wasConnected) await appBridge.call('ble.offline.disconnect').catch(() => {});
+    }
+  },
+  async disconnect() {
+    await appBridge?.call('ble.offline.disconnect').catch(() => {});
+    state.pairing = {
+      step: 'start',
+      boards: [],
+      board: null,
+      target: null,
+      accountBoard: null,
+      status: null,
+      problem: null,
+    };
+    draw();
+  },
+};
+
 // The phone app's own controls on the Account page: the biometric of this sign-in, and the app's settings.
 const appActions = {
   appSettings: () => appBridge?.call('app.settings').catch(() => toast('The app could not show its settings.')),
@@ -1448,6 +1575,42 @@ async function fromApp() {
   };
   appBridge.on('auth.locked', () => window.location.reload());
   appBridge.on('app.bundleReady', () => toast('The app has new pages from Cranium. They show the next time it opens.'));
+  if (appBridge.has('bleOffline')) {
+    appBridge.on('ble.boards', ({ boards }) => {
+      if (state.pairing.step !== 'scanning') return;
+      const wanted = state.pairing.target?.bluetoothName;
+      const candidates = (Array.isArray(boards) ? boards : []).filter(
+        (board) => typeof board?.id === 'string' && board?.name === wanted
+      );
+      if (candidates.length > 0) {
+        state.pairing = { ...state.pairing, boards: candidates };
+        draw();
+        pairingActions.connect(candidates[0]);
+        return;
+      }
+      state.pairing = {
+        ...state.pairing,
+        boards: [],
+      };
+      draw();
+    });
+    appBridge.on('ble.offline.status', ({ payload }) => {
+      if (state.pairing.step !== 'connected') return;
+      const status = pairingStatus(payload);
+      if (!status) return;
+      state.pairing = { ...state.pairing, status };
+      draw();
+    });
+    appBridge.on('ble.offline.link', ({ error }) => {
+      if (!['connecting', 'connected'].includes(state.pairing.step)) return;
+      state.pairing = {
+        ...state.pairing,
+        step: 'failed',
+        problem: error || 'The board closed its Bluetooth window. Hold Button 1 for 5 seconds to reopen it.',
+      };
+      draw();
+    });
+  }
   return true;
 }
 

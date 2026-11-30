@@ -364,7 +364,8 @@ class ShellBle(
         }
         return buildJsonObject {
             put("name", found.name ?: found.address)
-            put("payload", ShellChecks.base64(first))
+            put("payload", ShellChecks.base64(first.payload))
+            first.boardId?.let { put("boardId", it) }
         }
     }
 

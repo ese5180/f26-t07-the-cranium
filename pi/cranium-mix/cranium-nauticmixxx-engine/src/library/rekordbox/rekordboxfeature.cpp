@@ -25,6 +25,7 @@
 #include "track/track.h"
 #include "moc_rekordboxfeature.cpp"
 #include "util/sandbox.h"
+#include "util/craniumfuture.h"
 #include "widget/wlibrary.h"
 
 namespace {
@@ -443,7 +444,8 @@ void RekordboxFeature::saveList(const QString& root, const QString& name, const 
     ++m_pendingRatingWrites; m_discoveryOverlappedWrite |= m_discoveryPending;
     auto* watcher = new QFutureWatcher<QString>(this);
     connect(watcher, &QFutureWatcher<QString>::finished, this, [this, watcher, root, session, finished, history, name] {
-        const auto error = watcher->result(); watcher->deleteLater(); --m_pendingRatingWrites;
+        watcher->deleteLater(); --m_pendingRatingWrites;
+        const auto error = cranium::finishedFutureError(watcher->future(), QStringLiteral("Save playlist/history"));
         if (error.isEmpty() && m_sessions.value(root) == session) m_devices[root] = session->deviceSnapshot();
         if(error.isEmpty() && !history && m_sessions.value(root)==session) {
             auto* tree=m_pSidebarModel->getRootItem();
@@ -470,7 +472,8 @@ void RekordboxFeature::savePerformance(const QString& root, TrackPointer track, 
     ++m_pendingRatingWrites; m_discoveryOverlappedWrite |= m_discoveryPending;
     auto* watcher = new QFutureWatcher<QString>(this);
     connect(watcher, &QFutureWatcher<QString>::finished, this, [this, watcher, finished] {
-        const auto error = watcher->result(); watcher->deleteLater(); --m_pendingRatingWrites;
+        watcher->deleteLater(); --m_pendingRatingWrites;
+        const auto error = cranium::finishedFutureError(watcher->future(), QStringLiteral("Save performance"));
         finished(error);
         if (m_pendingRatingWrites == 0 && std::exchange(m_refreshRequested, false)) startDiscovery();
     });
@@ -485,7 +488,8 @@ void RekordboxFeature::writeRating(const QString& root,quint32 id,int rating,
     m_discoveryOverlappedWrite|=m_discoveryPending;
     auto* watcher=new QFutureWatcher<QString>(this);
     connect(watcher,&QFutureWatcher<QString>::finished,this,[this,watcher,root,id,rating,finished,session]{
-        const auto error=watcher->result();watcher->deleteLater();
+        watcher->deleteLater();
+        const auto error=cranium::finishedFutureError(watcher->future(),QStringLiteral("Save rating"));
         if(error.isEmpty() && m_sessions.value(root)==session && session->state()==mixxx::rekordbox::UsbSessionState::Ready) {
             m_devices[root]=session->deviceSnapshot();
             if(root==m_selectedRoot) m_runtimeTrackModel.refreshRating(id,rating);

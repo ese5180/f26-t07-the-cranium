@@ -52,6 +52,19 @@ PortMidiController::~PortMidiController() {
     }
 }
 
+QVariantMap PortMidiController::inputHealth() const {
+    return {{"input_events", QVariant::fromValue(m_inputEvents)},
+            {"input_messages", QVariant::fromValue(m_channelMessages)},
+            {"read_calls", QVariant::fromValue(m_readCalls)},
+            {"read_errors", QVariant::fromValue(m_readErrors)},
+            {"open_attempts", m_openAttempts},
+            {"open_age_ms", m_inputClock.isValid() ? m_inputClock.elapsed() : qint64(0)},
+            {"last_input_error", m_lastInputError},
+            {"last_input_status", m_lastInputStatus},
+            {"last_input_control", m_lastInputControl},
+            {"last_input_value", m_lastInputValue}};
+}
+
 int PortMidiController::open() {
     if (isOpen()) {
         qCWarning(m_logBase) << "PortMIDI device" << getName() << "already open";
@@ -64,6 +77,11 @@ int PortMidiController::open() {
 
     m_bInSysex = false;
     m_cReceiveMsg_index = 0;
+    ++m_openAttempts;
+    m_inputClock.start();
+    m_readCalls = m_inputEvents = m_channelMessages = m_readErrors = 0;
+    m_lastInputError.clear();
+    m_lastInputStatus = m_lastInputControl = m_lastInputValue = -1;
 
     if (m_pInputDevice && isInputDevice()) {
         qCInfo(m_logBase) << "PortMidiController: Opening"
@@ -89,8 +107,13 @@ int PortMidiController::open() {
         }
     }
     startEngine();
-    applyMapping();
+    // Initial LED/state output handlers must see an open transport. A failed
+    // script initialization is not a working connection: close it for retry.
     setOpen(true);
+    if (!applyMapping()) {
+        close();
+        return -3;
+    }
     return 0;
 }
 
@@ -131,13 +154,27 @@ bool PortMidiController::poll() {
         return false;
     }
 
+    ++m_readCalls;
     int numEvents = m_pInputDevice->read(m_midiBuffer, MIXXX_PORTMIDI_BUFFER_LEN);
 
     //qDebug() << "PortMidiController::poll()" << numEvents;
 
     if (numEvents < 0) {
+        ++m_readErrors;
+        m_lastInputError = QString::fromUtf8(Pm_GetErrorText((PmError)numEvents));
         qCWarning(m_logInput) << "PortMidi error:" << Pm_GetErrorText((PmError)numEvents);
+        // A stale boot-time stream may open successfully but fail every read.
+        // Stop its scripts/output and let the manager recover it. A buffer
+        // overflow is transient and does not require reopening the device.
+        if (numEvents != pmBufferOverflow) close();
         return false;
+    }
+
+    if (numEvents > 0) {
+        if (m_inputEvents == 0 && getName().contains("DDJ-FLX4", Qt::CaseInsensitive))
+            qCInfo(m_logBase) << "CRANIUM FLX4 first input received after"
+                             << m_inputClock.elapsed() << "ms; polls:" << m_readCalls;
+        m_inputEvents += numEvents;
     }
 
     for (int i = 0; i < numEvents; i++) {
@@ -160,6 +197,15 @@ bool PortMidiController::poll() {
                 //unsigned char channel = status & 0x0F;
                 unsigned char note = Pm_MessageData1(m_midiBuffer[i].message);
                 unsigned char velocity = Pm_MessageData2(m_midiBuffer[i].message);
+                if (status >= 0x80 && status <= 0xef) {
+                    ++m_channelMessages;
+                    m_lastInputStatus = status;
+                    m_lastInputControl = note;
+                    m_lastInputValue = velocity;
+                    if (m_channelMessages <= 8 && getName().contains("DDJ-FLX4", Qt::CaseInsensitive))
+                        qCInfo(m_logBase) << "CRANIUM FLX4 input packet:"
+                                         << Qt::hex << int(status) << int(note) << int(velocity);
+                }
                 receivedShortMessage(status, note, velocity, timestamp);
             }
         }

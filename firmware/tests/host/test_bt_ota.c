@@ -1257,6 +1257,33 @@ static void test_a_failed_attempt_and_a_closed_window_take_the_passkey_out(void)
 	CHECK(strcmp(fake.last_shadow, "{\"btpair\":null}") == 0);
 }
 
+static void test_an_offline_close_then_reopen_clears_and_refreshes_the_pairing_report(void)
+{
+	fresh_board();
+	fake.cloud_up = true;
+	open_by_hand();
+	bt_ota_on_tick();
+	CHECK(pairing_reported);
+	CHECK(strstr(fake.last_shadow, "\"window\":true") != NULL);
+	int initial_reports = fake.shadow_reports;
+
+	/* The old window closes while offline, then another window opens before the cloud returns. */
+	fake.cloud_up = false;
+	CHECK(bt_ota_on_button(APP_BUTTON_2, false, true));
+	CHECK(pairing_reported);
+	open_by_hand();
+	CHECK(pairing_reported);
+	CHECK(name[0] == '\0');
+
+	/* Clear the old marker first, then publish a fresh name for the active window. */
+	fake.cloud_up = true;
+	bt_ota_on_tick();
+	CHECK(pairing_reported);
+	CHECK(name[0] != '\0');
+	CHECK(fake.shadow_reports >= initial_reports + 2);
+	CHECK(strstr(fake.last_shadow, "\"window\":true") != NULL);
+}
+
 static void test_an_offline_board_keeps_the_passkey_on_its_console(void)
 {
 	fresh_board();
@@ -2745,7 +2772,6 @@ static void test_after_the_restart_the_status_is_advertised_for_two_minutes(void
 	fake.cloud_up = true;
 	bt_ota_on_tick();
 	CHECK(fake.enables == 1);
-	fake.cloud_up = false;
 	fake.uptime_ms = 100000;
 	CHECK(atomic_get(&gate) == GATE_STATUS);
 	CHECK(strstr(fake.console, "status advertised for 120 s") != NULL);
@@ -2755,7 +2781,10 @@ static void test_after_the_restart_the_status_is_advertised_for_two_minutes(void
 	bt_ota_on_tick();
 	CHECK(fake.advertising);
 	CHECK(memcmp(fake.adv_uuid, status_uuid, 16) == 0);
+	CHECK(!pairing_reported);
+	CHECK(strstr(fake.last_shadow, "btpair") == NULL);
 	CHECK(strstr(fake.console, "advertising as Cranium-ABAB") != NULL);
+	fake.cloud_up = false;
 
 	/* A phone connects and reads, with no pairing asked for. */
 	phone_connects();
@@ -3006,6 +3035,7 @@ static void run_bt_ota_tests(void)
 	test_a_refused_security_level_and_a_lost_link_are_explained();
 	test_an_online_board_puts_the_passkey_in_its_shadow_and_takes_it_out();
 	test_a_failed_attempt_and_a_closed_window_take_the_passkey_out();
+	test_an_offline_close_then_reopen_clears_and_refreshes_the_pairing_report();
 	test_an_offline_board_keeps_the_passkey_on_its_console();
 	test_a_full_queue_only_makes_it_wait_for_the_tick();
 	test_the_bluetooth_threads_do_not_print();

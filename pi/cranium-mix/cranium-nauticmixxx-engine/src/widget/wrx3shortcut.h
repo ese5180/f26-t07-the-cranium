@@ -35,6 +35,7 @@
 #include "widget/rx3mysettings.h"
 #include "widget/rx3mysettingswriter.h"
 #include <QFutureWatcher>
+#include "util/craniumfuture.h"
 #include <QtConcurrentRun>
 
 class Rx3CurveButton : public QPushButton {
@@ -96,6 +97,14 @@ class WRx3Shortcut : public QFrame {
   public:
     WRx3Shortcut(UserSettingsPointer config,EffectsManager* effects,QWidget* parent)
             : QFrame(parent),m_config(std::move(config)),m_effects(effects) {
+        // Preserve live deck toggles when rebuilding this skin's settings UI.
+        QList<QPair<ConfigKey, double>> liveCranium;
+        if (parent->findChild<QWidget*>("CraniumTouchNavigation")) {
+            for (int deck=1;deck<=2;++deck) for (const auto& key : {"quantize", "keylock"}) {
+                const ConfigKey control(QString("[Channel%1]").arg(deck), key);
+                if (ControlObject::exists(control)) liveCranium.append({control,ControlObject::get(control)});
+            }
+        }
         setObjectName("RX3Shortcut");setAttribute(Qt::WA_StyledBackground);
         setStyleSheet("#RX3Shortcut {background:#000000;color:#fff;} "
                 "#RX3Shortcut QLabel {color:#fff;background:transparent;font-family:Arial;font-size:14px;} "
@@ -140,8 +149,14 @@ class WRx3Shortcut : public QFrame {
             const auto group=QString("[Channel%1]").arg(deck);
             add(row,QString("DECK %1 MASTER TEMPO").arg(deck),QString("master_tempo%1").arg(deck),
                     {"ON","OFF"},{1,0},ControlObject::get(ConfigKey(group,"keylock")));
+            // Retire legacy 16/25% saved choices rather than leave a range
+            // selected that is no longer offered by either input method.
+            const ConfigKey rangeSetting("[RX3Settings]",QString("tempo_range%1").arg(deck));
+            const double savedRange=m_config->getValue<double>(rangeSetting,0.06);
+            if (!QList<double>{0.06,0.10,1.0}.contains(savedRange))
+                m_config->setValue(rangeSetting,0.06);
             add(row,QString("DECK %1 TEMPO RANGE").arg(deck),QString("tempo_range%1").arg(deck),
-                    {"6%","10%","16%","WIDE"},{0.06,0.10,0.16,1},0.06);
+                    {"6%","10%","WIDE"},{0.06,0.10,1},0.06);
         }
         section(left,"VINYL SPEED ADJUST (TOUCH)");
         auto* vinyl=new QHBoxLayout;left->addLayout(vinyl);
@@ -250,6 +265,7 @@ class WRx3Shortcut : public QFrame {
             const auto key=ConfigKey("[RX3Settings]",QString("quantize%1").arg(deck));
             if(m_config->exists(key)) ControlObject::set(ConfigKey(group,"quantize"),m_config->getValue<double>(key));
         }
+        for (const auto& value : liveCranium) ControlObject::set(value.first,value.second);
         hide();
     }
     void setVisibleControl(bool visible) {
@@ -436,7 +452,8 @@ class WRx3Shortcut : public QFrame {
         m_savingSettings=true;
         auto* watcher=new QFutureWatcher<QString>(this);
         connect(watcher,&QFutureWatcher<QString>::finished,this,[this,watcher] {
-            m_savingSettings=false;status(watcher->result());watcher->deleteLater();refresh();
+            m_savingSettings=false;watcher->deleteLater();
+            status(cranium::finishedFutureError(watcher->future(),QStringLiteral("Save settings")));refresh();
         });
         watcher->setFuture(QtConcurrent::run([root,values] {return rx3::saveUsbMySettings(root,values);}));
         refresh();return status("Saving MY SETTINGS to USB…");

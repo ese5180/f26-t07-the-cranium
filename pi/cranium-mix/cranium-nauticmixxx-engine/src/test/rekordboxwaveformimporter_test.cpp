@@ -14,6 +14,12 @@
 #include <QDataStream>
 #include <QElapsedTimer>
 #include <QtEndian>
+#include <QFutureWatcher>
+#include <QPromise>
+#include <QSignalSpy>
+#include <QtConcurrentRun>
+#include <stdexcept>
+#include "util/craniumfuture.h"
 #include "sources/soundsourceproxy.h"
 #include "track/track.h"
 #include "library/rekordbox/rekordboxanlzreader.h"
@@ -457,3 +463,55 @@ TEST(RekordboxWaveformImporterTest, OptionalRealPhrasesReadOnly) {
 
 } // namespace
 } // namespace mixxx::rekordbox
+
+TEST(CraniumBackgroundTaskTest, WorkerExceptionStaysInsideFinishedCallback) {
+    QFutureWatcher<QString> watcher;
+    QString error;
+    bool callbackFinished = false;
+    QSignalSpy finished(&watcher, &QFutureWatcher<QString>::finished);
+    QObject::connect(&watcher, &QFutureWatcher<QString>::finished, &watcher, [&] {
+        const auto result = cranium::finishedFutureResult(watcher.future(), "Preview fixture", &error);
+        EXPECT_FALSE(result.has_value());
+        callbackFinished = true;
+    });
+    watcher.setFuture(QtConcurrent::run([]() -> QString {
+        throw std::runtime_error("Fixture read failed");
+    }));
+    if (finished.isEmpty()) { ASSERT_TRUE(finished.wait(3000)); }
+    EXPECT_TRUE(callbackFinished);
+    EXPECT_TRUE(error.contains("Fixture read failed"));
+}
+
+TEST(CraniumBackgroundTaskTest, UnknownWorkerExceptionReturnsAnError) {
+    QFutureWatcher<QString> watcher;
+    QSignalSpy finished(&watcher, &QFutureWatcher<QString>::finished);
+    watcher.setFuture(QtConcurrent::run([]() -> QString { throw 42; }));
+    if (finished.isEmpty()) { ASSERT_TRUE(finished.wait(3000)); }
+    EXPECT_TRUE(cranium::finishedFutureError(watcher.future(), "History fixture")
+                        .contains("Unknown worker exception"));
+}
+
+TEST(CraniumBackgroundTaskTest, EmptySuccessfulErrorStringRemainsSuccess) {
+    QPromise<QString> promise;
+    promise.start();
+    promise.addResult(QString());
+    promise.finish();
+    QString error;
+    const auto result = cranium::finishedFutureResult(promise.future(), "Save fixture", &error);
+    ASSERT_TRUE(result.has_value());
+    EXPECT_TRUE(result->isEmpty());
+    EXPECT_TRUE(error.isEmpty());
+}
+
+TEST(CraniumBackgroundTaskTest, CancelledOrUnfinishedJobNeverReadsMissingResult) {
+    QPromise<QString> promise;
+    promise.start();
+    auto future = promise.future();
+    QString error;
+    EXPECT_FALSE(cranium::finishedFutureResult(future, "Pending fixture", &error));
+    EXPECT_TRUE(error.contains("not ready"));
+    future.cancel();
+    promise.finish();
+    EXPECT_FALSE(cranium::finishedFutureResult(future, "Cancelled fixture", &error));
+    EXPECT_TRUE(error.contains("cancelled"));
+}

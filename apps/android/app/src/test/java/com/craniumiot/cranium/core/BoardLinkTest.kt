@@ -5,7 +5,7 @@ import com.craniumiot.cranium.core.BoardLink.Result
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** Scan board's check of a board's QR code (BoardLink): only a board's page on this console is opened. */
+/** Scan board extracts a board ID from secure labels; the app does not open the encoded URL. */
 class BoardLinkTest {
     private val console = "https://console.example.test"
     private val thing = "cranium-fe5b26c0c5b1dcd7"
@@ -27,15 +27,22 @@ class BoardLinkTest {
     }
 
     @Test
-    fun `another origin is refused`() {
+    fun `secure labels from a console alias still select the board`() {
         for (text in listOf(
-            "https://evil.example.test/#/devices/$thing",
+            "https://boards.example.test/#/devices/$thing",
             "https://console.example.test.evil.test/#/devices/$thing",
             "https://console.example.test:8443/#/devices/$thing",
+        )) {
+            assertEquals(text, Result.Board(thing), BoardLink.thing(text, console))
+        }
+    }
+
+    @Test
+    fun `insecure or credential bearing links are refused`() {
+        for (text in listOf(
             "http://console.example.test/#/devices/$thing",
             "https://user:pw@console.example.test/#/devices/$thing",
             "https://user@console.example.test/#/devices/$thing",
-            "https://appassets.androidplatform.net/admin#/devices/$thing",
         )) {
             assertEquals(text, Result.Refused(Refusal.OTHER_CONSOLE), BoardLink.thing(text, console))
         }
@@ -45,6 +52,7 @@ class BoardLinkTest {
     fun `a path, query or fragment that is not a board's page is refused`() {
         for (text in listOf(
             "https://console.example.test/admin#/devices/$thing",
+            "https://appassets.androidplatform.net/admin#/devices/$thing",
             "https://console.example.test/?next=x#/devices/$thing",
             "https://console.example.test/#/devices/$thing/more",
             "https://console.example.test/#/devices/",
@@ -71,6 +79,6 @@ class BoardLinkTest {
         for (other in listOf("http://console.example.test", "https://console.example.test/admin", "https://u@console.example.test")) {
             assertEquals(other, Result.Refused(Refusal.NOT_A_LINK), BoardLink.thing("$other/#/devices/b1", other))
         }
-        assertEquals("That code is for another console, so the app did not open it.", Refusal.OTHER_CONSOLE.message)
+        assertEquals("That code must use HTTPS and cannot contain sign-in details.", Refusal.OTHER_CONSOLE.message)
     }
 }

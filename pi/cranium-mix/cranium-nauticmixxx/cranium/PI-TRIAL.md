@@ -81,6 +81,42 @@ it unless the package staging/install workflow is run.
 
 ## DDJ-FLX4 and audio setup
 
+The FLX4 channel LEDs now use the complete green/orange/red ladder. Normal
+full-scale source peaks show upper orange, with red warning at +6 dB above
+that operating reference. This corrects the previous early warning without
+lowering playback volume or changing the output limiter. It does not increase
+the physical output ceiling. Raw peak diagnostics remain unchanged, and no
+touchscreen meters are added. See `docs/DECK-METER.md` in the source.
+
+The default CFX/filter knobs now stop at 80 Hz low-pass (full left) and 8 kHz
+high-pass (full right), retaining useful sub-bass/treble rather than sweeping
+to the edges of hearing. Center remains unchanged. This is the same gradual
+12 dB/octave biquad DSP with a tuned range; the separate Beat FX filter keeps
+its full range. The RX3 FILTER preset is refreshed with a backup. Audibility
+at either extreme still depends on the track and speakers. See
+`docs/COLOR-FILTER.md` in the source for the research and validation.
+
+MASTER LEVEL now controls the selected master output from silence at minimum
+to unity gain (0 dB) at maximum, with smooth changes. The Pi jack and external
+DACs use software volume; FLX4 RCA channels 1–2 retain their hardware volume
+without doubling the attenuation. Headphone cue and recording levels remain
+independent. The installer updates the existing FLX4 preset with a backup and
+keeps your selected audio device. See `docs/MASTER-LEVEL.md` in the source.
+
+This build adds boot-only FLX4 USB recovery before graphical login. If the
+controller is missing, the Pi 4 USB ports may power off together for one second
+before music drives are mounted. Mounted USB storage, an active user session
+or a running DJ app blocks that recovery. It does not restart the Pi on normal
+boots or change your selected audio output. The one automatic reboot mentioned
+above is only for installing an update. Physical cold-boot input still needs
+testing; the outcome is recorded in `CNUPDATE/usb-startup.json`.
+
+Controller Setup now reports whether input was actually received, separately
+from a MIDI stream being open. Press a controller button to confirm input.
+CHECK CONNECTION performs a fresh MIDI scan when no MIDI controller is open;
+it never cycles USB power during use. See `docs/FLX4-BOOT-USB.md` in the source
+checkout for guard conditions, recovery override and validation limits.
+
 Tap MENU → CONTROLLER SETUP. The embedded page distinguishes USB hardware
 visibility from MIDI detection and mapping activation. Detected FLX4 MIDI ports
 use the Cranium mapping automatically. Enable/disable controls stay in the same
@@ -133,3 +169,32 @@ a track plays. Check Connection ends with a result after a short check.
 
 SEARCH switches completely away from MENU to its track results and keyboard.
 Native waveform and page backing is black during performance/browser changes.
+
+
+## Session played-track tags
+
+After a main deck plays with its channel volume above zero, its browser track
+stays green for this application session. There is no one-minute wait for the
+color tag. Loading, previewing, or playing with the channel fader shut does not
+leave a retained tag. Current playback keeps the existing bright green color.
+
+MENU → BROWSER has PLAYED TRACK COLOR (ON/OFF) and RESET PLAYED TAGS. OFF hides
+retained coloring while tracking continues. Reset clears tags without deleting
+listening history and waits for a fresh play/fader opening before re-tagging a
+passage already on air. Restarting clears the tags automatically; the ON/OFF
+preference is saved. See docs/PLAYED-TRACK-TAGS.md in the root checkout.
+
+
+## Harmonic key browsing
+
+BROWSE → KEY highlights the reference deck's key and compatible keys in green.
+The header names the reference deck/key. Touch a key, then choose exact, relative,
+neighboring or all-related keys (1 / 2 / 4 / 6 keys); the resulting list contains
+all tracks in that range, without a BPM restriction. The right-hand range
+preview is also directly touchable. Key results show KEY in the former GENRE
+column, with compatible key cells green independently of played-title tags.
+
+The FLX4 encoder/press and BACK work through the same hierarchy. Re-tapping the
+KEY category opens the key list with touch. A master change updates highlights
+without moving selection or replacing your open result list. See
+docs/KEY-BROWSING.md in the root checkout for reference selection and validation.

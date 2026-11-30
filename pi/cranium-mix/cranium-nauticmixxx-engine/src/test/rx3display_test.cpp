@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 #include <QCoreApplication>
+#include <QSemaphore>
 #include <QtTest>
 #include <QLabel>
 #include <QPointer>
@@ -691,6 +692,139 @@ TEST(Rx3BrowserPlayback, BothDecksAreTrackedAndSameTrackIsNotCountedTwice) {
     EXPECT_FALSE(ledger.isPlaying("usb-one/track-1"));
     EXPECT_TRUE(ledger.wasPlayed("usb-one/track-1"));
 }
+TEST(Rx3BrowserPlayback, SessionTagsAreImmediateAndSurvivePauseReplacementAndEmptyDecks) {
+    rx3::BrowserPlayedTags tags;
+    tags.observe({{"deck1", "usb-a/track-1", true, 0.001}});
+    EXPECT_TRUE(tags.contains("usb-a/track-1"));
+    tags.observe({{"deck1", "usb-a/track-1", false, 1}});
+    tags.observe({{"deck1", "usb-a/track-2", false, 1}});
+    tags.observe({});
+    EXPECT_TRUE(tags.contains("usb-a/track-1"));
+    EXPECT_FALSE(tags.contains("usb-a/track-2"));
+    EXPECT_EQ(1, tags.count());
+}
+TEST(Rx3BrowserPlayback, SessionTagsRequirePlayAndStrictlyPositiveFiniteChannelFader) {
+    rx3::BrowserPlayedTags tags;
+    for (double volume : {0.0, -0.1, util_double_nan(), std::numeric_limits<double>::infinity()}) {
+        tags.observe({{"deck1", "track-a", true, volume}});
+        EXPECT_FALSE(tags.contains("track-a"));
+    }
+    tags.observe({{"deck1", "track-a", false, 1}});
+    EXPECT_FALSE(tags.contains("track-a"));
+    tags.observe({{"deck1", "track-a", true, 0}});
+    tags.observe({{"deck1", "track-a", true, 0.01}});
+    EXPECT_TRUE(tags.contains("track-a"));
+}
+TEST(Rx3BrowserPlayback, SessionTagResetHoldsOnAirPassageUntilNextPlayOrFaderOpening) {
+    rx3::BrowserPlayedTags tags;
+    tags.observe({{"deck1", "a", true, 1}, {"deck2", "b", true, 1}});
+    tags.reset();
+    for (int i = 0; i < 20; ++i) tags.observe({{"deck1", "a", true, 1}, {"deck2", "b", true, 1}});
+    EXPECT_EQ(0, tags.count());
+    tags.observe({{"deck1", "a", false, 1}, {"deck2", "b", true, 0}});
+    tags.observe({{"deck1", "a", true, 1}, {"deck2", "b", true, 0.01}});
+    EXPECT_TRUE(tags.contains("a")); EXPECT_TRUE(tags.contains("b"));
+}
+TEST(Rx3BrowserPlayback, ResetAllowsANewDeckOrTrackAndNeverLeaksAcrossSessions) {
+    rx3::BrowserPlayedTags tags;
+    tags.observe({{"deck1", "a", true, 1}}); tags.reset();
+    tags.observe({{"deck1", "a", true, 1}, {"deck2", "a", true, 1}});
+    EXPECT_TRUE(tags.contains("a")); EXPECT_EQ(1, tags.count());
+    tags.reset(); tags.observe({{"deck1", "b", true, 1}});
+    EXPECT_TRUE(tags.contains("b")); EXPECT_FALSE(tags.contains("a"));
+    rx3::BrowserPlayedTags nextSession;
+    EXPECT_EQ(0, nextSession.count());
+}
+
+class Rx3PlayedTagTest : public MixxxTest {
+  protected:
+    void SetUp() override { PlayerInfo::create(); }
+    void TearDown() override { PlayerInfo::destroy(); }
+};
+TEST_F(Rx3PlayedTagTest, RealPlayAndFaderEventsTagBetweenPollingTicksWithoutChangingHistory) {
+    ControlObject play(ConfigKey("[Channel1]", "play"));
+    ControlObject volume(ConfigKey("[Channel1]", "volume"));
+    ControlObject preview(ConfigKey("[Channel1]", "cue_preview"));
+    rx3::BrowserPlaybackState state(nullptr, config());
+    const auto track = Track::newTemporary("/tmp/played-tags-a.wav");
+    const QUrl url(rx3::BrowserPlaybackState::identity(track));
+    PlayerInfo::instance().setTrackInfo("[Channel1]", track);
+    volume.set(1); preview.set(1); play.set(1);
+    EXPECT_FALSE(state.wasPlayed(url)); // Cue audition isn't a performance play.
+    preview.set(0); volume.set(0); state.resetPlayedTags();
+    EXPECT_FALSE(state.wasPlayed(url));
+    volume.set(0.001); play.set(0); // No timer/event-loop wait: even a short play counts.
+    EXPECT_TRUE(state.wasPlayed(url));
+    EXPECT_TRUE(state.playedTracks().isEmpty()); // 60-second history remains separate.
+    PlayerInfo::instance().setTrackInfo("[Channel1]", {});
+    EXPECT_TRUE(state.wasPlayed(url)); EXPECT_FALSE(state.isPlaying(url));
+    state.resetPlayedTags(); EXPECT_FALSE(state.wasPlayed(url));
+}
+TEST_F(Rx3PlayedTagTest, DisplayToggleKeepsSessionTagsButOnlyPreferenceSurvivesRestart) {
+    ControlObject play(ConfigKey("[Channel1]", "play"));
+    ControlObject volume(ConfigKey("[Channel1]", "volume"));
+    ControlObject preview(ConfigKey("[Channel1]", "cue_preview"));
+    const auto track = Track::newTemporary("/tmp/played-tags-b.wav");
+    const QUrl url(rx3::BrowserPlaybackState::identity(track));
+    {
+        rx3::BrowserPlaybackState state(nullptr, config());
+        EXPECT_TRUE(state.playedColorEnabled());
+        PlayerInfo::instance().setTrackInfo("[Channel1]", track);
+        state.setPlayedColorEnabled(false); volume.set(1); play.set(1); play.set(0);
+        EXPECT_EQ(1, state.playedTagCount()); EXPECT_FALSE(state.wasPlayed(url));
+        state.setPlayedColorEnabled(true); EXPECT_TRUE(state.wasPlayed(url));
+        state.setPlayedColorEnabled(false);
+    }
+    saveAndReloadConfig();
+    rx3::BrowserPlaybackState nextSession(nullptr, config());
+    EXPECT_FALSE(nextSession.playedColorEnabled());
+    nextSession.setPlayedColorEnabled(true); EXPECT_FALSE(nextSession.wasPlayed(url));
+    EXPECT_EQ(0, nextSession.playedTagCount());
+}
+TEST_F(Rx3PlayedTagTest, PreviewPlayersAreExcludedAndIndependentDecksKeepIndependentTags) {
+    ControlObject play1(ConfigKey("[Channel1]", "play"));
+    ControlObject volume1(ConfigKey("[Channel1]", "volume"));
+    ControlObject cue1(ConfigKey("[Channel1]", "cue_preview"));
+    ControlObject play2(ConfigKey("[Channel2]", "play"));
+    ControlObject volume2(ConfigKey("[Channel2]", "volume"));
+    ControlObject cue2(ConfigKey("[Channel2]", "cue_preview"));
+    ControlObject previewPlay(ConfigKey("[PreviewDeck1]", "play"));
+    const auto a = Track::newTemporary("/tmp/played-tags-a.wav");
+    const auto b = Track::newTemporary("/tmp/played-tags-b.wav");
+    const auto preview = Track::newTemporary("/tmp/played-tags-preview.wav");
+    rx3::BrowserPlaybackState state(nullptr);
+    PlayerInfo::instance().setTrackInfo("[Channel1]", a);
+    PlayerInfo::instance().setTrackInfo("[Channel2]", b);
+    PlayerInfo::instance().setTrackInfo("[PreviewDeck1]", preview);
+    previewPlay.set(1); volume1.set(1); play1.set(1); play2.set(1);
+    EXPECT_TRUE(state.wasPlayed(QUrl(rx3::BrowserPlaybackState::identity(a))));
+    EXPECT_FALSE(state.wasPlayed(QUrl(rx3::BrowserPlaybackState::identity(b))));
+    EXPECT_FALSE(state.wasPlayed(QUrl(rx3::BrowserPlaybackState::identity(preview))));
+    volume2.set(0.1); EXPECT_EQ(2, state.playedTagCount());
+    state.resetPlayedTags(); QTest::qWait(220); EXPECT_EQ(0, state.playedTagCount());
+    play1.set(0); play1.set(1); EXPECT_EQ(1, state.playedTagCount());
+}
+TEST_F(Rx3PlayedTagTest, RekordboxIdentityMatchesViewsAndDoesNotCollideAcrossUsbSources) {
+    const auto usb1 = std::make_shared<mixxx::rekordbox::SessionState>();
+    const auto usb2 = std::make_shared<mixxx::rekordbox::SessionState>();
+    const auto a = Track::newTemporary(mixxx::FileAccess(mixxx::FileInfo("/media/one/song.wav")),
+            mixxx::TrackUsePolicy::rekordboxUsbPolicy(), mixxx::SourceBinding::rekordboxUsb(7, usb1));
+    const auto same = Track::newTemporary(mixxx::FileAccess(mixxx::FileInfo("/media/one/song.wav")),
+            mixxx::TrackUsePolicy::rekordboxUsbPolicy(), mixxx::SourceBinding::rekordboxUsb(7, usb1));
+    const auto other = Track::newTemporary(mixxx::FileAccess(mixxx::FileInfo("/media/two/song.wav")),
+            mixxx::TrackUsePolicy::rekordboxUsbPolicy(), mixxx::SourceBinding::rekordboxUsb(7, usb2));
+    EXPECT_EQ(rx3::BrowserPlaybackState::identity(a), rx3::BrowserPlaybackState::identity(same));
+    EXPECT_NE(rx3::BrowserPlaybackState::identity(a), rx3::BrowserPlaybackState::identity(other));
+    QUrl viewUrl; viewUrl.setScheme("rekordbox-usb");
+    viewUrl.setHost(usb1->identifier().uuid().toString(QUuid::WithoutBraces));
+    viewUrl.setPath("/track/7");
+    EXPECT_EQ(viewUrl, QUrl(rx3::BrowserPlaybackState::identity(a)));
+    rx3::BrowserPlayedTags tags;
+    tags.observe({{"deck1", viewUrl.toString(), true, 1}});
+    EXPECT_TRUE(tags.contains(rx3::BrowserPlaybackState::identity(same)));
+    EXPECT_FALSE(tags.contains(rx3::BrowserPlaybackState::identity(other)));
+}
+
 TEST(Rx3BrowserPlayback, ColorsAndLosslessMarkerFollowPlaybackState) {
     EXPECT_EQ(QColor("#01FF02"), rx3::browserTrackColor(true,false));
     EXPECT_EQ(QColor("#01FF02"), rx3::browserTrackColor(true,true));
@@ -922,6 +1056,107 @@ TEST(Rx3BrowserNavigation, MatchingRequiresMetadataAndExcludesReference) {
     EXPECT_TRUE(rx3::matchingTrackIds(tracks,"/usb/reference.wav","",120).isEmpty());
     EXPECT_TRUE(rx3::matchingTrackIds(tracks,"/usb/reference.wav","Am",0).isEmpty());
 }
+TEST(Rx3KeyBrowser, DocumentedPioneerRangesHaveOneTwoFourAndSixKeys) {
+    const auto reference=KeyUtils::guessKeyFromText("2A");
+    const QStringList expected{"2A","2A,2B","2A,2B,1A,3A","2A,2B,1A,3A,1B,3B"};
+    for(int level=0;level<4;++level) {
+        QStringList labels;
+        for(auto key:rx3::relatedKeyRange(reference,level)) labels << KeyUtils::keyToString(key,KeyUtils::KeyNotation::Lancelot);
+        EXPECT_EQ(expected[level],labels.join(','));
+    }
+    EXPECT_TRUE(rx3::relatedKeyRange(rx3::kUnknownKey,3).isEmpty());
+    EXPECT_TRUE(rx3::relatedKeyRange(reference,-1).isEmpty());
+    EXPECT_TRUE(rx3::relatedKeyRange(reference,4).isEmpty());
+}
+TEST(Rx3KeyBrowser, AllTwentyFourKeysWrapAndExpandWithoutDuplicateKeys) {
+    const auto anchors=rx3::KeyBrowserIndex::anchors();EXPECT_EQ(24,anchors.size());
+    EXPECT_EQ(24,QSet<rx3::MusicalKey>(anchors.begin(),anchors.end()).size());
+    for(auto key:anchors) {
+        QList<rx3::MusicalKey> previous;
+        for(int level=0;level<4;++level) {
+            const auto keys=rx3::relatedKeyRange(key,level);
+            EXPECT_EQ((QList<int>{1,2,4,6})[level],keys.size());
+            EXPECT_EQ(keys.size(),QSet<rx3::MusicalKey>(keys.begin(),keys.end()).size());
+            for(auto value:previous) EXPECT_TRUE(keys.contains(value));
+            previous=keys;
+        }
+    }
+    EXPECT_TRUE(rx3::relatedKeyRange(KeyUtils::guessKeyFromText("1A"),2).contains(KeyUtils::guessKeyFromText("12A")));
+    EXPECT_TRUE(rx3::relatedKeyRange(KeyUtils::guessKeyFromText("12B"),2).contains(KeyUtils::guessKeyFromText("1B")));
+}
+TEST(Rx3KeyBrowser, DisplayAliasesRoundTripAndAmbiguousSlashKeysStayUnknown) {
+    for(auto key:rx3::KeyBrowserIndex::anchors())
+        for(auto format:{KeyUtils::KeyNotation::Traditional,KeyUtils::KeyNotation::Lancelot})
+            EXPECT_EQ(key,rx3::keyFromBrowserText(KeyUtils::keyToString(key,format)));
+    EXPECT_EQ(KeyUtils::guessKeyFromText("F#"),rx3::keyFromBrowserText("F#/Gb"));
+    EXPECT_EQ(rx3::kUnknownKey,rx3::keyFromBrowserText("Am/C"));
+    EXPECT_EQ(rx3::kUnknownKey,rx3::keyFromBrowserText("Fm/garbage"));
+}
+TEST(Rx3KeyBrowser, MetadataAliasesAreMergedAndNoBpmFilterIsAdded) {
+    QHash<quint32,mixxx::rekordbox::RuntimeTrack> tracks;
+    for(const auto& value:QList<QPair<quint32,QString>>{{9,"G#m"},{2,"Abm"},{7,"1A"},{4,"B"},{5,"nonsense"},{6,""}}) {
+        mixxx::rekordbox::RuntimeTrack track;track.rekordboxId=value.first;track.key=value.second;
+        track.title=QString("Song %1").arg(value.first);track.bpm=value.first*40;tracks.insert(value.first,track);
+    }
+    rx3::KeyBrowserIndex index;index.build(tracks);
+    const auto key=KeyUtils::guessKeyFromText("1A");
+    EXPECT_EQ((QList<quint32>{2,7,9}),index.tracks({key,key}));
+    EXPECT_EQ((QList<quint32>{2,4,7,9}),index.tracks(rx3::relatedKeyRange(key,1)));
+    EXPECT_EQ((QList<quint32>{5,6}),index.unknown());
+    EXPECT_EQ((QStringList{"Song 2","Song 7","Song 9"}),index.previewTitles(index.tracks({key})));
+    tracks.clear();index.build(tracks);
+    EXPECT_TRUE(index.tracks({key,key}).isEmpty());EXPECT_TRUE(index.unknown().isEmpty());
+}
+TEST(Rx3KeyBrowser, PreviewIsBoundedButTrackResultsAreComplete) {
+    QHash<quint32,mixxx::rekordbox::RuntimeTrack> tracks;
+    for(quint32 id=1;id<=500;++id){mixxx::rekordbox::RuntimeTrack track;track.key=id%2?"Fm":"Ab";track.title=QString::number(id);tracks.insert(id,track);}
+    rx3::KeyBrowserIndex index;index.build(tracks);
+    const auto ids=index.tracks(rx3::relatedKeyRange(KeyUtils::guessKeyFromText("Fm"),1));
+    EXPECT_EQ(500,ids.size());EXPECT_EQ(12,index.previewTitles(ids).size());
+    EXPECT_EQ(1u,ids.first());EXPECT_EQ(500u,ids.last());
+}
+TEST(Rx3KeyBrowser, GreenRangesOnlyContainKeysCompatibleWithReference) {
+    const auto key=KeyUtils::guessKeyFromText("Fm");
+    for(int level=0;level<4;++level) EXPECT_TRUE(rx3::keyRangeMatches(rx3::relatedKeyRange(key,level),key));
+    EXPECT_FALSE(rx3::keyRangeMatches({},key));
+    EXPECT_FALSE(rx3::keyRangeMatches({rx3::kUnknownKey},key));
+    EXPECT_FALSE(rx3::keyRangeMatches({key},rx3::kUnknownKey));
+    EXPECT_FALSE(rx3::keyRangeMatches({key,KeyUtils::guessKeyFromText("E")},key));
+    EXPECT_TRUE(rx3::keyRangeMatches({KeyUtils::guessKeyFromText("G#m")},KeyUtils::guessKeyFromText("Abm")));
+}
+TEST(Rx3KeyBrowser, ReferenceFollowsPlayingMasterAndRetainsLoadedReferenceWhilePaused) {
+    const auto a=KeyUtils::guessKeyFromText("Fm"),b=KeyUtils::guessKeyFromText("Am");
+    std::array<rx3::KeyReferenceDeck,2> decks{{{true,true,false,true,a},{true,true,true,false,b}}};
+    EXPECT_EQ((rx3::KeyReference{2,b}),rx3::selectKeyReference(decks,1));
+    decks[1].playing=false;EXPECT_EQ((rx3::KeyReference{1,a}),rx3::selectKeyReference(decks,2));
+    decks[0].playing=false;EXPECT_EQ((rx3::KeyReference{1,a}),rx3::selectKeyReference(decks,2));
+    decks[0].loaded=false;EXPECT_EQ((rx3::KeyReference{2,b}),rx3::selectKeyReference(decks,1));
+    decks[1].loaded=false;EXPECT_EQ(rx3::KeyReference{},rx3::selectKeyReference(decks,2));
+}
+TEST(Rx3KeyBrowser, UnknownMasterKeyDoesNotBorrowTheOtherDeckKey) {
+    const auto known=KeyUtils::guessKeyFromText("Am");
+    const std::array<rx3::KeyReferenceDeck,2> decks{{{true,true,true,true,rx3::kUnknownKey},{true,true,false,false,known}}};
+    EXPECT_EQ((rx3::KeyReference{1,rx3::kUnknownKey}),rx3::selectKeyReference(decks,2));
+}
+TEST_F(Rx3PlayedTagTest, ReferenceUsesRealDeckControlsAndTracksKeyMetadataChanges) {
+    ControlObject play1(ConfigKey("[Channel1]","play")),volume1(ConfigKey("[Channel1]","volume"));
+    ControlObject cue1(ConfigKey("[Channel1]","cue_preview")),sync1(ConfigKey("[Channel1]","sync_leader"));
+    ControlObject play2(ConfigKey("[Channel2]","play")),volume2(ConfigKey("[Channel2]","volume"));
+    ControlObject cue2(ConfigKey("[Channel2]","cue_preview")),sync2(ConfigKey("[Channel2]","sync_leader"));
+    ControlObject master1(ConfigKey("[RX3Display]","master1")),master2(ConfigKey("[RX3Display]","master2"));
+    rx3::BrowserPlaybackState state(nullptr,config());
+    const auto first=Track::newTemporary("/tmp/key-first.wav"),second=Track::newTemporary("/tmp/key-second.wav");
+    first->setKeyText("Fm");second->setKeyText("Am");
+    PlayerInfo::instance().setTrackInfo("[Channel1]",first);PlayerInfo::instance().setTrackInfo("[Channel2]",second);
+    master1.set(1);play1.set(1);EXPECT_EQ((rx3::KeyReference{1,KeyUtils::guessKeyFromText("Fm")}),state.keyReference());
+    play2.set(1);sync2.set(1);EXPECT_EQ(2,state.keyReference().deck);
+    second->setKeyText("C#m");QTest::qWait(130);EXPECT_EQ(KeyUtils::guessKeyFromText("C#m"),state.keyReference().key);
+    second->setKeyText("F#");QTest::qWait(130);EXPECT_EQ(KeyUtils::guessKeyFromText("F#"),state.keyReference().key);
+    play2.set(0);EXPECT_EQ(1,state.keyReference().deck);
+    PlayerInfo::instance().setTrackInfo("[Channel1]",{});EXPECT_EQ(2,state.keyReference().deck);
+    second->setKeyText("");QTest::qWait(130);EXPECT_EQ(rx3::kUnknownKey,state.keyReference().key);
+}
+
 class Rx3UsbFolderTest : public LibraryTest {};
 TEST_F(Rx3UsbFolderTest, RawUsbTracksRemainTemporaryAndConfined) {
     QTemporaryDir usb;
@@ -996,6 +1231,74 @@ struct Rx3BrowserTestAccess {
 
 
 };
+struct Rx3KeyBrowserTestAccess {
+    static void prepare(WRx3Browser& browser,const QHash<quint32,mixxx::rekordbox::RuntimeTrack>& tracks,rx3::MusicalKey selected) {
+        browser.m_pages->setCurrentIndex(0);browser.m_selectedCategory="KEY";
+        browser.m_keyIndex.build(tracks);browser.showKeyValues(selected);
+    }
+    static void reference(WRx3Browser& browser,rx3::KeyReference reference){browser.applyKeyHighlights(reference);}
+    static void enter(WRx3Browser& browser){browser.enter();}
+    static void back(WRx3Browser& browser){browser.back();}
+    static void results(WRx3Browser& browser){browser.showTrackList(WRx3Browser::BrowserLevel::FacetValues);}
+    static QList<quint32> ids(WRx3Browser& browser,int row){return browser.m_facetTracks.value(browser.m_facets->item(row)->text());}
+    static QString field(WRx3Browser& browser){return browser.m_facetField;}
+};
+TEST_F(Rx3ReferenceScaleTest, KeyMenuHasTouchRangesAndPreservesAnchorThroughBackNavigation) {
+    PlayerInfo::create();
+    {
+        SidebarModel model;auto* sidebar=new WLibrarySidebar;sidebar->setModel(&model);
+        WRx3Browser browser(new WLibrary(nullptr),sidebar,nullptr,nullptr,config());browser.resize(800,480);browser.show();
+        QCoreApplication::processEvents();
+        QHash<quint32,mixxx::rekordbox::RuntimeTrack> tracks;
+        for(quint32 id=1;id<=24;++id){mixxx::rekordbox::RuntimeTrack t;t.key=KeyUtils::keyToString(rx3::KeyBrowserIndex::anchors()[id-1]);t.title="Track "+QString::number(id);tracks.insert(id,t);}
+        const auto reference=KeyUtils::guessKeyFromText("Fm");
+        Rx3KeyBrowserTestAccess::prepare(browser,tracks,reference);
+        auto* facets=browser.findChild<QListWidget*>("RX3BrowserFacets");ASSERT_TRUE(facets);EXPECT_EQ(24,facets->count());
+        EXPECT_EQ(int(reference),facets->currentItem()->data(rx3::kKeyAnchorRole).toInt());
+        const auto anchorRow=facets->currentRow();
+        QTest::mouseClick(facets->viewport(),Qt::LeftButton,Qt::NoModifier,facets->visualItemRect(facets->currentItem()).center());
+        ASSERT_EQ(4,facets->count());EXPECT_EQ("key_ranges",Rx3KeyBrowserTestAccess::field(browser));
+        for(int row=0;row<4;++row) EXPECT_EQ((QList<int>{1,2,4,6})[row],Rx3KeyBrowserTestAccess::ids(browser,row).size());
+        Rx3KeyBrowserTestAccess::reference(browser,{1,reference});
+        for(int row=0;row<4;++row) EXPECT_EQ(QColor("#01FF02"),facets->item(row)->foreground().color());
+        facets->setCurrentRow(3);Rx3KeyBrowserTestAccess::results(browser);Rx3KeyBrowserTestAccess::back(browser);
+        EXPECT_EQ(3,facets->currentRow());EXPECT_TRUE(facets->isVisible());
+        EXPECT_EQ("key_ranges",Rx3KeyBrowserTestAccess::field(browser));
+        Rx3KeyBrowserTestAccess::back(browser);ASSERT_EQ(24,facets->count());EXPECT_EQ(anchorRow,facets->currentRow());
+        Rx3KeyBrowserTestAccess::reference(browser,{2,KeyUtils::guessKeyFromText("Am")});
+        EXPECT_EQ(anchorRow,facets->currentRow()); // A master change must not steal browsing selection.
+        EXPECT_EQ(QColor("#FFFFFF"),facets->currentItem()->foreground().color());
+    }
+    PlayerInfo::destroy();
+}
+TEST_F(Rx3ReferenceScaleTest, SelectedKeyRowsStayGreenAndRenderAtBothScreenSizes) {
+    PlayerInfo::create();
+    {
+        SidebarModel model;auto* sidebar=new WLibrarySidebar;sidebar->setModel(&model);
+        WRx3Browser browser(new WLibrary(nullptr),sidebar,nullptr,nullptr,config());
+        QFile style(qEnvironmentVariable("NAUTIC_RX3_STYLESHEET"));
+        if(style.open(QIODevice::ReadOnly))browser.setStyleSheet(QString::fromUtf8(style.readAll()));
+        browser.show();QCoreApplication::processEvents();
+        QHash<quint32,mixxx::rekordbox::RuntimeTrack> tracks;
+        for(quint32 id=1;id<=6;++id){mixxx::rekordbox::RuntimeTrack t;t.key=KeyUtils::keyToString(rx3::relatedKeyRange(KeyUtils::guessKeyFromText("Fm"),3)[id-1]);t.title="Example track "+QString::number(id);tracks.insert(id,t);}
+        for(const auto size:{QSize(800,480),QSize(1280,800)}) {
+            browser.resize(size);Rx3KeyBrowserTestAccess::prepare(browser,tracks,KeyUtils::guessKeyFromText("Fm"));
+            Rx3KeyBrowserTestAccess::enter(browser);Rx3KeyBrowserTestAccess::reference(browser,{1,KeyUtils::guessKeyFromText("Fm")});
+            auto* facets=browser.findChild<QListWidget*>("RX3BrowserFacets");ASSERT_TRUE(facets);facets->setCurrentRow(3);
+            Rx3KeyBrowserTestAccess::reference(browser,{1,KeyUtils::guessKeyFromText("Fm")});
+            QCoreApplication::processEvents();
+            Rx3KeyBrowserTestAccess::reference(browser,{1,KeyUtils::guessKeyFromText("Fm")});
+            const auto rect=facets->visualItemRect(facets->currentItem());EXPECT_TRUE(facets->viewport()->rect().contains(rect));
+            const auto image=facets->viewport()->grab(rect).toImage();int green=0;
+            for(int y=0;y<image.height();++y)for(int x=0;x<image.width();++x){const auto c=image.pixelColor(x,y);if(c.green()>180&&c.red()<80&&c.blue()<100)++green;}
+            EXPECT_GT(green,20); // QSS selected-text white must not override compatibility green.
+            const auto directory=qEnvironmentVariable("CRANIUM_KEY_REVIEW_DIR");
+            if(!directory.isEmpty()) {QDir().mkpath(directory);browser.grab().save(directory+QString("/key-ranges-%1.png").arg(size.width()));}
+        }
+    }
+    PlayerInfo::destroy();
+}
+
 TEST_F(Rx3ReferenceScaleTest, UsbPresentationHasTwoColumnsAndTouchKeyboard) {
     PlayerInfo::create();
     {
@@ -1146,13 +1449,13 @@ TEST_F(Rx3ReferenceScaleTest, ShortcutTouchEncoderAndStoredValuesUseRealDeckCont
     panel.enter();panel.move(1);
     EXPECT_EQ(0,ControlObject::get(ConfigKey("[RX3Settings]","time_mode")));
     auto* tempo=panel.findChild<QPushButton*>("Shortcut_tempo_range1_2");
-    ASSERT_TRUE(tempo);tempo->click();EXPECT_EQ(0.16,range.get());
-    EXPECT_EQ(0.16,config()->getValue<double>(ConfigKey("[RX3Settings]","tempo_range1")));
+    ASSERT_TRUE(tempo);EXPECT_EQ("WIDE",tempo->text());tempo->click();EXPECT_EQ(1,range.get());
+    EXPECT_EQ(1,config()->getValue<double>(ConfigKey("[RX3Settings]","tempo_range1")));
     auto* master=panel.findChild<QPushButton*>("Shortcut_master_tempo1_0");
     ASSERT_TRUE(master);master->click();EXPECT_EQ(1,masterTempo.get());
     auto* quantize=panel.findChild<QPushButton*>("Shortcut_quantize_beat_0");
     ASSERT_TRUE(quantize);quantize->click();EXPECT_EQ(0.125,beatValue.get());
-    range.set(0.06);panel.restore();EXPECT_EQ(0.16,range.get());
+    range.set(0.06);panel.restore();EXPECT_EQ(1,range.get());
     ControlObject::set(ConfigKey("[RX3Shortcut]","open"),1);
     EXPECT_TRUE(panel.findChild<QFrame*>("ShortcutRow_usb_load")->property("encoderFocus").toBool());
     EXPECT_FALSE(panel.findChild<QFrame*>("ShortcutRow_time_mode")->property("encoderFocus").toBool());
@@ -1169,12 +1472,12 @@ TEST_F(Rx3ReferenceScaleTest, MySettingsImportBlocksPlaybackAndInvalidFilesWitho
         QFile file(QDir(usb.path()).filePath("PIONEER/"+name));
         EXPECT_TRUE(file.open(QIODevice::WriteOnly));EXPECT_EQ(bytes.size(),file.write(bytes));
     };
-    write("MYSETTING.DAT",rx3SettingsFixture("MYSETTING.DAT",{{36,0x82}}));
+    write("MYSETTING.DAT",rx3SettingsFixture("MYSETTING.DAT",{{36,0x83}}));
     play.set(1);EXPECT_TRUE(panel.loadSettings().contains("Pause both decks"));EXPECT_EQ(0.06,range.get());
     play.set(0);write("MYSETTING2.DAT",QByteArray("broken"));
     EXPECT_TRUE(panel.loadSettings().contains("No settings applied"));EXPECT_EQ(0.06,range.get());
     QFile::remove(QDir(usb.path()).filePath("PIONEER/MYSETTING2.DAT"));
-    EXPECT_TRUE(panel.loadSettings().contains("MY SETTINGS loaded"));EXPECT_EQ(0.16,range.get());
+    EXPECT_TRUE(panel.loadSettings().contains("MY SETTINGS loaded"));EXPECT_EQ(1,range.get());
     qApp->setProperty("rx3SettingsUsbRoot",QString());
 }
 TEST_F(Rx3ReferenceScaleTest, SourceMySettingsLoadsHighlightedUsbWithoutOpeningShortcut) {
@@ -1186,7 +1489,7 @@ TEST_F(Rx3ReferenceScaleTest, SourceMySettingsLoadsHighlightedUsbWithoutOpeningS
         ASSERT_TRUE(QDir(root).mkdir("PIONEER"));auto* item=new QStandardItem(root);
         item->setData(QVariantList{root,"USB","ready"},SidebarModel::DataRole);devices.appendRow(item);
     }
-    const auto settings=rx3SettingsFixture("MYSETTING.DAT",{{36,0x82}});
+    const auto settings=rx3SettingsFixture("MYSETTING.DAT",{{36,0x83}});
     QFile file(QDir(usb2.path()).filePath("PIONEER/MYSETTING.DAT"));ASSERT_TRUE(file.open(QIODevice::WriteOnly));
     ASSERT_EQ(settings.size(),file.write(settings));file.close();
     PlayerInfo::create();
@@ -1207,7 +1510,7 @@ TEST_F(Rx3ReferenceScaleTest, SourceMySettingsLoadsHighlightedUsbWithoutOpeningS
         EXPECT_EQ("BACKGROUND COLOR",actions->item(1)->text());EXPECT_EQ("WAVEFORM COLOR",actions->item(2)->text());
         // Another presentation may alter the global property; LOAD owns the menu's USB.
         qApp->setProperty("rx3SettingsUsbRoot",usb1.path());
-        Rx3BrowserTestAccess::enterTools(browser);EXPECT_EQ(0.16,range.get());EXPECT_FALSE(shortcut.isVisible());
+        Rx3BrowserTestAccess::enterTools(browser);EXPECT_EQ(1,range.get());EXPECT_FALSE(shortcut.isVisible());
         const auto output=qEnvironmentVariable("NAUTIC_BROWSER_QA_DIR");
         if(!output.isEmpty()) ASSERT_TRUE(browser.grab().save(QDir(output).filePath("source-my-settings.png")));
         Rx3BrowserTestAccess::moveTools(browser,3);Rx3BrowserTestAccess::enterTools(browser);
@@ -2410,8 +2713,11 @@ TEST_F(Rx3ReferenceScaleTest, BeatFxToolsEncoderSelectsStoresAndReleasesPadOnExi
             Rx3BrowserTestAccess::moveTools(browser,row-list->currentRow());Rx3BrowserTestAccess::enterTools(browser);
         };
         const auto slot=effects.getEffectChain(WRx3BeatFx::unitGroup())->getEffectSlot(0);
-        select("EFFECT:");Rx3BrowserTestAccess::moveTools(browser,1);
+        // Select Echo explicitly: the X-PAD assertions below exercise its
+        // beat-synchronized delay, independent of the startup/cycle order.
+        select("EFFECT:");Rx3BrowserTestAccess::moveTools(browser,2);
         ASSERT_TRUE(slot->isLoaded());EXPECT_DOUBLE_EQ(0,ControlObject::get(ConfigKey(WRx3BeatFx::unitGroup(),"enabled")));
+        ASSERT_EQ(QString("org.mixxx.effects.echo"), slot->id());
         Rx3BrowserTestAccess::backTools(browser);
         select("LEVEL / DEPTH:");Rx3BrowserTestAccess::moveTools(browser,2);EXPECT_NEAR(0.6,fx.amount(),1e-9);
         Rx3BrowserTestAccess::enterTools(browser);
@@ -2888,6 +3194,33 @@ TEST_F(Rx3ReferenceScaleTest, CraniumEmbeddedSetupPreservesWindowAndBlocksLiveAu
     }
 }
 
+TEST_F(Rx3ReferenceScaleTest, CraniumControllerReportsUnverifiedInputAndUpdatesWithoutResettingSelection) {
+    QVariantMap entry{{"name", "DDJ-FLX4 MIDI 1"}, {"enabled", true},
+            {"output", true}, {"mapping", "Cranium FLX4 mapping"},
+            {"input_events", 0}, {"input_messages", 0}, {"read_calls", 500}, {"read_errors", 0}};
+    CraniumSettings::Services services;
+    services.controllers = [&] { return QVariantList{entry}; };
+    QWidget host;
+    host.resize(800, 480);
+    CraniumSettings settings(services, &host);
+    settings.resize(host.size()); host.show(); settings.show(); settings.openPage(0);
+    auto* detail = settings.findChild<QLabel*>("CraniumControllerDetail");
+    auto* selected = settings.findChild<QComboBox*>("CraniumControllerSelect");
+    ASSERT_TRUE(detail); ASSERT_TRUE(selected);
+    EXPECT_TRUE(detail->text().contains("NOT CONFIRMED"));
+    EXPECT_TRUE(detail->text().contains("500 reads"));
+    QSignalSpy removed(selected->model(), &QAbstractItemModel::rowsRemoved);
+    QSignalSpy reset(selected->model(), &QAbstractItemModel::modelReset);
+    entry["input_events"] = 8; // Device-query SysEx is not a button/knob input.
+    settings.openPage(0);
+    EXPECT_TRUE(detail->text().contains("NOT CONFIRMED"));
+    entry["input_events"] = 1; entry["input_messages"] = 1;
+    settings.openPage(0);
+    EXPECT_TRUE(detail->text().contains("RECEIVING"));
+    EXPECT_EQ(0, removed.size()); EXPECT_EQ(0, reset.size());
+    EXPECT_EQ("DDJ-FLX4 MIDI 1", selected->currentText());
+}
+
 TEST_F(Rx3ReferenceScaleTest, CraniumAudioRoutesRejectClashesAndRetainAdvancedInputsAndOutputs) {
     SoundDeviceId flx;flx.name="DDJ-FLX4";flx.portAudioIndex=3;
     SoundDeviceId otherInterface;otherInterface.name="Other interface";otherInterface.portAudioIndex=4;
@@ -2956,4 +3289,86 @@ TEST_F(Rx3ReferenceScaleTest, CentralWaveformBackingIsBlackBeforeAnyNativeRender
     viewer.resize(180,80);viewer.show();QCoreApplication::processEvents();
     const auto image=viewer.grab().toImage();
     for(const auto point:{QPoint(0,0),QPoint(90,40),QPoint(179,79)})EXPECT_EQ(QColor(Qt::black),image.pixelColor(point));
+}
+
+TEST_F(Rx3ReferenceScaleTest, CraniumTempoRangeOffersThreeChoicesAndMigratesLegacySavedRange) {
+    for (double saved : {0.16,0.25,1.0}) {
+        config()->setValue(ConfigKey("[RX3Settings]","tempo_range1"),saved);
+        config()->setValue(ConfigKey("[RX3Settings]","tempo_range2"),0.10);
+        ControlPotmeter first(ConfigKey("[Channel1]","rateRange"),0.01,4);
+        ControlPotmeter second(ConfigKey("[Channel2]","rateRange"),0.01,4);
+        QWidget canvas;WRx3Shortcut panel(config(),nullptr,&canvas);
+        EXPECT_DOUBLE_EQ(saved==1.0?1.0:0.06,first.get());
+        EXPECT_DOUBLE_EQ(0.10,second.get());
+        for(int deck=1;deck<=2;++deck) {
+            const auto name=QString("Shortcut_tempo_range%1_").arg(deck);
+            const auto buttons=panel.findChild<QFrame*>(QString("ShortcutRow_tempo_range%1").arg(deck))->findChildren<QPushButton*>();
+            ASSERT_EQ(3,buttons.size());
+            for(int index=0;index<3;++index) {
+                auto* button=panel.findChild<QPushButton*>(name+QString::number(index));ASSERT_TRUE(button);
+                EXPECT_EQ(QStringList({"6%","10%","WIDE"})[index],button->text());
+                button->click();EXPECT_DOUBLE_EQ(QList<double>({0.06,0.10,1.0})[index],deck==1?first.get():second.get());
+            }
+        }
+    }
+}
+
+#include "widget/craniumusbsafety.h"
+TEST(Rx3UsbSafety, LocalHistoryNeverWritesToMusicExportAndRejectsUnsafeSessionPaths) {
+    QTemporaryDir internal,usb;ASSERT_TRUE(internal.isValid());ASSERT_TRUE(usb.isValid());
+    QFile original(usb.filePath("export.pdb"));ASSERT_TRUE(original.open(QIODevice::WriteOnly));original.write("unchanged");original.close();
+    const QString session="12345678-1234-1234-1234-123456789abc";
+    const QJsonArray tracks{QJsonObject{{"id",1},{"title","First"}},QJsonObject{{"id",2},{"title","Second"}}};
+    EXPECT_TRUE(rx3::saveLocalHistory(internal.path(),session,"CRANIUM session",tracks).isEmpty());
+    QFile saved(internal.filePath(session+".json"));ASSERT_TRUE(saved.open(QIODevice::ReadOnly));EXPECT_EQ(tracks,QJsonDocument::fromJson(saved.readAll()).object()["tracks"].toArray());
+    ASSERT_TRUE(original.open(QIODevice::ReadOnly));EXPECT_EQ(QByteArray("unchanged"),original.readAll());
+    EXPECT_FALSE(rx3::saveLocalHistory(internal.path(),"../export.pdb","bad",tracks).isEmpty());
+    EXPECT_EQ(QStringList({"export.pdb"}),QDir(usb.path()).entryList(QDir::Files));
+}
+
+TEST(Rx3UsbSafety, QueuedHistoryOwnsPathAndDataAfterCallerReturns) {
+    QTemporaryDir internal;
+    ASSERT_TRUE(internal.isValid());
+    QThreadPool pool;
+    pool.setMaxThreadCount(1);
+    QSemaphore started, release;
+    auto blocker = QtConcurrent::run(&pool, [&] { started.release(); release.acquire(); });
+    started.acquire();
+    const QString session = "12345678-1234-1234-1234-123456789abc";
+    const auto enqueue = [&] {
+        QString directory = internal.path();
+        QString name = "Original session";
+        QJsonArray tracks{QJsonObject{{"id", 42}, {"title", "Original track"}}};
+        auto future = rx3::saveLocalHistoryAsync(directory, QString(session), name, tracks, &pool);
+        directory.fill('x'); name.fill('x'); tracks = {};
+        return future;
+    };
+    auto future = enqueue();
+    release.release();
+    blocker.waitForFinished();
+    QFutureWatcher<QString> watcher;
+    QSignalSpy finished(&watcher, &QFutureWatcher<QString>::finished);
+    watcher.setFuture(future);
+    if (finished.isEmpty()) { ASSERT_TRUE(finished.wait(3000)); }
+    EXPECT_TRUE(cranium::finishedFutureError(future, "Queued history fixture").isEmpty());
+    QFile saved(internal.filePath("cranium-history/" + session + ".json"));
+    ASSERT_TRUE(saved.open(QIODevice::ReadOnly));
+    const auto object = QJsonDocument::fromJson(saved.readAll()).object();
+    EXPECT_EQ("Original session", object["name"].toString());
+    EXPECT_EQ(42, object["tracks"].toArray()[0].toObject()["id"].toInt());
+}
+TEST(Rx3UsbSafety, EjectRejectsBusyInvalidAndSystemVolumesWithoutForce) {
+    EXPECT_TRUE(rx3::ejectRefusal("/media/pi/MUSIC","/dev/sda1",false).isEmpty());
+    EXPECT_FALSE(rx3::ejectRefusal("/media/pi/MUSIC","/dev/sda1",true).isEmpty());
+    for(const auto& root:QStringList{"/","/boot/firmware","","/media/pi/../.."})
+        EXPECT_FALSE(rx3::ejectRefusal(root,"/dev/mmcblk0p2",false).isEmpty());
+    EXPECT_FALSE(rx3::ejectRefusal("/media/pi/MUSIC","/dev/sda1;poweroff",false).isEmpty());
+}
+TEST_F(Rx3ReferenceScaleTest, CraniumShutdownRequiresStoppedPlaybackAndTwoExplicitTaps) {
+    bool playing=true;int requests=0;CraniumSettings::Services services;
+    services.playing=[&]{return playing;};services.shutdown=[&](auto complete){++requests;complete(QString("Test: no real power action"));};
+    QWidget host;CraniumSettings settings(services,&host);settings.openPage(2);
+    auto* button=settings.findChild<QPushButton*>("CraniumShutdown");ASSERT_TRUE(button);
+    button->click();button->click();EXPECT_EQ(0,requests);
+    playing=false;button->click();EXPECT_EQ(0,requests);button->click();EXPECT_EQ(1,requests);
 }

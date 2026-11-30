@@ -25,7 +25,7 @@ struct FilterGroupState : public EffectState {
 
 class FilterEffect : public EffectProcessorImpl<FilterGroupState> {
   public:
-    FilterEffect() = default;
+    explicit FilterEffect(bool audibleEnds = false) : m_audibleEnds(audibleEnds) {}
     ~FilterEffect() override = default;
 
     static QString getId();
@@ -42,7 +42,11 @@ class FilterEffect : public EffectProcessorImpl<FilterGroupState> {
             const EffectEnableState enableState,
             const GroupFeatureState& groupFeatures) override;
 
+  protected:
+    static EffectManifestPointer createManifest(bool audibleEnds);
+
   private:
+    const bool m_audibleEnds;
     QString debugString() const {
         return getId();
     }
@@ -52,4 +56,14 @@ class FilterEffect : public EffectProcessorImpl<FilterGroupState> {
     EngineEffectParameterPointer m_pHPF;
 
     DISALLOW_COPY_AND_ASSIGN(FilterEffect);
+};
+
+// Separate from Beat FX/general Filter, whose full-range behavior is retained.
+class CraniumColorFilterEffect final : public FilterEffect {
+  public:
+    CraniumColorFilterEffect() : FilterEffect(true) {}
+    static QString getId() { return QStringLiteral("org.cranium.effects.colorfilter"); }
+    static EffectManifestPointer getManifest() { return createManifest(true); }
+    static constexpr double kLowPassMinimum = 80;
+    static constexpr double kHighPassMaximum = 8000;
 };

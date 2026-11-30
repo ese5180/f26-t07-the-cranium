@@ -43,6 +43,7 @@ class MockPortMidiController : public PortMidiController {
     // These tests are unrelated to scripting.
     MOCK_METHOD0(startEngine, void());
     MOCK_METHOD0(stopEngine, void());
+    MOCK_METHOD0(applyMapping, bool());
 };
 
 class MockPortMidiDevice : public PortMidiDevice {
@@ -87,6 +88,7 @@ class PortMidiControllerTest : public MixxxTest {
                 &m_inputDeviceInfo, &m_outputDeviceInfo, 0, 0));
         m_pController->setPortMidiInputDevice(m_mockInput);
         m_pController->setPortMidiOutputDevice(m_mockOutput);
+        ON_CALL(*m_pController, applyMapping()).WillByDefault(Return(true));
     }
 
     void openDevice() {
@@ -481,4 +483,234 @@ TEST_F(PortMidiControllerTest, OutputOpenFailureClosesInputBeforeRetryOrRefresh)
     EXPECT_CALL(*m_pController, stopEngine()).Times(0);
     openDevice();
     EXPECT_FALSE(m_pController->isOpen());
+}
+
+#include "controllers/controllermanager.h"
+#include "controllers/midi/portmidienumerator.h"
+#include "controllers/defs_controllers.h"
+#include "control/controlobject.h"
+#include "control/controlpotmeter.h"
+#include <QFile>
+#include <QThread>
+#include <functional>
+
+// Fake transport only: discovery, real mapping loading, manager thread,
+// readiness and retry/poll scheduling all use the production manager.
+class StartupFlx4Controller : public MidiController {
+  public:
+    StartupFlx4Controller():MidiController("Pioneer DJ DDJ-FLX4 MIDI 1"){setInputDevice(true);setOutputDevice(true);}
+    ~StartupFlx4Controller() override {if(isOpen())close();}
+    int failures=0,opens=0,closes=0,polls=0;
+    int open() override {++opens;if(opens<=failures)return -2;setOpen(true);return 0;}
+    int close() override {if(isOpen())++closes;setOpen(false);return 0;}
+    bool poll() override {++polls;return false;}
+    bool isPolling() const override{return true;}
+    void sendBytes(const QByteArray&)override{}
+    void sendShortMsg(unsigned char,unsigned char,unsigned char)override{}
+    void startEngine()override{}void stopEngine()override{}
+    void deliver(unsigned char value) {
+        receivedShortMessage(0x90, 0x0b, value, mixxx::Duration::fromMillis(0));
+    }
+};
+class StartupFlx4Hid final : public StartupFlx4Controller {
+  public:
+    QString mappingExtension() override { return HID_MAPPING_EXTENSION; }
+};
+class StartupFlx4Enumerator final : public ControllerEnumerator {
+  public:
+    explicit StartupFlx4Enumerator(StartupFlx4Controller* device):controller(device){}
+    ~StartupFlx4Enumerator()override{delete controller;delete secondary;}
+    StartupFlx4Controller* controller;bool attached=true;int queries=0;
+    Controller* secondary=nullptr;
+    QList<Controller*> queryDevices()override{++queries;if(!attached)return {};QList<Controller*> devices{controller};if(secondary)devices.append(secondary);return devices;}
+};
+class StartupEmptyPortMidiEnumerator final : public PortMidiEnumerator {
+  public:
+    explicit StartupEmptyPortMidiEnumerator(StartupFlx4Controller* value) : device(value) {}
+    ~StartupEmptyPortMidiEnumerator() override { delete device; }
+    QList<Controller*> queryDevices() override { ++queries;return attached?QList<Controller*>{device}:QList<Controller*>{}; }
+    bool needsRefresh() override { return false; }
+    StartupFlx4Controller* device;
+    int queries = 0;
+    bool attached = false;
+};
+class ControllerManagerCraniumTestAccess {
+  public:
+    static void inject(ControllerManager& manager,ControllerEnumerator* enumerator) {
+        manager.m_discoveryTimer.stop();manager.stopPolling();manager.m_controllers.clear();
+        qDeleteAll(manager.m_enumerators);manager.m_enumerators={enumerator};manager.m_craniumRetries.clear();
+    }
+    static void ready(ControllerManager& manager,bool value){manager.m_craniumInterfaceReady->set(value?1:0);}
+    static void scan(ControllerManager& manager){manager.slotSetUpDevices();}
+    static void retry(ControllerManager& manager,qint64 now){manager.retryPendingCraniumControllers(now);manager.updateCraniumStatus();}
+    static bool polling(ControllerManager& manager){return manager.m_pollTimer.isActive();}
+    static void discover(ControllerManager& manager){manager.slotDiscoverFirstController();}
+    static void refresh(ControllerManager& manager){manager.slotRefreshCraniumControllers();}
+};
+class CraniumControllerStartupTest : public MixxxTest {
+  protected:
+    void SetUp()override {
+        const auto directory=userMappingsPath(config());ASSERT_TRUE(QDir().mkpath(directory));
+        QFile mapping(directory+"Pioneer-DDJ-FLX4-RX3.midi.xml");ASSERT_TRUE(mapping.open(QIODevice::WriteOnly));
+        mapping.write("<MixxxControllerPreset mixxxVersion=\"2.5\" schemaVersion=\"1\"><info><name>Cranium startup fixture</name></info><controller id=\"DDJ-FLX4\"><controls><control><group>[CraniumStartupTest]</group><key>input</key><status>0x90</status><midino>0x0B</midino><options><normal/></options></control></controls><outputs/></controller></MixxxControllerPreset>");mapping.close();
+        manager=std::make_unique<ControllerManager>(config());device=new StartupFlx4Controller;enumerator=new StartupFlx4Enumerator(device);
+        device->moveToThread(manager->thread());enumerator->moveToThread(manager->thread());
+        onThread([&]{ControllerManagerCraniumTestAccess::inject(*manager,enumerator);});
+    }
+    void TearDown()override{manager.reset();}
+    void onThread(std::function<void()> work){ASSERT_TRUE(QMetaObject::invokeMethod(manager.get(),std::move(work),Qt::BlockingQueuedConnection));}
+    std::unique_ptr<ControllerManager>manager;StartupFlx4Controller*device=nullptr;StartupFlx4Enumerator*enumerator=nullptr;
+};
+TEST_F(CraniumControllerStartupTest, PreconnectedFlx4WaitsForNativeControlsThenRetriesWithoutReplugOrRescan) {
+    onThread([&]{
+        device->failures=2;ControllerManagerCraniumTestAccess::ready(*manager,false);
+        ControllerManagerCraniumTestAccess::scan(*manager);ControllerManagerCraniumTestAccess::retry(*manager,0);
+        EXPECT_EQ(0,device->opens);EXPECT_EQ(1,enumerator->queries);
+        ControllerManagerCraniumTestAccess::ready(*manager,true);ControllerManagerCraniumTestAccess::retry(*manager,100);
+        EXPECT_EQ(1,device->opens);EXPECT_FALSE(device->isOpen());
+        ControllerManagerCraniumTestAccess::retry(*manager,1099);EXPECT_EQ(1,device->opens);
+        ControllerManagerCraniumTestAccess::retry(*manager,1100);EXPECT_EQ(2,device->opens);
+        ControllerManagerCraniumTestAccess::retry(*manager,3100);EXPECT_EQ(3,device->opens);EXPECT_TRUE(device->isOpen());
+        EXPECT_EQ(1,enumerator->queries);EXPECT_TRUE(ControllerManagerCraniumTestAccess::polling(*manager));
+        ASSERT_TRUE(device->getMapping());EXPECT_EQ("Pioneer-DDJ-FLX4-RX3.midi.xml",QFileInfo(device->getMapping()->filePath()).fileName());
+        for(int i=0;i<20;++i)ControllerManagerCraniumTestAccess::retry(*manager,10000+i*1000);
+        ControllerManagerCraniumTestAccess::scan(*manager);EXPECT_EQ(3,device->opens);EXPECT_EQ(0,device->closes);
+    });
+}
+TEST_F(CraniumControllerStartupTest, FailedInitialOpenIsRetriedWithUnchangedDeviceList) {
+    onThread([&]{
+        ControllerManagerCraniumTestAccess::ready(*manager,true);device->failures=1;ControllerManagerCraniumTestAccess::scan(*manager);
+        EXPECT_EQ(1,device->opens);EXPECT_FALSE(device->isOpen());
+        ControllerManagerCraniumTestAccess::retry(*manager,1000);EXPECT_TRUE(device->isOpen());EXPECT_EQ(2,device->opens);EXPECT_EQ(1,enumerator->queries);
+    });
+}
+TEST_F(CraniumControllerStartupTest, LateConnectionAndIntentionalDisableRemainIndependentOfAudio) {
+    onThread([&]{
+        ControllerManagerCraniumTestAccess::ready(*manager,true);enumerator->attached=false;ControllerManagerCraniumTestAccess::scan(*manager);EXPECT_EQ(0,device->opens);
+        enumerator->attached=true;ControllerManagerCraniumTestAccess::scan(*manager);EXPECT_TRUE(device->isOpen());
+        manager->slotSetCraniumControllerEnabled(device->getName(),false);EXPECT_FALSE(device->isOpen());const auto attempts=device->opens;
+        ControllerManagerCraniumTestAccess::retry(*manager,100000);ControllerManagerCraniumTestAccess::scan(*manager);EXPECT_EQ(attempts,device->opens);
+        manager->slotSetCraniumControllerEnabled(device->getName(),true);EXPECT_TRUE(device->isOpen());EXPECT_EQ(attempts+1,device->opens);
+    });
+}
+TEST_F(CraniumControllerStartupTest, PersistentFailureUsesBoundedBackoffInsteadOfContinuousReopening) {
+    onThread([&]{
+        ControllerManagerCraniumTestAccess::ready(*manager,true);device->failures=100;
+        ControllerManagerCraniumTestAccess::scan(*manager);
+        for(int now=0;now<60000;now+=100)ControllerManagerCraniumTestAccess::retry(*manager,now);
+        EXPECT_LE(device->opens,7);EXPECT_FALSE(device->isOpen());EXPECT_FALSE(ControllerManagerCraniumTestAccess::polling(*manager));
+    });
+}
+
+TEST_F(CraniumControllerStartupTest, SecondaryFlx4HidNeverOpensWithMidiPreset) {
+    onThread([&] {
+        auto* hid = new StartupFlx4Hid;
+        ControlPotmeter input(ConfigKey("[CraniumStartupTest]", "input"), 0, 1);
+        enumerator->secondary = hid;
+        ControllerManagerCraniumTestAccess::ready(*manager, true);
+        ControllerManagerCraniumTestAccess::scan(*manager);
+        for (int now = 0; now < 20000; now += 1000)
+            ControllerManagerCraniumTestAccess::retry(*manager, now);
+        EXPECT_TRUE(device->isOpen());
+        EXPECT_EQ(1, device->opens);
+        EXPECT_EQ(0, hid->opens);
+        EXPECT_FALSE(hid->getMapping());
+        EXPECT_EQ(1, manager->craniumControllerStatus().size());
+        EXPECT_TRUE(ControllerManagerCraniumTestAccess::polling(*manager));
+        device->deliver(127);
+        EXPECT_GT(input.get(), 0);
+        device->deliver(0);
+        EXPECT_EQ(0, input.get());
+    });
+}
+
+TEST_F(PortMidiControllerTest, MappingInitializationSeesOpenTransportAndFailureClosesIt) {
+    EXPECT_CALL(*m_mockInput, openInput(_)).WillOnce(Return(pmNoError));
+    EXPECT_CALL(*m_mockOutput, openOutput()).WillOnce(Return(pmNoError));
+    EXPECT_CALL(*m_mockInput, isOpen()).WillRepeatedly(Return(true));
+    EXPECT_CALL(*m_mockOutput, isOpen()).WillRepeatedly(Return(true));
+    EXPECT_CALL(*m_mockInput, close()).WillOnce(Return(pmNoError));
+    EXPECT_CALL(*m_mockOutput, close()).WillOnce(Return(pmNoError));
+    EXPECT_CALL(*m_pController, startEngine()).Times(1);
+    EXPECT_CALL(*m_pController, stopEngine()).Times(1);
+    EXPECT_CALL(*m_pController, applyMapping()).WillOnce([this] {
+        EXPECT_TRUE(m_pController->isOpen());
+        return false;
+    });
+    openDevice();
+    EXPECT_FALSE(m_pController->isOpen());
+}
+
+TEST_F(PortMidiControllerTest, HostReadFailureClosesStaleStreamAndAllowsReopen) {
+    EXPECT_CALL(*m_mockInput, openInput(_)).Times(2).WillRepeatedly(Return(pmNoError));
+    EXPECT_CALL(*m_mockOutput, openOutput()).Times(2).WillRepeatedly(Return(pmNoError));
+    EXPECT_CALL(*m_mockInput, isOpen()).WillRepeatedly(Return(true));
+    EXPECT_CALL(*m_mockOutput, isOpen()).WillRepeatedly(Return(true));
+    EXPECT_CALL(*m_mockInput, close()).Times(2).WillRepeatedly(Return(pmNoError));
+    EXPECT_CALL(*m_mockOutput, close()).Times(2).WillRepeatedly(Return(pmNoError));
+    EXPECT_CALL(*m_pController, startEngine()).Times(2);
+    EXPECT_CALL(*m_pController, stopEngine()).Times(2);
+    EXPECT_CALL(*m_mockInput, read(NotNull(), _)).WillOnce(Return(pmHostError));
+    openDevice();
+    ASSERT_TRUE(m_pController->isOpen());
+    pollDevice();
+    EXPECT_FALSE(m_pController->isOpen());
+    openDevice();
+    EXPECT_TRUE(m_pController->isOpen());
+    closeDevice();
+}
+
+TEST_F(PortMidiControllerTest, OpenButSilentInputIsDistinctFromActualPacketsAndResetsOnReopen) {
+    EXPECT_CALL(*m_mockInput, openInput(_)).Times(2).WillRepeatedly(Return(pmNoError));
+    EXPECT_CALL(*m_mockOutput, openOutput()).Times(2).WillRepeatedly(Return(pmNoError));
+    EXPECT_CALL(*m_mockInput, isOpen()).WillRepeatedly(Return(true));
+    EXPECT_CALL(*m_mockOutput, isOpen()).WillRepeatedly(Return(true));
+    EXPECT_CALL(*m_mockInput, close()).Times(2).WillRepeatedly(Return(pmNoError));
+    EXPECT_CALL(*m_mockOutput, close()).Times(2).WillRepeatedly(Return(pmNoError));
+    EXPECT_CALL(*m_pController, startEngine()).Times(2);
+    EXPECT_CALL(*m_pController, stopEngine()).Times(2);
+    Sequence reads;
+    EXPECT_CALL(*m_mockInput, read(NotNull(), _)).InSequence(reads).WillOnce(Return(0));
+    const PmEvent event = MakeEvent(Pm_Message(0x90, 0x0b, 0x7f), 0);
+    EXPECT_CALL(*m_mockInput, read(NotNull(), _)).InSequence(reads)
+            .WillOnce(DoAll(SetArrayArgument<0>(&event, &event + 1), Return(1)));
+    EXPECT_CALL(*m_pController, receivedShortMessage(0x90, 0x0b, 0x7f, _)).Times(1);
+    openDevice();
+    pollDevice();
+    ASSERT_TRUE(m_pController->isOpen());
+    EXPECT_EQ(1u, m_pController->inputHealth()["read_calls"].toULongLong());
+    EXPECT_EQ(0u, m_pController->inputHealth()["input_events"].toULongLong());
+    pollDevice();
+    const auto health = m_pController->inputHealth();
+    EXPECT_EQ(1u, health["input_events"].toULongLong());
+    EXPECT_EQ(1u, health["input_messages"].toULongLong());
+    EXPECT_EQ(0x90, health["last_input_status"].toInt());
+    closeDevice();
+    openDevice();
+    EXPECT_EQ(2, m_pController->inputHealth()["open_attempts"].toInt());
+    EXPECT_EQ(0u, m_pController->inputHealth()["input_events"].toULongLong());
+    closeDevice();
+}
+
+TEST_F(CraniumControllerStartupTest, CheckConnectionForcesEmptySnapshotButLeavesOpenMidiAlone) {
+    onThread([&] {
+        auto* fresh = new StartupFlx4Controller;
+        auto* backend = new StartupEmptyPortMidiEnumerator(fresh);
+        ControllerManagerCraniumTestAccess::inject(*manager, backend);
+        ControllerManagerCraniumTestAccess::ready(*manager, true);
+        ControllerManagerCraniumTestAccess::scan(*manager);
+        ASSERT_EQ(1, backend->queries);
+        EXPECT_TRUE(manager->getControllers().isEmpty());
+        backend->attached = true;
+        ControllerManagerCraniumTestAccess::discover(*manager);
+        EXPECT_EQ(1, backend->queries); // Unchanged topology would skip the old CHECK.
+        ControllerManagerCraniumTestAccess::refresh(*manager);
+        EXPECT_EQ(2, backend->queries);
+        EXPECT_TRUE(fresh->isOpen());
+        EXPECT_EQ(1, fresh->opens);
+        ControllerManagerCraniumTestAccess::refresh(*manager);
+        EXPECT_EQ(2, backend->queries);
+        EXPECT_EQ(1, fresh->opens);
+        EXPECT_EQ(0, fresh->closes);
+    });
 }

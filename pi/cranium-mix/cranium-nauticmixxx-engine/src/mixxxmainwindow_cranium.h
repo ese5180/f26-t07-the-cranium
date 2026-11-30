@@ -65,7 +65,7 @@ void MixxxMainWindow::showCraniumSettings(int page) {
         services.controllers=[controller]{return controller->craniumControllerStatus();};
         services.usbStatus=craniumUsbStatus;
         services.enableController=[controller](QString name,bool enabled){emit controller->requestCraniumControllerEnabled(name,enabled);};
-        services.refreshControllers=[controller]{emit controller->requestCraniumRefresh();};
+        services.refreshControllers=[controller]{qInfo()<<"CRANIUM controller check requested from settings";emit controller->requestCraniumRefresh();};
         services.playing=craniumPlaying;
         services.deckState=[](int deck){const auto group=QString("[Channel%1]").arg(deck);return QVariantMap{
             {"loaded",ControlObject::get(ConfigKey(group,"track_loaded"))>0},
@@ -175,6 +175,21 @@ void MixxxMainWindow::showCraniumSettings(int page) {
             if(!command.waitForFinished(3000)||command.exitCode()!=0)return QString("Desktop mode could not change. Cranium is still available.");
             QTimer::singleShot(0,this,[this]{updateCraniumFullscreen();});
             return enabled?QString("Developer desktop enabled. Use RETURN TO CRANIUM MODE when finished."):QString("Cranium mode restored.");
+        };
+        services.shutdown=[this](std::function<void(QString)> complete){
+            for(int deck=1;deck<=4;++deck) {
+                const ConfigKey key(QString("[Channel%1]").arg(deck),"play");
+                if(ControlObject::exists(key)&&ControlObject::get(key)>0){complete("Stop playback before shutting down.");return;}
+            }
+            if(ControlObject::get(ConfigKey("[Recording]","status"))>0){complete("Stop recording before shutting down.");return;}
+            if(qEnvironmentVariableIntValue("CRANIUM_APPLIANCE")!=1){complete("Shutdown is available on the CRANIUM device.");return;}
+            auto* command=new QProcess(this);auto* timeout=new QTimer(command);timeout->setSingleShot(true);
+            auto done=std::make_shared<bool>(false);
+            const auto finish=[command,timeout,complete,done](QString error){if(std::exchange(*done,true))return;timeout->stop();complete(error);command->deleteLater();};
+            connect(command,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),this,[command,finish](int code,QProcess::ExitStatus status){finish(code==0&&status==QProcess::NormalExit?QString():"Shutdown failed. Keep power connected. "+QString::fromLocal8Bit(command->readAllStandardError()).left(160));});
+            connect(command,&QProcess::errorOccurred,this,[finish](QProcess::ProcessError error){if(error==QProcess::FailedToStart)finish("Shutdown service is unavailable.");});
+            connect(timeout,&QTimer::timeout,this,[command,finish]{command->kill();finish("Shutdown request timed out. Keep power connected.");});
+            command->start("/usr/bin/systemctl",{"poweroff","--no-block"});timeout->start(10000);
         };
         services.advanced=[this]{if(!craniumDeveloperActive())return;m_pPrefDlg->show();m_pPrefDlg->raise();m_pPrefDlg->activateWindow();};
         services.close=[this]{m_craniumSettings->hide();if(m_pCentralWidget)m_pCentralWidget->show();updateCraniumFullscreen();};

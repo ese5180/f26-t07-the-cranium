@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import CraniumKit
 
-/// Scan board's check of a board's QR code (BoardLink): only a board's page on this console is opened.
+/// Scan board extracts a board ID from secure labels; the app does not open the encoded URL.
 @Suite struct BoardLinkTests {
     static let console = URL(string: "https://console.example.test")!
     static let thing = "cranium-fe5b26c0c5b1dcd7"
@@ -23,11 +23,16 @@ import Testing
         #expect(BoardLink.thing(in: "https://console.example.test/#/devices/\(longest)", console: Self.console) == .success(longest))
     }
 
-    @Test func anotherOriginIsRefused() {
-        for text in ["https://evil.example.test/#/devices/\(Self.thing)",
+    @Test func secureLabelsFromAConsoleAliasStillSelectTheBoard() {
+        for text in ["https://boards.example.test/#/devices/\(Self.thing)",
                      "https://console.example.test.evil.test/#/devices/\(Self.thing)",
-                     "https://console.example.test:8443/#/devices/\(Self.thing)",
-                     "http://console.example.test/#/devices/\(Self.thing)",
+                     "https://console.example.test:8443/#/devices/\(Self.thing)"] {
+            #expect(BoardLink.thing(in: text, console: Self.console) == .success(Self.thing), "\(text)")
+        }
+    }
+
+    @Test func insecureOrCredentialBearingLinksAreRefused() {
+        for text in ["http://console.example.test/#/devices/\(Self.thing)",
                      "https://user:pw@console.example.test/#/devices/\(Self.thing)",
                      "https://user@console.example.test/#/devices/\(Self.thing)",
                      "cranium-app://bundle/admin#/devices/\(Self.thing)"] {
@@ -57,6 +62,6 @@ import Testing
         for console in ["http://console.example.test", "https://console.example.test/admin", "https://u@console.example.test"] {
             #expect(BoardLink.thing(in: "\(console)/#/devices/b1", console: URL(string: console)!) == .failure(.notALink), "\(console)")
         }
-        #expect(BoardLink.Refusal.otherConsole.message == "That code is for another console, so the app did not open it.")
+        #expect(BoardLink.Refusal.otherConsole.message == "That code must use HTTPS and cannot contain sign-in details.")
     }
 }

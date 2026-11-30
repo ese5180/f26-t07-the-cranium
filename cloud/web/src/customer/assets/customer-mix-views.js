@@ -972,77 +972,107 @@ function dialog(ctx, key, title, body, foot) {
 }
 
 function connectDialog(ctx) {
-  const boards = ctx.state.boards?.value ?? null;
-  const online = boards ? boards.filter((board) => board.online).length : 0;
-  return dialog(
-    ctx,
-    'connect',
-    'A little more connected.',
-    [
-      h(
-        'p',
-        { class: 'cs-chain', key: 'chain' },
-        'Mixxx on the Raspberry Pi',
-        ' → ',
-        'your Cranium board',
-        ' → ',
-        'this page'
-      ),
-      h(
-        'p',
-        { key: 'what' },
-        TEASER_TEXT,
-        " Your board sends each track's title, artist, BPM and key, and when it played; never the music."
-      ),
-      h('h3', { class: 'cs-card-title', key: 'coming' }, TEASER_MORE),
-      h(
-        'ol',
-        { class: 'cs-steps', key: 'steps' },
+  const pairing = ctx.state.pairing ?? { step: 'start', boards: [] };
+  const inApp = ctx.state.app?.offline === true;
+  const body = inApp
+    ? [
         h(
-          'li',
-          null,
-          h('strong', null, 'Built: '),
-          'your board reports to Cranium every 30 seconds, and its updates arrive over the air.'
+          'p',
+          { key: 'account-data' },
+          'The board identity is read over the passkey-protected Bluetooth link and checked against your account before it connects. Your customer data still comes from the owner-checked API.'
         ),
         h(
-          'li',
-          null,
-          h('strong', null, `${NEEDS_FIRMWARE}: `),
-          'the Raspberry Pi records the tracks Mixxx plays and the board passes them on; this site is ready for them.'
+          'ol',
+          { class: 'cs-steps', key: 'setup' },
+          h('li', null, 'At the board, hold Button 1 for 5 seconds to open Bluetooth for 3 minutes.'),
+          h('li', null, 'Tap Pair and scan the QR code on that board’s printed label.'),
+          h(
+            'li',
+            null,
+            'Your phone asks for the board’s passkey. Enter it in the system prompt; Cranium never reads or sends it.'
+          )
         ),
-        h('li', null, h('strong', null, 'Meanwhile: '), 'import a session file, or explore the demo.')
-      ),
-      h(
-        'p',
-        { class: 'cs-connect-state', key: 'state' },
-        boards === null
-          ? badge('idle', 'chip', 'Your boards are loading')
-          : boards.length === 0
-            ? badge('idle', 'chip', 'No board on your account yet')
-            : badge(
-                online > 0 ? 'good' : 'idle',
-                online > 0 ? 'online' : 'offline',
-                `${online} of ${boards.length} ${boards.length === 1 ? 'board' : 'boards'} online`
+        pairing.problem ? h('p', { class: 'notice is-error', role: 'alert', key: 'problem' }, pairing.problem) : null,
+        pairing.step === 'connected'
+          ? h(
+              'section',
+              { class: 'cs-panel cs-panel-pad', key: 'connected', 'aria-live': 'polite' },
+              h('h3', { class: 'cs-card-title' }, `Connected to ${pairing.accountBoard?.name ?? 'your board'}`),
+              h('p', null, `Firmware ${pairing.status?.running ?? 'unknown'}`),
+              h('p', null, pairing.status?.wifi ?? 'Wi-Fi status unknown'),
+              h('p', null, pairing.status?.cloud ?? 'Cloud status unknown'),
+              h(
+                'p',
+                null,
+                'Your account’s board data stays available in Devices and Overview while you are signed in.'
+              ),
+              button('is-small is-quiet', ctx.actions.pairing.disconnect, 'Disconnect')
+            )
+          : null,
+        ['start', 'failed'].includes(pairing.step)
+          ? h(
+              'div',
+              { class: 'cs-device-picker', key: 'picker' },
+              button(
+                'is-primary',
+                ctx.actions.pairing.scan,
+                pairing.step === 'failed' ? 'Try again' : 'Scan board label',
+                mixIcon('bluetooth')
               )
-      ),
-      h('p', { class: 'cs-fine', key: 'note' }, MIXES_NOTE),
-    ],
-    [
-      h(
-        'a',
-        { key: 'boards', class: 'btn is-quiet', href: '#/devices', onClick: () => ctx.actions.mix.close() },
-        'See your boards'
-      ),
-      h('span', { class: 'dialog-spacer', key: 'spacer' }),
-      button('', () => ctx.actions.mix.sample(), icon('download'), h('span', null, 'Sample session file')),
-      button(
-        'is-primary',
-        () => ctx.actions.mix.open({ kind: 'import' }),
-        icon('upload'),
-        h('span', null, 'Import instead')
-      ),
-    ]
-  );
+            )
+          : pairing.step === 'reading-label'
+            ? h('p', { role: 'status', key: 'reading-label' }, 'Scan the QR code on the board’s printed label.')
+            : pairing.step === 'scanning'
+              ? h('p', { role: 'status', key: 'scanning' }, 'Board selected. Looking for its Bluetooth signal…')
+              : pairing.step === 'connecting'
+                ? h(
+                    'p',
+                    { role: 'status', key: 'connecting' },
+                    `Pairing with ${pairing.board?.name ?? 'the board'}… Follow the passkey prompt on your phone.`
+                  )
+                : null,
+      ]
+    : [
+        h(
+          'p',
+          { key: 'account-data' },
+          'Your customer data is tied to your Cranium sign-in and loads on this page and in the iPhone and Android apps. Boards must first be claimed to your account with their one-time handoff code.'
+        ),
+        h('h3', { class: 'cs-card-title', key: 'phone-title' }, 'Pair from your phone'),
+        h(
+          'ol',
+          { class: 'cs-steps', key: 'phone-steps' },
+          h(
+            'li',
+            null,
+            'Open the Cranium app on your iPhone or Android phone, then sign in with this customer account.'
+          ),
+          h(
+            'li',
+            null,
+            'On Devices, tap Pair, hold Button 1 on the board for 5 seconds, and scan its printed QR label.'
+          ),
+          h(
+            'li',
+            null,
+            'Enter the board passkey in the phone’s system prompt. Your customer data stays protected by the customer API.'
+          )
+        ),
+        h(
+          'p',
+          { class: 'cs-fine', key: 'desktop' },
+          'This browser cannot show the board’s passkey pairing prompt. Start Bluetooth pairing in the Cranium phone app.'
+        ),
+      ];
+  return dialog(ctx, 'connect', inApp ? 'Connect your Cranium board' : 'Connect your phone to Cranium', body, [
+    h(
+      'a',
+      { key: 'boards', class: 'btn is-quiet', href: '#/devices', onClick: () => ctx.actions.mix.close() },
+      'See your boards'
+    ),
+    h('span', { class: 'dialog-spacer', key: 'spacer' }),
+    button('', () => ctx.actions.mix.close(), 'Done'),
+  ]);
 }
 
 function importDialog(ctx) {

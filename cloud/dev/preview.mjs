@@ -1322,14 +1322,14 @@ function piOsTarMembers(bytes, limit = 2) {
 
 /**
  * Pi OS updates through the board (docs/pi-os-update.md), for the Firmware page's Raspberry Pi OS updates and each
- * board's page: six boards on firmware 1.20.1, the streaming build (an empty card), whose Pis run 1.2.1 from slot b.
+ * board's page: six boards on firmware 1.20.2, the streaming build (an empty card), whose Pis run 1.2.1 from slot b.
  * 1.3.0 (a delta from 1.2.1) is uploaded and deployed to all six, and each board's report puts it at another stage,
  * as the firmware writes them (pi_os_details_*() in firmware/app/src/pi/pi_os.c).
  */
 async function piOsBoards(stage) {
   stage.ago('2h');
   const names = ['Offered', 'Reading', 'Writing', 'On trial', 'Kept', 'Rolled back'];
-  const boards = names.map((_, i) => stage.provision(20 + i, '1.20.1+0'));
+  const boards = names.map((_, i) => stage.provision(20 + i, '1.20.2+0'));
   for (const board of boards) {
     board.connect();
     stage.reportPi(board, {
@@ -1365,7 +1365,7 @@ async function piOsBoards(stage) {
     generation: '1',
     bytes: size,
     read: size,
-    running: '1.20.1+0',
+    running: '1.20.2+0',
   });
   stage.reportPi(kept, {
     os: {
@@ -1382,7 +1382,7 @@ async function piOsBoards(stage) {
     reason: 'rolled_back',
     pi_reason: 'health check failed',
     step: 'result',
-    running: '1.20.1+0',
+    running: '1.20.2+0',
   });
   stage.ago('6m');
   stage.jobReport(jobId, trial, 'IN_PROGRESS', { step: 'applied', generation: '1', read: size, total: size });
@@ -1867,7 +1867,7 @@ export const SCENARIOS = Object.freeze({
   },
   'pi-os': {
     summary:
-      'Six boards with a Raspberry Pi on firmware 1.20.1 (streaming, no SD card): Pi OS 1.3.0 is deployed, and each ' +
+      'Six boards with a Raspberry Pi on firmware 1.20.2 (streaming, no SD card): Pi OS 1.3.0 is deployed, and each ' +
       'board is at another stage, from offered to kept, with one rolled back.',
     env: { PI_OS_PUBLIC_KEY_B64: JSON.parse(fixture('pi-os.json').toString('utf8')).publicKey },
     build: piOsBoards,

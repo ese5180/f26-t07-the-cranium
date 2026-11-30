@@ -63,6 +63,7 @@ assert.match(reverbChain, /<Id>org\.mixxx\.effects\.reverb<\/Id>/);
 assert.match(pingPongChain, /<Name>RX3 PING PONG<\/Name>/);
 assert.match(pingPongChain, /<Id>pingpong_amount<\/Id><Value>1<\/Value>/);
 assert.match(filterChain, /<SuperParameterValue>0\.5<\/SuperParameterValue>/);
+assert.match(filterChain, /<Id>org\.cranium\.effects\.colorfilter<\/Id>/);
 assert.match(filterChain, /<Id>lpf<\/Id><Value>22050<\/Value><LinkType>LINKED_LEFT<\/LinkType>/);
 assert.match(filterChain, /<Id>hpf<\/Id><Value>13<\/Value><LinkType>LINKED_RIGHT<\/LinkType>/);
 assert.equal(mapping.rx3SoundColorFx[4].centeredAmount, false);

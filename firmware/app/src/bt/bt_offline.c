@@ -14,6 +14,7 @@
 #include "bt_offline_policy.h"
 #include "bt_ota.h"
 #include "bt_passkey.h"
+#include "identity.h"
 #include "ota.h"
 #include "reset_cause.h"
 #include "version.h"
@@ -44,6 +45,19 @@ static ssize_t read_status(struct bt_conn *conn, const struct bt_gatt_attr *attr
 	memcpy(copy, payload, sizeof(copy));
 	k_spin_unlock(&lock, key);
 	return bt_gatt_attr_read(conn, attr, buf, len, offset, copy, sizeof(copy));
+}
+
+/* The board id is only readable on the authenticated passkey link. The customer API uses it to
+ * match this physical board to the caller's existing claim, without exposing a cloud thing name. */
+static ssize_t read_identity(struct bt_conn *conn, const struct bt_gatt_attr *attr, void *buf,
+			     uint16_t len, uint16_t offset)
+{
+	const char *id = identity_soc_id();
+
+	if (strlen(id) != 16) {
+		return BT_GATT_ERR(BT_ATT_ERR_UNLIKELY);
+	}
+	return bt_gatt_attr_read(conn, attr, buf, len, offset, id, 16);
 }
 
 /* On the Bluetooth host's thread. The link is authenticated already: the attribute's permission says so. */
@@ -90,6 +104,8 @@ BT_GATT_SERVICE_DEFINE(offline_service,
 			       BT_GATT_PERM_READ_AUTHEN, read_status, NULL, NULL),
 	BT_GATT_CHARACTERISTIC(BT_UUID_DECLARE_128(BT_OFFLINE_CONTROL_UUID_VAL), BT_GATT_CHRC_WRITE,
 			       BT_GATT_PERM_WRITE_AUTHEN, NULL, write_control, NULL),
+	BT_GATT_CHARACTERISTIC(BT_UUID_DECLARE_128(BT_OFFLINE_IDENTITY_UUID_VAL), BT_GATT_CHRC_READ,
+			       BT_GATT_PERM_READ_AUTHEN, read_identity, NULL, NULL),
 );
 
 static struct bt_offline_version to_offline(const struct fw_version *version)

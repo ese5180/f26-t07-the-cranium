@@ -1835,3 +1835,17 @@ TEST_F(RekordboxUsbSessionAudioTest, OptionalRealExportPerformanceMetadataSurviv
     const auto output=qEnvironmentVariable("CRANIUM_EXPORT_PROJECTION_REPORT");
     if(!output.isEmpty()) {QFile file(output);ASSERT_TRUE(file.open(QIODevice::WriteOnly));file.write(QJsonDocument(report).toJson());}
 }
+
+TEST(RekordboxUsbSessionTest, CraniumApplianceRefusesAllExportWritesBeforeCreatingAnyFiles) {
+    QTemporaryDir volume;const auto original=database(rows());ASSERT_TRUE(write(pdb(volume),original));
+    ASSERT_TRUE(write(volume.filePath("Contents/test.mp3"),"audio"));
+    RekordboxUsbSession session(volume.path());ASSERT_TRUE(session.load());
+    const auto previous=qgetenv("CRANIUM_APPLIANCE");
+    struct Restore {QByteArray value;~Restore(){if(value.isNull())qunsetenv("CRANIUM_APPLIANCE");else qputenv("CRANIUM_APPLIANCE",value);}} restore{previous};
+    qputenv("CRANIUM_APPLIANCE","1");
+    EXPECT_TRUE(session.writeList("HISTORY",{1},true).contains("protected"));
+    EXPECT_TRUE(session.writeRating(1,2).contains("protected"));
+    PerformanceEdit edit;edit.trackId=1;EXPECT_TRUE(session.writePerformance(edit).contains("protected"));
+    QFile exportFile(pdb(volume));ASSERT_TRUE(exportFile.open(QIODevice::ReadOnly));EXPECT_EQ(original,exportFile.readAll());
+    EXPECT_EQ(QStringList({"export.pdb"}),QDir(QFileInfo(pdb(volume)).absolutePath()).entryList(QDir::Files|QDir::Hidden|QDir::NoDotAndDotDot));
+}

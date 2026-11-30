@@ -2,6 +2,9 @@
 #include "util/rx3usbstorage.h"
 
 #include <QCryptographicHash>
+#include <QStandardPaths>
+#include "widget/craniumusbsafety.h"
+#include "util/craniumfuture.h"
 
 inline QString WRx3Browser::tagIdentity() const {
     const auto current=catalog();if(!current) return {};
@@ -219,23 +222,27 @@ inline void WRx3Browser::refreshSessionWork() {
         }
     }
     if(m_pages->currentWidget()==m_tools) m_tools->refresh();
-    QHash<QString,QList<quint32>> histories;QHash<QString,QString> roots;
+    QHash<QString,QJsonArray> histories;
     for(const auto& track:m_backend->browserPlaybackState()->playedTracks()) {
         const auto& binding=track->getSourceBinding();
-        if(binding.sourceType()!=mixxx::SourceType::RekordboxUsb || !track->isSourceAvailableForPlayback()) continue;
-        const auto identity=binding.sessionIdentifier().uuid().toString();
-        QString root;
-        if(!m_backend->rekordboxFeature()->infoForLocation(track->getLocation(),&root)) continue;
-        roots[identity]=root;histories[identity].append(binding.rekordboxId());
+        if(binding.sourceType()!=mixxx::SourceType::RekordboxUsb) continue;
+        const auto identity=binding.sessionIdentifier().uuid().toString(QUuid::WithoutBraces);
+        histories[identity].append(QJsonObject{{"id",int(binding.rekordboxId())},
+            {"title",track->getTitle()},{"artist",track->getArtist()},{"location",track->getLocation()}});
     }
+    const QString appData=QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
     for(auto it=histories.cbegin();it!=histories.cend();++it) {
         if(it->size()<=m_historySaved.value(it.key()) || m_historyBusy.contains(it.key())) continue;
-        const auto key=it.key();const int count=it->size();m_historyBusy.insert(key);QPointer<WRx3Browser> guard(this);
-        m_backend->rekordboxFeature()->saveList(roots.value(key),m_historyName,*it,true,[guard,key,count](QString error){
-            if(!guard) return;guard->m_historyBusy.remove(key);
-            if(error.isEmpty()) guard->m_historySaved.insert(key,count);
-            else guard->m_tools->message("USB HISTORY: "+error);
+        const auto key=it.key();const int count=it->size();m_historyBusy.insert(key);
+        auto* watcher=new QFutureWatcher<QString>(this);
+        connect(watcher,&QFutureWatcher<QString>::finished,this,[this,watcher,key,count] {
+            watcher->deleteLater();m_historyBusy.remove(key);
+            const auto error=cranium::finishedFutureError(watcher->future(),QStringLiteral("Local history"));
+            if(error.isEmpty())m_historySaved.insert(key,count);
+            else m_tools->message("Local history: "+error);
         });
+        const auto tracks=*it;const auto name=m_historyName;
+        watcher->setFuture(rx3::saveLocalHistoryAsync(appData,key,name,tracks));
     }
 }
 

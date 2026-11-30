@@ -1,6 +1,9 @@
 #pragma once
 
 #include <QMutex>
+#include <QElapsedTimer>
+#include <QHash>
+#include <QSet>
 #include <QSharedPointer>
 #include <QTimer>
 #include <QVariant>
@@ -11,6 +14,7 @@
 #include "util/duration.h"
 
 // Forward declaration(s)
+class ControlObject;
 class Controller;
 class ControllerLearningEventFilter;
 class MappingInfoEnumerator;
@@ -71,11 +75,19 @@ class ControllerManager : public QObject {
     /// preferences dialog on apply, and only open/close changed devices
     void slotSetUpDevices();
     void slotDiscoverFirstController();
+    void slotRefreshCraniumControllers();
     void slotShutdown();
     /// Calls poll() on all devices that have isPolling() true.
     void slotPollDevices();
 
   private:
+    friend class ControllerManagerCraniumTestAccess;
+    void retryPendingCraniumControllers(qint64 nowMs);
+    QElapsedTimer m_craniumRetryClock;
+    QHash<Controller*,QPair<int,qint64>> m_craniumRetries;
+    QSet<QString> m_craniumDisabledControllers;
+    bool m_forceCraniumMidiRefresh = false;
+    std::unique_ptr<ControlObject> m_craniumInterfaceReady;
     void updateControllerList();
     void updateCraniumStatus();
     void setUpController(Controller* controller, const QStringList& mappingPaths);

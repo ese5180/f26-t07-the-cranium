@@ -14,6 +14,7 @@
 #include "mixer/playerinfo.h"
 #include "moc_rekordboxruntimetrackmodel.cpp"
 #include "track/track.h"
+#include "util/craniumfuture.h"
 
 namespace mixxx::rekordbox {
 namespace {
@@ -321,11 +322,15 @@ void RekordboxRuntimeTrackModel::requestWaveformPreview(
     auto* watcher = new QFutureWatcher<WaveformSeries>(this);
     connect(watcher, &QFutureWatcher<WaveformSeries>::finished, this,
             [this, watcher, rekordboxId, key, generation] {
-                auto preview = watcher->result();
                 watcher->deleteLater();
                 if (generation != m_previewGeneration) return;
                 m_pendingWaveformPreviews.remove(key);
-                m_waveformPreviewCache.insert(key, new WaveformSeries(std::move(preview)));
+                auto preview = cranium::finishedFutureResult(watcher->future(),
+                        QStringLiteral("Waveform preview"));
+                // Cache a failed preview as empty until the next source/view
+                // reset; painting must not continuously resubmit a failing job.
+                m_waveformPreviewCache.insert(key,
+                        new WaveformSeries(preview ? std::move(*preview) : WaveformSeries{}));
                 const int previewColumn = fieldIndex(ColumnCache::COLUMN_LIBRARYTABLE_PREVIEW);
                 for (int row = 0; row < m_rows.size(); ++row) {
                     if (m_rows[row].rekordboxId == rekordboxId && previewColumn >= 0) {

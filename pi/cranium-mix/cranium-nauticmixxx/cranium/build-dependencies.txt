@@ -12,4 +12,4 @@ qt6-declarative-dev libshout-dev fonts-inter fonts-dejavu-core xvfb xauth
 mesa-utils libgl1-mesa-dri
 libwayland-dev libxkbcommon-dev libpango1.0-dev scdoc
 
-python3-pil fonts-open-sans desktop-file-utils
+python3-pil fonts-open-sans desktop-file-utils uhubctl

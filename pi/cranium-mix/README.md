@@ -8,10 +8,6 @@ startup branding, settings UI, Pi installer and build tooling. One clone gets
 both source trees; there are no Git submodules or missing private repositories.
 
 Prepared November 20, 2026 from the latest saved feature build, November 16.
-
-This is the touchscreen application variant, kept separately from the existing
-Pi telemetry scripts and the team's Mixxx 2.7.0-alpha fork. It targets Bookworm
-and does not replace their Trixie setup or claim telemetry compatibility yet.
 The exact original commits and build fingerprints are in
 [SOURCE-PROVENANCE.json](SOURCE-PROVENANCE.json) and
 [the validation record](docs/VALIDATION.md).
@@ -19,6 +15,12 @@ The exact original commits and build fingerprints are in
 ## What is included
 
 - CRANIUM startup branding and fullscreen appliance session, with developer access.
+- Normal playback gain preserved, smooth per-output limiting and peak-based FLX4 meters.
+  The prepared [audio-headroom update](docs/AUDIO-HEADROOM.md) also checks the
+  Pi's analogue mixer gain. Physical output validation is still pending.
+- Protected read-only music USB mounting, internal play history, SOURCE eject,
+  confirmed system shutdown and lower-cost Pi Master Tempo processing. See
+  [USB protection and audio-load repair](docs/USB-SAFETY-AND-AUDIO-LOAD.md).
 - Reversible quiet startup, one USB automounter, a desktop keyboard only in
   Developer Mode, and bounded performance diagnostics. See
   [startup/update notes](docs/APPLIANCE-STARTUP.md); Pi verification is pending.
@@ -26,27 +28,39 @@ The exact original commits and build fingerprints are in
   TAG LIST, PLAYLIST, SEARCH, MENU and INFO navigation.
 - Rekordbox USB browsing, playlist touch navigation, and imported grids/key/cues
   preserved when loading tracks by drag-and-drop.
+- Harmonic key browsing with live master-key highlights and four progressively
+  broader related-key ranges. See [key browsing](docs/KEY-BROWSING.md).
+- Session-only green played-track tags after playback with the channel fader open,
+  with MENU → BROWSER color and reset settings. See [played-track tags](docs/PLAYED-TRACK-TAGS.md).
 - Search keyboard state fixes, embedded controller/audio settings, asynchronous
   device checks, and touch Play/Pause controls in Audio Setup.
 - Proportional two-finger waveform zoom in any orientation. Dragging the central
   playing waveform is blocked; lower overview waveforms remain adjustable.
 - FLX4 performance-mode encoder zoom, with browser click/navigation preserved.
+- FLX4 startup readiness checks and automatic retries after a failed MIDI open,
+  alongside USB hot-plug detection. See [controller startup](docs/FLX4-STARTUP.md).
+- Matching 6% / 10% / WIDE tempo choices on the FLX4 and touchscreen; exact
+  stopped, center and double-speed fader endpoints in WIDE.
 - Beat FX routing: 1 -> deck 1, 2 -> deck 2, 1&2 -> MASTER.
 - Latest Beat FX SELECT cycling through eight supported effects, SHIFT reverse,
   ON/OFF slot/chain control, LED feedback and BEAT timing controls.
 
-The latest Beat FX button build passed 211 targeted native tests, with 10
-optional fixture checks skipped. Its final physical Pi/FLX4 audio check was
-still pending in the saved build record. Earlier UI behavior has been exercised
-on the project's Pi; this does not establish smooth performance on a 1 GB Pi.
-Track-loading stalls/heat remain unresolved, and Color FX still needs a separate
-selection workflow and audio validation. RX3 parity is a goal, not a completed claim.
+The local performance-controls update starts with REVERB selected (off until
+ON/OFF), centered FILTER on both CFX knobs, and Q / MT enabled on both decks.
+Four independent touch buttons replace the obsolete ZOOM / GRID / STATUS /
+BEAT FX tabs. FX SELECT moves through a fixed eight-effect order; SHIFT reverses
+it. See [performance controls and validation](docs/PERFORMANCE-CONTROLS.md).
+
+Physical Pi/FLX4 audio validation is still required. Track-loading stalls and
+heat remain unresolved. The prepared headroom/limiter repair is software-tested;
+the original analogue-output distortion still needs a physical listening check. RX3 parity is a goal, not a
+completed claim; smooth performance on a 1 GB Pi has not been established.
 
 ## Start here
 
 ```sh
-git clone https://github.com/ese5180/f26-t07-the-cranium.git
-cd f26-t07-the-cranium/pi/cranium-mix
+git clone https://github.com/adamshal/cranium-mix.git
+cd cranium-mix
 bash tools/test.sh
 ```
 

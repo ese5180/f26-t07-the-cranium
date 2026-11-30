@@ -14,6 +14,7 @@
 #include <QVariant>
 #include <QVBoxLayout>
 #include <functional>
+#include <memory>
 
 // An embedded page, never a second desktop window. The service callbacks keep
 // hardware changes in their owning backend and allow realistic UI regressions.
@@ -34,6 +35,7 @@ class CraniumSettings final : public QWidget {
         std::function<bool()> developer;
         std::function<QString(bool)> setDeveloper;
         std::function<void()> advanced;
+        std::function<void(std::function<void(QString)>)> shutdown;
         std::function<void()> close;
     };
     explicit CraniumSettings(Services services, QWidget* parent = nullptr)
@@ -72,7 +74,7 @@ class CraniumSettings final : public QWidget {
         label(controller,"CONTROLLER CONNECTION",false,true);
         m_usb = label(controller,{},true);
         m_controller = new QComboBox(this);m_controller->setObjectName("CraniumControllerSelect");controller->addWidget(m_controller);
-        m_controllerDetail = label(controller,{});
+        m_controllerDetail = label(controller,{});m_controllerDetail->setObjectName("CraniumControllerDetail");
         auto* row = new QHBoxLayout;
         m_enable = button("ENABLE CONTROLLER","CraniumControllerEnable",this);m_enable->setProperty("primary",true);row->addWidget(m_enable);
         auto* refresh = button("CHECK CONNECTION","CraniumControllerRefresh",this);row->addWidget(refresh);controller->addLayout(row);
@@ -85,7 +87,11 @@ class CraniumSettings final : public QWidget {
             notice("Applying controller setting…");m_connectionTimer->start();});
         m_connectionTimer=new QTimer(this);m_connectionTimer->setSingleShot(true);m_connectionTimer->setInterval(3000);
         connect(m_connectionTimer,&QTimer::timeout,this,[this]{refreshController();const auto entry=m_controller->currentData().toMap();
-            notice(entry.isEmpty()?"No controller detected. Check the USB data cable.":entry["enabled"].toBool()?"Controller connected.":"Controller detected. Tap ENABLE CONTROLLER to connect.");});
+            notice(entry.isEmpty()?"No controller detected. Check the USB data cable.":
+                    !entry["enabled"].toBool()?"Controller detected. Tap ENABLE CONTROLLER to connect.":
+                    entry.contains("input_messages")&&entry["input_messages"].toULongLong()==0?
+                    "MIDI is open, but input is not confirmed. Try a controller button.":
+                    entry.contains("input_messages")?"Controller connected; input received.":"Controller enabled.");});
         connect(refresh,&QPushButton::clicked,this,[this]{if(m_services.refreshControllers)m_services.refreshControllers();notice("Checking USB and MIDI connection…");refreshController();m_connectionTimer->start();});
         auto* audio = page();
         label(audio,"AUDIO OUTPUTS",false,true);
@@ -127,6 +133,18 @@ class CraniumSettings final : public QWidget {
         auto* system=page();
         label(system,"CRANIUM",false,true);
         label(system,"A focused DJ interface. Desktop tools stay hidden during normal use.",true);
+        auto* shutdown=button("SHUT DOWN","CraniumShutdown",this);system->addWidget(shutdown);
+        auto* confirm=new QTimer(this);confirm->setSingleShot(true);confirm->setInterval(5000);
+        auto armed=std::make_shared<bool>(false);
+        connect(confirm,&QTimer::timeout,this,[shutdown,armed]{*armed=false;shutdown->setText("SHUT DOWN");});
+        connect(shutdown,&QPushButton::clicked,this,[this,shutdown,confirm,armed] {
+            if(isPlaying()){notice("Stop playback before shutting down.");return;}
+            if(!m_services.shutdown){notice("Shutdown is unavailable on this installation.");return;}
+            if(!*armed){*armed=true;shutdown->setText("TAP AGAIN TO SHUT DOWN");notice("Confirm shutdown within 5 seconds.");confirm->start();return;}
+            *armed=false;confirm->stop();shutdown->setEnabled(false);notice("Shutting down… keep power connected.");
+            QPointer<CraniumSettings> guard(this);QPointer<QPushButton> control(shutdown);
+            m_services.shutdown([guard,control](QString error){if(!guard)return;guard->notice(error.isEmpty()?"Shutdown requested. Wait for the screen to turn off before disconnecting power.":error);if(control&&!error.isEmpty())control->setEnabled(true);});
+        });
         auto* developer=button("DEVELOPER TOOLS  ›","CraniumDeveloperTools",this);system->addWidget(developer);
         m_developerText=label(system,"Desktop mode is temporary and resets on the next boot.",true);
         m_hold=button("HOLD 2 SECONDS TO ENTER DESKTOP","CraniumDeveloperHold",this);m_hold->hide();system->addWidget(m_hold);
@@ -171,6 +189,16 @@ class CraniumSettings final : public QWidget {
         if(m_services.usbStatus)m_usb->setText(m_services.usbStatus());const auto entries=m_services.controllers?m_services.controllers():QVariantList();
         if(entries==m_controllerEntries && m_controller->count()>0){updateControllerDetail();return;}
         m_controllerEntries=entries;
+        // Input counters change while a dropdown is open. Update its data in
+        // place instead of rebuilding it and stealing the touch selection.
+        bool sameNames = entries.size() == m_controller->count();
+        for (int i = 0; sameNames && i < entries.size(); ++i)
+            sameNames = m_controller->itemData(i).toMap()["name"] == entries[i].toMap()["name"];
+        if (sameNames && !entries.isEmpty()) {
+            QSignalBlocker block(m_controller);
+            for (int i = 0; i < entries.size(); ++i) m_controller->setItemData(i, entries[i]);
+            updateControllerDetail();return;
+        }
         const QString selected=m_controller->currentData().toMap()["name"].toString();QSignalBlocker block(m_controller);m_controller->clear();int selectedIndex=0;
         for(const auto& value:entries){const auto entry=value.toMap();if(entry["name"].toString()==selected)selectedIndex=m_controller->count();m_controller->addItem(entry["name"].toString(),entry);}
         if(entries.isEmpty())m_controller->addItem("No MIDI controller detected");else m_controller->setCurrentIndex(selectedIndex);updateControllerDetail();
@@ -178,7 +206,13 @@ class CraniumSettings final : public QWidget {
     void updateControllerDetail(){const auto entry=m_controller->currentData().toMap();m_enable->setEnabled(!entry.isEmpty());
         if(entry.isEmpty()){m_controllerDetail->setText("Waiting for a USB MIDI connection. No mapping can be enabled until a controller is detected.");m_enable->setText("ENABLE CONTROLLER");return;}
         const bool enabled=entry["enabled"].toBool();m_enable->setText(enabled?"DISABLE CONTROLLER":"ENABLE CONTROLLER");
-        m_controllerDetail->setText(QString("%1  ·  %2\n%3").arg(enabled?"MIDI connected":"MIDI detected, disabled",entry["output"].toBool()?"LED output available":"No MIDI output port",entry["mapping"].toString()));}
+        QString detail=QString("%1  ·  %2\n%3").arg(enabled?"MIDI open":"MIDI detected, disabled",entry["output"].toBool()?"LED output available":"No MIDI output port",entry["mapping"].toString());
+        if (entry.contains("input_messages"))
+            detail += QString("\nINPUT: %1 · %2 messages · %3 reads · %4 errors")
+                    .arg(!enabled?"DISABLED":entry["input_messages"].toULongLong()>0?"RECEIVING":"NOT CONFIRMED")
+                    .arg(entry["input_messages"].toULongLong()).arg(entry["read_calls"].toULongLong())
+                    .arg(entry["read_errors"].toULongLong());
+        m_controllerDetail->setText(detail);}
     void updateAudioActions(){const bool blocked=isPlaying()||m_audioBusy;m_apply->setEnabled(!blocked);m_audioRefresh->setEnabled(!blocked);for(auto* box:{m_mainDevice,m_headDevice,m_mainPair,m_headPair})box->setEnabled(!m_audioBusy);}
     void setAudioBusy(bool busy,QString message){m_audioBusy=busy;m_progress->setVisible(busy);m_audioRefresh->setText(busy?"PLEASE WAIT…":"REFRESH DEVICES");notice(std::move(message));updateAudioActions();}
     void updateTransport(){for(int index=0;index<m_deckPlay.size();++index){const auto state=m_services.deckState?m_services.deckState(index+1):QVariantMap();auto* button=m_deckPlay[index];button->setEnabled(state["loaded"].toBool()&&!m_audioBusy);button->setText(QString("DECK %1 · %2").arg(index+1).arg(state["playing"].toBool()?"PAUSE":"PLAY"));button->setToolTip(state["loaded"].toBool()?"Play or pause the loaded track":"Load a track first");}}

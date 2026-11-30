@@ -26,6 +26,9 @@ shutil.copytree(args.stage, root, symlinks=False)
 binary = root / 'libexec/nauticmixxx/NauticMixxx'
 if not binary.is_file():
     raise SystemExit('Missing staged native application.')
+usb_source = shutil.which('uhubctl') or '/usr/sbin/uhubctl'
+usb_tool = root / 'libexec/nauticmixxx/uhubctl'
+shutil.copy2(usb_source, usb_tool)
 plugins = root / 'lib/qt6/plugins'
 for group in ('platforms', 'imageformats', 'sqldrivers', 'wayland-shell-integration',
               'wayland-graphics-integration-client', 'wayland-decoration-client',
@@ -41,7 +44,7 @@ system = re.compile(r'^(ld-linux-|lib(c|m|dl|rt|pthread|resolv|util|anl|stdc\+\+
                     r'lib(EGL|GL|GLX|GLdispatch|OpenGL|GLESv[12]|gbm|drm.*|vulkan|'
                     r'wayland-(client|cursor|server|egl))\.so)')
 libraries = {}
-for executable in [binary, *plugins.rglob('*.so')]:
+for executable in [binary, usb_tool, *plugins.rglob('*.so')]:
     output = subprocess.check_output(['ldd', str(executable)], text=True)
     if 'not found' in output:
         raise RuntimeError(output)
@@ -59,6 +62,7 @@ licenses.mkdir(parents=True)
 for name in ('LICENSE', 'LICENSE.md', 'THIRD_PARTY_NOTICES.md'):
     shutil.copyfile(project / name, licenses / ('NauticMixxx-' + name))
 shutil.copyfile(args.engine / 'LICENSE', licenses / 'Mixxx-LICENSE')
+shutil.copyfile('/usr/share/doc/uhubctl/copyright', licenses / 'uhubctl.copyright')
 packages = {}
 for name, location in libraries.items():
     found = subprocess.run(['dpkg-query', '-S', location], capture_output=True, text=True)
@@ -79,7 +83,9 @@ metadata = {'product': 'NauticMixxx Cranium 800x480 trial', 'overlay_commit': co
             'scaling': 'Live reference scaler with ReferenceFill=true; persistent touch navigation, hidden pad strip',
             'navigation': 'Tap active navigation button again to return to performance',
             'uses_system_wayland_and_graphics': True, 'private_libraries': libraries,
-            'library_packages': packages, 'hardware_playback_tested': False}
+            'library_packages': packages, 'hardware_playback_tested': False,
+            'boot_usb_recovery': 'Pi 4 only; before login and USB storage mounting',
+            'uhubctl_sha256': hashlib.sha256(usb_tool.read_bytes()).hexdigest()}
 (root / 'share/cranium/build.json').write_text(json.dumps(metadata, indent=2) + '\n')
 archive = out / 'nauticmixxx-arm64-bookworm.tar.gz'
 with tarfile.open(archive, 'w:gz', dereference=True) as tar:

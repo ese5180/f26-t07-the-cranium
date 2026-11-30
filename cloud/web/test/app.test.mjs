@@ -2614,7 +2614,9 @@ test('Scan board: in a phone app with a camera, a board of this console opens it
   answer = { refuse: 'not_allowed' };
   await tab.press(tab.main, 'button', 'Scan board');
   await until(() => tab.toasts().length > 0, 'the refusal');
-  assert.deepEqual(tab.toasts(), ['That code is not a board of this console, so the app did not open it.']);
+  assert.deepEqual(tab.toasts(), [
+    'That code is not a valid Cranium board label. Scan the QR code printed from a board page.',
+  ]);
   assert.equal(tab.location.hash, '#/devices');
   // A thing name the page would not open is refused by the page too.
   answer = { thing: '../evil' };

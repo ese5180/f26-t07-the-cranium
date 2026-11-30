@@ -15,7 +15,8 @@ CPU governor, swap, network or security-update policy is changed.
 - Skip tty1's automatic text login unless `cranium-console-enabled` exists on
   the boot volume. The installer first verifies that LightDM independently
   starts the pi/Sway graphical session. It refuses another login arrangement.
-- Run one USB automounter: udiskie, with devmon as a missing-command fallback.
+- Run one USB automounter. The USB-safety update now requires udiskie with
+  protected read-only mount options; a writable devmon fallback is refused.
   Previously both ran together. USB browsing still needs a physical hot-plug test.
 - Start the external desktop keyboard only in Developer Mode. CRANIUM's native
   search keyboard remains part of the app. Stop the desktop keyboard on return.

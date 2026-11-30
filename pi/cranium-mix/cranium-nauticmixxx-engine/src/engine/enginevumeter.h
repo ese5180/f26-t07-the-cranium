@@ -16,6 +16,9 @@ class EngineVuMeter : public EngineObject {
   private:
     void doSmooth(CSAMPLE &currentVolume, CSAMPLE newVolume);
 
+    PollingControlProxy m_craniumAudioProtected;
+    ControlObject m_craniumPeak;
+    float m_craniumWindowPeak=0,m_craniumHeldPeak=0;
     ControlObject m_vuMeter;
     ControlObject m_vuMeterLeft;
     ControlObject m_vuMeterRight;

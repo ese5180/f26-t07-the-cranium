@@ -1,5 +1,7 @@
 #include "effects/backends/builtin/filtereffect.h"
 
+#include <algorithm>
+
 #include "effects/backends/effectmanifest.h"
 #include "engine/effects/engineeffectparameter.h"
 #include "engine/filters/enginefilterbiquad1.h"
@@ -17,9 +19,13 @@ QString FilterEffect::getId() {
 
 // static
 EffectManifestPointer FilterEffect::getManifest() {
+    return createManifest(false);
+}
+
+EffectManifestPointer FilterEffect::createManifest(bool audibleEnds) {
     EffectManifestPointer pManifest(new EffectManifest());
-    pManifest->setId(getId());
-    pManifest->setName(QObject::tr("Filter"));
+    pManifest->setId(audibleEnds ? CraniumColorFilterEffect::getId() : getId());
+    pManifest->setName(audibleEnds ? QObject::tr("Color Filter") : QObject::tr("Filter"));
     pManifest->setShortName(QObject::tr("Filter"));
     pManifest->setAuthor("The Mixxx Team");
     pManifest->setVersion("1.0");
@@ -38,7 +44,8 @@ EffectManifestPointer FilterEffect::getManifest() {
     lpf->setUnitsHint(EffectManifestParameter::UnitsHint::Hertz);
     lpf->setDefaultLinkType(EffectManifestParameter::LinkType::LinkedLeft);
     lpf->setNeutralPointOnScale(1);
-    lpf->setRange(kMinCorner, kMaxCorner, kMaxCorner);
+    lpf->setRange(audibleEnds ? CraniumColorFilterEffect::kLowPassMinimum : kMinCorner,
+            kMaxCorner, kMaxCorner);
 
     EffectManifestParameterPointer q = pManifest->addParameter();
     q->setId("q");
@@ -61,7 +68,8 @@ EffectManifestPointer FilterEffect::getManifest() {
     hpf->setUnitsHint(EffectManifestParameter::UnitsHint::Hertz);
     hpf->setDefaultLinkType(EffectManifestParameter::LinkType::LinkedRight);
     hpf->setNeutralPointOnScale(0.0);
-    hpf->setRange(kMinCorner, kMinCorner, kMaxCorner);
+    hpf->setRange(kMinCorner, kMinCorner,
+            audibleEnds ? CraniumColorFilterEffect::kHighPassMaximum : kMaxCorner);
 
     return pManifest;
 }
@@ -108,6 +116,12 @@ void FilterEffect::processChannel(
     } else {
         hpf = m_pHPF->value();
         lpf = m_pLPF->value();
+        // Also protect against legacy/out-of-range preset values. The center
+        // bypass sentinels remain 13/22050 Hz, with the same biquad DSP and Q.
+        if (m_audibleEnds) {
+            lpf = std::max(lpf, CraniumColorFilterEffect::kLowPassMinimum);
+            hpf = std::min(hpf, CraniumColorFilterEffect::kHighPassMaximum);
+        }
     }
 
     if ((pState->m_loFreq != lpf) ||

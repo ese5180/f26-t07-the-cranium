@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import { CORE, VIEWS, all, createDocument, one, textOf } from './page.mjs';
+import { release } from './world.mjs';
 
 const core = await import(CORE);
 const views = await import(VIEWS);
@@ -66,7 +67,14 @@ const update = (changes = {}) => ({
   ...changes,
 });
 
-function page({ canWrite = true, updates = [update()], deployments = [], devices = [], app = null } = {}) {
+function page({
+  canWrite = true,
+  updates = [update()],
+  deployments = [],
+  devices = [],
+  app = null,
+  firmwareReleases = [],
+} = {}) {
   const calls = [];
   const box = draw(
     views.firmwareView({
@@ -76,7 +84,12 @@ function page({ canWrite = true, updates = [update()], deployments = [], devices
         app,
         route: { view: 'firmware' },
         upload: { stage: 'idle', over: false },
-        firmware: loaded({ releases: [], fingerprint: 'd'.repeat(64), slotSize: 933888, goldenKey: false }),
+        firmware: loaded({
+          releases: firmwareReleases,
+          fingerprint: 'd'.repeat(64),
+          slotSize: 933888,
+          goldenKey: false,
+        }),
         deployments: loaded([]),
         devices: loaded({ devices }),
         pi: loaded({ images: [], deployments: [], firstFirmware: '1.20.0', maxPackageSize: 5 * 1024 ** 3 }),
@@ -209,10 +222,16 @@ test('the Firmware page lists the Pi OS updates, and a release manager deploys a
       update({ version: '2.0.0', from: null, signatureChecked: false }),
     ],
     devices: [board(A, '1.20.0+0', card(os('1.2.1')))],
+    firmwareReleases: [release('1.20.0+0')],
   });
   const words = textOf(box);
   assert.match(words, /Raspberry Pi OS updates/);
   assert.match(words, /1 board reports what its Pi runs/);
+  assert.ok(words.indexOf('Raspberry Pi OS updates') < words.indexOf('Versions and releases'));
+  const history = all(box, 'details.firmware-history')[0];
+  assert.ok(history);
+  assert.equal(history.hasAttribute('open'), false);
+  assert.match(textOf(history), /Release timeline/);
   const rows = all(box, 'li.pi-os-update');
   assert.equal(rows.length, 4);
   assert.match(textOf(rows[0]), /Delta from 1.2.1/);
@@ -359,7 +378,7 @@ test('the API client keeps every Pi OS deployment when a mixed fleet needs separ
   assert.equal(calls.length, 1);
 });
 
-// --- the demo's gaps (console 2.31.17) ---------------------------------------------------------------
+// --- the demo's gaps (console 2.31.18) ---------------------------------------------------------------
 
 test('each board of a Pi OS deployment shows its stage, with a meter while its Pi reads the file', () => {
   const row = (changes) => ({ thing: A, status: 'IN_PROGRESS', progress: null, read: null, total: null, ...changes });

@@ -2,6 +2,7 @@
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 python3 "$root/tools/check-layout.py"
+python3 "$root/tools/test_collect_pi_runtime.py"
 cd "$root/cranium-nauticmixxx"
 python3 scripts/test-windows-installer-contract.py
 python3 -m unittest discover -s cranium -p 'test_*.py' -v

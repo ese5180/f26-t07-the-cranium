@@ -791,6 +791,22 @@ test('the customer API redeems a claim code and releases only a well-formed assi
   ]);
 });
 
+test('a printed QR resolves only to an owned board and exposes no Bluetooth passkey', async () => {
+  const sent = [];
+  const api = site.createCustomerApi({
+    auth: { accessToken: () => 'CUSTOMER-TOKEN', tokenRefused() {} },
+    onUnauthorized() {},
+    async fetch(path) {
+      sent.push(path);
+      return Response.json({ board: BOARD, bluetoothName: 'Cranium-1A2B', passkey: 'never-return-this' });
+    },
+  });
+  assert.deepEqual(await api.pairingTarget('0123456789abcdef'), { board: BOARD, bluetoothName: 'Cranium-1A2B' });
+  assert.deepEqual(sent, ['/api/c/pairing/0123456789abcdef']);
+  await assert.rejects(api.pairingTarget('cranium-0123456789abcdef'), (error) => error.status === 404);
+  assert.equal(sent.length, 1, 'a QR that is not a hardware id is never sent to the API');
+});
+
 // What the console's sign-in code does for the customer site.
 
 const NOW = Date.parse('2026-11-04T12:00:00.000Z');
@@ -1251,6 +1267,7 @@ async function openSite(
           activity: [{ at: BOARD.lastSeen, board: BOARD.id, kind: 'connection', what: 'connected' }],
         });
       if (url === `/api/c/boards/${BOARD.id}`) return Response.json({ board, activity: [] });
+      if (url === '/api/c/pairing/00000000000000aa') return Response.json({ board, bluetoothName: 'Cranium-3F9C' });
       return Response.json(
         { error: { code: 'not_your_board', message: 'There is no board of yours at this address.' } },
         { status: 404 }
@@ -1366,6 +1383,10 @@ async function openSite(
     app,
     landing: document.getElementById('landing'),
     text: () => textOf(app),
+    emit(event, data = {}) {
+      for (const listener of [...(listeners.get('cranium-native') ?? [])])
+        listener({ type: 'cranium-native', detail: JSON.stringify({ event, data }) });
+    },
     go(to) {
       location.hash = to;
     },
@@ -2157,18 +2178,68 @@ test('on a narrow phone the top bar fits: Connect device is its icon, and keeps 
   assert.ok(css.indexOf('.cs-connect-label {') > css.lastIndexOf('@media (max-width: 560px)'));
 });
 
-test('Connect device says the tracks from the Pi are built and need firmware 1.20.1 (Plays, console 2.29.0)', async (t) => {
+test('Connect device on the website explains sign-in and Bluetooth setup in the phone app', async (t) => {
   const tab = await openSite(t);
   await signInAsCustomer(tab);
   await until(() => /Hello, Ada\./.test(tab.text()), 'the overview');
   click(one(tab.app, 'button.cs-connect'));
-  await until(() => /A little more connected\./.test(tab.text()), 'the dialog');
+  await until(() => /Connect your phone to Cranium/.test(tab.text()), 'the dialog');
   const box = one(tab.app, 'dialog.cs-dialog');
   const words = textOf(box);
-  assert.match(words, /Needs firmware 1\.20\.1: the Raspberry Pi records the tracks Mixxx plays/);
-  assert.match(words, /That needs firmware 1\.20\.1 on your board\./);
-  assert.match(words, /Only what you played is kept/);
-  assert.doesNotMatch(words, /not built|when it is built|would send/i);
+  assert.match(words, /sign in with this customer account/);
+  assert.match(words, /hold Button 1 on the board for 5 seconds/);
+  assert.match(words, /scan its printed QR label/);
+  assert.match(words, /This browser cannot show the board’s passkey pairing prompt/);
+});
+
+test('the signed-in customer app pairs through the native passkey prompt and keeps account data server scoped', async (t) => {
+  const bytes = new Uint8Array(20);
+  bytes[0] = 1;
+  bytes[1] = 2;
+  bytes[2] = 2;
+  bytes[6] = 1;
+  bytes[7] = 20;
+  bytes[8] = 3;
+  const payload = btoa(String.fromCharCode(...bytes));
+  const tab = await signedInInApp(t, {
+    'app.hello': {
+      bridge: 1,
+      platform: 'ios',
+      shell: { version: '0.9.18', build: '57' },
+      bundle: {},
+      features: ['auth', 'biometric', 'ble', 'bleOffline', 'camera', 'clipboard', 'open', 'settings'],
+    },
+    'camera.scan': { thing: 'cranium-00000000000000aa' },
+    'ble.scan': {},
+    'ble.offline.connect': { name: 'Cranium-3F9C', payload, boardId: '00000000000000aa' },
+    'ble.offline.disconnect': {},
+  });
+  tab.go('#/devices');
+  await until(() => buttonNamed(tab, 'Pair'), 'the customer Pair action');
+  click(buttonNamed(tab, 'Pair'));
+  await until(() => tab.appCalls.some((call) => call.method === 'camera.scan'), 'camera scan');
+  await until(() => tab.appCalls.some((call) => call.method === 'ble.scan'), 'Bluetooth scan');
+  tab.emit('ble.boards', { boards: [{ id: 'wrong-device', name: 'Cranium-1111', rssi: -30 }] });
+  assert.equal(
+    tab.appCalls.some((call) => call.method === 'ble.offline.connect'),
+    false,
+    'another nearby name is ignored'
+  );
+  tab.emit('ble.boards', { boards: [{ id: 'device-1', name: 'Cranium-3F9C', rssi: -41 }] });
+  await until(() => /Connected to Living room deck/.test(tab.text()), 'paired board status');
+  assert.match(tab.text(), /Firmware 1\.20\.3\+0/);
+  const connect = tab.appCalls.find((call) => call.method === 'ble.offline.connect');
+  assert.deepEqual(connect.params, { id: 'device-1' });
+  assert.equal(
+    tab.appCalls.some((call) => JSON.stringify(call).includes('passkey')),
+    false
+  );
+  assert.ok(tab.requests.includes('GET /api/c/boards'));
+  assert.equal(tab.requests.filter((request) => request === 'GET /api/c/pairing/00000000000000aa').length, 2);
+  assert.equal(
+    tab.requests.some((request) => request.includes('/api/boards/')),
+    false
+  );
 });
 
 test("on a 320 px phone the Overview's last set stays inside the page: its track table scrolls in its panel", () => {

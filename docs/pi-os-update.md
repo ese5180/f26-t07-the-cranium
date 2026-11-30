@@ -140,7 +140,7 @@ file (redeployed after a refusal, say), which offers it anew with no result. The
 
 ## Streaming, with no SD card
 
-`CONFIG_APP_PI_OS_STREAM`, on in `pi_delta.conf` (so in every `build.sh --pi` build) from firmware 1.20.1, for a
+`CONFIG_APP_PI_OS_STREAM`, on in `pi_delta.conf` (so in every `build.sh --pi` build) from firmware 1.20.2, for a
 board whose SD card does not work or that has none. Delete that line from `pi_delta.conf` to go back to the card.
 
 - **No download.** A `pi_os` job's file is recorded (size, SHA-256, version, the version it starts from, the next

@@ -268,7 +268,7 @@ bool Library::showUsbFolder(const QString& root, const QString& path) {
 
 rx3::BrowserPlaybackState* Library::browserPlaybackState() {
     if (!m_browserPlaybackState) {
-        m_browserPlaybackState = new rx3::BrowserPlaybackState(this);
+        m_browserPlaybackState = new rx3::BrowserPlaybackState(this, m_pConfig);
     }
     return m_browserPlaybackState;
 }

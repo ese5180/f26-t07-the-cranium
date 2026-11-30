@@ -72,7 +72,18 @@ with (state / 'app.lock').open('w') as lock:
     for attempt in range(4):
         with logfile.open('a') as log:
             try:
+                if attempt==0 and selection=='nauticmixxx':
+                    try:
+                        result=subprocess.run(['/usr/bin/python3','/usr/local/bin/cranium-appliance','cap-analog'],
+                            capture_output=True,text=True,timeout=10)
+                        log.write('CRANIUM analog output: '+result.stdout[:2000]+'\n')
+                    except (OSError,subprocess.TimeoutExpired) as error:
+                        log.write('CRANIUM analog mixer check unavailable: '+str(error)+'\n')
+                log.flush()
                 app = subprocess.Popen(command, env=env, stdout=log, stderr=log)
+                log.write('CRANIUM app started: '+json.dumps({'pid':app.pid,
+                    'attempt':attempt+1,'unix_time':time.time()})+'\n')
+                log.flush()
                 (state / 'app.pid').write_text(str(app.pid) + '\n')
                 try:
                     marker = developer_marker.parent / 'cranium-launch.json'
@@ -83,6 +94,10 @@ with (state / 'app.lock').open('w') as lock:
                 except (OSError, ValueError):
                     pass  # Diagnostics must never prevent playback startup.
                 result = app.wait()
+                log.write('CRANIUM app exited: '+json.dumps({'pid':app.pid,
+                    'exit_code':result,'signal':-result if result<0 else None,
+                    'unix_time':time.time()})+'\n')
+                log.flush()
             except OSError as error:
                 log.write('Cranium launcher error: ' + str(error) + '\n')
                 result = 1

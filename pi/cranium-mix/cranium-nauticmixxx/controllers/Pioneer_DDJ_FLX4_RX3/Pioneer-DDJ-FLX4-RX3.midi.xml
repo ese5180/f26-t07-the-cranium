@@ -512,6 +512,22 @@
                 </options>
             </control>
             <control>
+                <group>[Cranium]</group>
+                <key>master_level</key>
+                <description>MASTER LEVEL - high-resolution master output volume, MSB</description>
+                <status>0xB6</status>
+                <midino>0x08</midino>
+                <options><fourteen-bit-msb /></options>
+            </control>
+            <control>
+                <group>[Cranium]</group>
+                <key>master_level</key>
+                <description>MASTER LEVEL - high-resolution master output volume, LSB</description>
+                <status>0xB6</status>
+                <midino>0x28</midino>
+                <options><fourteen-bit-lsb /></options>
+            </control>
+            <control>
                 <group>[Channel1]</group>
                 <key>reverseroll</key>
                 <description>PLAY/PAUSE +SHIFT (DECK1) - press - Reverse playback in Slip Mode while held (Censor)</description>

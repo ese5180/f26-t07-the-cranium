@@ -183,7 +183,7 @@ PioneerDDJFLX4.beta = PioneerDDJFLX4.alpha/32;
 PioneerDDJFLX4.fastSeekScale = 150;
 PioneerDDJFLX4.bendScale = 0.8;
 
-PioneerDDJFLX4.tempoRanges = [0.06, 0.10, 0.16, 0.25];
+PioneerDDJFLX4.tempoRanges = [0.06, 0.10, 1.0]; // WIDE = -100% to +100%
 
 PioneerDDJFLX4.shiftButtonDown = [false, false];
 
@@ -233,8 +233,11 @@ PioneerDDJFLX4.init = function() {
     PioneerDDJFLX4.beatFxSelector.channel2 = null;
     engine.setValue("[EffectRack1_EffectUnit1]", "show_focus", 1);
 
-    engine.makeConnection("[Channel1]", "vu_meter", PioneerDDJFLX4.vuMeterUpdate);
-    engine.makeConnection("[Channel2]", "vu_meter", PioneerDDJFLX4.vuMeterUpdate);
+    const protectedAudio=engine.getValue("[App]","cranium_audio_protection")>0;
+    const meter=protectedAudio?"cranium_peak":"vu_meter";
+    const meterCallback=protectedAudio?PioneerDDJFLX4.peakMeterUpdate:PioneerDDJFLX4.vuMeterUpdate;
+    engine.makeConnection("[Channel1]",meter,meterCallback);
+    engine.makeConnection("[Channel2]",meter,meterCallback);
 
     PioneerDDJFLX4.toggleLight(PioneerDDJFLX4.lights.deck1.vuMeter, false);
     PioneerDDJFLX4.toggleLight(PioneerDDJFLX4.lights.deck2.vuMeter, false);
@@ -294,6 +297,36 @@ PioneerDDJFLX4.waveformZoom = function(midichan, control, value, status, group) 
 //
 // Channel level lights
 //
+
+// Channel operating-level reference, not a DAC clipping indicator. The floating
+// mixer can handle peaks above unity; the physical outputs have their own limiter.
+// Allow 6 dB above a full-scale source peak before warning red, without changing
+// ANY audio gain. The native cranium_peak/peak_indicator remain uncalibrated.
+PioneerDDJFLX4.deckMeterHeadroomDb = 6;
+PioneerDDJFLX4.deckMeterSteps = [
+    [-48, 0], [-36, 38], [-18, 65], [-12, 87], [-6, 101], [0, 119]
+]; // FLX4: green 38/65, orange 87/101, red 119 (manufacturer MIDI list).
+PioneerDDJFLX4.peakMeterUpdate = function(peak,group) {
+    let level = 0;
+    if (Number.isFinite(peak) && peak > 0) {
+        const db = 20 * Math.log10(peak) - PioneerDDJFLX4.deckMeterHeadroomDb;
+        if (peak >= Math.pow(10, PioneerDDJFLX4.deckMeterHeadroomDb / 20)) {
+            level = 127;
+        } else {
+            const steps = PioneerDDJFLX4.deckMeterSteps;
+            for (let i = 1; i < steps.length; ++i) {
+                if (db <= steps[i][0]) {
+                    const previous = steps[i - 1], next = steps[i];
+                    const fraction = Math.max(0, (db - previous[0]) / (next[0] - previous[0]));
+                    level = Math.min(118, Math.round(previous[1] + fraction * (next[1] - previous[1])));
+                    break;
+                }
+            }
+        }
+    }
+    if(group==="[Channel1]")midi.sendShortMsg(0xB0,0x02,level);
+    else if(group==="[Channel2]")midi.sendShortMsg(0xB1,0x02,level);
+};
 
 PioneerDDJFLX4.vuMeterUpdate = function(value, group) {
     const newVal = value * 127;
@@ -358,8 +391,12 @@ PioneerDDJFLX4.changeFocusedEffectBy = function(numberOfSteps) {
     engine.setValue("[EffectRack1_EffectUnit1]", "focused_effect", focusedEffect);
 };
 
-PioneerDDJFLX4.beatFxSelectPressed = function(_channel, _control, value) {
-    if (value === 0) { return; }
+// Note Off may carry a non-zero release velocity; it is never a press.
+PioneerDDJFLX4.beatFxPress = function(value, status) {
+    return value > 0 && (status & 0xF0) !== 0x80;
+};
+PioneerDDJFLX4.beatFxSelectPressed = function(_channel, _control, value, status) {
+    if (!PioneerDDJFLX4.beatFxPress(value, status)) { return; }
     if (PioneerDDJFLX4.rx3BeatFx()) PioneerDDJFLX4.beatFxPulse("select_next", 1);
     else {
         engine.setValue(PioneerDDJFLX4.focusedFxGroup(), "next_effect", 1);
@@ -367,8 +404,8 @@ PioneerDDJFLX4.beatFxSelectPressed = function(_channel, _control, value) {
     }
 };
 
-PioneerDDJFLX4.beatFxSelectShiftPressed = function(_channel, _control, value) {
-    if (value === 0) { return; }
+PioneerDDJFLX4.beatFxSelectShiftPressed = function(_channel, _control, value, status) {
+    if (!PioneerDDJFLX4.beatFxPress(value, status)) { return; }
 
     if (PioneerDDJFLX4.rx3BeatFx()) PioneerDDJFLX4.beatFxPulse("select_previous", 1);
     else {
@@ -377,30 +414,30 @@ PioneerDDJFLX4.beatFxSelectShiftPressed = function(_channel, _control, value) {
     }
 };
 
-PioneerDDJFLX4.beatFxLeftPressed = function(_channel, _control, value) {
-    if (value === 0) { return; }
+PioneerDDJFLX4.beatFxLeftPressed = function(_channel, _control, value, status) {
+    if (!PioneerDDJFLX4.beatFxPress(value, status)) { return; }
 
     if (PioneerDDJFLX4.rx3BeatFx()) PioneerDDJFLX4.beatFxPulse("step", -1);
     else PioneerDDJFLX4.changeFocusedEffectBy(-1);
 };
 
-PioneerDDJFLX4.beatFxRightPressed = function(_channel, _control, value) {
-    if (value === 0) { return; }
+PioneerDDJFLX4.beatFxRightPressed = function(_channel, _control, value, status) {
+    if (!PioneerDDJFLX4.beatFxPress(value, status)) { return; }
 
     if (PioneerDDJFLX4.rx3BeatFx()) PioneerDDJFLX4.beatFxPulse("step", 1);
     else PioneerDDJFLX4.changeFocusedEffectBy(1);
 };
 
-PioneerDDJFLX4.beatFxOnOffPressed = function(_channel, _control, value) {
-    if (value === 0) { return; }
+PioneerDDJFLX4.beatFxOnOffPressed = function(_channel, _control, value, status) {
+    if (!PioneerDDJFLX4.beatFxPress(value, status)) { return; }
     if (PioneerDDJFLX4.rx3BeatFx()) {PioneerDDJFLX4.beatFxPulse("toggle", 1);return;}
 
     const toggleEnabled = !engine.getValue(PioneerDDJFLX4.focusedFxGroup(), "enabled");
     engine.setValue(PioneerDDJFLX4.focusedFxGroup(), "enabled", toggleEnabled);
 };
 
-PioneerDDJFLX4.beatFxOnOffShiftPressed = function(_channel, _control, value) {
-    if (value === 0) { return; }
+PioneerDDJFLX4.beatFxOnOffShiftPressed = function(_channel, _control, value, status) {
+    if (!PioneerDDJFLX4.beatFxPress(value, status)) { return; }
 
     engine.setParameter("[EffectRack1_EffectUnit1]", "mix", 0);
     engine.softTakeoverIgnoreNextValue("[EffectRack1_EffectUnit1]", "mix");
@@ -573,21 +610,22 @@ PioneerDDJFLX4.syncLongPressed = function(channel, control, value, status, group
     }
 };
 
-PioneerDDJFLX4.cycleTempoRange = function(_channel, _control, value, _status, group) {
-    if (value === 0) { return; } // ignore release
+PioneerDDJFLX4.cycleTempoRange = function(_channel, _control, value, status, group) {
+    if (value <= 0 || (status & 0xF0) === 0x80) { return; }
 
     const currRange = engine.getValue(group, "rateRange");
     let idx = 0;
 
-    for (let i = 0; i < this.tempoRanges.length; i++) {
-        if (currRange === this.tempoRanges[i]) {
+    const ranges = PioneerDDJFLX4.tempoRanges;
+    for (let i = 0; i < ranges.length; i++) {
+        if (Math.abs(currRange - ranges[i]) < 1e-6) {
             // idx get the index of the value in tempoRanges following the currently configured one
             // or cycle back to 0 if the current is the last value of the list.
-            idx = (i + 1) % this.tempoRanges.length;
+            idx = (i + 1) % ranges.length;
             break;
         }
     }
-    engine.setValue(group, "rateRange", this.tempoRanges[idx]);
+    engine.setValue(group, "rateRange", ranges[idx]);
 };
 
 //
@@ -669,7 +707,10 @@ PioneerDDJFLX4.tempoSliderLSB = function(channel, control, value, status, group)
     engine.setValue(
         group,
         "rate",
-        1 - (fullValue / 0x2000)
+        // The positive half has 8192 steps, the negative half only 8191.
+        // Preserve exact center and both endpoints, including WIDE's 0x/2x.
+        fullValue <= 0x2000 ? 1 - fullValue / 0x2000 :
+            -(fullValue - 0x2000) / 0x1FFF
     );
 };
 

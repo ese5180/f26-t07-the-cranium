@@ -15,7 +15,7 @@ import time
 import uuid
 
 HELPERS = ('installer.py', 'install.sh', 'launch.py', 'app-menu.sh', 'session.py',
-           'kiosk.py', 'diag.py', 'appliance.py', 'media.py', 'performance.py', 'start.png')
+           'kiosk.py', 'diag.py', 'appliance.py', 'media.py', 'performance.py', 'usb.py', 'start.png')
 
 
 def verify_helpers(package):
@@ -150,6 +150,36 @@ def update_flx4_fx_profile(app, home, backup):
     return True
 
 
+def update_flx4_preset_profile(app, home, backup):
+    """Deploy the new Master Level bindings in the existing isolated profile."""
+    name = 'Pioneer-DDJ-FLX4-RX3.midi.xml'
+    source = app / 'share/mixxx/controllers' / name
+    target = home / '.cranium-nauticmixxx/controllers' / name
+    updated = source.read_bytes()
+    if target.exists() and target.read_bytes() == updated:
+        return False
+    if target.exists():
+        backup.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(target, backup / (name + '.before-master-level'))
+    atomic_write(target, updated)
+    return True
+
+
+def update_color_filter_profile(app, home, backup):
+    """Refresh only the supplied RX3 FILTER preset, preserving other effects."""
+    name = 'RX3 FILTER.xml'
+    source = app / 'share/mixxx/effects/chains' / name
+    target = home / '.cranium-nauticmixxx/effects/chains' / name
+    updated = source.read_bytes()
+    if target.exists() and target.read_bytes() == updated:
+        return False
+    if target.exists():
+        backup.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(target, backup / (name + '.before-cfx-tuning'))
+    atomic_write(target, updated)
+    return True
+
+
 def install(package):
     if os.geteuid() != 0 or platform.machine() != 'aarch64':
         raise RuntimeError('Run on the expected 64-bit Pi as root.')
@@ -166,9 +196,11 @@ def install(package):
     startup_spec.loader.exec_module(startup)
     # Preflight before replacing any application, profile or startup file.
     startup.check_graphical_login()
+    if not shutil.which("udiskie"):
+        raise RuntimeError("Protected music USB mounting requires udiskie. Existing app was not replaced.")
     boot_changes = startup.boot_plan()
     for name in ('launch.py', 'app-menu.sh', 'session.py', 'kiosk.py', 'media.py',
-                 'performance.py', 'start.png', 'appliance.py'):
+                 'performance.py', 'usb.py', 'start.png', 'appliance.py'):
         if not (package / name).is_file():
             raise RuntimeError('Incomplete startup update: ' + name)
     diagnostic_spec = importlib.util.spec_from_file_location('cranium_diag', package / 'diag.py')
@@ -197,10 +229,14 @@ def install(package):
     if list((candidate / 'lib/cranium').glob('libwayland-*')):
         raise RuntimeError('Package must use system Wayland libraries.')
     env = {**os.environ, 'LD_LIBRARY_PATH': str(candidate / 'lib/cranium')}
-    resolved = subprocess.run(['ldd', str(candidate / 'libexec/nauticmixxx/NauticMixxx')],
-                              env=env, capture_output=True, text=True)
-    if resolved.returncode or 'not found' in resolved.stdout + resolved.stderr:
-        raise RuntimeError('Native dependencies failed: ' + resolved.stdout + resolved.stderr)
+    for executable in ('NauticMixxx', 'uhubctl'):
+        native = candidate / 'libexec/nauticmixxx' / executable
+        if not native.is_file() or not os.access(native, os.X_OK):
+            raise RuntimeError('Missing native executable: ' + executable)
+        resolved = subprocess.run(['ldd', str(native)], env=env,
+                                  capture_output=True, text=True, timeout=10)
+        if resolved.returncode or 'not found' in resolved.stdout + resolved.stderr:
+            raise RuntimeError('Native dependencies failed: ' + resolved.stdout + resolved.stderr)
     if target.exists():
         target.rename(backup / 'previous-app')
     candidate.rename(target)
@@ -208,6 +244,8 @@ def install(package):
     profile_report = seed_trial_profile(target, home)
     profile_report['flx4_encoder_updated'] = update_flx4_encoder_profile(target, home, backup)
     profile_report['flx4_fx_updated'] = update_flx4_fx_profile(target, home, backup)
+    profile_report['flx4_preset_updated'] = update_flx4_preset_profile(target, home, backup)
+    profile_report['color_filter_updated'] = update_color_filter_profile(target, home, backup)
     profile_report['small_overviews_unlocked'] = enable_waveform_touch_profile(home, backup)
     fonts = home / '.local/share/fonts/cranium-nauticmixxx'
     if not fonts.exists():
@@ -236,8 +274,14 @@ def install(package):
     atomic_write('/usr/local/bin/cranium-session', (package / 'session.py').read_bytes(), 0o755)
     for target_name, source_name in [('cranium-media', 'media.py'),
                                      ('cranium-performance', 'performance.py'),
-                                     ('cranium-appliance', 'appliance.py')]:
+                                     ('cranium-appliance', 'appliance.py'),
+                                     ('cranium-usb', 'usb.py')]:
         atomic_write(Path('/usr/local/bin') / target_name, (package / source_name).read_bytes(), 0o755)
+    usb_spec = importlib.util.spec_from_file_location('cranium_usb', package / 'usb.py')
+    usb = importlib.util.module_from_spec(usb_spec)
+    usb_spec.loader.exec_module(usb)
+    atomic_write('/etc/systemd/system/cranium-usb-startup.service', usb.SERVICE)
+    atomic_write('/etc/systemd/system/sysinit.target.d/cranium-usb.conf', usb.DROPIN)
     atomic_write('/usr/local/share/cranium/start.png', (package / 'start.png').read_bytes())
     atomic_write(sway, kiosk.configure_sway(desktop.read_text()).encode())
     os.chown(sway, user.pw_uid, user.pw_gid)
@@ -282,6 +326,7 @@ def install(package):
             'bitedj_application_and_profile_changed': False, 'original_mixxx_changed': False,
             'physical_playback_tested': False, 'cranium_appliance_shell': True,
             'startup_revision': 'appliance-v1', 'quiet_boot': True,
+            'boot_usb_recovery': 'Pi 4, once before graphical login; mounted USB storage blocks recovery',
             'startup_source_commit': startup_metadata['source_commit'],
             'performance_capture': '30-second delay, 120-second bounded low-priority capture',
             'startup_restore': 'sudo cranium-appliance restore ' + str(backup)}

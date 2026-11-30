@@ -137,6 +137,25 @@ class RestoreTests(unittest.TestCase):
             appliance.restore(self.backup, self.root)
         self.assertEqual(self.first.read_bytes(), b'updated command')
 
+    def legacy_entries(self):
+        path = self.backup / 'startup/files.json'
+        entries = json.loads(path.read_text())[:len(appliance.LEGACY_FILES)]
+        path.write_text(json.dumps(entries))
+
+    def test_legacy_backup_restores_if_no_new_usb_service_is_installed(self):
+        self.legacy_entries()
+        appliance.restore(self.backup, self.root)
+        self.assertEqual(self.first.read_bytes(), b'original command')
+
+    def test_legacy_restore_cannot_leave_new_usb_service_active(self):
+        self.legacy_entries()
+        service = self.root / appliance.USB_FILES[1].lstrip('/')
+        service.parent.mkdir(parents=True)
+        service.write_text('new service')
+        with self.assertRaisesRegex(ValueError, 'latest startup backup'):
+            appliance.restore(self.backup, self.root)
+        self.assertEqual(self.first.read_bytes(), b'updated command')
+
 
 class PackagingTests(unittest.TestCase):
     def test_helper_tampering_is_detected(self):
@@ -156,11 +175,40 @@ class PackagingTests(unittest.TestCase):
 
     def test_only_one_automounter_is_selected_and_missing_backend_is_explicit(self):
         both = {'udiskie': '/usr/bin/udiskie', 'devmon': '/usr/bin/devmon'}
-        self.assertEqual(media.command(both.get), ['/usr/bin/udiskie', '--no-tray'])
-        self.assertEqual(media.command({'devmon': '/usr/bin/devmon'}.get), ['/usr/bin/devmon'])
+        self.assertEqual(media.command(both.get, '/tmp/policy.yml'), ['/usr/bin/udiskie', '--no-tray', '--config', '/tmp/policy.yml'])
+        self.assertIn('[ro, nosuid, nodev, noexec]', media.POLICY)
+        with self.assertRaises(RuntimeError):
+            media.command({'devmon': '/usr/bin/devmon'}.get)
         with self.assertRaises(RuntimeError):
             media.command({}.get)
 
+
+
+class AnalogOutputTests(unittest.TestCase):
+    cards='0 [Headphones     ]: bcm2835_headpho - bcm2835 Headphones\n'
+    def result(self,text='',code=0):
+        import subprocess
+        return subprocess.CompletedProcess([],code,stdout=text,stderr='')
+    def test_positive_pi_analog_boost_is_capped_and_verified(self):
+        run=mock.Mock(side_effect=[self.result('Mono: Playback 400 [100%] [4.00dB]'),self.result(),self.result('Mono: Playback 0 [90%] [0.00dB]')])
+        report=appliance.cap_analog_output(self.cards,run)
+        self.assertEqual(report['status'],'capped')
+        self.assertEqual(run.call_args_list[1].args[0],['amixer','-q','-c','Headphones','--','sset','Headphone','0dB'])
+    def test_lower_saved_levels_are_never_raised(self):
+        run=mock.Mock(return_value=self.result('Mono: Playback -1000 [80%] [-10.00dB]'))
+        self.assertEqual(appliance.cap_analog_output(self.cards,run)['status'],'unchanged');self.assertEqual(run.call_count,1)
+    def test_usb_and_hdmi_cards_are_not_touched(self):
+        run=mock.Mock()
+        self.assertEqual(appliance.cap_analog_output('0 [FLX4]: USB-Audio - DDJ-FLX4',run)['status'],'not_present');run.assert_not_called()
+    def test_missing_scale_and_failed_verification_are_not_success(self):
+        run=mock.Mock(return_value=self.result('Playback [100%]'))
+        self.assertEqual(appliance.cap_analog_output(self.cards,run)['status'],'unavailable')
+        run=mock.Mock(side_effect=[self.result('Mono: Playback [4.00dB]'),self.result(),self.result('Mono: Playback [4.00dB]')])
+        self.assertEqual(appliance.cap_analog_output(self.cards,run)['status'],'failed')
+    def test_independent_channels_keep_existing_attenuation(self):
+        run=mock.Mock(side_effect=[self.result('Front Left: Playback [-6.00dB]\nFront Right: Playback [4.00dB]'),self.result(),self.result('Front Left: Playback [-6.00dB]\nFront Right: Playback [0.00dB]')])
+        self.assertEqual(appliance.cap_analog_output(self.cards,run)['status'],'capped')
+        self.assertEqual(run.call_args_list[1].args[0][-1],'-6dB,0dB')
 
 if __name__ == '__main__':
     unittest.main()

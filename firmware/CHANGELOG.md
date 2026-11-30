@@ -7,15 +7,26 @@ choosing a release, in at most 440 characters. Anything after it is detail for t
 
 A version without an entry here still gets a note: the subjects of the firmware commits since the previous version.
 
-## 1.20.1
+## 1.20.2
 
-Pi build only (build.sh --pi): Raspberry Pi OS updates are streamed from the server to the Pi, with no SD card. The board offers the update at once and fetches each piece as the Pi reads it; the Pi checks the file's SHA-256 and signature as before. Pi delta-image jobs, which need the card, are refused as sd_absent. Not yet tried on hardware.
+Pi build only (build.sh --pi): Raspberry Pi OS updates are streamed from the server to the Pi, with no SD card. The board offers the update at once and fetches each piece as the Pi reads it; the Pi checks the file's SHA-256 and signature as before. Pi delta-image jobs, which need the card, are refused as sd_absent. Run on hardware with Pi OS 1.3.0 (kept).
 
 `CONFIG_APP_PI_OS_STREAM` (on in `pi_delta.conf`), `src/pi/pi_stream.c`: the card's sector operations kept in RAM,
 with three read-ahead windows of `CONFIG_APP_PI_OS_STREAM_WINDOW` bytes filled by the update's thread over its
 kept-alive connection; a FILE_READ that is not here yet is answered "busy" (ERROR 5, state 0). The Pi's
 `cranium_fetch.py` waits through up to 600 busy rounds instead of 5. Details and limits:
 `docs/pi-os-update.md`, "Streaming, with no SD card".
+
+First built and run on a board as 1.20.1 from `feature/pi-os-stream`, before main's 1.20.1 (customer pairing)
+took that number; 1.20.2 is the first build with both.
+
+## 1.20.1
+
+The customer's phone can confirm a QR-selected board over its passkey-authenticated Bluetooth link and check it against the signed-in account's claim. When the Bluetooth window opens, the board reports its temporary advertising name without reporting its stored passkey.
+
+The identity is a read-only characteristic on the offline service and uses the same passkey-protected link as the status. No thing name, passkey or customer data is sent over Bluetooth.
+
+The default build leaves 32,690 bytes of app flash free. Its floor is lowered one 256-byte step to 32,512 for the temporary pairing-name report and cleanup path, leaving 178 bytes above the floor; the RAM and other image floors are unchanged.
 
 ## 1.20.0
 

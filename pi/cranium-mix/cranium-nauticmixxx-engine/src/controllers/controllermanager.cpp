@@ -1,11 +1,14 @@
 #include "controllers/controllermanager.h"
 
 #include <QSet>
+#include <algorithm>
+#include <utility>
 #include <QThread>
 #include <QDomDocument>
 #include <QFile>
 
 #include "controllers/controller.h"
+#include "control/controlobject.h"
 #include "controllers/controllerlearningeventfilter.h"
 #include "controllers/controllermappinginfo.h"
 #include "controllers/controllermappinginfoenumerator.h"
@@ -154,8 +157,11 @@ ControllerManager::ControllerManager(UserSettingsPointer pConfig)
 
     m_pollTimer.setInterval(kPollInterval.toIntegerMillis());
     connect(&m_pollTimer, &QTimer::timeout, this, &ControllerManager::slotPollDevices);
+    m_craniumRetryClock.start();
+    m_craniumInterfaceReady=std::make_unique<ControlObject>(ConfigKey("[Cranium]","interface_ready"),
+            false,false,false,qEnvironmentVariableIntValue("CRANIUM_APPLIANCE")==1?0:1);
     m_discoveryTimer.setInterval(1000);
-    connect(this, &ControllerManager::requestCraniumRefresh, this, &ControllerManager::slotDiscoverFirstController);
+    connect(this, &ControllerManager::requestCraniumRefresh, this, &ControllerManager::slotRefreshCraniumControllers);
     connect(this, &ControllerManager::requestCraniumControllerEnabled, this, &ControllerManager::slotSetCraniumControllerEnabled);
 
     connect(&m_discoveryTimer, &QTimer::timeout,
@@ -224,6 +230,7 @@ void ControllerManager::slotInitialize() {
 void ControllerManager::slotShutdown() {
     stopPolling();
     m_discoveryTimer.stop();
+    m_craniumRetries.clear();
 
     // Clear m_enumerators before deleting the enumerators to prevent other code
     // paths from accessing them.
@@ -244,15 +251,29 @@ void ControllerManager::slotShutdown() {
     m_pThread->quit();
 }
 
+void ControllerManager::slotRefreshCraniumControllers() {
+    const auto controllers = getControllers();
+    // CHECK CONNECTION must really scan an empty/closed MIDI setup, even when
+    // the kernel topology snapshot is unchanged. Never restart healthy MIDI.
+    m_forceCraniumMidiRefresh = std::none_of(controllers.cbegin(), controllers.cend(),
+            [](Controller* controller) {
+                return controller->mappingExtension() == MIDI_MAPPING_EXTENSION && controller->isOpen();
+            });
+    qInfo() << "CRANIUM controller check; fresh MIDI scan:" << m_forceCraniumMidiRefresh;
+    slotDiscoverFirstController();
+}
+
 void ControllerManager::slotDiscoverFirstController() {
+    const bool forceMidiRefresh = std::exchange(m_forceCraniumMidiRefresh, false);
 #if defined(__LINUX__) && defined(__PORTMIDI__)
     for (auto* enumerator : std::as_const(m_enumerators)) {
         auto* midi = qobject_cast<PortMidiEnumerator*>(enumerator);
-        if (!midi || !midi->needsRefresh()) continue;
+        if (!midi || (!forceMidiRefresh && !midi->needsRefresh())) continue;
         // Refresh only MIDI. Other backends may delete objects during a query.
         // PortMidi keeps detached objects alive for queued UI calls and reuses
         // them on reconnect, avoiding dangling preferences/learning pointers.
         const auto devices = midi->queryDevices();
+        m_craniumRetries.clear();
         bool hadMidiDevices = false;
         {
             const auto locker = lockMutex(&m_mutex);
@@ -264,15 +285,39 @@ void ControllerManager::slotDiscoverFirstController() {
             }
             m_controllers.append(devices);
         }
+        updateCraniumStatus(); // Publish detection before opening a driver/mapping.
         const auto paths = getMappingPaths(m_pConfig);
         for (auto* device : devices) setUpController(device, paths);
         pollIfAnyControllersOpen();
         if (hadMidiDevices || !devices.isEmpty()) emit devicesChanged();
     }
 #else
+    Q_UNUSED(forceMidiRefresh);
     if (getControllers().isEmpty()) slotSetUpDevices();
 #endif
+    retryPendingCraniumControllers(m_craniumRetryClock.elapsed());
     updateCraniumStatus();
+}
+
+void ControllerManager::retryPendingCraniumControllers(qint64 nowMs) {
+    if(CmdlineArgs::Instance().getSafeMode() || !m_craniumInterfaceReady->toBool())return;
+    const auto paths=getMappingPaths(m_pConfig);
+    for(auto* controller:getControllers()) {
+        if(!controller->isInputDevice() || controller->mappingExtension()!=MIDI_MAPPING_EXTENSION ||
+                !controller->getName().contains("DDJ-FLX4",Qt::CaseInsensitive))continue;
+        if(controller->isOpen()){m_craniumRetries.remove(controller);continue;}
+        if(m_craniumDisabledControllers.contains(controller->getName()))continue;
+        auto& retry=m_craniumRetries[controller];
+        if(nowMs<retry.second)continue;
+        setUpController(controller,paths);
+        if(controller->isOpen())m_craniumRetries.remove(controller);
+        else {
+            retry.first=std::min(retry.first+1,6);
+            const qint64 delay=std::min(30000,1000*(1<<(retry.first-1)));
+            retry.second=nowMs+delay;
+        }
+    }
+    pollIfAnyControllersOpen();
 }
 
 QVariantList ControllerManager::craniumControllerStatus() const {
@@ -284,13 +329,19 @@ void ControllerManager::updateCraniumStatus() {
     QVariantList status;
     for (auto* controller : getControllers()) {
         if (!controller->isInputDevice()) continue;
+        if (controller->getName().contains("DDJ-FLX4", Qt::CaseInsensitive) &&
+                controller->mappingExtension() != MIDI_MAPPING_EXTENSION) continue;
         const auto mapping = controller->getMapping();
         const QString filename = mapping ? QFileInfo(mapping->filePath()).fileName() : QString();
         QString label = filename;
         if (filename == "Pioneer-DDJ-FLX4-RX3.midi.xml") label = "Cranium FLX4 mapping";
         else label.replace("NauticMixxx", "Cranium").replace("Nautic", "Cranium");
-        status << QVariantMap{{"name", controller->getName()}, {"enabled", controller->isOpen()},
+        QVariantMap entry{{"name", controller->getName()}, {"enabled", controller->isOpen()},
                 {"output", controller->isOutputDevice()}, {"mapping", label}};
+#ifdef __PORTMIDI__
+        if (auto* midi = qobject_cast<PortMidiController*>(controller)) entry.insert(midi->inputHealth());
+#endif
+        status << entry;
     }
     const auto locker = lockMutex(&m_mutex);
     m_craniumStatus = status;
@@ -299,6 +350,9 @@ void ControllerManager::updateCraniumStatus() {
 void ControllerManager::slotSetCraniumControllerEnabled(QString name, bool enabled) {
     for (auto* controller : getControllers()) {
         if (controller->getName() != name) continue;
+        if(enabled)m_craniumDisabledControllers.remove(name);
+        else m_craniumDisabledControllers.insert(name);
+        m_craniumRetries.remove(controller);
         if (enabled) setUpController(controller, getMappingPaths(m_pConfig));
         else closeController(controller);
         pollIfAnyControllersOpen();
@@ -365,6 +419,7 @@ void ControllerManager::slotSetUpDevices() {
     qDebug() << "ControllerManager: Setting up devices";
 
     updateControllerList();
+    updateCraniumStatus();
     const QList<Controller*> deviceList = getControllerList(false, true);
     QStringList mappingPaths(getMappingPaths(m_pConfig));
 
@@ -379,15 +434,22 @@ void ControllerManager::slotSetUpDevices() {
 void ControllerManager::setUpController(Controller* pController, const QStringList& mappingPaths) {
     QString name = pController->getName();
 
-    if (pController->isOpen()) {
-        pController->close();
-    }
+    // The FLX4 also exposes a vendor HID interface. The RX3 preset is MIDI,
+    // and opening that unrelated interface with it can interfere with startup.
+    if (name.contains("DDJ-FLX4", Qt::CaseInsensitive) &&
+            pController->mappingExtension() != MIDI_MAPPING_EXTENSION) return;
+
+    // Discovery retries must not restart a working mapping or defeat an
+    // intentional disable. In appliance mode wait for the skin's controls.
+    if(pController->isOpen() || m_craniumDisabledControllers.contains(name))return;
+    if(name.contains("DDJ-FLX4",Qt::CaseInsensitive) && !m_craniumInterfaceReady->toBool())return;
 
     // The filename for this device name.
     QString deviceName = sanitizeDeviceName(name);
 
     QString automaticMapping;
-    const QString rx3Mapping = nauticRx3MappingForDevice(name);
+    const QString rx3Mapping = pController->mappingExtension() == MIDI_MAPPING_EXTENSION
+            ? nauticRx3MappingForDevice(name) : QString();
     const bool isInpulse500 =
             rx3Mapping == QString::fromLatin1(kInpulse500Rx3Mapping);
     if (!rx3Mapping.isEmpty()) {
@@ -404,6 +466,7 @@ void ControllerManager::setUpController(Controller* pController, const QStringLi
                                  QStringLiteral("*.hid.xml"),
                                  QStringLiteral("*.bulk.xml")},
                          QDir::Files, QDir::Name)) {
+                if (!fileName.endsWith(pController->mappingExtension())) continue;
                 const QFileInfo candidate(mappingDir.filePath(fileName));
                 const MappingInfo info(candidate.absoluteFilePath());
                 if (info.isValid() &&
@@ -591,6 +654,9 @@ void ControllerManager::slotApplyMapping(Controller* pController,
         return;
     }
 
+    if(bEnabled&&pMapping)m_craniumDisabledControllers.remove(pController->getName());
+    else m_craniumDisabledControllers.insert(pController->getName());
+    m_craniumRetries.remove(pController);
     closeController(pController);
     ConfigKey key(kSettingsGroup, sanitizeDeviceName(pController->getName()));
     if (!pMapping) {
