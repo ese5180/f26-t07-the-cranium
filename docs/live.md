@@ -5,7 +5,7 @@ restarts, takes or finishes an update; a release, a group or a rollout that chan
 customer or taken back; a new entry in the activity log. The page then reads again what it shows, at once,
 instead of on its next refresh. It used to wait up to 30 seconds when nothing was under way (the
 [heartbeat](aws-iot.md#the-heartbeat)); now it is about a second after the table changed. A message about a board is
-followed by one more read 3 seconds later (console 2.31.25), of the boards alone: AWS IoT says that a board connected
+followed by one more read 3 seconds later (console 2.31.26), of the boards alone: AWS IoT says that a board connected
 a moment before the report that makes it online arrives, so the first read alone would still show it offline.
 
 The polling stays as it was. Live updates only make a page sooner: a page whose WebSocket is down, or that

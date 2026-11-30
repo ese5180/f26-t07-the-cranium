@@ -143,7 +143,7 @@ This report is the heartbeat. There is no second message, and no last will: the 
 publish to its own shadow, jobs and board-log topics only, and a connection that announces any other topic is refused. AWS IoT
 stamps the time at which it received `uptime`, and a board is online when that is less than 90 seconds ago
 (`ONLINE_WINDOW_MS` in `cloud/api/src/lib/shadow.mjs`). A board that dies counts as offline in the API after 90
-seconds, and a page that is open shows it a second or two later (console 2.31.25): each board says how many seconds it
+seconds, and a page that is open shows it a second or two later (console 2.31.26): each board says how many seconds it
 may stay silent (`window`) and how many it had been when the API answered (`silent`), and the page reads its boards
 again a moment after the first of them would turn offline (`boardsCheckIn` in `core.js`, which the console and the
 customer site both go by), by its own clock from when the answer came. That read is of the boards alone, not of all
