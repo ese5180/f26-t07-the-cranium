@@ -17,9 +17,10 @@ the board sends a shadow update whose reported state is `{"uptime":<seconds sinc
 `cloud_shadow_report()` as the report goes. A report carries the uptime too and starts the count again, whether or not
 it gets out, so five light heartbeats go between two reports. Offline nothing is sent, and one that does not get out is
 not tried again every second. The count goes by the uptime and not by ticks: a main loop that was held up sends at the
-first tick it gets to. A pace that is not below the report's 30 s sends no light heartbeat at all, and the report says
-it all the same. The option's value is written into the report as it was typed, so the build stops if it has a sign or
-a leading zero (`+5`, `05`), which Kconfig hands on as they are and which would be no JSON.
+first tick it gets to. With a pace that is not below the report's 30 s no light heartbeat is due before the next
+report, so one goes only when a report is late, and the report says the pace all the same. The option's value is
+written into the report as it was typed, so the build stops if it has a sign or a leading zero (`+5`, `05`), which
+Kconfig hands on as they are and which would be no JSON.
 
 The report itself is as it was, every 30 s and at once on a change, with one member more: `"beat":5`, just before
 `"uptime"`, in a build with the light heartbeat on. The console goes by it: a board whose last report said `"beat": N`,
@@ -50,8 +51,8 @@ flash, and no RAM. The build without Bluetooth (a check build): 120,778 and 34,9
 32,768. TF-M and MCUboot are unchanged.
 
 Host tests: `test_app.c` counts the light heartbeats apart from the reports, so every test of the report's schedule
-runs unchanged with the heartbeat on; eight new tests are the heartbeat's own, a report that fails among them;
-`app_no_beat_tests` is the file built with the option at 0, and `app_beat_1_tests`, `app_beat_10_tests`,
+runs unchanged with the heartbeat on; eight new tests are the heartbeat's own at the board's 5 s, a report that fails
+among them; `app_no_beat_tests` is the file built with the option at 0, and `app_beat_1_tests`, `app_beat_10_tests`,
 `app_beat_30_tests` and `app_beat_60_tests` at those paces; and `beat_pace_as_typed` holds that a pace written as `05`,
 `010` or `+5` stops the build. Not yet run on a board, and not uploaded to the console.
 
