@@ -94,8 +94,8 @@ target_sources_ifdef(CONFIG_APP_BT_STATIC_PASSKEY app PRIVATE
   src/policy/bt_passkey_policy.c
 )
 
-# MCUmgr's image header needs MCUboot's.
-if(CONFIG_APP_BT_OTA)
+# MCUmgr's image header needs MCUboot's. A build for pairing only (CONFIG_APP_BT_PAIR_ONLY) has no MCUmgr.
+if(CONFIG_APP_BT_OTA AND NOT CONFIG_APP_BT_PAIR_ONLY)
   target_link_libraries(app PRIVATE MCUBOOT_BOOTUTIL)
 endif()
 
@@ -103,6 +103,20 @@ endif()
 # warns about, and this would be an image with a Bluetooth host and nobody to read a passkey.
 if(CONFIG_BT AND NOT CONFIG_APP_BT_OTA)
   message(FATAL_ERROR "Firmware update over Bluetooth needs the console: CONFIG_APP_CONSOLE is off")
+endif()
+
+# Bluetooth for pairing only (CONFIG_APP_BT_PAIR_ONLY, pi_delta_bt.conf): no MCUmgr in the image, so that
+# nothing a phone sends can be a command or a piece of an upload. src/bt/bt_ota.c stops the build too.
+if(CONFIG_APP_BT_PAIR_ONLY AND CONFIG_MCUMGR)
+  message(FATAL_ERROR "CONFIG_APP_BT_PAIR_ONLY is Bluetooth with no firmware upload: CONFIG_MCUMGR "
+                      "must be off as well, as pi_delta_bt.conf has it")
+endif()
+# A board wired to a Raspberry Pi has no room for firmware update over Bluetooth beside the Pi's updates:
+# with MCUmgr the image had about 1 KB of flash left, and not the RAM for the heap that Wi-Fi and TLS need.
+if(CONFIG_APP_PI_DELTA AND CONFIG_APP_BT_OTA AND NOT CONFIG_APP_BT_PAIR_ONLY)
+  message(FATAL_ERROR "CONFIG_APP_PI_DELTA and firmware update over Bluetooth do not fit the flash and "
+                      "the RAM together: a Pi build's Bluetooth is for pairing only "
+                      "(CONFIG_APP_BT_PAIR_ONLY, pi_delta_bt.conf)")
 endif()
 
 target_sources_ifndef(CONFIG_APP_CONSOLE app PRIVATE src/log_discard.c)

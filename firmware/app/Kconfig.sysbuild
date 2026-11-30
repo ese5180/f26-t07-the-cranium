@@ -50,7 +50,8 @@ config APP_PI_DELTA
 	bool "Raspberry Pi delta updates"
 	help
 	  Adds pi_delta.conf and boards/pi_delta.overlay to the application: the SD card, served to
-	  the Pi over its message link. The nRF7002 DK's RAM does not hold this and Bluetooth
-	  together, so pi_delta_sysbuild.conf turns Bluetooth off.
+	  the Pi over its message link. The nRF7002 DK does not hold this and firmware update over
+	  Bluetooth together, so with both on (pi_delta_sysbuild.conf) Bluetooth is for pairing only
+	  (pi_delta_bt.conf, CONFIG_APP_BT_PAIR_ONLY).
 
 source "share/sysbuild/Kconfig"

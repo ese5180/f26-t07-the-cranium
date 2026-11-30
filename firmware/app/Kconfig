@@ -248,7 +248,8 @@ config APP_PI_DELTA
 	  a signed manifest before it is written. The Pi asks the board which blocks changed and reads
 	  them over the Pi's message link (APP_PI_LINK, docs/pi-link.md): the same SPI peripheral, pins
 	  and frames, with request types of their own (0x10 to 0x13). Built with
-	  scripts/firmware/build.sh --pi, which turns Bluetooth off for the RAM. The same build also
+	  scripts/firmware/build.sh --pi, whose Bluetooth is for pairing only (APP_BT_PAIR_ONLY): the
+	  flash and the RAM do not hold firmware update over Bluetooth as well. The same build also
 	  takes "pi_os" jobs (docs/pi-os-update.md): one update file for the Pi's own A/B slots with
 	  tryboot, offered to the Pi with requests 0x20 to 0x22, and its status as a message. The
 	  card's drivers (disk access, the SD host, the SD/MMC disk) are in pi_delta.conf: selected
@@ -487,6 +488,28 @@ config APP_BT_OFFLINE
 	  Wi-Fi, cloud, update state, last restart) and one write that accepts the update that a phone
 	  has sent and that waits. Both need a link that paired with the board's own passkey, drawn on
 	  the board by BT_OFFLINE|NEW. See src/bt/bt_offline.h and "Offline mode" in docs/mobile-apps.md.
+
+config APP_BT_PAIR_ONLY
+	bool "Bluetooth for pairing only: a phone pairs and reads the board, and sends it no firmware"
+	depends on APP_BT_OTA && APP_BT_OFFLINE
+	default y if APP_PI_DELTA
+	help
+	  For an image that has no room for MCUmgr, and no need of it: a board wired to a Raspberry Pi
+	  (pi_delta_bt.conf), whose firmware and Pi updates come over Wi-Fi from the cloud. Button 1
+	  still opens a window, the board advertises under its name, a phone pairs as in any other build
+	  (LE Secure Connections only, MITM protected, a 16-byte key, no bonds, the board's own passkey)
+	  and reads the status service and, once paired, the offline service: status, control point and
+	  hardware id. The board reports the window in its shadow as before.
+
+	  What is left out is everything only an upload needs: MCUmgr, its image group and its SMP
+	  service, zcbor, and in src/bt/bt_ota.c the hooks, the upload's bookkeeping, the offer and the
+	  install. A window takes no image and erases nothing, so it does not take the secondary slot
+	  or hold the update manager: a cloud update or a Pi update goes on, or starts, with a window
+	  open. An image of this kind that a phone installed from an older one is kept by reaching the
+	  cloud, and by nothing else: there is no image list for a person to read as proof.
+
+	  The configuration has to leave MCUmgr out as well (CONFIG_MCUMGR=n): src/bt/bt_ota.c stops
+	  the build if it is still there.
 
 config APP_VERSION_FROM_BUILD
 	bool

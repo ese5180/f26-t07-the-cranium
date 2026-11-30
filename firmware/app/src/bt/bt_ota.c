@@ -16,9 +16,12 @@
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
 #include <zephyr/logging/log_ctrl.h>
+#if !defined(CONFIG_APP_BT_PAIR_ONLY)
 #include <zephyr/mgmt/mcumgr/grp/img_mgmt/img_mgmt.h>
 #include <zephyr/mgmt/mcumgr/mgmt/callbacks.h>
 #include <zephyr/mgmt/mcumgr/mgmt/mgmt_defines.h>
+#endif
+/* In every build, for the UUID that a window advertises: see advertised[]. */
 #include <zephyr/mgmt/mcumgr/transport/smp_bt.h>
 #include <zephyr/storage/flash_map.h>
 #include <zephyr/sys/atomic.h>
@@ -46,8 +49,16 @@ LOG_MODULE_REGISTER(bt_ota, CONFIG_APP_LOG_LEVEL);
 /*
  * What the security of this rests on, all of it from bt_ota.conf. These are not choices: if one
  * changes, by a stray -D or by a new default in the SDK, the build stops here.
+ *
+ * A build whose window is for pairing only (CONFIG_APP_BT_PAIR_ONLY, pi_delta_bt.conf) keeps every
+ * check on pairing below as it is. In place of the checks on MCUmgr it has one: that MCUmgr is not in
+ * the image at all, so there is no SMP characteristic, no command and no upload for a phone to try.
  */
-#if !defined(CONFIG_MCUMGR_TRANSPORT_BT_PERM_RW_AUTHEN)
+#if defined(CONFIG_APP_BT_PAIR_ONLY)
+#if defined(CONFIG_MCUMGR)
+#error "A build for pairing only must have no MCUmgr in it: see pi_delta_bt.conf"
+#endif
+#elif !defined(CONFIG_MCUMGR_TRANSPORT_BT_PERM_RW_AUTHEN)
 #error "The SMP characteristic must require an authenticated link"
 #endif
 #if !defined(CONFIG_BT_SMP_SC_ONLY) || !defined(CONFIG_BT_SMP_ENFORCE_MITM) || \
@@ -90,19 +101,21 @@ BUILD_ASSERT(BT_PASSKEY_NONE == BT_PASSKEY_RAND, "bt_passkey.h's none is the hos
 	defined(CONFIG_MCUMGR_GRP_IMG_DIRECT_UPLOAD)
 #error "MCUmgr must not be able to make a swap permanent, erase what is pending, or pick a slot"
 #endif
-#if !defined(CONFIG_MCUMGR_GRP_IMG_MUTEX)
+#if !defined(CONFIG_APP_BT_PAIR_ONLY) && !defined(CONFIG_MCUMGR_GRP_IMG_MUTEX)
 #error "Closing a window relies on img_mgmt's lock: see close_window()"
 #endif
 #if defined(CONFIG_BT_GAP_AUTO_UPDATE_CONN_PARAMS)
 #error "The board must not ask a phone for other connection timing while it pairs: see bt_ota.conf"
 #endif
 
+#if !defined(CONFIG_APP_BT_PAIR_ONLY)
 BUILD_ASSERT(BT_OTA_SMP_OP_READ == MGMT_OP_READ && BT_OTA_SMP_OP_WRITE == MGMT_OP_WRITE);
 BUILD_ASSERT(BT_OTA_SMP_GROUP_IMAGE == MGMT_GROUP_ID_IMAGE);
 BUILD_ASSERT(BT_OTA_SMP_ID_STATE == IMG_MGMT_ID_STATE);
 BUILD_ASSERT(BT_OTA_SMP_ID_UPLOAD == IMG_MGMT_ID_UPLOAD);
 BUILD_ASSERT(BT_OTA_IMAGE_MAGIC == IMAGE_MAGIC);
 BUILD_ASSERT(BT_OTA_IMAGE_HEADER_LEN == IMAGE_HEADER_SIZE);
+#endif
 
 #define SECONDARY_SLOT_ID PARTITION_ID(slot1_partition)
 /* img_mgmt's number for the secondary slot. */
@@ -131,13 +144,17 @@ static const struct gpio_dt_spec antenna_switch =
 static struct bt_ota_window window;
 static struct bt_ota_record record;
 static bool have_record;
+#if !defined(CONFIG_APP_BT_PAIR_ONLY)
 /* What has arrived, while it waits for a button. */
 static struct bt_ota_record offered;
+#endif
 static bool bluetooth_trial;
 static bool enabled;
 static bool controller_failed;
 static bool report_waiting;
+#if !defined(CONFIG_APP_BT_PAIR_ONLY)
 static enum bt_ota_proof_result last_proof = BT_OTA_PROVED;
+#endif
 static char name[ADV_NAME_SIZE];
 /* The active pairing name went into the device shadow, and has not been taken out again. */
 static bool pairing_reported;
@@ -184,12 +201,15 @@ static atomic_t start_failed;
 static atomic_t connected;
 static atomic_t secure;
 static atomic_t failed_pairings;
+#if !defined(CONFIG_APP_BT_PAIR_ONLY)
 static atomic_t commands;
 static atomic_t list_reads;
 static atomic_t upload_done;
+#endif
 /* The link that is up was made for the status alone: it can never pair. */
 static atomic_t status_link;
 
+#if !defined(CONFIG_APP_BT_PAIR_ONLY)
 /*
  * What the upload under way has done, for the status: the image state and the refusal
  * (state | refusal << 8), the bytes so far and in all, and the version from its header
@@ -200,6 +220,7 @@ static atomic_t upload_bytes;
 static atomic_t upload_total;
 static atomic_t upload_version;
 static atomic_t upload_build;
+#endif
 #if defined(CONFIG_APP_BT_STATIC_PASSKEY)
 /* The pairing under way was handed the board's own passkey, and not one the host drew. */
 static atomic_t own_passkey;
@@ -235,6 +256,7 @@ static atomic_t link_latency;
 static atomic_t link_phy;         /* tx << 8 | rx */
 static atomic_t link_data_len;    /* tx bytes << 16 | rx bytes */
 
+#if !defined(CONFIG_APP_BT_PAIR_ONLY)
 /*
  * What the upload under way says it is for, from its protected TLVs as their bytes go by
  * (image_compat.h). An image for another board type or flash layout is refused at the piece that
@@ -248,6 +270,7 @@ static struct {
 	bool judged;
 	enum image_compat_verdict verdict;
 } upload_compat;
+#endif
 
 /* ---- the threads that serve a phone: only what the atomics hold ---------------------- */
 
@@ -265,6 +288,11 @@ static void tell_main_loop(atomic_val_t what)
 	(void)app_event_post(&event);
 }
 
+/*
+ * MCUmgr's side: every command and every piece of an upload goes through these two hooks. A build
+ * for pairing only has none of it, down to SYS_INIT(register_hooks): MCUmgr is not in the image.
+ */
+#if !defined(CONFIG_APP_BT_PAIR_ONLY)
 static enum mgmt_cb_return on_command(uint32_t event, enum mgmt_cb_return prev_status, int32_t *rc,
 				      uint16_t *group, bool *abort_more, void *data,
 				      size_t data_size)
@@ -461,6 +489,7 @@ static int register_hooks(void)
 }
 
 SYS_INIT(register_hooks, APPLICATION, CONFIG_APPLICATION_INIT_PRIORITY);
+#endif /* !CONFIG_APP_BT_PAIR_ONLY */
 
 static void on_connected(struct bt_conn *conn, uint8_t err)
 {
@@ -502,8 +531,10 @@ static void on_disconnected(struct bt_conn *conn, uint8_t reason)
 	(void)atomic_set(&secure, 0);
 	(void)atomic_set(&connected, 0);
 	(void)atomic_set(&status_link, 0);
+#if !defined(CONFIG_APP_BT_PAIR_ONLY)
 	/* A proof takes one link from start to finish. */
 	(void)atomic_set(&list_reads, 0);
+#endif
 	(void)atomic_set(&gone_reason, reason);
 	tell_main_loop(SAY_GONE);
 }
@@ -924,8 +955,13 @@ static void decide_on_boot(bool on_trial, bool has_trailer, bool job_record)
 		save_record();
 		bluetooth_trial = true;
 		say_record("on trial");
+#if defined(CONFIG_APP_BT_PAIR_ONLY)
+		/* No image list to read in this build, so a person has nothing to prove it with. */
+		console_event("BT", "kept when it reaches the cloud");
+#else
 		console_event("BT", "kept when it reaches the cloud; with no Wi-Fi in reach, hold "
 				    "Button 1, pair, and read the image list");
+#endif
 		break;
 	case OTA_RESTART_CONFIRMED:
 		/* Confirmed, and restarted before this could be written. By whom is not known. */
@@ -948,6 +984,7 @@ static bool provisioned(void)
 	return identity_settings_get() != NULL && net_has_credentials();
 }
 
+#if !defined(CONFIG_APP_BT_PAIR_ONLY)
 /* For a proof: the image can read what TF-M keeps for it. On a board with a cloud, provisioned() says. */
 static bool storage_readable(void)
 {
@@ -957,6 +994,7 @@ static bool storage_readable(void)
 	return true;
 #endif
 }
+#endif
 
 /* Bluetooth stays off until the first window. A controller that is not there costs two seconds. */
 static int start_bluetooth(void)
@@ -1050,6 +1088,7 @@ static void report_pairing_window(void)
 static void reset_link_state(void)
 {
 	(void)atomic_set(&failed_pairings, 0);
+#if !defined(CONFIG_APP_BT_PAIR_ONLY)
 	(void)atomic_set(&commands, 0);
 	(void)atomic_set(&list_reads, 0);
 	(void)atomic_set(&upload_done, 0);
@@ -1058,6 +1097,7 @@ static void reset_link_state(void)
 	(void)atomic_set(&upload_total, 0);
 	(void)atomic_set(&upload_version, 0);
 	(void)atomic_set(&upload_build, 0);
+#endif
 }
 
 /* ---- the status, on the main loop -------------------------------------------------------- */
@@ -1078,6 +1118,7 @@ static enum bt_status_swap swap_now(void)
 	}
 }
 
+#if !defined(CONFIG_APP_BT_PAIR_ONLY)
 /* What the threads that serve a phone have seen of the upload, while there can be one. */
 static void take_upload(void)
 {
@@ -1102,6 +1143,7 @@ static void take_upload(void)
 		.build = (uint32_t)atomic_get(&upload_build),
 	};
 }
+#endif
 
 static void collect_last_update(struct bt_status *status)
 {
@@ -1137,12 +1179,16 @@ static void collect_status(struct bt_status *status)
 	case BT_OTA_OPEN:
 		status->window = BT_STATUS_WINDOW_OPEN;
 		status->seconds_left = window.window_left;
+#if !defined(CONFIG_APP_BT_PAIR_ONLY)
 		take_upload();
+#endif
 		break;
 	case BT_OTA_LINKED:
 		status->window = BT_STATUS_WINDOW_LINKED;
 		status->seconds_left = window.window_left;
+#if !defined(CONFIG_APP_BT_PAIR_ONLY)
 		take_upload();
+#endif
 		break;
 	case BT_OTA_READY:
 		status->window = BT_STATUS_WINDOW_OFFER;
@@ -1173,6 +1219,10 @@ static void collect_status(struct bt_status *status)
 
 int bt_ota_upload_view(struct fw_version *version)
 {
+#if defined(CONFIG_APP_BT_PAIR_ONLY)
+	/* A window for pairing only: nothing arrives, and nothing waits. */
+	ARG_UNUSED(version);
+#else
 	if (window.phase == BT_OTA_READY) {
 		*version = track.version;
 		return BT_OTA_UPLOAD_WAITING;
@@ -1182,6 +1232,7 @@ int bt_ota_upload_view(struct fw_version *version)
 	    track.image == BT_STATUS_IMAGE_RECEIVING) {
 		return BT_OTA_UPLOAD_RECEIVING;
 	}
+#endif
 
 	return BT_OTA_UPLOAD_NONE;
 }
@@ -1190,6 +1241,10 @@ static void refresh_status(bool wait);
 
 bool bt_ota_accept_offer(void)
 {
+#if defined(CONFIG_APP_BT_PAIR_ONLY)
+	/* Nothing can wait in a window for pairing only, so a phone's write has nothing to accept. */
+	return false;
+#else
 	if (window.phase != BT_OTA_READY) {
 		return false;
 	}
@@ -1198,6 +1253,7 @@ bool bt_ota_accept_offer(void)
 	apply(bt_ota_window_press(&window, 2));
 	refresh_status(false);
 	return true;
+#endif
 }
 
 struct status_notification {
@@ -1321,24 +1377,31 @@ static void open_window(bool proof_only)
 	reset_link_state();
 	memset(&track, 0, sizeof(track));
 	name[0] = '\0';
+#if !defined(CONFIG_APP_BT_PAIR_ONLY)
 	last_proof = BT_OTA_PROVED;
+#endif
 	bt_ota_window_open(&window, proof_only, CONFIG_APP_BT_OTA_WINDOW_SECONDS);
 #if defined(CONFIG_APP_BT_STATIC_PASSKEY)
 	/* Before the gate opens: a pairing may come as soon as it has. */
 	bt_passkey_window_open();
 #endif
 
+#if defined(CONFIG_APP_BT_PAIR_ONLY)
+	/*
+	 * For pairing only: a phone pairs, and reads what an authenticated link may read. No image can
+	 * arrive, so the secondary slot is not taken and the update manager is not told (no
+	 * ota_bt_enter()): a cloud update or a Pi update goes on, or starts, as with no window, and the
+	 * board never reports that it is open for an update over Bluetooth.
+	 */
+	atomic_set(&gate, GATE_OPEN);
+#else
 	if (proof_only) {
 		atomic_set(&gate, GATE_OPEN);
 	} else {
 		ota_bt_enter();
-#if defined(CONFIG_APP_PI_DELTA)
-		/* Leave RAM for Pi updates: this window authenticates the nearby board but accepts no image. */
-		atomic_set(&gate, GATE_OPEN);
-#else
 		atomic_set(&gate, GATE_OPEN | GATE_UPLOADS);
-#endif
 	}
+#endif
 	report_pairing_window();
 
 	console_event("BT", "open for %d s%s", CONFIG_APP_BT_OTA_WINDOW_SECONDS,
@@ -1409,6 +1472,7 @@ static void advertise(void)
 	}
 }
 
+#if !defined(CONFIG_APP_BT_PAIR_ONLY)
 static void discard_image(void)
 {
 	int err = boot_erase_img_bank(SECONDARY_SLOT_ID);
@@ -1417,6 +1481,7 @@ static void discard_image(void)
 		LOG_WRN("The secondary slot could not be erased: %d", err);
 	}
 }
+#endif
 
 static void close_window(bool discard)
 {
@@ -1427,6 +1492,12 @@ static void close_window(bool discard)
 		(void)bt_le_adv_stop();
 	}
 
+#if defined(CONFIG_APP_BT_PAIR_ONLY)
+	/*
+	 * A window for pairing only took nothing, and the secondary slot is not this module's: a cloud
+	 * update may be writing it. Nothing is reset, and nothing is erased.
+	 */
+#else
 	/*
 	 * Or a later upload of the same file would carry on where this one stopped. This takes
 	 * img_mgmt's lock, so it waits for a piece that is being written: after it nothing more
@@ -1439,6 +1510,7 @@ static void close_window(bool discard)
 		discard_image();
 		atomic_set(&upload_done, 0);
 	}
+#endif
 
 	/* After the gate has shut: nothing can pair from here on. */
 #if defined(CONFIG_APP_BT_STATIC_PASSKEY)
@@ -1455,9 +1527,16 @@ static void close_window(bool discard)
 	bt_conn_foreach(BT_CONN_TYPE_LE, disconnect_one, NULL);
 
 	unreport_pairing();
+#if !defined(CONFIG_APP_BT_PAIR_ONLY)
 	ota_bt_leave();
+#endif
 }
 
+/*
+ * What becomes of an image that arrived: checked, offered, installed or refused. None of it is in a
+ * build for pairing only, down to install_image().
+ */
+#if !defined(CONFIG_APP_BT_PAIR_ONLY)
 /* What arrived is refused, for the status. */
 static void refuse(enum bt_status_refusal refusal)
 {
@@ -1606,6 +1685,7 @@ static void install_image(void)
 	refresh_status(true);
 	app_restart(MFLT_REBOOT_UPDATE);
 }
+#endif /* !CONFIG_APP_BT_PAIR_ONLY */
 
 static void close_proof_window(void)
 {
@@ -1625,6 +1705,11 @@ void bt_ota_on_cloud_proof(void)
 	}
 }
 
+/*
+ * A person's proof is a read of the image list over an authenticated link. A build for pairing only
+ * has no image list, so its image on trial is kept by the cloud alone: see bt_ota_on_button().
+ */
+#if !defined(CONFIG_APP_BT_PAIR_ONLY)
 static void try_proof(void)
 {
 	const struct bt_ota_proof proof = {
@@ -1649,6 +1734,7 @@ static void try_proof(void)
 		close_proof_window();
 	}
 }
+#endif
 
 static void apply(uint32_t actions)
 {
@@ -1660,6 +1746,7 @@ static void apply(uint32_t actions)
 		bt_conn_foreach(BT_CONN_TYPE_LE, disconnect_one, NULL);
 	}
 
+#if !defined(CONFIG_APP_BT_PAIR_ONLY)
 	if (actions & BT_OTA_DO_OFFER) {
 		offer_image();
 	}
@@ -1671,6 +1758,7 @@ static void apply(uint32_t actions)
 	if (actions & BT_OTA_DO_INSTALL) {
 		install_image();
 	}
+#endif
 
 	if (actions & BT_OTA_DO_CLOSE) {
 		close_window((actions & BT_OTA_DO_DISCARD) != 0);
@@ -1720,7 +1808,12 @@ bool bt_ota_on_button(uint8_t button, bool long_press, bool physical)
 		open_window(false);
 		return true;
 	case BT_OTA_OPEN_PROOF:
+#if defined(CONFIG_APP_BT_PAIR_ONLY)
+		/* Nothing a person could prove it with: no window, and the trial is left to the cloud. */
+		console_event("BT", "not opening: this image is on trial, and only the cloud can keep it");
+#else
 		open_window(true);
+#endif
 		return true;
 	default:
 		console_event("BT", "not opening: %s", bt_ota_open_text(open));
@@ -1805,10 +1898,12 @@ void bt_ota_on_tick(void)
 		.connected = atomic_get(&connected) != 0,
 		.secure = atomic_get(&secure) != 0,
 		.failed_pairings = (uint32_t)atomic_get(&failed_pairings),
+#if !defined(CONFIG_APP_BT_PAIR_ONLY)
 		.commands = (uint32_t)atomic_get(&commands),
 		.list_reads = (uint32_t)atomic_get(&list_reads),
 		.upload_done = atomic_get(&upload_done) != 0,
 		.receiving = (atomic_get(&upload_state) & 0xff) == BT_STATUS_IMAGE_RECEIVING,
+#endif
 	};
 
 	apply(bt_ota_window_tick(&window, &link));

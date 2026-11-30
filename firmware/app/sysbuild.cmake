@@ -32,8 +32,9 @@ if(SB_CONFIG_NETCORE_BLINKY)
   set_config_bool(${DEFAULT_IMAGE} CONFIG_SOC_NRF53_CPUNET_ENABLE y)
 endif()
 
-# From 1.20.0: Raspberry Pi delta updates (docs/pi-delta-update.md). Only with Wi-Fi and the cloud, and
-# not with Bluetooth, which the RAM does not hold as well.
+# From 1.20.0: Raspberry Pi delta updates (docs/pi-delta-update.md). Only with Wi-Fi and the cloud. Its
+# Bluetooth is for pairing only (pi_delta_bt.conf, below): the flash and the RAM do not hold firmware
+# update over Bluetooth as well.
 if(SB_CONFIG_APP_PI_DELTA)
   add_overlay_config(${DEFAULT_IMAGE} "${CMAKE_CURRENT_LIST_DIR}/pi_delta.conf")
   set(${DEFAULT_IMAGE}_EXTRA_DTC_OVERLAY_FILE "${CMAKE_CURRENT_LIST_DIR}/boards/pi_delta.overlay"
@@ -49,7 +50,9 @@ if(SB_CONFIG_APP_BT_OTA)
 endif()
 
 # On the Pi build Bluetooth is for a secure claim/pairing window. It does not accept firmware uploads;
-# reserve a smaller Bluetooth heap and leave Pi image updates on Wi-Fi/SPI.
+# reserve a smaller Bluetooth heap and leave Pi image updates on Wi-Fi/SPI. After bt_ota.conf, whose
+# MCUmgr it takes out again (CONFIG_APP_BT_PAIR_ONLY): the application's CMakeLists.txt stops a Pi build
+# whose Bluetooth is not for pairing only.
 if(SB_CONFIG_APP_PI_DELTA AND SB_CONFIG_APP_BT_OTA)
   add_overlay_config(${DEFAULT_IMAGE} "${CMAKE_CURRENT_LIST_DIR}/pi_delta_bt.conf")
 endif()
