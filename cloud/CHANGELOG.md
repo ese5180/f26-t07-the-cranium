@@ -7,6 +7,24 @@ everything, the middle only for something big, never the first (docs/versions.md
 have been 1.11.0. The first paragraph of an entry is what the console shows under "What's new". Versions before 1.9.1
 were given later, from the history; each names its commit.
 
+## 2.31.19
+
+The console holds a Raspberry Pi OS release's own boot and root partitions, a 6 GiB root included, sent in parts straight from the Pi; its builder makes the release's packages from them, and makes a delta on demand for a board whose Pi runs a version no package starts from: Deploy starts it by itself and says to deploy again in a few minutes.
+
+- **Images in parts.** `POST /api/pi-os/releases` with `"parts": true` takes images up to 64 GiB as S3
+  multipart uploads of 256 MiB under `pi-os-sources/` (outside `firmware/`, whose write-once bucket rule a part
+  cannot meet); `POST /api/pi-os/releases/{version}/complete` joins each "only if new". An unfinished one is
+  dropped after two days (lifecycle rule). `scripts/console/upload-pi-os-images.py` sends partitions from the Pi
+  (over ssh, read with sudo) to the presigned part URLs; nothing passes through the computer that runs it.
+- **Deltas on demand.** `POST /api/pi-os/{version}/deltas { from }` runs the builder with `PI_OS_FROM`: one
+  delta from any older release whose images the console holds, added to the active release's packages
+  (`deltaBuilds` says how it goes). Deploy does it for the boards it names when no package fits.
+- **IAM.** The API may start, presign, join and read uploads under `pi-os-sources/`; the builder reads them.
+
+Tests: `cloud/api/test/pi-os.test.mjs` (parts, joining, deltas on demand and from Deploy), `aws.test.mjs`,
+`infra.test.mjs`, `apps-infra.test.mjs`, `mobile.test.mjs`. Not deployed; the builder runs only where
+`deploy.sh` finds the account's default VPC with public subnets.
+
 ## 2.31.18
 
 Pi OS updates on the Firmware page work for a ready-made .update file again: the page lists them with their Deploy button (it read their missing package list as a broken reply and hid every update), and takes the file itself. Each board of a Pi OS deployment shows its stage, from offered to kept, with a meter while its Pi reads the file. A board's page says which Pi OS its Pi runs, and its update history names Pi OS deployments.

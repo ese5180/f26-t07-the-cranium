@@ -21,6 +21,7 @@ range downloader with resume and retries, SPI link and frames, and heartbeat rep
 - [The job](#the-job)
 - [The SD card](#the-sd-card)
 - [Streaming, with no SD card](#streaming-with-no-sd-card)
+- [Releases made on the Pi, updates with no SSH](#releases-made-on-the-pi-updates-with-no-ssh)
 - [The download](#the-download)
 - [The link: three requests and a message](#the-link-three-requests-and-a-message)
 - [What `cranium-update fetch` does](#what-cranium-update-fetch-does)
@@ -169,6 +170,26 @@ board whose SD card does not work or that has none. Delete that line from `pi_de
   (`--fail-every N` fails every Nth fill); `StreamFetch` in `pi/tests/test_cranium_fetch.py` runs the Pi's real fetch
   and apply against it. `make -C firmware/tests/host test` also compiles `pi_delta_ota.c`'s streaming build
   against the host's stubs. Not yet run on a board.
+
+## Releases made on the Pi, updates with no SSH
+
+**Every release carries its own update services.** The root is read-only on a running Pi (overlayroot): anything
+installed on it later is gone at the next boot. A card set up before the fetch timer existed (2026-11-20) never
+took an update unless someone ran `cranium-update fetch` over SSH. `pi/bin/cranium-install-ota ROOT` installs the
+services (confirm at boot, fetch every minute) and the root-owned code they run into a root file system;
+`cranium-ab-setup` uses it for a new card, and `cranium-make-release` for the first release it makes, which every
+later release inherits. Pi OS 1.5.0 is that first release, the **golden** one: a Pi on it, or on anything after
+it, takes every update the console deploys with nobody logging in.
+
+**Making releases.** `sudo pi/bin/cranium-make-release --from 1.4.0 --from-root-sha256 <sha> --out /data/rel
+--install-ota 1.5.0 1.6.0` makes each release as a device-mapper snapshot of the one before (the running root
+first, through a read-only loop device, as device-mapper cannot open a mounted partition), with a delta for each
+step signed with a throwaway key; the real signature goes on where the Pi OS key is kept. No 6 GiB slot is copied
+and the card is not changed. With `--keep` the snapshots stay up as `/dev/mapper/cranium-release-*`, the release
+images that `scripts/console/upload-pi-os-images.py` can send to the console.
+
+**A new Pi.** Give it the golden release's card (cranium-ab-setup from a Pi on 1.5.0, or the golden images once
+the console holds them), then deploy the releases after it, in order; each is a delta of a few blocks.
 
 ## The download
 
