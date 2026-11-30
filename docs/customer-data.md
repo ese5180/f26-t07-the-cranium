@@ -16,8 +16,8 @@ fields in `boards.mjs`); the pages are `cloud/web/src/customer/assets/`; the mix
 | Each board's status, firmware, last seen | Board, already | — |
 | Firmware versions across their boards | Board, already | — |
 | Recent activity: online/offline, updates, restarts, Bluetooth | Board, already (events) | — |
-| Latest session, and a moment to revisit | **The board's sessions or plays once it has sent one (console 2.23.0, plays 2.29.0), else demo data or a file the customer imports** | Plays, from firmware 1.20.1 (see [Plays](#plays-firmware-1201-and-console-2290)) |
-| Hours on the decks, sessions, plays, unique tracks, overlaps | **Worked out from the board's sessions or plays, else from demo or imported ones** | Worked out from what the board sends |
+| Latest session, and a moment to revisit | **The board's sessions or plays once it has sent one (console 2.23.0, plays 2.29.0), else a file the customer imports; nothing is made up (console 2.31.23)** | Plays, from firmware 1.20.1 (see [Plays](#plays-firmware-1201-and-console-2290)) |
+| Hours on the decks, sessions, plays, unique tracks, overlaps | **Worked out from the board's sessions or plays, else from imported ones** | Worked out from what the board sends |
 | Now playing | **The board's now playing message (console 2.23.0), or its latest play (2.29.0)** | Plays (see below) |
 
 ## Devices, and each device's page
@@ -186,10 +186,11 @@ customer, never with their address.
 
 ## To take out once the board sends sessions
 
-1. The demo journal: the made-up sessions, and the banners that say they are a demo.
-2. Import and export of session files, and the journal kept in the browser: Import session, Export backup, the sample
-   file. A CSV export of the customer's own board data may stay, as a download.
-3. Each session's `source` (demo or imported).
+1. The demo journal, its made-up sessions and the banners that said they were a demo: taken out in console 2.31.23,
+   with the made-up sample file.
+2. Import and export of session files, and the journal kept in the browser: Import session, Export backup. A CSV
+   export of the customer's own board data may stay, as a download.
+3. Each session's `source` (the board's or imported).
 4. Location, unless the board sends it.
 5. The words that say boards do not send sessions yet, on the Mixes and Help pages.
 

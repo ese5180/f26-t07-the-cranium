@@ -7,6 +7,34 @@ everything, the middle only for something big, never the first (docs/versions.md
 have been 1.11.0. The first paragraph of an entry is what the console shows under "What's new". Versions before 1.9.1
 were given later, from the history; each names its commit.
 
+## 2.31.23
+
+The customer site no longer has a demo: the made-up sessions, the Explore demo switch, the Demo tags and the sample
+file are gone. Mixes show only what a board sent or what the customer imported into their journal; with neither, each
+page says it is empty, and why. Where an earlier version kept the demo as the choice, the journal shows instead, and a
+moment kept from a demo session is no longer listed. The phone and desktop apps show the same pages.
+
+- **Gone.** `demoJournal()` with its made-up sessions and tracks, and `sampleFile()` with "Download a sample" in the
+  Import dialog (`customer-mixes.js`, `customer.js`); the Explore demo / My journal switch, "Explore the demo" on the
+  empty journal, the Demo tags and the lines that said a page showed the demo (`customer-mix-views.js`,
+  `customer.css`); the demo as a source of Your listening's numbers, and "made-up" in the words for numbers of more
+  than one source (`customer-stats.js`); "A session of the demo" (`customer-views.js`).
+- **Help.** "Where are my sessions and tracks?" now answers: a board sends its sessions from firmware 1.20.1 (it said
+  1.18.0, not yet released); until it has sent any, Mixes is empty unless the person imports their own journal, kept on
+  the device only; nothing is made up. The phone apps' own Help carries the same sentence, word for word.
+- **What an earlier version kept.** A kept `"source": "demo"` (`cranium.mixes.prefs.v1`, in the browser or in the
+  app's `storage.*`) is not read: the journal shows, and only the range is kept from now on. A moment kept with
+  `"demo": true` is left out of the journal, of backups and of what an imported backup brings. A link to a session of
+  the demo says "There is no such session here".
+- **Kept.** The board's own sessions, the journal, Import and Export, Your listening, Saved moments and the line that
+  says where a page's sessions come from ("From your board", or the journal and how many sessions it holds).
+- **Remove.** A session page offers it for a session of the journal only: on one the board sent, the button did
+  nothing.
+
+Tests: `cloud/web/test/mixes.test.mjs` (no demo, no sample file, moments kept from the demo), `customer.test.mjs` (the
+empty pages, a kept choice of the demo on the website and in the phone app, the board's sessions, Import and Export),
+`customer-stats.test.mjs`.
+
 ## 2.31.22
 
 The console holds a Raspberry Pi OS release's own boot and root partitions, a 6 GiB root included, sent in parts straight from the Pi; its builder makes the release's packages from them, and makes a delta on demand for a board whose Pi runs a version no package starts from: Deploy starts it by itself and says to deploy again in a few minutes.

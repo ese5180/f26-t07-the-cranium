@@ -23,7 +23,7 @@ Below, `example.com` stands for the customer site's name, so that the steps fit 
 | `#/overview` | a customer | The boards first, then the latest real session from the board or the customer's journal; an empty state until one exists |
 | `#/overview`, `#/devices`, `#/devices/<id>` | a staff account | Boards assigned to that staff identity; no other customer's data |
 | `#/devices`, `#/devices/<id>` | a customer | The boards as a table, each with a health dot; one board's health this week (a sentence and its restarts by day), state, firmware, last report, update, Wi-Fi signal, uptime and the last 30 days of what it did |
-| `#/mixes/<tab>` | signed in | History (sessions and transitions), Track library, Your listening and Saved moments. Real customer data is the default; demo data is opt-in |
+| `#/mixes/<tab>` | signed in | History (sessions and transitions), Track library, Your listening and Saved moments, from what the board sent or what the customer imported. Nothing is made up: with neither, each page says it is empty |
 | `#/sessions/<id>` | signed in | One session: its shape on the two decks, every track, its transitions, Export set, and Remove for one of the journal |
 | `#/account` | a customer | Their address, a password change, two-step sign-in on or off, sign out |
 | `#/account` | a staff account | Staff identity, role and sign out; password and authenticator are managed through the console sign-in |
@@ -34,9 +34,9 @@ Below, `example.com` stands for the customer site's name, so that the steps fit 
 
 The customer page has a dark sidebar in three groups, Your Cranium (Overview, Devices), Your mixes (History, Track
 library, Your listening, Saved moments) and Your account (Account, Help, About); a top bar with board status, Export,
-and **Connect device**; History combines sessions and transitions in collapsible sections. The journal is the default
-source; **Explore demo** is an explicit choice. Up to 860 px the sidebar gives way to a floating tab bar of four
-sections (Overview, Devices, History,
+and **Connect device**; History combines sessions and transitions in collapsible sections. They show the board's own
+sessions or, until it has sent one, the customer's journal; there is no demo to switch to (console 2.31.23). Up to
+860 px the sidebar gives way to a floating tab bar of four sections (Overview, Devices, History,
 Library), with a fifth Admin tab only for staff; Account is in the top bar. On the web, **Scan QR** opens the laptop
 camera on a secure browser origin. The scanner reads only this site's printed board-label URLs and asks the owner-checked
 customer API before opening a board. The QR is a selector; it does not grant ownership or start Bluetooth pairing.
@@ -71,25 +71,37 @@ To put a real photo in place of a placeholder:
 
 The photo's alt text is the person's name. Nothing else about a person is on the page.
 
-### The mixes: the demo, and the customer's own journal
+### The mixes: the board's sessions, and the customer's own journal
 
 The mockup is a DJ journal: sessions, transitions, a track library and saved moments, synced from the board. The mixes
 come first from the board itself, once it has sent a session (`GET /api/c/sessions`, console 2.23.0, plays from 2.29.0:
-[customer-data.md](customer-data.md)). The page then says "From your board", with what is playing now, and has no demo
-or journal switch. No board sends plays from `main` yet: that needs firmware 1.20.1 (in review, draft PR #322) and the
-Pi's link to the board (#58). Until a board has sent something, the mixes come from two places (`customer-mixes.js`, its
-pages in `customer-mix-views.js`):
+[customer-data.md](customer-data.md)). The page then says "From your board", with what is playing now, and lists the
+board's sessions alone, not the journal's. No board sends plays from `main` yet: that needs firmware 1.20.1 (in review, draft PR #322) and the
+Pi's link to the board (#58). Until a board has sent something, the mixes come from one place only (`customer-mixes.js`,
+its pages in `customer-mix-views.js`):
 
-- **Explore demo**: three made-up sessions of made-up tracks, dated from today so that the ranges show something. Every
-  page that shows them says so ("Made-up sessions, to show what this will be"), and each card has a Demo tag.
-- **My journal**: the sessions the customer imports, kept under their e-mail address in their browser's `localStorage`, or in the phone app
+- **The journal**: the sessions the customer imports, kept under their e-mail address in their browser's `localStorage`, or in the phone app
   (`storage.*`, [docs/mobile-apps.md](mobile-apps.md)), never on Cranium's servers. A file is a CSV of tracks, one line each (`session, started, title, artist, deck, start,
   end, bpm, key`; only `started` and `title` are needed, times in seconds or m:ss from the start of the set), or a JSON
   file of this site (`"format": "cranium-mixes", "version": 1`). At most 1 MB, 200 sessions of 400 tracks; every field is
   checked and cut to size, and a session imported again replaces itself. The journal is empty until a file is imported,
-  and says why. In the phone app the page's storage may not last: the journal is then kept while the page is open.
+  and says why ("Nothing here is made up in the meantime"). In the phone app the page's storage may not last: the
+  journal is then kept while the page is open.
 
-What each page works out, the same for all three:
+**Nothing is made up** (console 2.31.23). Until 2.31.22 the site also had a demo, three made-up sessions behind an
+"Explore demo" switch, each marked as such, and a made-up session file to download from the Import dialog. Both are
+gone, on the website and in the apps, which show these same pages. What an earlier version kept of the demo breaks
+no page:
+
+- The choice of the demo, kept beside the range (`cranium.mixes.prefs.v1`), is not read: the journal shows, and what is
+  kept from then on is the range alone.
+- A moment kept from a pair of the demo (it was kept with `"demo": true`) is left out of the journal, of every backup
+  and of what an imported backup brings; the customer's other moments stay.
+- A link to a session of the demo says "There is no such session here", as for a session removed from the journal.
+
+A session page offers Remove for a session of the journal only, not for one the board sent.
+
+What each page works out, the same for both:
 
 | Page | What |
 | --- | --- |
@@ -97,7 +109,7 @@ What each page works out, the same for all three:
 | Sessions, one session | Each set's shape on decks A and B, its tracks in the order they started with deck, BPM, key and when, a search, Export set (CSV) |
 | Transitions | Each pair of tracks in start order, their BPMs, how long both played (when both tracks' times are known), and a bookmark to keep it |
 | Track library | Every track, the most played first, with its plays, BPM and time on the decks, and a search |
-| Your listening | This week and last week on the decks (weeks start Monday, in the reader's time), sessions per day for 14 days as a row of bars, top tracks and top artists over 30 days, the longest session, the busiest hour. Worked out in the page by `customer-stats.js` from every session of the source shown (the range does not apply); an empty state with no sessions, and a note when they are demo or imported, not the board's |
+| Your listening | This week and last week on the decks (weeks start Monday, in the reader's time), sessions per day for 14 days as a row of bars, top tracks and top artists over 30 days, the longest session, the busiest hour. Worked out in the page by `customer-stats.js` from every session of the source shown (the range does not apply); an empty state with no sessions, and a note when they are imported, not the board's |
 | Saved moments | The pairs kept, each with the customer's own note (500 characters), to edit or forget |
 
 Export (the top bar) backs the journal up as JSON, which Import brings back, or writes every track as a CSV, where a
@@ -115,7 +127,7 @@ Bluetooth connection does not claim a board or grant access to another account; 
 one-time handoff code. The Bluetooth name helps the phone find the selected board but grants no access; the authenticated
 hardware id and customer API check associate the connection with the claimed board.
 
-Mixes continue to show the customer's server-reported sessions or their imported journal/demo; a Bluetooth pairing does
+Mixes continue to show the customer's server-reported sessions or their imported journal; a Bluetooth pairing does
 not make the Pi send tracks. Nothing rates a blend: an overlap is only how long two tracks played at once.
 
 Also not built: a board's **location** (the fleet work's location by Wi-Fi, `docs/fleet.md`; the page says "Not reported"),

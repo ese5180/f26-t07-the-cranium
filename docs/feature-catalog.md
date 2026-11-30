@@ -119,7 +119,7 @@ craniumiot.com is where device owners sign in and see their own boards and nothi
 | Customer web QR scanner | The customer Devices page can open the laptop camera to scan this site's printed board labels | Secure browser camera access; exact-origin label parsing; the customer API checks ownership before opening the board |
 | My boards | Each board with a health dot, its week in a sentence, restarts by day, firmware and last report | Health in plain words, not raw metrics |
 | Boards-first redesign | The Overview opens on the boards and their health in words, then the mixes; a floating tab bar and sheets shaped for the iPhone 17 Pro's corners | Same tokens and phone frame as the console |
-| Product pages | Mixes, Now playing, play times and Your listening, from the board's sessions or, from console 2.29.0, its plays (with BPM and key) | Swap in your own product's telemetry |
+| Product pages | Mixes, Now playing, play times and Your listening, from the board's sessions or, from console 2.29.0, its plays (with BPM and key), else from the session files the customer imported; nothing is made up, and with neither a page says it is empty (console 2.31.23) | Swap in your own product's telemetry |
 | Public front page | What the product is and how updates work, readable without JavaScript | Plain HTML |
 | Shared design | The console's tokens, with the site's own dark sidebar | One design system, two products |
 
@@ -175,6 +175,7 @@ Each feature as it lands, newest first. Earlier features are in the sections abo
 
 | Date | Feature | Version | PR |
 | --- | --- | --- | --- |
+| 2026-11-30 | Customer site without made-up data: the demo sessions, the Explore demo switch, the Demo tags and the sample file are gone; the mixes show only what a board sent or what the customer imported | console 2.31.23 | — |
 | 2026-11-30 | Customer web QR scanning and simpler customer navigation: real-data default, History disclosures, and Admin only in staff navigation | console 2.31.20 | #443 |
 | 2026-11-29 | Customer Pair scans a printed board QR, then matches its passkey-protected BLE identity against the signed-in account's claim | console 2.31.16, firmware 1.20.1, iPhone and Android 0.9.18 | #437 |
 | 2026-11-29 | Customer-bound one-time board claims with 24-hour expiry, customer-side redemption/unclaim, per-account attempt limits and audit records | console 2.31.15 | #433 |
