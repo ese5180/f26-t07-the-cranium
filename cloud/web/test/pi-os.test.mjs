@@ -121,6 +121,42 @@ test('the start of a file cranium_ota.py make wrote reads as its manifest and si
   assert.throws(() => core.readPiOsHead(new Uint8Array(10)), /too short/);
 });
 
+test('an uploaded .update file, which has no variants, is read with the list, not as an unreadable reply', async () => {
+  // What GET /api/pi-os answers for an update uploaded as one file (POST /api/pi-os), from the API's own code.
+  const api = await import(new URL('../../api/src/lib/pi-os.mjs', import.meta.url).href);
+  const sha256 = 'ca54b4195a158b2480b2857fea52cfae0f372765120bc9696478a56715e85836';
+  const item = {
+    version: '1.3.0',
+    from: '1.2.1',
+    status: 'active',
+    size: 10240,
+    sha256,
+    manifest: '{}',
+    signature: 'ab'.repeat(64),
+    signatureChecked: false,
+    notes: '',
+    uploadedBy: { sub: 'sub', email: 'person@example.com' },
+    uploadedAt: at(60_000),
+    verifiedAt: at(30_000),
+    refusedReason: '',
+    rev: 1,
+  };
+  const presented = api.presentPiOsUpdate(api.piOsUpdateFromItem(item));
+  assert.equal(Object.hasOwn(presented, 'variants'), false, 'the API leaves variants out for an uploaded file');
+  const read = core.readPiOsUpdates({ updates: [presented], deployments: [], maxUpdateSize: 1, signatureKey: false });
+  assert.equal(read.updates.length, 1);
+  assert.deepEqual(
+    [read.updates[0].version, read.updates[0].from, read.updates[0].status, read.updates[0].variants],
+    ['1.3.0', '1.2.1', 'active', []]
+  );
+  assert.equal(read.updates[0].sha256, sha256);
+  // A variants field that is there but not a list is still a broken reply.
+  assert.throws(
+    () => core.readPiOsUpdates({ updates: [{ ...presented, variants: 'x' }], deployments: [] }),
+    /could not read/
+  );
+});
+
 test('its SHA-256 is the whole file’s, as the board checks it', async () => {
   const bytes = Buffer.from(FIXTURE.delta.file, 'base64');
   assert.equal(await core.fileSha256(new Blob([bytes])), FIXTURE.delta.sha256);

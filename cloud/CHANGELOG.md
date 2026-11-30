@@ -7,6 +7,15 @@ everything, the middle only for something big, never the first (docs/versions.md
 have been 1.11.0. The first paragraph of an entry is what the console shows under "What's new". Versions before 1.9.1
 were given later, from the history; each names its commit.
 
+## 2.31.17
+
+The Firmware page lists a Pi OS update uploaded as one .update file again, with its Deploy button. Such an update has no packages built by the console, and the page took the missing list for a broken reply: "Could not load the Pi OS updates", and every Pi OS update hidden with it.
+
+`readPiOsUpdate()` in `core.js` reads a missing `variants` as none (the API's `presentPiOsUpdate()` leaves it out for an
+uploaded file); one that is there and not a list is still a broken reply. Test: `cloud/web/test/pi-os.test.mjs`, with
+the API's own answer for such an update. Also `scripts/console/upload-pi-os-update.sh`, which uploads a `.update` file
+with an API token and, with `--deploy <thing>`, deploys it to one board.
+
 ## 2.31.16
 
 Pi play messages now carry the Mixxx key and original play age through the SPI queue (Mixxx's history time is read as UTC, as SQLite stores it), and the Pi shortens a play's texts so it always fits the board's 255 bytes. The cloud combines the Pi and board ages so customer Mixes show keys and preserve the order and time played when messages were queued.

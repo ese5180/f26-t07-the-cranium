@@ -7,6 +7,12 @@
 #
 #   scripts/console/upload-pi-os-update.sh cranium-os-1.3.0-from-1.2.1.update
 #   scripts/console/upload-pi-os-update.sh <file.update> "notes for the release"
+#   scripts/console/upload-pi-os-update.sh --deploy <thing> <file.update>   then deploy it to that one board
+#
+# With --deploy, once the update is on the console and checked, it is deployed to the board named by its
+# AWS IoT thing name (cranium-..., as the board's boot box says), as Deploy on the Firmware page does: the
+# console sends the package that starts from the version the board's Pi reports, and refuses one that is
+# not newer. One board only, on purpose.
 #
 # The token comes from CRANIUM_TOKEN, or else from ~/.cranium/console-token, which must be a plain file
 # of your own with mode 600. Make one on the console under Developer > API tokens; its owner must be a
@@ -33,9 +39,21 @@ die() {
   exit 1
 }
 
+usage() {
+  sed -n '3,28p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+}
+
+deploy_to=""
 case "${1:-}" in
-  -h|--help) sed -n '3,21p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
-  '') sed -n '3,21p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2; exit 1 ;;
+  -h|--help) usage; exit 0 ;;
+  '') usage >&2; exit 1 ;;
+  --deploy)
+    [ $# -ge 3 ] || { usage >&2; exit 1; }
+    deploy_to="$2"
+    shift 2
+    [[ "$deploy_to" =~ ^[A-Za-z0-9_:-]{1,128}$ ]] || die "not a thing name: $deploy_to" \
+      "Give the board's AWS IoT thing name, for example cranium-8e134fd93da96a19."
+    ;;
 esac
 
 file="$1"
@@ -131,6 +149,16 @@ elif command == 'listed':
         if isinstance(update, dict) and update.get('version') == version:
             print(say(update.get('status', '?'), 20), say(update.get('sha256', '?'), 64))
             break
+elif command == 'deploy-body':
+    thing, note, out = args
+    with open(out, 'w', encoding='utf-8') as f:
+        json.dump({'things': [thing], 'note': say(note, 200)}, f)
+elif command == 'deployment':
+    # The deployment the console made: its id, and the package it sends (from which version, or full).
+    data = load(args[0])
+    deployments = data.get('deployments') if isinstance(data, dict) else None
+    first = deployments[0] if isinstance(deployments, list) and deployments and isinstance(deployments[0], dict) else {}
+    print(say(first.get('id', '?'), 80))
 elif command == 'error':
     data = load(args[0])
     error = data.get('error') if isinstance(data, dict) else None
@@ -215,6 +243,17 @@ fail_on() {
   esac
 }
 
+# With --deploy: the version to that one board, as Deploy on the Firmware page does.
+deploy_if_asked() {
+  [ -n "$deploy_to" ] || return 0
+  echo "Deploying Pi OS update $version to $deploy_to."
+  py deploy-body "$deploy_to" "Deployed by scripts/console/upload-pi-os-update.sh" "$work/deploy.json"
+  api POST "/pi-os/$version/deploy" "$work/deploy.json"
+  [ "$http_status" = 201 ] || fail_on "the console did not deploy it"
+  echo "Deployed: $(py deployment "$reply"). The board downloads it and offers it to its Pi; follow it on the"
+  echo "Firmware page or on the board's serial console (STATUS|update, STATUS|pi)."
+}
+
 echo "Pi OS update $version ($( [ "$start" = full ] && echo 'full image' || echo "delta from $start"), $size bytes)."
 echo "Describing it to the console."
 api POST /pi-os "$work/body.json"
@@ -224,6 +263,7 @@ if [ "$http_status" = 409 ]; then
   read -r status listed_sha <<< "$(py listed "$reply" "$version")"
   if [ "$listed_sha" = "$sha256" ] && [ "$status" = active ]; then
     echo "Pi OS update $version is on the console already, with these same bytes, and checked."
+    deploy_if_asked
     exit 0
   fi
   die "the console already has a Pi OS update $version${status:+ ($status)}, with other bytes" \
@@ -247,5 +287,8 @@ api POST "/pi-os/$version/verify"
 read -r status checked_sha <<< "$(py update "$reply")"
 [ "$status" = active ] || die "the console did not take it: it says $status" "$(py error "$reply")"
 [ "$checked_sha" = "$sha256" ] || die "the console checked another file than this one ($checked_sha)"
-echo "Uploaded and checked: Pi OS update $version is active on the console. No board gets it until it is"
-echo "deployed: on the Firmware page, in Raspberry Pi OS updates, deploy $version to the board."
+echo "Uploaded and checked: Pi OS update $version is active on the console."
+if [ -z "$deploy_to" ]; then
+  echo "No board gets it until it is deployed: on the Firmware page, in Raspberry Pi OS updates, or with --deploy."
+fi
+deploy_if_asked

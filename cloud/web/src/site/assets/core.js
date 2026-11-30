@@ -1559,7 +1559,10 @@ export function piOsProgressWords(row) {
 function readPiOsUpdate(raw) {
   const item = record(raw);
   if (!isPiOsVersion(item.version)) return null;
-  const variants = list(item.variants)
+  // Only a release the console built has variants: an uploaded .update file (POST /api/pi-os) has none,
+  // and presentPiOsUpdate() leaves the field out. Read as none, not as an unreadable reply, which would
+  // hide every update and its Deploy button.
+  const variants = (item.variants === undefined ? [] : list(item.variants))
     .map((rawVariant) => {
       const variant = record(rawVariant);
       if (variant.from !== null && !isPiOsVersion(variant.from)) return null;
@@ -1640,7 +1643,7 @@ export function readPiOsDeployment(raw) {
   };
 }
 
-function readPiOsUpdates(body) {
+export function readPiOsUpdates(body) {
   const reply = record(body);
   return {
     updates: list(reply.updates)
