@@ -895,7 +895,7 @@ network. From reading the code; none of these was timed on a board:
 | The last report before a restart waits for AWS IoT's acknowledgement | 2 s at most | `rebooting`, and the board restarts |
 | Leaving a Wi-Fi network: a new one from the console, `CLEAR_WIFI`, a network whose security is not allowed | Up to 5 s, inside the Wi-Fi stack | any; the link goes with it |
 | A publish that TCP cannot take, on a link that has stalled | Up to 60 s (`CONFIG_MQTT_HELPER_SEND_TIMEOUT_SEC`) | any; the board is cut off, and offline is what it is |
-| A record written to TF-M's storage: the boot diary as the cloud comes up, an update's record, the stuck record | Short: flash pages, inside TF-M | any |
+| A record written to TF-M's storage: the boot diary as the cloud comes up, an update's record, the stuck record, and what a command at the serial console stores (settings, credentials) | Short: flash pages, inside TF-M | any |
 | Pi build: a report waits for the card's lock (`pi_delta_ota_report()`), and the watch on an offered Pi OS update | 0.5 s at most for each report, 50 ms a tick | `idle`: a Pi update leaves `ota.state` alone |
 | Pi build with an SD card (not the streaming build that `pi_delta.conf` makes): offering a file, taking an offer back, a card pulled out, which take the card's lock with no limit | As long as the card operation another thread is in: milliseconds on a good card, the SD stack's timeouts (10 s, three retries) on one that fails | `idle` |
 
