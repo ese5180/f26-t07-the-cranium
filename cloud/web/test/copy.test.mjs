@@ -64,7 +64,7 @@ test("every page's lede on the customer site, and each Mixes tab's line, is at m
   const lines = [...mixWords.matchAll(new RegExp(String.raw`text:\s*(${STRINGS})`, 'g'))].map((match) =>
     words(match[1])
   );
-  assert.equal(lines.length, 5, 'one line for each Mixes tab');
+  assert.equal(lines.length, 6, 'History plus the legacy Sessions and Transitions routes');
   const ledes = [...sources(CUSTOMER).flatMap(ledesOf), ...lines.map((line) => ({ where: 'MIX_WORDS', words: line }))];
   for (const lede of ledes) {
     assert.ok(lede.words.length <= LIMIT, `${lede.where}: "${lede.words.join(' ')}" is ${lede.words.length} words`);
