@@ -1285,7 +1285,7 @@ test('what a board reports is cut down to known shapes', async () => {
     ...honest,
     name: null,
     label: null,
-    // An API before console 2.31.25 says none of the three.
+    // An API before console 2.31.26 says none of the three.
     window: null,
     silent: null,
     beat: null,
