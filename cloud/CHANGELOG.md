@@ -7,6 +7,12 @@ everything, the middle only for something big, never the first (docs/versions.md
 have been 1.11.0. The first paragraph of an entry is what the console shows under "What's new". Versions before 1.9.1
 were given later, from the history; each names its commit.
 
+## 2.31.21
+
+Staff can use their existing sign-in on the customer site and see boards assigned to their own account. Release managers
+can claim a registered board while its Bluetooth pairing window is open. Sign out on the iPhone app now ends both staff
+and customer sessions, and the activity log describes staff board claims.
+
 ## 2.31.20
 
 The customer site defaults to real board and journal data, brings sessions and transitions together in History, and can
