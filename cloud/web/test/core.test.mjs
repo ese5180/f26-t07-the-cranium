@@ -1264,6 +1264,7 @@ test('what a board reports is cut down to known shapes', async () => {
   assert.equal(await paced(1), 1);
   assert.equal(await paced(60), 60);
   for (const beat of [0, 61, 2.5, '5', null, undefined, {}]) assert.equal(await paced(beat), null, String(beat));
+  // A board that says a pace but was busy when it stopped has 90 s: it is left to the page's own pace.
   assert.equal(core.boardsCheckIn([{ online: false, window: 90, silent: 95, beat: 5 }], 0), 0);
   // No position, and nothing said of where it is (docs/fleet.md).
   assert.deepEqual([bad.position, bad.location], [null, { status: 'none', at: null, apCount: null, checkedAt: null }]);
