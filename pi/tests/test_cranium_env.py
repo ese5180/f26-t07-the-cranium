@@ -104,14 +104,50 @@ class Units(unittest.TestCase):
             self.assertFalse([l for l in lines if "CRANIUM_CONF" in l or re.search(r"/home/\S*/(cranium|\.config)", l)], name)
 
     def test_setup_installs_the_code_the_units_need(self):
+        # cranium-install-ota does it, for cranium-ab-setup's new card and for every release
+        # (cranium-make-release), as the read-only root keeps nothing installed later.
         with open(os.path.join(PI, "bin", "cranium-ab-setup")) as f:
+            self.assertIn('"$PI/bin/cranium-install-ota" "$work/root"', f.read())
+        with open(os.path.join(PI, "bin", "cranium-make-release")) as f:
+            self.assertIn('"cranium-install-ota"', f.read())
+        with open(os.path.join(PI, "bin", "cranium-install-ota")) as f:
             text = f.read()
-        self.assertIn("dest=/usr/local/lib/cranium-ota", text)
+        self.assertIn('dest="$root/usr/local/lib/cranium-ota"', text)
+        for unit in ("cranium-update-confirm.service", "cranium-update-fetch.service", "cranium-update-fetch.timer"):
+            self.assertIn(unit, text, unit)
+        self.assertIn("timers.target.wants", text)
         for need in ("cranium_ota.py", "cranium_fetch.py", "cranium_link.py", "cranium-update", "cranium-env",
                      "cranium-link", "pi_os_signing_pub.pem", "cranium.conf.default"):
             self.assertIn(need, text, need)
         self.assertNotIn("/home/cranium/cranium/pi#", text, "units are no longer rewritten to a home path")
 
+
+    def test_install_ota_puts_the_fetch_timer_into_a_root(self):
+        """The fix for a Pi that only took updates over SSH: every release carries the services itself."""
+        import subprocess
+        import tempfile
+        with tempfile.TemporaryDirectory() as root:
+            os.makedirs(os.path.join(root, "etc", "systemd", "system"))
+            conf = os.path.join(root, "usr", "local", "lib", "cranium-ota", "cranium.conf")
+            env = dict(os.environ, CRANIUM_ASSUME_ROOT="1")
+            for _ in range(2):  # twice: a second install changes nothing it should keep
+                subprocess.run(["bash", os.path.join(PI, "bin", "cranium-install-ota"), root], env=env, check=True,
+                               capture_output=True)
+                with open(conf, "a") as f:
+                    f.write("#owner's setting\n")
+            units = os.path.join(root, "etc", "systemd", "system")
+            timer = os.path.join(units, "timers.target.wants", "cranium-update-fetch.timer")
+            self.assertEqual(os.readlink(timer), "../cranium-update-fetch.timer")
+            self.assertTrue(os.path.isfile(os.path.join(units, "cranium-update-fetch.service")))
+            self.assertTrue(os.path.islink(os.path.join(units, "multi-user.target.wants",
+                                                        "cranium-update-confirm.service")))
+            dest = os.path.join(root, "usr", "local", "lib", "cranium-ota")
+            for need in ("cranium_ota.py", "cranium_fetch.py", "bin/cranium-update", "ota/pi_os_signing_pub.pem"):
+                self.assertTrue(os.path.isfile(os.path.join(dest, need)), need)
+            with open(conf) as f:
+                self.assertEqual(f.read().count("#owner's setting"), 2, "an existing cranium.conf is kept")
+            with open(os.path.join(units, "cranium-update-fetch.service")) as f:
+                self.assertIn("ExecStart=/usr/local/lib/cranium-ota/bin/cranium-update fetch", f.read())
 
 if __name__ == "__main__":
     unittest.main()

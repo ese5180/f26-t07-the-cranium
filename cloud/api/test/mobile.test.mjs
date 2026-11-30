@@ -341,6 +341,20 @@ const ROUTES = [
   },
   { route: 'POST /api/pi-os/{version}/build', path: '/api/pi-os/1.4.0/build', status: 404, phone: true, body: {} },
   {
+    route: 'POST /api/pi-os/releases/{version}/complete',
+    path: '/api/pi-os/releases/1.4.0/complete',
+    status: 404,
+    phone: true,
+    body: {},
+  },
+  {
+    route: 'POST /api/pi-os/{version}/deltas',
+    path: '/api/pi-os/1.4.0/deltas',
+    status: 404,
+    phone: true,
+    body: { from: '1.3.0' },
+  },
+  {
     route: 'POST /api/pi-os',
     status: 422,
     phone: true,

@@ -82,8 +82,13 @@ test('the bucket keeps every version of an object, which a download names; board
   assert.ok(block(bucket, 'VersioningConfiguration', 6).includes('Status: Enabled'));
   assert.ok(bucket.includes('DeletionPolicy: RetainExceptOnCreate'));
   assert.ok(bucket.includes('BlockPublicPolicy: true'));
-  // No rule that would expire an old version of an APK that a release still names.
-  assert.equal(bucket.includes('LifecycleConfiguration'), false);
+  // No rule that would expire an old version of an APK that a release still names: the one lifecycle rule only
+  // drops a Pi OS image upload left unfinished, under pi-os-sources/ (handlers/pi-os.mjs).
+  assert.equal(/Expiration|Transition/.test(bucket), false);
+  const lifecycle = block(bucket, 'LifecycleConfiguration', 6);
+  assert.equal((lifecycle.match(/- Id: /g) ?? []).length, 1);
+  assert.ok(lifecycle.includes('Prefix: pi-os-sources/'));
+  assert.ok(lifecycle.includes('AbortIncompleteMultipartUpload:'));
   // TLS only, for the APKs as for the firmware.
   assert.ok(
     statement(block(template, 'FirmwareBucketPolicy'), 'DenyRequestsWithoutTls').includes(
