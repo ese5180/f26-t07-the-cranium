@@ -33,9 +33,11 @@ import { h, render, toastView } from './views.js';
 import {
   CUSTOMER_CHANNEL,
   CUSTOMER_PREFIX,
+  LIVE_SETTLE_MS,
   PUBLIC_VIEWS,
   authConfig,
   boardIdFromLabel,
+  boardsCheckIn,
   createAccount,
   createCustomerApi,
   labelProblem,
@@ -415,8 +417,24 @@ async function refresh(full) {
     return;
   }
   if (['overview', 'devices', 'device'].includes(view) && document.visibilityState !== 'hidden') {
-    timer = setTimeout(() => refresh(false), REFRESH_MS);
+    timer = setTimeout(() => refresh(false), nextRead(view, state.route.id));
   }
+}
+
+// Until when a live message about a board is still to be followed by one more read (LIVE_SETTLE_MS).
+let settleAt = 0;
+
+/**
+ * How long until the page reads again, in ms: its usual pace, or sooner for a board whose time is about to run
+ * out (customer-core.js boardsCheckIn) or that a live message has just spoken of.
+ */
+function nextRead(view, id) {
+  const held = view === 'device' ? detailOf(id) : state.boards;
+  const boards = view === 'device' ? (held.value?.board ? [held.value.board] : []) : held.value;
+  const check = held.loadedAt > 0 ? boardsCheckIn(boards, Date.now() - held.loadedAt) : 0;
+  const settle = settleAt - Date.now();
+  if (settle <= 0) settleAt = 0;
+  return Math.min(REFRESH_MS, check || REFRESH_MS, settle > 0 ? settle : REFRESH_MS);
 }
 
 /**
@@ -428,6 +446,7 @@ function liveChanged({ boards, what, resync }) {
   const { view, id } = state.route;
   if (!['overview', 'devices', 'device'].includes(view)) return;
   if (view === 'device' && !resync && !what.includes('ownership') && !boards.includes(id)) return;
+  if (what.includes('board')) settleAt = Date.now() + LIVE_SETTLE_MS;
   if (refreshing > 0) {
     liveQueued = true;
     return;

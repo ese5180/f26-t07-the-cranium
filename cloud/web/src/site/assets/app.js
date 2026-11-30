@@ -104,6 +104,8 @@ import {
 import { footView } from './views.js';
 // The map, commands and alerts (docs/fleet.md).
 import { COMMAND_ANSWER_MS, IDENTIFY_SECONDS, commandAnswer } from './core.js';
+// A board's own time, and the read after a live message (docs/aws-iot.md, "The heartbeat").
+import { LIVE_SETTLE_MS, boardsCheckIn } from './core.js';
 
 // Board lists, and the lists that another person can change at any time, are also
 // refreshed when nothing is being installed, so that they do not go stale. Deployments
@@ -1467,6 +1469,8 @@ async function pageScript(fetching) {
 
 let timer = 0;
 let turn = 0;
+// Until when a live message about a board is still to be followed by one more read (LIVE_SETTLE_MS).
+let settleAt = 0;
 // Refreshes reading their page's own lists, which go on to what fleet.js shows when they are done.
 let pageReading = 0;
 
@@ -1480,8 +1484,30 @@ function arm() {
     visible: document.visibilityState === 'visible',
   });
   state.interval = plan.every;
-  if (plan.wait > 0) timer = setTimeout(() => (page.holdStill?.() ? arm() : refreshNow(false)), plan.wait);
+  const wait = plan.wait > 0 ? Math.min(plan.wait, boardsWait(page) || plan.wait, settleWait() || plan.wait) : 0;
+  if (wait > 0) timer = setTimeout(() => (page.holdStill?.() ? arm() : refreshNow(false)), wait);
   draw();
+}
+
+/** The sooner read that the boards on a page call for (core.js boardsCheckIn), in ms, or 0. */
+function boardsWait(page) {
+  let soonest = 0;
+  for (const item of page.resources()) {
+    const value = item?.value ?? null;
+    const devices = Array.isArray(value?.devices) ? value.devices : value?.device ? [value.device] : null;
+    if (devices === null) continue;
+    const wait = boardsCheckIn(devices, clock.now() - item.loadedAt);
+    if (wait > 0 && (soonest === 0 || wait < soonest)) soonest = wait;
+  }
+  return soonest;
+}
+
+/** What is left of the wait after a live message about a board, in ms, or 0. */
+function settleWait() {
+  const left = settleAt - clock.now();
+  if (left > 0) return left;
+  settleAt = 0;
+  return 0;
 }
 
 async function refreshNow(full) {
@@ -1521,6 +1547,7 @@ function liveChanged({ things, what, resync }) {
   if (page.holdStill?.()) return;
   const boardsOnly = what.every((kind) => kind === 'board' || kind === 'updates');
   if (!resync && state.route.view === 'device' && boardsOnly && !things.includes(state.route.thing)) return;
+  if (what.includes('board')) settleAt = clock.now() + LIVE_SETTLE_MS;
   if (pageReading > 0) {
     liveQueued = true;
     return;

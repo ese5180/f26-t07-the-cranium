@@ -569,6 +569,9 @@ const BOARD = {
   status: 'online',
   online: true,
   lastSeen: '2026-11-04T11:59:40.000Z',
+  // How long it may stay silent before it counts as offline, and how long it had been when the API answered.
+  window: 90,
+  silent: 20,
   firmware: { version: '1.11.2+0', confirmed: true },
   update: { state: 'idle', progress: 0, last: 'succeeded' },
   rssi: -58,
@@ -590,6 +593,14 @@ const BOARD = {
 
 test('a board is read into a known shape, and anything else from the API is left out', () => {
   assert.deepEqual(site.readBoard(BOARD), BOARD);
+  // An API that does not say a board's time, or says nonsense, leaves both unknown.
+  for (const junk of [undefined, null, '13', 0, -1, 2.5, 3601, {}]) {
+    assert.equal(site.readBoard({ ...BOARD, window: junk }).window, null, String(junk));
+  }
+  for (const junk of [undefined, null, '20', -1, 2.5, {}]) {
+    assert.equal(site.readBoard({ ...BOARD, silent: junk }).silent, null, String(junk));
+  }
+  assert.equal(site.readBoard({ ...BOARD, window: 13, silent: 0 }).window, 13);
   assert.equal(site.readBoard({ ...BOARD, id: 'cranium-0123456789abcdef' }), null);
   assert.equal(site.readBoard({ ...BOARD, status: 'hacked' }), null);
   const odd = site.readBoard({

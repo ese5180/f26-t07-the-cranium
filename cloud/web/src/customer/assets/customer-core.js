@@ -236,6 +236,40 @@ function unreadable() {
   return new ApiError(0, 'unreadable', 'The server sent a reply this page could not read.');
 }
 
+// A board that stops reporting turns offline when its time runs out, and nothing tells the page so. Each board
+// says how many seconds it may stay silent (`window`) and how many it had been when the answer was made
+// (`silent`), so the page reads its boards again a moment after the first of them would turn: by its own clock
+// from when the answer came. The same rule as the console's (site/assets/core.js boardsCheckIn).
+export const ONLINE_CHECK_SLACK_MS = 1000;
+// A board with the light heartbeat (a time of under half a minute) that has just turned offline may be back
+// with its next one: it is looked at this often, for this long after it was last heard.
+export const GONE_CHECK_MS = 5000;
+export const GONE_WATCH_S = 120;
+const LIGHT_WINDOW_S = 30;
+// A live message about a board comes the moment it connected, a second or so before the report that makes it
+// online: the page reads at once, and once more this long after.
+export const LIVE_SETTLE_MS = 3000;
+
+/**
+ * How long to wait before the boards are read again on account of their own time, in ms, or 0 for no reason
+ * to: `boards` as the API answered, `age` the ms since that answer came. Never under a second.
+ */
+export function boardsCheckIn(boards, age) {
+  let soonest = 0;
+  for (const board of Array.isArray(boards) ? boards : []) {
+    const window = board?.window;
+    const silent = board?.silent;
+    if (!Number.isFinite(window) || !Number.isFinite(silent) || window <= 0 || silent < 0) continue;
+    let wait;
+    if (board.online === true) wait = (window - silent) * 1000 + ONLINE_CHECK_SLACK_MS - age;
+    else if (window < LIGHT_WINDOW_S && silent < GONE_WATCH_S) wait = GONE_CHECK_MS - age;
+    else continue;
+    wait = Math.max(ONLINE_CHECK_SLACK_MS, wait);
+    if (soonest === 0 || wait < soonest) soonest = wait;
+  }
+  return soonest;
+}
+
 /** A board, or null if it is not one. */
 export function readBoard(raw) {
   if (raw === null || typeof raw !== 'object' || typeof raw.id !== 'string' || !BOARD_ID.test(raw.id)) return null;
@@ -261,6 +295,10 @@ export function readBoard(raw) {
     status: raw.status,
     online: raw.online === true,
     lastSeen: instant(raw.lastSeen),
+    // How many seconds it may stay silent before it counts as offline, and how many it had been when the
+    // answer was made (boardsCheckIn): null from an API that does not say.
+    window: whole(raw.window, 1, 3600),
+    silent: whole(raw.silent, 0, 2 ** 32),
     firmware,
     update,
     rssi: whole(raw.rssi, -127, 0),
