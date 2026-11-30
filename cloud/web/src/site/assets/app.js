@@ -184,6 +184,8 @@ const state = {
   piOsUpload: { stage: 'idle', version: '', boot: null, root: null, notes: '', sent: 0, error: null, update: null },
   // A ready-made update file (pi/cranium_ota.py make), described, sent to S3 and checked: POST /api/pi-os.
   piOsFile: { stage: 'idle', file: null, head: null, sha256: null, notes: '', sent: 0, error: null, update: null },
+  // The Pi OS deployment whose page has read the list since it was opened (pages['pi-os-deployment']).
+  piOsDeploymentRead: null,
   // The map, commands and alerts (docs/fleet.md): each board's last positions, by thing; the last
   // command sent to each board from this tab and what became of it; the caller's own e-mail alerts.
   positions: new Map(),
@@ -744,8 +746,14 @@ const pages = {
     view: piOsDeploymentView,
     resources: () => [state.piOs],
     async refresh(full) {
+      const { id } = state.route;
       await load(state.piOs, api.piOs);
-      const shown = (state.piOs.value?.deployments ?? []).find((item) => item.id === state.route.id);
+      // The list has been read since this address was opened: a deployment it lacks is not among the newest.
+      if (state.piOs.error === null && state.piOsDeploymentRead !== id) {
+        state.piOsDeploymentRead = id;
+        draw();
+      }
+      const shown = (state.piOs.value?.deployments ?? []).find((item) => item.id === id);
       if (full || state.devices.loadedAt === 0 || (shown && piUnderWay(shown))) await load(state.devices, api.devices);
     },
     interval() {
@@ -753,7 +761,6 @@ const pages = {
       if (!shown) return 0;
       return piUnderWay(shown) ? PI_ACTIVE_REFRESH_MS : IDLE_REFRESH_MS;
     },
-    holdStill: () => dialogOpen(),
   },
   activity: {
     title: 'Activity',

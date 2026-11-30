@@ -6023,7 +6023,7 @@ function piOsDetails(update) {
         called(item),
         exactBytes(item.size),
         item.sha256
-          ? factNote(['File SHA-256 ', mono(item.sha256, 'digest'), ': what a board checks after downloading.'])
+          ? factNote(['File SHA-256 ', mono(item.sha256, 'digest'), ': what the file is checked against before use.'])
           : null,
       ]),
       image('Boot image', update.sourceBootSize, update.sourceBootSha256),
@@ -6044,15 +6044,15 @@ function piOsDetails(update) {
       update.buildProgress
         ? ['Build', `${update.buildProgress.done} of ${plural(update.buildProgress.total, 'package')} made`]
         : null,
-      update.status === 'refused'
-        ? null
-        : [
+      update.status === 'active'
+        ? [
             'Signature',
             update.signatureChecked
               ? 'Checked by this console against the Pi OS key.'
               : 'Not checked by this console, which has no Pi OS key.',
-            factNote('The Pi checks it again before it writes its spare slot.'),
-          ],
+            factNote('The Pi checks it before it writes its spare slot.'),
+          ]
+        : null,
       update.uploadedAt ? ['Uploaded', exactTime(update.uploadedAt), byAccount(update.uploadedBy)] : null,
       update.verifiedAt ? ['Checked', exactTime(update.verifiedAt)] : null,
       update.status === 'refused' && update.refusedReason ? ['Refused', update.refusedReason] : null,
@@ -6262,7 +6262,9 @@ export function piOsDeploymentView(ctx) {
   const resource = state.piOs ?? NOT_LOADED;
   const deployment = resource.value?.deployments.find((item) => item.id === id) ?? null;
   const back = { href: '#/firmware', label: 'Firmware' };
-  if (resource.value !== null && deployment === null) {
+  // The list this page was opened with may be from before the deployment was made: only one read since then
+  // says that there is none with this address.
+  if (resource.value !== null && deployment === null && state.piOsDeploymentRead === id) {
     return h(
       'div',
       { class: 'page' },

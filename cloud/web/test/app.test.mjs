@@ -3061,3 +3061,37 @@ test('a Pi OS release is deployed in the steps of a firmware deployment, and its
   assert.equal(one(listed, 'a.cover-link').getAttribute('href'), `#/deployments/${id}`);
   assert.equal(textOf(one(listed, 'span.badge')), 'Cancelled');
 });
+
+test('a Pi OS deployment made since the list was read is found, and one that is not there is said to be none', async (t) => {
+  const id = 'pi-os-1-3-0-20261010T120000Z-beef';
+  const made = {
+    id,
+    version: '1.3.0',
+    status: 'COMPLETED',
+    createdAt: ago(600),
+    createdBy: MANAGER,
+    note: '',
+    things: [WAITING],
+    counts: { succeeded: 1 },
+    executions: [{ thing: WAITING, status: 'SUCCEEDED', piVersion: '1.3.0' }],
+  };
+  // The Firmware page reads the list while there is no deployment yet.
+  const tab = await openTab(t, { hash: '#/firmware' });
+  assert.equal(all(tab.main, 'li.pi-os-deployment').length, 0);
+  // It is made elsewhere; its address is opened here, where the list last read does not hold it.
+  tab.becomes({ ...WORLD, piOsDeployments: [made] });
+  tab.location.hash = `#/deployments/${id}`;
+  // At once, before the list has been read again: no word that there is none.
+  assert.doesNotMatch(textOf(tab.main), /There is no Pi OS deployment/);
+  await tab.wait(0);
+  assert.equal(textOf(one(tab.main, 'h1')), 'Deployment of Pi OS 1.3.0 Succeeded');
+  assert.equal(textOf(one(one(tab.main, 'article.execution'), 'p.execution-title')), 'Kept');
+  // An address that names none, once the list has been read for it.
+  await tab.goto('#/deployments/pi-os-9-9-9-20261010T120000Z-0000');
+  assert.match(textOf(tab.main), /There is no Pi OS deployment with this address among the newest\./);
+  assert.equal(tab.document.title, 'Deployment of Pi OS 9.9.9 · Cranium');
+  // A firmware deployment's address still opens the firmware deployment's page.
+  await tab.goto(`#/deployments/${OFFERED}`);
+  assert.equal(tab.document.title, 'Deployment of 1.2.3+5 · Cranium');
+  assert.equal(one(tab.nav, 'a', 'Deployments').getAttribute('aria-current'), 'page');
+});
