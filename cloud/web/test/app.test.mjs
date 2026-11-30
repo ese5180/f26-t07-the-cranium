@@ -2926,3 +2926,136 @@ test('a Pi image goes to the boards that can take it, each with what it download
   assert.equal(marks.length, 2);
   assert.match(textOf(marks[0]), /Raspberry Pi/);
 });
+
+// Raspberry Pi OS updates, in the form of the board's own firmware: the Firmware page's Deploy opens the three
+// steps of a deployment, the deployment has a page of its own under Firmware, and it is cancelled there.
+
+test('a Pi OS release is deployed in the steps of a firmware deployment, and its deployment has a page', async (t) => {
+  const pi = (version) => ({
+    card: 'ready',
+    version: '',
+    generation: 1,
+    step: 'idle',
+    done: 0,
+    total: 0,
+    os: { version, slot: 'a', last: 'confirmed', file: 'none', result: 'none', done: 0, size: 0 },
+  });
+  const id = 'pi-os-1-3-0-20261010T120000Z-beef';
+  const world = {
+    ...WORLD,
+    devices: [
+      device(WAITING, { fw: { version: '1.20.0+0', confirmed: true }, pi: pi('1.2.1') }),
+      device(INSTALLING, { fw: { version: '1.20.0+0', confirmed: true }, pi: pi('1.3.0') }),
+      device(NEVER, { online: false, lastSeen: null, fw: null, ota: null, rssi: null, uptime: null }),
+    ],
+    piOsUpdates: [
+      {
+        kind: 'pi_os',
+        version: '1.3.0',
+        key: '1.3.0',
+        from: '1.2.1',
+        status: 'active',
+        size: 10240,
+        sha256: 'e'.repeat(64),
+        signatureChecked: true,
+        notes: 'tryboot demo',
+        uploadedBy: { sub: 's', email: 'manager@example.invalid' },
+        uploadedAt: ago(600),
+        verifiedAt: ago(590),
+        refusedReason: '',
+      },
+    ],
+  };
+  const started = {
+    id,
+    version: '1.3.0',
+    status: 'IN_PROGRESS',
+    createdAt: ago(0),
+    createdBy: MANAGER,
+    note: '',
+    things: [WAITING],
+    counts: { queued: 0, inProgress: 1 },
+    executions: [{ thing: WAITING, status: 'IN_PROGRESS', step: 'offered', read: 0, total: 10240 }],
+  };
+  const posted = [];
+  const tab = await openTab(t, {
+    world,
+    hash: '#/firmware',
+    answer: (method, url, body) => {
+      if (method !== 'POST' || !url.startsWith('/api/pi-os')) return null;
+      posted.push([url, body]);
+      if (url.endsWith('/cancel')) {
+        return Response.json({ deployment: { ...started, status: 'CANCELED', counts: { canceled: 1 }, executions: [] } });
+      }
+      return Response.json({ deployments: [started] }, { status: 201 });
+    },
+  });
+  // The Firmware page: the row of a release, with Deploy.
+  const row = one(tab.main, 'li.pi-os-update');
+  assert.deepEqual(badges(row), ['Active']);
+  await tab.press(row, 'button', 'Deploy');
+  let dialog = tab.dialog();
+  assert.equal(textOf(one(dialog, 'h2.dialog-title')), 'New Pi OS deployment');
+  // At the boards: the one whose Pi can take it is ticked, the one that runs it already cannot be.
+  const boxes = all(dialog, 'input').filter((el) => el.getAttribute('type') === 'checkbox');
+  assert.deepEqual(
+    boxes.map((el) => [el.checked, el.disabled]),
+    [
+      [true, false],
+      [false, true],
+    ]
+  );
+  assert.match(textOf(dialog), /Its Pi runs 1\.3\.0 already\./);
+  assert.match(textOf(dialog), /1 board without one is not offered it\./);
+  // Back to the releases, and on again: the same choice.
+  await tab.press(dialog, 'button', 'Back');
+  assert.equal(textOf(one(tab.dialog(), 'legend')), 'Which release?');
+  await tab.submit();
+  await tab.submit();
+  dialog = tab.dialog();
+  assert.equal(textOf(one(dialog, 'p.callout-title')), 'What happens when you deploy');
+  assert.deepEqual(posted, [], 'nothing is sent before the last step');
+  // The deployment is on the server by the time the page reads its list again.
+  tab.becomes({ ...world, piOsDeployments: [started] });
+  await tab.submit();
+  assert.deepEqual(posted, [['/api/pi-os/1.3.0/deploy', { things: [WAITING], note: '' }]]);
+  assert.equal(tab.dialog(), null);
+  assert.deepEqual(tab.toasts(), ['Deployment of Pi OS 1.3.0 started, to 1 board.']);
+
+  // Its own page, under Firmware: the head, and a card for the board with the steps of its Pi's update.
+  assert.equal(tab.location.hash, `#/deployments/${id}`);
+  assert.equal(tab.document.title, 'Deployment of Pi OS 1.3.0 · Cranium');
+  assert.equal(one(tab.nav, 'a', 'Firmware').getAttribute('aria-current'), 'page');
+  assert.equal(textOf(one(tab.main, 'h1')), 'Deployment of Pi OS 1.3.0 Updating');
+  const board = one(tab.main, 'article.execution');
+  assert.equal(textOf(one(board, 'p.execution-title')), 'Offered to the Pi');
+  assert.equal(all(one(board, 'ol.steps'), 'li.step').length, 6);
+  // While a board is at work the page reads the list again, as the Firmware page does.
+  const mark = tab.requests.length;
+  await tab.wait(15000);
+  assert.deepEqual(tab.since(mark).sort(), ['GET /api/devices', 'GET /api/pi-os']);
+
+  // Cancelled there, in the dialog of a firmware deployment.
+  await tab.press(tab.main, 'button', 'Cancel deployment');
+  dialog = tab.dialog();
+  assert.equal(textOf(one(dialog, 'h2.dialog-title')), 'Cancel the deployment of Pi OS 1.3.0?');
+  tab.becomes({
+    ...world,
+    piOsDeployments: [{ ...started, status: 'CANCELED', counts: { canceled: 1 }, executions: [] }],
+  });
+  await tab.submit();
+  assert.deepEqual(posted[1], [`/api/pi-os-deployments/${id}/cancel`, { force: false }]);
+  assert.equal(tab.dialog(), null);
+  assert.equal(tab.toasts().at(-1), 'The Pi OS deployment is cancelled.');
+  assert.equal(textOf(one(tab.main, 'h1')), 'Deployment of Pi OS 1.3.0 Cancelled');
+  assert.equal(
+    all(tab.main, 'button').some((el) => textOf(el) === 'Cancel deployment'),
+    false
+  );
+
+  // The Firmware page lists it as a row that leads back here.
+  await tab.goto('#/firmware');
+  const listed = one(tab.main, 'li.pi-os-deployment');
+  assert.equal(one(listed, 'a.cover-link').getAttribute('href'), `#/deployments/${id}`);
+  assert.equal(textOf(one(listed, 'span.badge')), 'Cancelled');
+});
