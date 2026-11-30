@@ -504,6 +504,23 @@ test('a staff member uses customer views under their own identity and can claim 
   );
 });
 
+test('staff customer reads stop after the account is disabled or removed from its current group', async () => {
+  const w = await world();
+  assert.equal((await w.customer('/api/c/staff/boards', { as: w.admin })).status, 200);
+
+  w.fake.user(w.admin.sub).setGroups([]);
+  w.advance(60_000);
+  const removed = await w.customer('/api/c/staff/boards', { as: w.admin });
+  assert.deepEqual([removed.status, removed.body.error.code], [403, 'forbidden']);
+
+  const other = await world();
+  assert.equal((await other.customer('/api/c/staff/boards', { as: other.admin })).status, 200);
+  other.fake.user(other.admin.sub).disable();
+  other.advance(60_000);
+  const disabled = await other.customer('/api/c/staff/boards', { as: other.admin });
+  assert.deepEqual([disabled.status, disabled.body.error.code], [403, 'account_inactive']);
+});
+
 test('staff cannot self-assign without a fresh button pairing window or take an assigned board', async () => {
   const w = await world();
   const boardId = BOARD_C.slice('cranium-'.length);

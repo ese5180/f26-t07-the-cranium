@@ -187,6 +187,8 @@ route:
 - **In the functions.** The console's API checks `client_id` against the staff clients, as before. The customer API
   checks `token_use`, `client_id` and `iss` again; staff reads are restricted to GET routes and use the token's staff
   `sub` as their owner identity. Customer requests also check that the customer account is enabled and confirmed.
+  Staff reads recheck that the staff account remains enabled, confirmed, and in an allowed console group. Cognito
+  results are cached for at most one minute, so a disabled account or removed group loses customer-site access then.
 - **By role.** The customer API is a function of its own (`CustomerApiFn`). Its role may read customer ownership and
   claim items, conditionally write customer labels/preferences/claim attempt counters, atomically consume claims and
   create/release an `OWN` item, query the events table, read board shadows and look up a customer. Its writes are

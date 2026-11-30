@@ -70,6 +70,7 @@ import {
   AdminDisableUserCommand,
   AdminEnableUserCommand,
   AdminGetUserCommand,
+  AdminListGroupsForUserCommand,
   AdminResetUserPasswordCommand,
   AdminUserGlobalSignOutCommand,
   CognitoIdentityProviderClient,
@@ -107,6 +108,7 @@ export const PREFERENCES_PK = 'PRF';
 const MAX_ACTION_PAGES = 10;
 // The largest page of ListUsers.
 const USER_PAGE_SIZE = 60;
+const GROUP_PAGE_SIZE = 60;
 const MAX_KINDS = 16;
 
 /** The value of one attribute of a Cognito user, or ''. */
@@ -651,6 +653,42 @@ export function createCustomerStore(env) {
         return { ok: true };
       } catch (cause) {
         throw failure('UpdateItem', cause);
+      }
+    },
+  });
+}
+
+/** Read only the staff account state needed to keep staff customer-site access current. */
+export function createStaffDirectory(env) {
+  const region = required(env, 'AWS_REGION');
+  const poolId = required(env, 'USER_POOL_ID');
+  const cognito = new CognitoIdentityProviderClient(clientSettings(region));
+  return Object.freeze({
+    async getStaffMember(sub) {
+      try {
+        const out = await cognito.send(new AdminGetUserCommand({ UserPoolId: poolId, Username: sub }));
+        return {
+          enabled: out.Enabled === true,
+          status: typeof out.UserStatus === 'string' ? out.UserStatus : '',
+        };
+      } catch (cause) {
+        if (nameOf(cause) === 'UserNotFoundException') return null;
+        throw failure('AdminGetUser', cause);
+      }
+    },
+
+    async listStaffGroups(sub) {
+      try {
+        return await everyPage('AdminListGroupsForUser', async (NextToken) => {
+          const out = await cognito.send(
+            new AdminListGroupsForUserCommand({ UserPoolId: poolId, Username: sub, Limit: GROUP_PAGE_SIZE, NextToken })
+          );
+          const items = (out.Groups ?? []).map((group) => group?.GroupName).filter((name) => typeof name === 'string');
+          return { items, next: out.NextToken };
+        });
+      } catch (cause) {
+        if (nameOf(cause) === 'UserNotFoundException') return [];
+        throw nameOf(cause) === 'AwsError' ? cause : failure('AdminListGroupsForUser', cause);
       }
     },
   });

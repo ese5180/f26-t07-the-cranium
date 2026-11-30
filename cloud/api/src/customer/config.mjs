@@ -5,6 +5,8 @@
  * loadCustomerApiConfig: the customer API (CustomerApiFn). Every value is required, and a
  * missing or malformed one stops the function from starting. It takes the access tokens of two
  * clients of the customer pool: the customer site's and the phone apps' (docs/mobile-apps.md).
+ * Staff clients may use read-only staff routes; their current account and group membership are
+ * checked against the staff pool.
  *
  * loadCustomerAdminConfig: what the console's API (ApiFn) needs for its Customers page. It
  * is null when CUSTOMER_POOL_ID is not set, which is only so in tests and in an older

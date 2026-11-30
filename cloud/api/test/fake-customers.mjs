@@ -367,6 +367,8 @@ export function createCustomerWorld({
       putCustomerAction: (...args) => fake.putCustomerAction(...args),
       recentCustomerActions: (...args) => fake.recentCustomerActions(...args),
       takeWriteSlot: (...args) => fake.takeWriteSlot(...args),
+      getStaffMember: (...args) => fake.getUser(...args),
+      listStaffGroups: (...args) => fake.listUserGroups(...args),
       ...store,
     },
     config: customerConfig,

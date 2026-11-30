@@ -6,13 +6,12 @@
  *   - Its own function and role. The role may read the shadows of the boards, the events table,
  *     the ownership partition of the state table and the customer pool's users; it may update an
  *     ownership item and a customer's preferences item, and put and read entries of the customers'
- *     partition of the audit table. Nothing else: no firmware, no deployments, no console entries,
- *     no staff accounts (infra/template.yaml).
- *   - Its own routes, GET and POST /api/c/{proxy+}, behind its own authorizer, whose issuer is the
- *     customer pool and whose audience is the customer site's client and the phone apps' client of
- *     the customer pool (docs/mobile-apps.md, "Customers"). The console's authorizer keeps the
- *     staff pool and the staff clients, so a customer's token is refused there, and a staff
- *     token here, by the gateway before any code runs. This function checks it all again.
+ *     partition of the audit table. It may also read staff status and groups to validate staff reads.
+ *     Nothing else: no firmware, deployments or console entries (infra/template.yaml).
+ *   - Customer routes, GET and POST /api/c/{proxy+}, use the customer authorizer and its two clients.
+ *     Staff reads, GET /api/c/staff/{proxy+}, use the staff authorizer and its two clients. The
+ *     gateway and this function check issuer and client again; staff reads also recheck active group
+ *     membership against Cognito. Customer and staff tokens cannot cross these routes.
  *   - Mostly read only. A customer may give a board of theirs a name of their own and choose which
  *     e-mails they want; their password and their authenticator app are between them and Cognito,
  *     and an update is for an admin to send. An update that waits at a board for a person (the
@@ -21,11 +20,10 @@
  *
  * Every request:
  *
- *   1. the token: an access token of the customer site's client or of the phone apps' client,
- *      issued by the customer pool                                                         (401)
- *   2. the account, asked of Cognito: enabled and confirmed. For a read the answer is kept for a
- *      minute, so a disabled customer stops reading within a minute; a write always asks again.
- *      When Cognito cannot be asked and there is no answer to use, the request fails      (403, 503)
+ *   1. the token: a customer-pool access token on customer routes, or a staff-pool access token
+ *      on the staff-only read route                                                         (401)
+ *   2. the account, asked of Cognito: customers are enabled and confirmed; staff are enabled,
+ *      confirmed and still in a console group. Read answers are kept for a minute              (403, 503)
  *   3. the route                                                                            (404)
  *   4. a write only: at most WRITES_PER_MINUTE a minute and WRITES_PER_HOUR an hour per customer,
  *      counted from their entries in the customers' partition of the audit table, so that it holds
@@ -230,6 +228,8 @@ export function createCustomerApp({
   if (!aws || !config) throw new TypeError('createCustomerApp needs an adapter and a configuration');
   // sub -> { refusal: boolean, email, name, at }
   const answers = new Map();
+  // sub -> { refusal: 'inactive' | 'not_member' | null, at }
+  const staffAnswers = new Map();
   // thing -> { at, events }: the restart, firmware and update events of the last HEALTH_DAYS days
   const healthEvents = new Map();
 
@@ -251,6 +251,28 @@ export function createCustomerApp({
     if (known.refusal)
       throw forbidden('account_inactive', 'This account is switched off. Ask Cranium to turn it back on.');
     return known;
+  }
+
+  /** Staff reads recheck current account status and membership; JWT group claims can outlive removal. */
+  async function liveStaff(sub, requestId) {
+    let known = staffAnswers.get(sub);
+    if (known === undefined || now() - known.at >= LIVE_CHECK_MS) {
+      try {
+        const [user, groups] = await Promise.all([aws.getStaffMember(sub), aws.listStaffGroups(sub)]);
+        const active = user !== null && user.enabled === true && user.status === 'CONFIRMED';
+        const member =
+          Array.isArray(groups) && groups.some((group) => group === 'release-managers' || group === 'viewers');
+        known = { refusal: !active ? 'inactive' : member ? null : 'not_member', at: now() };
+        if (staffAnswers.size >= KEPT_ANSWERS) staffAnswers.clear();
+        staffAnswers.set(sub, known);
+      } catch (error) {
+        log({ level: 'warn', event: 'live_staff_check_failed', requestId, sub, error: describeError(error) });
+        throw new HttpError(503, 'unavailable', 'Your account could not be checked just now. Try again in a minute.');
+      }
+    }
+    if (known.refusal === 'inactive')
+      throw forbidden('account_inactive', 'This account is switched off. Ask Cranium to turn it back on.');
+    if (known.refusal === 'not_member') throw forbidden('forbidden', 'This account may not do that.');
   }
 
   /** The boards this customer owns now, each with its Device. */
@@ -662,7 +684,8 @@ export function createCustomerApp({
       const body = await withinBudget(async () => {
         ({ sub, client, staff } = authenticateCustomer(event, config));
         if (Boolean(route?.staff) !== Boolean(staff)) throw unauthorized();
-        // A write asks Cognito again, whatever it said a moment ago.
+        if (staff) await liveStaff(sub, requestId);
+        // A customer write asks Cognito again, whatever it said a moment ago.
         const customer = staff
           ? { email: '', name: '' }
           : await liveCustomer(sub, requestId, { fresh: route?.write === true });

@@ -1059,6 +1059,7 @@ test('the customer API reads the boards, their events, the owners and the pool, 
       'ReadEvents',
       'ReadShadows',
       'CheckCustomers',
+      'CheckStaffMembership',
     ]
   );
   assert.deepEqual(
@@ -1107,13 +1108,18 @@ test('the customer API reads the boards, their events, the owners and the pool, 
     never.includes('Effect: Deny') && never.includes('dynamodb:DeleteItem') && never.includes('dynamodb:UpdateItem')
   );
   assert.ok(statement(role, 'CheckCustomers').includes('Resource: !GetAtt CustomerUserPool.Arn'));
+  const staffCheck = statement(role, 'CheckStaffMembership');
+  assert.deepEqual(
+    [...staffCheck.matchAll(/- (cognito-idp:\w+)/g)].map((match) => match[1]),
+    ['cognito-idp:AdminGetUser', 'cognito-idp:AdminListGroupsForUser']
+  );
+  assert.ok(staffCheck.includes('Resource: !GetAtt UserPool.Arn'));
   // Every write is held to a partition, and no statement writes anywhere else.
   for (const sid of ['NameOwnedBoards', 'CustomerPreferences', 'RecordCustomerActions']) {
     assert.ok(statement(role, sid).includes('ForAllValues:StringEquals:'), sid);
   }
   for (const word of [
     'FirmwareBucket',
-    ' UserPool.Arn',
     'iot:CreateJob',
     'iot:Publish',
     'iot:UpdateThingShadow',

@@ -2795,7 +2795,9 @@ test('setReleaseGolden stores a promotion record once, on an active release', as
 
 // The customer site's adapters (src/customer/aws.mjs), held to the same reference.
 
-const { createBoardReader, createCustomerActionLog, createCustomerStore } = await import('../src/customer/aws.mjs');
+const { createBoardReader, createCustomerActionLog, createCustomerStore, createStaffDirectory } = await import(
+  '../src/customer/aws.mjs'
+);
 const { createFakeCustomers } = await import('./fake-customers.mjs');
 const CUSTOMER_ENV = Object.freeze({ ...ENV, CUSTOMER_POOL_ID: 'eu-west-1_Customers' });
 const CUSTOMER_SUB = '7ec17d2e-9ee4-4734-8901-33c8fec73372';
@@ -2809,6 +2811,25 @@ const cognitoUser = (status = 'CONFIRMED', enabled = true) => ({
     { Name: 'email', Value: 'ada@example.invalid' },
     { Name: 'name', Value: 'Ada' },
   ],
+});
+
+test('the customer API checks current staff account status and groups in the staff pool', async () => {
+  sdk.reset();
+  const directory = createStaffDirectory({ AWS_REGION: 'eu-west-1', USER_POOL_ID: 'eu-west-1_Staff' });
+  sdk.reply('AdminGetUserCommand', { Enabled: true, UserStatus: 'CONFIRMED' }, fails('UserNotFoundException'));
+  assert.deepEqual(await directory.getStaffMember(CUSTOMER_SUB), { enabled: true, status: 'CONFIRMED' });
+  assert.equal(await directory.getStaffMember('missing'), null);
+  assert.deepEqual(sdk.inputs('AdminGetUserCommand'), [
+    { UserPoolId: 'eu-west-1_Staff', Username: CUSTOMER_SUB },
+    { UserPoolId: 'eu-west-1_Staff', Username: 'missing' },
+  ]);
+
+  sdk.reply('AdminListGroupsForUserCommand', { Groups: [{ GroupName: 'viewers' }], NextToken: 'more' }, { Groups: [] });
+  assert.deepEqual(await directory.listStaffGroups(CUSTOMER_SUB), ['viewers']);
+  assert.deepEqual(sdk.inputs('AdminListGroupsForUserCommand'), [
+    { UserPoolId: 'eu-west-1_Staff', Username: CUSTOMER_SUB, Limit: 60 },
+    { UserPoolId: 'eu-west-1_Staff', Username: CUSTOMER_SUB, Limit: 60, NextToken: 'more' },
+  ]);
 });
 
 test('the customer store invites, lists and switches customers in the customer pool, and in no other', async () => {
