@@ -56,7 +56,7 @@
  * console's activity log shows it as done by a customer. Its digest is logged here, as the console does.
  */
 
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 
 import {
   HttpError,
@@ -101,7 +101,12 @@ const WRITE_BODY_LIMIT = 1024;
 // The letters a board's name may have: what the site shows (customer-core.js), with no control,
 // format or invisible character, and no space at either end.
 const LABEL_TEXT = /^[\x20-\x7e\u00a0-\u024f]+$/u;
-const WRITES = Object.freeze({ rename: 'customer_action.rename', preferences: 'customer_action.notifications' });
+const WRITES = Object.freeze({
+  rename: 'customer_action.rename',
+  preferences: 'customer_action.notifications',
+  claim: 'customer_action.claim',
+  unclaim: 'customer_action.unclaim',
+});
 
 /**
  * The later of `fromMs` and the time a board was given to its owner: a customer reads nothing a board did
@@ -159,6 +164,10 @@ function routeOf(method, segments) {
     if (rest.length === 3 && rest[0] === 'boards' && rest[1] !== '' && rest[2] === 'label') {
       return { name: 'rename', id: rest[1], write: true };
     }
+    if (rest.length === 3 && rest[0] === 'boards' && rest[1] !== '' && rest[2] === 'unclaim') {
+      return { name: 'unclaim', id: rest[1], write: true };
+    }
+    if (rest.length === 1 && rest[0] === 'claims') return { name: 'claim', write: true };
     if (rest.length === 1 && rest[0] === 'preferences') return { name: 'preferences', write: true };
     return null;
   }
@@ -351,6 +360,26 @@ export function createCustomerApp({
     }
   }
 
+  /** Claim-code attempts have a tighter account-level budget than ordinary preference changes. */
+  async function withinClaimLimits(sub, requestId) {
+    const nowMs = now();
+    const nowSec = Math.floor(nowMs / 1000);
+    for (const slot of [
+      { bucket: `m${Math.floor(nowMs / MINUTE_MS)}`, limit: 5, ttl: nowSec + 600 },
+      { bucket: `h${Math.floor(nowMs / HOUR_MS)}`, limit: 20, ttl: nowSec + 7200 },
+    ]) {
+      let result;
+      try {
+        result = await aws.takeClaimAttemptSlot({ sub, ...slot });
+      } catch (error) {
+        log({ level: 'warn', event: 'claim_limit_failed', requestId, sub, error: describeError(error) });
+        throw new HttpError(503, 'unavailable', 'That could not be checked just now. Try again shortly.');
+      }
+      if (!result.ok)
+        throw new HttpError(429, 'too_many_claim_attempts', 'Too many claim attempts. Wait before trying again.');
+    }
+  }
+
   /** The customer's own name for a board, checked: '' takes it away. */
   function requireLabel(value) {
     if (typeof value !== 'string') throw badRequest('invalid_label', 'Give the board a name, or leave it empty.');
@@ -414,6 +443,46 @@ export function createCustomerApp({
     return preferencesReply(sub);
   }
 
+  async function redeemClaim(sub, body, entry) {
+    if (Object.keys(body).some((name) => name !== 'code'))
+      throw badRequest('unknown_field', 'Only the claim code can be sent here.');
+    const code = field(body, 'code');
+    if (typeof code !== 'string' || !/^[0-9a-f]{64}$/i.test(code)) throw unknownClaim();
+    const codeHash = createHash('sha256').update(code.toLowerCase()).digest('hex');
+    const at = new Date(now()).toISOString();
+    const ref = randomBytes(8).toString('hex');
+    const result = await aws.redeemBoardClaim({ codeHash, owner: sub, ref, at });
+    if (!result.ok) throw unknownClaim();
+    entry.target = result.thing;
+    entry.detail.board = ref;
+    entry.changes.push({ field: 'owner', from: null, to: 'customer' });
+    const found = (await ownedBoards(sub)).find(({ ownership }) => ownership.ref === ref);
+    if (found === undefined) throw new HttpError(503, 'unavailable', 'The board was claimed. Refresh to load it.');
+    const [board] = await shownBoards([found]);
+    return { board };
+  }
+
+  async function releaseBoard(route, sub, entry) {
+    if (!REF.test(route.id)) throw unknownBoard();
+    const found = (await ownedBoards(sub)).find(({ ownership }) => ownership.ref === route.id);
+    if (found === undefined) throw unknownBoard();
+    entry.target = found.ownership.thing;
+    entry.detail.board = route.id;
+    const result = await aws.releaseCustomerBoard({
+      thing: found.ownership.thing,
+      owner: sub,
+      ref: route.id,
+      at: new Date(now()).toISOString(),
+    });
+    if (!result.ok) throw unknownBoard();
+    entry.changes.push({ field: 'owner', from: 'customer', to: null });
+    return { released: true };
+  }
+
+  function unknownClaim() {
+    return notFound('invalid_claim', 'That claim code is invalid, expired or already used.');
+  }
+
   /** Store the entry of one write. Never throws: a write that could not be recorded is logged. */
   async function recordAction(entry) {
     try {
@@ -455,7 +524,13 @@ export function createCustomerApp({
     };
     try {
       const body = readJsonObject(event, WRITE_BODY_LIMIT);
-      const result = route.name === 'rename' ? await rename(route, sub, body, entry) : await choose(sub, body, entry);
+      let result;
+      if (route.name === 'rename') result = await rename(route, sub, body, entry);
+      else if (route.name === 'preferences') result = await choose(sub, body, entry);
+      else if (route.name === 'claim') {
+        await withinClaimLimits(sub, requestId);
+        result = await redeemClaim(sub, body, entry);
+      } else result = await releaseBoard(route, sub, entry);
       entry.outcome = 'ok';
       return result;
     } catch (error) {

@@ -117,6 +117,7 @@ export const ACTIONS = Object.freeze([
   'customer.create',
   'customer.resend',
   'customer.assign',
+  'customer.claim_issue',
   'customer.unassign',
   'customer.disable',
   'customer.enable',
@@ -144,13 +145,20 @@ export const ACTIONS = Object.freeze([
   // with `by: "customer"`, never the customer's e-mail address.
   'customer_action.rename',
   'customer_action.notifications',
+  'customer_action.claim',
+  'customer_action.unclaim',
   // The weekly fleet report (handlers/reports.mjs, docs/reports.md): a week exported as CSV, by any member,
   // and its Monday e-mail switched on or off by a release manager.
   'report.export',
   'report.settings',
 ]);
 /** The actions a customer makes, which only the customer API writes, in their own partition. */
-export const CUSTOMER_ACTIONS = Object.freeze(['customer_action.rename', 'customer_action.notifications']);
+export const CUSTOMER_ACTIONS = Object.freeze([
+  'customer_action.rename',
+  'customer_action.notifications',
+  'customer_action.claim',
+  'customer_action.unclaim',
+]);
 // The partitions of the audit table: the console's entries, and what customers did on the customer site.
 export const AUDIT_PK = 'AUD';
 export const CUSTOMER_ACTIONS_PK = 'CUS';

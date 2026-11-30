@@ -80,6 +80,7 @@ import {
   GetItemCommand,
   PutItemCommand,
   QueryCommand,
+  TransactWriteItemsCommand,
   UpdateItemCommand,
 } from '@aws-sdk/client-dynamodb';
 import { GetThingShadowCommand, IoTDataPlaneClient } from '@aws-sdk/client-iot-data-plane';
@@ -100,6 +101,7 @@ import {
 import { CUSTOMER_ACTIONS_PK } from '../lib/audit.mjs';
 
 export const OWNERSHIP_PK = 'OWN';
+export const CLAIM_PK = 'CLM';
 export const PREFERENCES_PK = 'PRF';
 // The most pages of the customer partition one count of recent actions reads.
 const MAX_ACTION_PAGES = 10;
@@ -331,6 +333,180 @@ export function createCustomerStore(env) {
       } catch (cause) {
         if (nameOf(cause) === 'ConditionalCheckFailedException') return { ok: false, reason: 'taken' };
         throw failure('PutItem', cause);
+      }
+    },
+
+    async createBoardClaim({ codeHash, thing, owner, label, at, expiresAt, by }) {
+      try {
+        await dynamo.send(
+          new TransactWriteItemsCommand({
+            TransactItems: [
+              {
+                Put: {
+                  TableName: stateTable,
+                  Item: toItem({
+                    pk: CLAIM_PK,
+                    sk: `CODE#${codeHash}`,
+                    thing,
+                    owner,
+                    label,
+                    createdAt: at,
+                    expiresAt,
+                    status: 'pending',
+                    issuedBy: by,
+                  }),
+                  ConditionExpression: 'attribute_not_exists(#pk)',
+                  ExpressionAttributeNames: { '#pk': 'pk' },
+                },
+              },
+              {
+                Put: {
+                  TableName: stateTable,
+                  Item: toItem({ pk: CLAIM_PK, sk: `BOARD#${thing}`, codeHash, owner, expiresAt, status: 'pending' }),
+                  ConditionExpression: 'attribute_not_exists(#sk) OR #expiresAt <= :now',
+                  ExpressionAttributeNames: { '#sk': 'sk', '#expiresAt': 'expiresAt' },
+                  ExpressionAttributeValues: { ':now': { N: String(Math.floor(Date.parse(at) / 1000)) } },
+                },
+              },
+            ],
+          })
+        );
+        return { ok: true };
+      } catch (cause) {
+        if (nameOf(cause) === 'TransactionCanceledException' || nameOf(cause) === 'ConditionalCheckFailedException')
+          return { ok: false, reason: 'exists' };
+        throw failure('TransactWriteItems', cause);
+      }
+    },
+
+    async redeemBoardClaim({ codeHash, owner, ref, at }) {
+      let claim;
+      try {
+        const out = await dynamo.send(
+          new GetItemCommand({
+            TableName: stateTable,
+            Key: toItem({ pk: CLAIM_PK, sk: `CODE#${codeHash}` }),
+            ConsistentRead: true,
+          })
+        );
+        claim = out.Item ? fromItem(out.Item) : null;
+      } catch (cause) {
+        throw failure('GetItem', cause);
+      }
+      const nowSeconds = Math.floor(Date.parse(at) / 1000);
+      if (
+        !claim ||
+        claim.status !== 'pending' ||
+        claim.owner !== owner ||
+        !Number.isFinite(claim.expiresAt) ||
+        claim.expiresAt <= nowSeconds
+      ) {
+        return { ok: false, reason: 'invalid' };
+      }
+      const ownership = { pk: OWNERSHIP_PK, sk: claim.thing, owner, ref, assignedAt: at, assignedBy: 'customer_claim' };
+      if (claim.label) ownership.label = claim.label;
+      try {
+        await dynamo.send(
+          new TransactWriteItemsCommand({
+            TransactItems: [
+              {
+                Update: {
+                  TableName: stateTable,
+                  Key: toItem({ pk: CLAIM_PK, sk: `CODE#${codeHash}` }),
+                  UpdateExpression: 'SET #status = :used, #usedAt = :at',
+                  ConditionExpression: '#status = :pending AND #owner = :owner AND #expiresAt > :now',
+                  ExpressionAttributeNames: {
+                    '#status': 'status',
+                    '#usedAt': 'usedAt',
+                    '#owner': 'owner',
+                    '#expiresAt': 'expiresAt',
+                  },
+                  ExpressionAttributeValues: {
+                    ':used': { S: 'used' },
+                    ':pending': { S: 'pending' },
+                    ':owner': { S: owner },
+                    ':at': { S: at },
+                    ':now': { N: String(nowSeconds) },
+                  },
+                },
+              },
+              {
+                Put: {
+                  TableName: stateTable,
+                  Item: toItem(ownership),
+                  ConditionExpression: 'attribute_not_exists(#owner)',
+                  ExpressionAttributeNames: { '#owner': 'owner' },
+                },
+              },
+              {
+                Delete: {
+                  TableName: stateTable,
+                  Key: toItem({ pk: CLAIM_PK, sk: `BOARD#${claim.thing}` }),
+                  ConditionExpression: '#hash = :hash AND #owner = :owner',
+                  ExpressionAttributeNames: { '#hash': 'codeHash', '#owner': 'owner' },
+                  ExpressionAttributeValues: { ':hash': { S: codeHash }, ':owner': { S: owner } },
+                },
+              },
+            ],
+          })
+        );
+        return { ok: true, thing: claim.thing, ref, assignedAt: at, label: claim.label ?? '' };
+      } catch (cause) {
+        if (nameOf(cause) === 'TransactionCanceledException' || nameOf(cause) === 'ConditionalCheckFailedException')
+          return { ok: false, reason: 'invalid' };
+        throw failure('TransactWriteItems', cause);
+      }
+    },
+
+    async takeClaimAttemptSlot({ sub, bucket, limit, ttl }) {
+      try {
+        await dynamo.send(
+          new UpdateItemCommand({
+            TableName: stateTable,
+            Key: toItem({ pk: CLAIM_PK, sk: `LIMIT#${sub}#${bucket}` }),
+            UpdateExpression: 'ADD #n :one SET #ttl = :ttl',
+            ConditionExpression: 'attribute_not_exists(#n) OR #n < :limit',
+            ExpressionAttributeNames: { '#n': 'n', '#ttl': 'ttl' },
+            ExpressionAttributeValues: {
+              ':one': { N: '1' },
+              ':limit': { N: String(limit) },
+              ':ttl': { N: String(ttl) },
+            },
+          })
+        );
+        return { ok: true };
+      } catch (cause) {
+        if (nameOf(cause) === 'ConditionalCheckFailedException') return { ok: false, reason: 'limit' };
+        throw failure('UpdateItem', cause);
+      }
+    },
+
+    async releaseCustomerBoard({ thing, owner, ref, at }) {
+      try {
+        await dynamo.send(
+          new UpdateItemCommand({
+            TableName: stateTable,
+            Key: toItem({ pk: OWNERSHIP_PK, sk: thing }),
+            UpdateExpression:
+              'REMOVE #owner, #ref, #label, #customerLabel, #labelledAt, #assignedAt, #assignedBy SET #unassignedAt = :at',
+            ConditionExpression: '#owner = :owner AND #ref = :ref',
+            ExpressionAttributeNames: {
+              '#owner': 'owner',
+              '#ref': 'ref',
+              '#label': 'label',
+              '#customerLabel': 'customerLabel',
+              '#labelledAt': 'labelledAt',
+              '#assignedAt': 'assignedAt',
+              '#assignedBy': 'assignedBy',
+              '#unassignedAt': 'unassignedAt',
+            },
+            ExpressionAttributeValues: { ':owner': { S: owner }, ':ref': { S: ref }, ':at': { S: at } },
+          })
+        );
+        return { ok: true };
+      } catch (cause) {
+        if (nameOf(cause) === 'ConditionalCheckFailedException') return { ok: false, reason: 'not_owner' };
+        throw failure('UpdateItem', cause);
       }
     },
 

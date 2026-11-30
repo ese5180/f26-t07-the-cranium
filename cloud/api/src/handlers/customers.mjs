@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 /**
  * Customers: the console's Customers page (docs/customer-site.md). Release managers only, for
  * reading as for changing: a customer's e-mail address and boards are not for viewers. Every
@@ -9,6 +11,7 @@
  *        temporary password that nobody here sees
  *   POST /api/customers/{id}/resend                   -> { customer }           customer.resend
  *   POST /api/customers/{id}/boards { thing, label? } -> { customer }           customer.assign
+ *   POST /api/customers/{id}/boards/{thing}/claim     -> { code, expiresAt }    customer.claim_issue
  *   POST /api/customers/{id}/boards/{thing}/remove    -> { customer }           customer.unassign
  *   POST /api/customers/{id}/disable                  -> { customer }           customer.disable
  *   POST /api/customers/{id}/enable                   -> { customer }           customer.enable
@@ -110,6 +113,7 @@ function view(customer, boards, id = customer?.sub) {
 export function createCustomerHandlers({ aws, config, now, randomHex, directory }, { devices }) {
   const settings = config.customers ?? null;
   const iso = () => new Date(now()).toISOString();
+  const CLAIM_TTL_MS = 24 * 60 * 60 * 1000;
 
   function requireSetUp() {
     if (settings === null) {
@@ -248,6 +252,40 @@ export function createCustomerHandlers({ aws, config, now, randomHex, directory 
       change(entry, 'owner', null, customer.email || id);
       change(entry, 'label', null, label);
       return { body: { customer: await current(customer) } };
+    },
+
+    async issueClaim({ params, actor, entry, json }) {
+      requireSetUp();
+      const id = requireCustomerId(params.id);
+      const thing = requireThing(params.thing);
+      entry.detail.customer = id;
+      entry.target = thing;
+      const body = json();
+      const label = requireText(field(body, 'label'), 'label', { max: LABEL_LIMIT });
+      const customer = await existing(id, entry);
+      if (!(await devices.groupThings()).includes(thing))
+        throw notFound('unknown_device', 'No board with that name is registered.');
+      if ((await aws.listOwnership()).some((item) => item.thing === thing && item.owner)) {
+        throw conflict('board_taken', 'This board already belongs to a customer. Take it back first.');
+      }
+      const code = String(randomHex(32)).slice(0, 64).toLowerCase();
+      if (!/^[0-9a-f]{64}$/.test(code)) throw new Error('randomHex did not give a 256-bit claim code');
+      const codeHash = createHash('sha256').update(code).digest('hex');
+      const createdAt = now();
+      const expiresAt = new Date(createdAt + CLAIM_TTL_MS).toISOString();
+      const result = await aws.createBoardClaim({
+        codeHash,
+        thing,
+        owner: id,
+        label,
+        at: new Date(createdAt).toISOString(),
+        expiresAt: Math.floor((createdAt + CLAIM_TTL_MS) / 1000),
+        by: actor.sub,
+      });
+      if (!result.ok) throw conflict('claim_exists', 'A claim is already prepared for this board.');
+      change(entry, 'claim', null, 'issued');
+      entry.detail.expiresAt = expiresAt;
+      return { body: { customer: await current(customer), claim: { code, expiresAt } } };
     },
 
     async unassign({ params, entry }) {
