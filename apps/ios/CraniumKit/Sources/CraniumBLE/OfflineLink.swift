@@ -200,8 +200,7 @@ extension OfflineLink: CBPeripheralDelegate {
                 finish(.failed(Self.words(for: error)))
                 return
             }
-            guard let value = characteristic.value, let id = String(data: value, encoding: .utf8),
-                  id.range(of: "^[0-9a-f]{16}$", options: .regularExpression) != nil else {
+            guard let value = characteristic.value, let id = OfflineBoardIdentity.parse(value) else {
                 finish(.failed("The board's identity could not be read."))
                 return
             }
