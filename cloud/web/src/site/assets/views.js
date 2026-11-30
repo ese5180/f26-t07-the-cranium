@@ -6565,7 +6565,7 @@ function firmwareKinds(ctx) {
     );
   return h(
     'div',
-    { class: 'firmware-kinds', key: 'kinds' },
+    { class: 'firmware-kinds', key: 'kinds', role: 'group', 'aria-label': 'What is current of each kind of update' },
     kind(BOARD_PART, 'Board firmware (nRF)', boardCurrent(ctx)),
     ctx.state.piOs ? kind(PI_PART, 'Raspberry Pi OS', piOsCurrent(ctx)) : null
   );
