@@ -36,6 +36,14 @@ struct k_sem {
 int k_sem_take(struct k_sem *sem, k_timeout_t timeout);
 void k_sem_give(struct k_sem *sem);
 
+/* For pi_delta_ota.c's streaming build (APP_PI_OS_STREAM), which the host only compiles. */
+struct k_mutex {
+	int count;
+};
+#define K_MUTEX_DEFINE(name) struct k_mutex name = { 0 }
+int k_mutex_lock(struct k_mutex *mutex, k_timeout_t timeout);
+int k_mutex_unlock(struct k_mutex *mutex);
+
 struct k_thread {
 	int unused;
 };

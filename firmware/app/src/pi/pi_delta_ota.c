@@ -11,6 +11,13 @@
  * From 1.20.0 the same thread, downloader and retries also run a "pi_os" job (pi_os.h): one file into
  * the card's file area. Once it is there and checked, the job is offered to the Pi and waits, on the
  * main loop, for what the Pi says: the result of that file, or a status that shows it runs it.
+ *
+ * A streaming build (APP_PI_OS_STREAM, pi_stream.h) has no SD card: the card is pi_stream's, in RAM,
+ * and a "pi_os" job's file is offered at once, without a download. While it is offered the thread
+ * fills pi_stream's two windows from the server, each the moment the Pi's reads want it, on the same
+ * kept-alive connection. A range the server refuses (the URL has run out) or that fails three times
+ * in a row has the main loop ask for the job again, for a fresh URL, while the Pi is told "busy". A
+ * "pi_delta" job, which needs a card for its mirror, fails at once as sd_absent.
  */
 
 #include "pi_delta_ota.h"
@@ -35,9 +42,16 @@
 #include "pi_http.h"
 #include "pi_os.h"
 #include "pi_key.h"
+#include "pi_stream.h"
 #include "version.h"
 
 LOG_MODULE_REGISTER(pi_delta, CONFIG_APP_LOG_LEVEL);
+
+#if defined(CONFIG_APP_PI_OS_STREAM)
+#define STREAM 1
+#else
+#define STREAM 0
+#endif
 
 #define URL_SCHEME            "https://"
 #define REPORT_SECONDS        30
@@ -74,6 +88,7 @@ static const struct pi_os_config os_config = {
 	.save_every = 64,
 	/* A file that reads back wrong is downloaded once more before the job fails. */
 	.attempts = 2,
+	.stream = STREAM,
 };
 
 static struct {
@@ -123,6 +138,59 @@ static K_SEM_DEFINE(start, 0, 1);
 static atomic_t open_only;
 /* How often an idle board looks at the card-detect switch and, with a card in, at the card. */
 #define CARD_CHECK_SECONDS 5
+
+#if STREAM
+/* Ranges in a row that may fail before the thread waits for a fresh URL. */
+#define STREAM_FAILURES 3
+
+static uint8_t stream_buf[PI_STREAM_WINDOWS * CONFIG_APP_PI_OS_STREAM_WINDOW];
+static struct pi_stream stream;
+static K_MUTEX_DEFINE(stream_mutex);
+static K_SEM_DEFINE(stream_wake, 0, 1);
+/* The thread serves the Pi's reads of the offered file (1), until the job ends (0). */
+static atomic_t streaming;
+/* The URL no longer serves: the main loop asks for the job again, and gives the thread the new one. */
+static atomic_t stream_stale;
+
+static void stream_lock(void *ctx)
+{
+	ARG_UNUSED(ctx);
+	(void)k_mutex_lock(&stream_mutex, K_FOREVER);
+}
+
+static void stream_unlock(void *ctx)
+{
+	ARG_UNUSED(ctx);
+	(void)k_mutex_unlock(&stream_mutex);
+}
+
+static bool stream_lock_within(void *ctx, uint32_t wait_ms)
+{
+	ARG_UNUSED(ctx);
+	return k_mutex_lock(&stream_mutex, K_MSEC(wait_ms)) == 0;
+}
+
+static void stream_wake_thread(void *ctx)
+{
+	ARG_UNUSED(ctx);
+	k_sem_give(&stream_wake);
+}
+
+static const struct pi_stream_lock stream_lk = {
+	.lock = stream_lock,
+	.unlock = stream_unlock,
+	.lock_within = stream_lock_within,
+	.wake = stream_wake_thread,
+};
+
+/* The card's lock, as pi_card_disk_lock_within() gives the SD card's: 0 with it taken. */
+static int card_lock_within(int32_t wait_ms)
+{
+	return pi_card_lock_within(&card, (uint32_t)wait_ms) ? 0 : -EBUSY;
+}
+#else
+#define card_lock_within pi_card_disk_lock_within
+#endif
 
 /* ------------------------------------------------------------------------------------------- */
 /* The signature: the project's firmware signing key, with PSA.                                  */
@@ -338,6 +406,76 @@ static int fetch_get(void *ctx, uint64_t offset, uint64_t len, pi_sink_fn sink, 
 
 static const struct pi_fetch fetch = { .get = fetch_get };
 
+#if STREAM
+struct stream_sink {
+	uint8_t *buf;
+	uint32_t at;
+	uint32_t len;
+};
+
+static int stream_sink_fn(void *ctx, const uint8_t *data, size_t len)
+{
+	struct stream_sink *k = ctx;
+
+	if (stop || atomic_get(&streaming) == 0 || len > k->len - k->at) {
+		return -1;
+	}
+	memcpy(k->buf + k->at, data, len);
+	k->at += (uint32_t)len;
+	return k->at == k->len ? 1 : 0;
+}
+
+/* While the file is offered: each window the Pi's reads want, from the server, until the job ends. */
+static void stream_serve(void)
+{
+	uint32_t failures = 0;
+
+	while (atomic_get(&streaming) != 0 && !stop) {
+		struct pi_stream_fill fill;
+
+		/* Woken by a window wanted; once a second anyway, to see whether the job has ended. */
+		(void)k_sem_take(&stream_wake, K_SECONDS(1));
+		while (atomic_get(&streaming) != 0 && !stop && atomic_get(&stream_stale) == 0 &&
+		       pi_stream_next_fill(&stream, &fill)) {
+			struct stream_sink k = { .buf = stream.win[fill.slot].buf, .at = 0, .len = fill.len };
+			int rc = fetch_get(NULL, fill.offset, fill.len, stream_sink_fn, &k);
+			bool ok = rc == 0 && k.at == fill.len;
+
+			pi_stream_filled(&stream, &fill, ok);
+			if (ok) {
+				failures = 0;
+				continue;
+			}
+			http_close();
+			LOG_WRN("Pi OS %s: bytes %u to %u did not come: %d", pi.os_job.version,
+				(unsigned int)fill.offset, (unsigned int)(fill.offset + fill.len - 1), rc);
+			if (rc == -EACCES || ++failures >= STREAM_FAILURES) {
+				/* The URL has run out, or the server will not serve it: a fresh one first. */
+				failures = 0;
+				atomic_set(&stream_stale, 1);
+				break;
+			}
+			/* A moment before the next try; the Pi meanwhile hears "busy". */
+			(void)k_sem_take(&stream_wake, K_SECONDS(1));
+		}
+	}
+	http_close();
+}
+
+static void stop_streaming(void)
+{
+	if (atomic_set(&streaming, 0) != 0) {
+		k_sem_give(&stream_wake);
+	}
+	atomic_set(&stream_stale, 0);
+	pi_stream_reset(&stream);
+}
+#else
+static void stop_streaming(void)
+{
+}
+#endif
+
 static void thread_main(void *a, void *b, void *c)
 {
 	ARG_UNUSED(a);
@@ -361,7 +499,16 @@ static void thread_main(void *a, void *b, void *c)
 		http_close();
 		pi.result = err;
 		pi.card_ok = card.open;
+#if STREAM
+		/* Offered from now: the thread serves the Pi's reads until the job ends. */
+		if (err == PI_OK && pi.os_kind) {
+			atomic_set(&streaming, 1);
+		}
+#endif
 		atomic_set(&pi.done, 1);
+#if STREAM
+		stream_serve();
+#endif
 	}
 }
 
@@ -409,6 +556,7 @@ static void stop_offering(void)
 
 static void finish(void)
 {
+	stop_streaming();
 	stop_offering();
 	strncpy(pi.closed_id, pi.job_id, sizeof(pi.closed_id) - 1);
 	pi.phase = PHASE_IDLE;
@@ -454,6 +602,8 @@ static void finish_failed(enum pi_err err)
 
 static void run(void)
 {
+	/* A thread still serving an offer leaves it within a second, then takes this. */
+	stop_streaming();
 	atomic_set(&open_only, 0);
 	stop = false;
 	pi.withdrawn = false;
@@ -482,7 +632,7 @@ static bool pi_runs_job(void)
 {
 	bool runs;
 
-	if (pi_card_disk_lock_within(WATCH_LOCK_MS) != 0) {
+	if (card_lock_within(WATCH_LOCK_MS) != 0) {
 		return false;
 	}
 	runs = pi_os_pi_runs(&card, pi.os_job.version);
@@ -511,12 +661,33 @@ void pi_delta_ota_on_job(const struct ota_job *job)
 			memcpy(pi.file, job->file, sizeof(pi.file));
 			run();
 		}
+#if STREAM
+		if (pi.phase == PHASE_OFFERED && atomic_get(&stream_stale) != 0) {
+			/* A fresh URL for the stream: the thread waits for it, and reads nothing of the old. */
+			if (!same_target(job)) {
+				finish_failed(PI_ERR_MANIFEST_MISMATCH);
+				return;
+			}
+			memcpy(pi.host, job->host, sizeof(pi.host));
+			memcpy(pi.file, job->file, sizeof(pi.file));
+			atomic_set(&stream_stale, 0);
+			k_sem_give(&stream_wake);
+			LOG_INF("Pi OS %s: a fresh URL for the stream", pi.os_job.version);
+		}
+#endif
 		return;
 	}
 
 	memset(&pi.os_job, 0, sizeof(pi.os_job));
 	memcpy(pi.job_id, job->id, sizeof(pi.job_id));
 	pi.os_kind = job->pi_os;
+	if (STREAM && !pi.os_kind) {
+		/* A delta update keeps a mirror of the Pi's image on a card, and this build has none. */
+		LOG_WRN("Pi image %s: this build streams Pi OS updates and has no SD card", job->pi_version);
+		pi.phase = PHASE_RUNNING;
+		finish_failed(PI_ERR_SD_ABSENT);
+		return;
+	}
 	if (pi.os_kind) {
 		memcpy(pi.os_job.version, job->pi_version, sizeof(pi.os_job.version));
 		memcpy(pi.os_job.from, job->pi_from, sizeof(pi.os_job.from));
@@ -560,6 +731,7 @@ void pi_delta_ota_withdrawn(void)
 	}
 	LOG_INF("Pi job %s was withdrawn", pi.job_id);
 	pi.withdrawn = true;
+	stop_streaming();
 	stop_offering();
 	if (pi.phase == PHASE_RUNNING) {
 		/* The thread stops at its next piece; on_tick() then goes idle. */
@@ -622,7 +794,7 @@ static void watch_offer(void)
 	uint8_t result;
 	uint32_t read;
 
-	if (pi_card_disk_lock_within(WATCH_LOCK_MS) != 0) {
+	if (card_lock_within(WATCH_LOCK_MS) != 0) {
 		return;
 	}
 	/*
@@ -717,7 +889,13 @@ static void on_result(void)
 static void watch_card(void)
 {
 	static int seconds;
-	bool present = pi_card_disk_ops.present(NULL);
+	bool present;
+
+	if (STREAM) {
+		/* No card to watch: the stream's is always there. */
+		return;
+	}
+	present = pi_card_disk_ops.present(NULL);
 
 	if (card.open && !present) {
 		LOG_INF("The Pi image card was taken out");
@@ -768,6 +946,20 @@ void pi_delta_ota_on_tick(void)
 		if (cloud_is_connected()) {
 			watch_offer();
 		}
+#if STREAM
+		{
+			/* The stream's URL has run out: the job again, for a fresh one, every so often. */
+			static int stale_seconds;
+
+			if (atomic_get(&stream_stale) == 0) {
+				stale_seconds = 0;
+			} else if (++stale_seconds >= RETRY_WAIT_SECONDS && cloud_is_connected() &&
+				   pi.phase == PHASE_OFFERED) {
+				stale_seconds = 0;
+				(void)cloud_jobs_request_next();
+			}
+		}
+#endif
 		break;
 	default:
 		break;
@@ -787,7 +979,7 @@ int pi_delta_ota_report(char *buf, size_t len)
 	 * and the link's queue. A card that keeps it longer than REPORT_LOCK_MS (one that fails, in the
 	 * SD stack's timeouts) leaves this report out rather than hold up the main loop.
 	 */
-	if (pi_card_disk_lock_within(REPORT_LOCK_MS) != 0) {
+	if (card_lock_within(REPORT_LOCK_MS) != 0) {
 		return -EBUSY;
 	}
 	written = pi_delta_report(&delta, pi.phase != PHASE_IDLE && !pi.os_kind, buf, len);
@@ -799,14 +991,24 @@ int pi_delta_ota_init(void)
 {
 	int err;
 
+#if STREAM
+	pi_card_init(&card, &pi_stream_disk_ops, &stream);
+	pi_stream_init(&stream, &card, stream_buf, CONFIG_APP_PI_OS_STREAM_WINDOW, &stream_lk);
+	LOG_INF("Pi OS updates are streamed from the server: no SD card");
+	err = 0;
+#else
 	pi_card_init(&card, &pi_card_disk_ops, NULL);
+#endif
 	pi_delta_init(&delta, &card, &config, &fetch, verify_signature, &stop);
 	pi_os_init(&os, &card, &os_config, &fetch, delta.io, &stop);
 
+#if !STREAM
 	err = pi_card_disk_init();
 	if (err != 0) {
 		LOG_WRN("The SD card's detect pin is not ready: %d", err);
 	}
+#endif
+	(void)err;
 	/* The card is read at once, on the thread, so that the Pi can ask about it before any job. */
 	atomic_set(&open_only, 1);
 

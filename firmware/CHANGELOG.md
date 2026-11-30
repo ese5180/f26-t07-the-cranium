@@ -7,6 +7,16 @@ choosing a release, in at most 440 characters. Anything after it is detail for t
 
 A version without an entry here still gets a note: the subjects of the firmware commits since the previous version.
 
+## 1.20.1
+
+Pi build only (build.sh --pi): Raspberry Pi OS updates are streamed from the server to the Pi, with no SD card. The board offers the update at once and fetches each piece as the Pi reads it; the Pi checks the file's SHA-256 and signature as before. Pi delta-image jobs, which need the card, are refused as sd_absent. Not yet tried on hardware.
+
+`CONFIG_APP_PI_OS_STREAM` (on in `pi_delta.conf`), `src/pi/pi_stream.c`: the card's sector operations kept in RAM,
+with three read-ahead windows of `CONFIG_APP_PI_OS_STREAM_WINDOW` bytes filled by the update's thread over its
+kept-alive connection; a FILE_READ that is not here yet is answered "busy" (ERROR 5, state 0). The Pi's
+`cranium_fetch.py` waits through up to 600 busy rounds instead of 5. Details and limits:
+`docs/pi-os-update.md`, "Streaming, with no SD card".
+
 ## 1.20.0
 
 Raspberry Pi updates and plays, in the build for boards wired to a Pi only (build.sh --pi, no Bluetooth), on Demetrius's Pi message link, not yet tried on hardware: the Pi's image kept on an SD card and updated with only the blocks that changed, the Pi's own A/B updates with tryboot offered to it over the link, and each track it plays sent to the cloud. The default build is unchanged.

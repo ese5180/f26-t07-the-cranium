@@ -97,11 +97,12 @@ static size_t answer_error(struct pi_dlink *link, uint8_t *tx, const struct pi_r
  * in order. A sector cached under another generation of the mirror or the file, or another open of
  * the card, is read again.
  */
-static bool copy_out(struct pi_dlink *link, uint64_t start, uint32_t count, uint8_t *out,
-		     uint16_t *length)
+static enum pi_err copy_out(struct pi_dlink *link, uint64_t start, uint32_t count, uint8_t *out,
+			    uint16_t *length)
 {
 	struct pi_card *card = link->card;
 	uint32_t done = 0;
+	enum pi_err err;
 
 	if (!link->cache_valid || link->cache_generation != card->st.generation ||
 	    link->cache_file_generation != card->file.generation || link->cache_opens != card->opens) {
@@ -115,8 +116,9 @@ static bool copy_out(struct pi_dlink *link, uint64_t start, uint32_t count, uint
 
 		if (!link->cache_valid || link->cache_lba != lba) {
 			link->cache_valid = false;
-			if (pi_card_read(card, lba, link->cache, 1) != PI_OK) {
-				return false;
+			err = pi_card_read(card, lba, link->cache, 1);
+			if (err != PI_OK) {
+				return err;
 			}
 			link->cache_lba = lba;
 			link->cache_generation = card->st.generation;
@@ -131,7 +133,7 @@ static bool copy_out(struct pi_dlink *link, uint64_t start, uint32_t count, uint
 		done += take;
 	}
 	*length = (uint16_t)(PI_DLINK_ANSWER_HEAD + count);
-	return true;
+	return PI_OK;
 }
 
 /* The mirror may be read: a card that is open and ready. Otherwise the code to refuse with. */
@@ -315,8 +317,8 @@ static uint8_t read_mirror(struct pi_dlink *link, const uint8_t *req, uint8_t *p
 	pi_put32(p + 8, offset);
 	pi_put16(p + 12, (uint16_t)count);
 	start = (uint64_t)pi_card_block_lba(card, card->cur.block_size, block) * PI_SECTOR_SIZE + offset;
-	return copy_out(link, start, count, p + PI_DLINK_ANSWER_HEAD, length) ? PI_DLINK_OK
-									      : PI_DLINK_CARD;
+	return copy_out(link, start, count, p + PI_DLINK_ANSWER_HEAD, length) == PI_OK ? PI_DLINK_OK
+										       : PI_DLINK_CARD;
 }
 
 /* ------------------------------------------------------------------------------------------- */
@@ -360,6 +362,7 @@ static uint8_t file_read(struct pi_dlink *link, const uint8_t *req, uint8_t *p, 
 	struct pi_card_file *f;
 	uint32_t offset = pi_get32(req);
 	uint32_t count = pi_get16(req + 4);
+	enum pi_err err;
 
 	if (count == 0 || count > PI_DLINK_READ_MAX) {
 		return PI_DLINK_BAD_REQUEST;
@@ -382,8 +385,12 @@ static uint8_t file_read(struct pi_dlink *link, const uint8_t *req, uint8_t *p, 
 	pi_put32(p + 4, offset);
 	pi_put16(p + 8, (uint16_t)count);
 	pi_put32(p + 12, f->size);
-	if (!copy_out(link, f->lba * PI_SECTOR_SIZE + offset, count, p + PI_DLINK_ANSWER_HEAD,
-		      length)) {
+	err = copy_out(link, f->lba * PI_SECTOR_SIZE + offset, count, p + PI_DLINK_ANSWER_HEAD, length);
+	if (err == PI_ERR_PENDING) {
+		/* Streamed, and not here yet: the window is asked for, and the Pi asks again. */
+		return PI_DLINK_PENDING;
+	}
+	if (err != PI_OK) {
 		return PI_DLINK_CARD;
 	}
 	if (offset + count > f->read) {
@@ -544,6 +551,9 @@ static size_t answer_request(struct pi_dlink *link, const struct pi_rx *rx,
 	if (code == PI_DLINK_OK) {
 		link->answered++;
 		written = seal(tx, (uint8_t)(request->type | PI_DLINK_ANSWER), rx, request, length);
+	} else if (code == PI_DLINK_PENDING) {
+		link->pending++;
+		written = answer_busy(link, tx, rx, request);
 	} else {
 		written = answer_error(link, tx, rx, request, code);
 	}

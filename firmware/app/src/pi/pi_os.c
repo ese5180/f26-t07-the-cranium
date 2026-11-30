@@ -266,6 +266,26 @@ __attribute__((noinline)) static enum pi_err verify(struct pi_os *os,
 	return match ? PI_OK : PI_ERR_DIGEST_MISMATCH;
 }
 
+/*
+ * A streaming build: the file is "ready" with nothing downloaded, its bytes all counted, as the Pi's
+ * reads are served from the server (pi_stream.h). What the Pi reads is checked by the Pi.
+ */
+__attribute__((noinline)) static enum pi_err stream_ready(struct pi_os *os)
+{
+	struct pi_card *card = os->card;
+	enum pi_err err;
+
+	pi_card_lock(card);
+	err = pi_card_file_load(card, os->io);
+	if (err == PI_OK) {
+		pi_put32(os->io + PI_FILE_AT_DONE, card->file.size);
+		os->io[PI_FILE_AT_STATE] = PI_FILE_READY;
+		err = pi_card_file_store(card, os->io);
+	}
+	pi_card_unlock(card);
+	return err;
+}
+
 enum pi_err pi_os_run(struct pi_os *os, const struct pi_os_job *job)
 {
 	struct pi_card *card = os->card;
@@ -285,6 +305,12 @@ enum pi_err pi_os_run(struct pi_os *os, const struct pi_os_job *job)
 		return err;
 	}
 	os->generation = card->file.generation;
+	if (os->cfg->stream && card->file.state == PI_FILE_DOWNLOADING) {
+		err = stream_ready(os);
+		if (err != PI_OK) {
+			return err;
+		}
+	}
 	while (card->file.state == PI_FILE_DOWNLOADING) {
 		if (card->file.done < card->file.size) {
 			os->step = PI_OS_STEP_DOWNLOAD;

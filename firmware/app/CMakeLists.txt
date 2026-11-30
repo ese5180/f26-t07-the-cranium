@@ -122,6 +122,8 @@ target_sources_ifdef(CONFIG_APP_PI_DELTA app PRIVATE
   src/pi/pi_http.c
   src/pi/pi_os.c
   src/pi/pi_sha256.c
+  # A Pi OS update streamed from the server, with no SD card (APP_PI_OS_STREAM, pi_stream.h).
+  src/pi/pi_stream.c
 )
 target_sources_ifdef(CONFIG_APP_CLOUD_EVENTS app PRIVATE src/cloud/cloud_events.c)
 target_sources_ifdef(CONFIG_APP_LOCATION app PRIVATE src/cloud/location.c)

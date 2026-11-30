@@ -316,6 +316,100 @@ class Fetch(CardTest):
             self.assertIsNotNone(link.check())
 
 
+class StreamBoard(Board):
+    """pi_delta_harness stream: a board with no SD card (APP_PI_OS_STREAM), whose windows are filled from
+    the update file between transfers, as its thread fills them from the server. fail_every: every Nth
+    fill fails and is asked for again."""
+
+    def __init__(self, update, version, start, window=1024, fail_every=0, **_):
+        with open(update, "rb") as f:
+            sha = hashlib.sha256(f.read()).hexdigest()
+        args = [HARNESS, "stream", update, version, start or "", sha, "--window", str(window)]
+        if fail_every:
+            args += ["--fail-every", str(fail_every)]
+        self.proc = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        self.flip_every, self.die_after, self.count = 0, None, 0
+
+    def close(self):
+        self.proc.stdin.close()
+        self.proc.wait(timeout=30)
+        lines = self.proc.stderr.read().decode().strip().splitlines()
+        self.proc.stdout.close()
+        self.proc.stderr.close()
+        head, _, reason = lines[-1].partition(" reason=")
+        out = dict(re.findall(r"(\w+)=(\S+)", head))
+        out.update(dict(re.findall(r"(\w+)=(\d+)", lines[-2])))
+        out["reason"] = reason.strip()
+        return out
+
+
+@unittest.skipUnless(HARNESS and os.path.exists(HARNESS),
+                     "needs CRANIUM_PI_HARNESS: the board's pi_delta_harness, with its stream command")
+class StreamFetch(Fetch):
+    """The same fetch, against a board that streams the file instead of keeping it on a card: every
+    window the Pi reads past is fetched only once it is wanted, so FILE_READ hears "busy" until then."""
+
+    stream_kw = {}
+
+    def download(self, update, version, start="1.0.0"):
+        with open(update, "rb") as f:
+            data = f.read()
+        self.streamed = (update, version, start)
+        return data
+
+    @contextmanager
+    def link(self, **kw):
+        kw.pop("offer", None)
+        board = StreamBoard(*self.streamed, **{**self.stream_kw, **kw})
+        try:
+            yield board
+        finally:
+            self.board = board.close()
+
+    def test_a_streamed_update_is_applied_and_confirmed(self):
+        data = self.offer(changed=tuple(range(1, 30)))
+        self.assertEqual(self.fetch(), "applied: restarting into the trial")
+        self.assertGreater(int(self.board["pending"]), 0, "the Pi heard busy while windows came")
+        self.assertEqual(int(self.board["failed_fills"]), 0)
+        self.assertEqual((self.board["result"], self.board["read"]), ("applied", str(len(data))))
+        self.restart_into("b", tryboot=True)
+        self.assertEqual(self.confirm(True), "confirmed")
+        self.assertEqual(self.fetch(), "trial confirmed")
+        self.assertEqual((self.board["result"], self.board["os_version"]), ("confirmed", "1.1.0"))
+
+    def test_fills_that_fail_are_asked_for_again(self):
+        self.stream_kw = {"fail_every": 3}
+        self.offer(changed=tuple(range(1, 30)))
+        self.assertEqual(self.fetch(), "applied: restarting into the trial")
+        self.assertGreater(int(self.board["failed_fills"]), 0)
+
+    def test_the_smallest_window_streams_too(self):
+        self.stream_kw = {"window": 512}
+        data = self.offer(changed=tuple(range(1, 30)))
+        self.assertEqual(self.fetch(), "applied: restarting into the trial")
+        self.assertEqual(self.board["read"], str(len(data)))
+
+    def test_a_streamed_file_with_a_bad_signature_is_refused_by_the_pi(self):
+        # The board checks nothing of a streamed file: the Pi's apply is what refuses it.
+        self.offer(key=self.other_key)
+        self.assertEqual(self.fetch(), "refused: the signature does not match the Pi OS signing key")
+        self.assertEqual(self.board["result"], "refused")
+        self.assertEqual(self.reboots, 0)
+
+    def test_a_streamed_file_that_is_not_newer_is_refused_before_any_of_it_is_read(self):
+        self.slot_versions["a"] = "1.2.0"
+        self.boot_from(partition=2, tryboot=False)
+        self.offer("1.1.0")
+        self.assertEqual(self.fetch(), "refused: 1.1.0 is not newer than the running 1.2.0")
+        self.assertEqual((self.board["read"], self.board["misses"]), ("0", "0"))
+
+
+# Fetch's own tests are a card's: a streaming board keeps nothing across runs (its card is RAM), so they
+# are not run here; StreamFetch takes only Fetch's helpers.
+for _name in [n for n in vars(Fetch) if n.startswith("test_") and n not in vars(StreamFetch)]:
+    setattr(StreamFetch, _name, None)
+
+
 class Pieces(unittest.TestCase):
     def test_a_reason_is_cut_on_a_character(self):
         self.assertEqual(cf.cut("a" * 300), b"a" * 255)

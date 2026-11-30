@@ -20,6 +20,7 @@ range downloader with resume and retries, SPI link and frames, and heartbeat rep
 - [What phase 2 asks, and where it is](#what-phase-2-asks-and-where-it-is)
 - [The job](#the-job)
 - [The SD card](#the-sd-card)
+- [Streaming, with no SD card](#streaming-with-no-sd-card)
 - [The download](#the-download)
 - [The link: three requests and a message](#the-link-three-requests-and-a-message)
 - [What `cranium-update fetch` does](#what-cranium-update-fetch-does)
@@ -136,6 +137,38 @@ save goes to the other, so a save cut by a power cut leaves the one before):
 **The generation** identifies an offer. A new file starts the next one; so does another job for the same
 file (redeployed after a refusal, say), which offers it anew with no result. The same job named again
 (after a restart, or for a fresh URL) keeps it. The Pi keys everything it remembers on the generation.
+
+## Streaming, with no SD card
+
+`CONFIG_APP_PI_OS_STREAM`, on in `pi_delta.conf` (so in every `build.sh --pi` build) from firmware 1.20.1, for a
+board whose SD card does not work or that has none. Delete that line from `pi_delta.conf` to go back to the card.
+
+- **No download.** A `pi_os` job's file is recorded (size, SHA-256, version, the version it starts from, the next
+  generation) and offered to the Pi at once. The job's reports go from `download` straight to `offered`.
+- **The card is RAM** (`src/pi/pi_stream.c`). The file area's header is kept in two sectors of RAM; every other
+  sector of the layout reads as an empty card's zeros; the file's own sectors come from three read-ahead windows of
+  `CONFIG_APP_PI_OS_STREAM_WINDOW` bytes (1024 by default, so 3 KiB of RAM).
+- **A FILE_READ the windows do not hold yet** asks for its window and is answered ERROR 5 with state 0 ("busy, send
+  it again"), exactly as a busy card's. The update's thread, idle while a file is offered, fetches the window with
+  one range request on its kept-alive connection. While the Pi reads the second half of a window, the next is asked
+  for ahead. Why three windows: when the Pi hears "busy" its next FILE_READ is already sent, and a 480-byte read can
+  cross into the next window, so two reads in flight can want three windows. With two, each pushed out the other's
+  and neither was ever answered (`pi/tests/test_cranium_fetch.py`, `StreamFetch`, found it).
+- **The URL.** A range the server refuses (403: the presigned URL has run out), or three that fail in a row, has the
+  main loop ask the cloud for the job again every 10 s until a fresh URL comes; the Pi hears "busy" meanwhile.
+- **What is checked where.** The board checks nothing of a streamed file. The Pi checks the whole file's SHA-256
+  against FILE_INFO's, and the manifest's Ed25519 signature, before it applies anything, as it always does.
+- **The Pi's side** (`pi/cranium_fetch.py`): a FILE_READ round answered "busy" is not a lost one. Up to `BUSY_READS`
+  (600) rounds `BUSY_WAIT` (0.1 s) apart with nothing new, about a minute, before the run gives up; the timer's
+  next run goes on from the `.part` file.
+- **Limits.** Each window is a request over Wi-Fi, so expect kilobytes to tens of kilobytes a second: right for
+  deltas, not for a full image of gigabytes. A board restart forgets the file (the next job report offers it again
+  under a new generation, and the Pi sends its result again). A `pi_delta` job, which needs the card for its mirror,
+  fails at once as `sd_absent`.
+- **Tests.** `pi_delta_harness stream` runs the board's code with the windows filled from a file between transfers
+  (`--fail-every N` fails every Nth fill); `StreamFetch` in `pi/tests/test_cranium_fetch.py` runs the Pi's real fetch
+  and apply against it. `make -C firmware/tests/host test` also compiles `pi_delta_ota.c`'s streaming build
+  against the host's stubs. Not yet run on a board.
 
 ## The download
 

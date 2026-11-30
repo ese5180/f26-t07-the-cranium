@@ -34,6 +34,10 @@
  *       of counts on stderr, then one of the file and of what the Pi
  *       said (its status, and its result, whose reason ends the line); the card, with what the
  *       board wrote to it, is saved.
+ *
+ *   pi_delta_harness stream FILE VERSION FROM SHA256 [--job N] [--window BYTES] [--fail-every N]
+ *       A streaming build (APP_PI_OS_STREAM): no card, the file served from the server's stand-in
+ *       FILE through pi_stream.c's windows, as stream_cmd() below says.
  */
 
 #include <errno.h>
@@ -53,6 +57,7 @@
 #include "pi_os.h"
 #include "pi_rx.h"
 #include "pi_sha256.h"
+#include "pi_stream.h"
 
 static uint8_t public_key[64];
 
@@ -397,10 +402,129 @@ static int serve(int argc, char **argv)
 	return 0;
 }
 
+/*
+ * pi_delta_harness stream FILE VERSION FROM SHA256 [--job N] [--window BYTES] [--fail-every N]
+ *     A streaming build (APP_PI_OS_STREAM, pi_stream.h), with no card: the "pi_os" job of FILE is
+ *     offered at once, as pi_os_run() makes it ready with cfg.stream, and the link is served as
+ *     `serve --offer` serves it. The windows are filled from FILE as the update's thread fills them
+ *     from the server: after the transfer whose request wanted one, so that request was answered
+ *     "busy" (ERROR 5, state 0) and the Pi asks again. --fail-every N: every Nth fill fails, and is
+ *     asked for again. At the end, the same two lines as serve, the first with the stream's counts.
+ */
+static int stream_cmd(int argc, char **argv)
+{
+	struct pi_os_config config = {
+		.default_max_blocks = 1024,
+		.save_every = 64,
+		.attempts = 2,
+		.stream = true,
+	};
+	static uint8_t window_buf[PI_STREAM_WINDOWS * 8192];
+	struct pi_stream stream;
+	struct pi_card card;
+	struct pi_os os;
+	struct pi_os_job job;
+	struct pi_dlink link;
+	struct pi_rx link_rx;
+	struct pi_frame frame;
+	enum pi_rx_result result;
+	uint8_t io[PI_SECTOR_SIZE];
+	uint8_t rx[PI_FRAME_SIZE];
+	uint8_t tx[PI_FRAME_SIZE];
+	uint64_t file_size = 0;
+	uint8_t *file;
+	uint32_t window = (uint32_t)option(argc, argv, "--window", 1024);
+	long fail_every = option(argc, argv, "--fail-every", 0);
+	unsigned long fills = 0;
+	enum pi_err err;
+
+	if (argc < 6 || window < PI_SECTOR_SIZE || window > sizeof(window_buf) / PI_STREAM_WINDOWS ||
+	    window % PI_SECTOR_SIZE != 0) {
+		fprintf(stderr, "bad arguments\n");
+		return 2;
+	}
+	memset(&job, 0, sizeof(job));
+	if (!pi_os_version_valid(argv[3], strlen(argv[3]) + 1) ||
+	    (argv[4][0] != '\0' && !pi_os_version_valid(argv[4], strlen(argv[4]) + 1)) ||
+	    !parse_hex(argv[5], job.sha256, PI_HASH_SIZE)) {
+		fprintf(stderr, "bad arguments\n");
+		return 2;
+	}
+	strcpy(job.version, argv[3]);
+	strcpy(job.from, argv[4]);
+	job.tag = (uint32_t)option(argc, argv, "--job", 1);
+	file = read_file(argv[2], &file_size);
+	if (file == NULL || file_size == 0 || file_size > UINT32_MAX) {
+		fprintf(stderr, "cannot read the file\n");
+		return 2;
+	}
+	job.size = (uint32_t)file_size;
+
+	/* As pi_delta_ota_init() sets it up: the stream's card, then the update on it. */
+	pi_card_init(&card, &pi_stream_disk_ops, &stream);
+	pi_stream_init(&stream, &card, window_buf, window, NULL);
+	pi_os_init(&os, &card, &config, NULL, io, NULL);
+	err = pi_os_run(&os, &job);
+	if (err != PI_OK) {
+		fprintf(stderr, "pi_os_run: %s\n", pi_err_reason(err));
+		return 2;
+	}
+	card.file.offered = true;
+	pi_dlink_init(&link, &card);
+	pi_rx_init(&link_rx);
+	memset(tx, 0xff, sizeof(tx));
+	(void)pi_rx_status(&link_rx, tx, sizeof(tx));
+
+	while (fread(rx, 1, sizeof(rx), stdin) == sizeof(rx)) {
+		struct pi_stream_fill fill;
+
+		if (fwrite(tx, 1, sizeof(tx), stdout) != sizeof(tx)) {
+			return 3;
+		}
+		fflush(stdout);
+		result = pi_rx_handle(&link_rx, rx, sizeof(rx), &frame);
+		memset(tx, 0xff, sizeof(tx));
+		if (result == PI_RX_DELIVER) {
+			pi_rx_clean_text((uint8_t *)frame.payload, frame.length);
+			(void)pi_dlink_message(&link, frame.payload, frame.length);
+		}
+		(void)pi_dlink_answer(&link, &link_rx, result, &frame, tx, sizeof(tx));
+		/* The update's thread, between two transfers: what the answer just asked for. */
+		while (pi_stream_next_fill(&stream, &fill)) {
+			bool ok = fail_every <= 0 || ++fills % (unsigned long)fail_every != 0;
+
+			if (ok) {
+				memcpy(stream.win[fill.slot].buf, file + fill.offset, fill.len);
+			}
+			pi_stream_filled(&stream, &fill, ok);
+			if (!ok) {
+				break;
+			}
+		}
+	}
+	fprintf(stderr,
+		"answered=%u refused=%u pending=%u hits=%u misses=%u fills=%u failed_fills=%u delivered=%u "
+		"polls=%u bad=%u bad_crc=%u\n",
+		link.answered, link.errors, link.pending, stream.hits, stream.misses, stream.fills,
+		stream.failed_fills, link_rx.delivered, link_rx.polls, link_rx.bad, link_rx.bad_crc);
+	fprintf(stderr,
+		"file_state=%u generation=%u read=%u result=%s os_known=%d os_slot=%c os_trial=%u "
+		"os_last=%s os_version=%s reason=%s\n",
+		card.file.state, card.file.generation, card.file.read, pi_os_result_name(card.file.result),
+		card.os.known ? 1 : 0, card.os.slot != 0 ? card.os.slot : '-', card.os.trial,
+		pi_os_result_name(card.os.last), card.os.version[0] != '\0' ? card.os.version : "-",
+		card.file.reason);
+	free(file);
+	return 0;
+}
+
 int main(int argc, char **argv)
 {
 	if (argc >= 2 && strcmp(argv[1], "update") == 0) {
 		return update(argc, argv);
+	}
+	if (argc >= 2 && strcmp(argv[1], "stream") == 0) {
+		return stream_cmd(argc, argv);
 	}
 	if (argc >= 2 && strcmp(argv[1], "serve") == 0) {
 		return serve(argc, argv);

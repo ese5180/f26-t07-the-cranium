@@ -4,6 +4,7 @@
 
 #include "pi_card.h"
 
+#include <errno.h>
 #include <string.h>
 
 void pi_card_init(struct pi_card *card, const struct pi_disk_ops *ops, void *ctx)
@@ -22,6 +23,10 @@ static enum pi_err io_result(struct pi_card *card, int err)
 {
 	if (err == 0) {
 		return PI_OK;
+	}
+	/* A streamed sector still on its way (pi_stream.h): no fault of any card. */
+	if (err == -EAGAIN) {
+		return PI_ERR_PENDING;
 	}
 	return card_present(card) ? PI_ERR_SD_IO : PI_ERR_SD_ABSENT;
 }

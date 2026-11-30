@@ -313,6 +313,27 @@ config APP_PI_DELTA_LINK_PRIORITY
 	int "Priority of the Pi link's work queue: above the update, to answer the Pi at once"
 	default 5
 
+config APP_PI_OS_STREAM
+	bool "Pi OS updates streamed from the server, with no SD card"
+	help
+	  A board with no SD card (pi_stream.h, docs/pi-os-update.md, "Streaming"). A "pi_os" job's
+	  file is not downloaded onto a card: it is offered to the Pi at once, and each of the Pi's
+	  FILE_READs is served from three read-ahead windows in RAM, which the update's thread fills
+	  from the server with range requests as the Pi's reads want them. A read whose bytes are not
+	  here yet is answered ERROR 5 (state 0), and the Pi asks again. The board checks nothing of
+	  the file; the Pi checks its SHA-256 and its signature before it applies it. A "pi_delta" job,
+	  which needs a card for its mirror, fails as sd_absent. Meant for deltas: every range is a
+	  request over Wi-Fi, so a full image of gigabytes would take hours.
+
+config APP_PI_OS_STREAM_WINDOW
+	int "Bytes in each of the three read-ahead windows"
+	depends on APP_PI_OS_STREAM
+	default 1024
+	range 512 8192
+	help
+	  A multiple of 512. Three times this is taken from RAM (pi_stream.h says why three). A larger
+	  window asks the server less often and the Pi waits less; the Pi build has little RAM to spare.
+
 endif # APP_PI_DELTA
 
 config APP_PI_PLAYS

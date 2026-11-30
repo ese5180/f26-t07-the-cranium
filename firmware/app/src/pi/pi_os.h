@@ -51,6 +51,12 @@ struct pi_os_config {
 	uint32_t save_every;
 	/* Whole downloads that read back with the wrong SHA-256 before the job fails. */
 	uint32_t attempts;
+	/*
+	 * A streaming build (APP_PI_OS_STREAM, pi_stream.h): the file is never downloaded here. Its header
+	 * says "ready" at once, and the Pi's reads of it are fetched from the server as they come; the Pi
+	 * checks the SHA-256 and the signature.
+	 */
+	bool stream;
 };
 
 struct pi_os {

@@ -128,6 +128,11 @@ enum pi_dlink_code {
 	 * The file requests use the same codes: 4 nothing offered (no file, or one no job offers),
 	 * 5 the file is being downloaded or checked, 6 an offset past its end, 7 no card.
 	 */
+	/*
+	 * Never sent: a streaming build's FILE_READ whose bytes are still on their way from the server
+	 * (pi_stream.h). It goes out as 5 with state and generation 0, "send it again", as a busy card's.
+	 */
+	PI_DLINK_PENDING = 0xfe,
 };
 
 #define PI_DLINK_MANIFEST_MAX 15u
@@ -159,6 +164,8 @@ struct pi_dlink {
 	/* Counts, for STATUS|pi and the tests: requests answered, and refused with ERROR. */
 	uint32_t answered;
 	uint32_t errors;
+	/* Of the errors: FILE_READs of a streamed file whose bytes were still on their way. */
+	uint32_t pending;
 	/* The Pi's last status message, until it is in the card's record (pi_dlink_message()). */
 	struct pi_os_status os;
 	bool os_waiting;

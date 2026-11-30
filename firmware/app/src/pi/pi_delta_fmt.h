@@ -77,6 +77,11 @@ enum pi_err {
 	PI_ERR_SD_READBACK,
 	/* The job was withdrawn. */
 	PI_ERR_ABORTED,
+	/*
+	 * In a streaming build (APP_PI_OS_STREAM, pi_stream.h): those bytes of the Pi's update are on
+	 * their way from the server, not here yet. The Pi asks again; never a job's result.
+	 */
+	PI_ERR_PENDING,
 	PI_ERR_COUNT,
 };
 

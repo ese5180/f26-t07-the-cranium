@@ -52,6 +52,10 @@ REASON_MAX = 255             # what RESULT's one-byte length can say (the board 
 STATUS_TYPE = "os"           # the Pi's status message: {"t":"os", ...cranium-update status...}
 ATTEMPTS = 5                 # sends of one request before the run gives up
 BUSY_TRIES = 40              # ERROR 5 for a busy card (state 0, generation 0): asked again
+# FILE_READ answered "busy" round after round: a board that streams the file (APP_PI_OS_STREAM) says
+# so while those bytes come from the server. Rounds with nothing new, BUSY_WAIT apart, before giving up.
+BUSY_READS = 600
+BUSY_WAIT = 0.1
 BURST = 64                   # FILE_READs between releases of the SPI lock (about 30 KB)
 LOCAL_TRIES = 3              # runs an error of the Pi's own is tried before the offer is refused
 SHA_TRIES = 3                # whole reads that may come out wrong before the offer is refused
@@ -107,6 +111,7 @@ class Client:
         self.session = session or random.randint(1, 0xFFFF)
         self.seq = random.randint(1, 0xFFFF)
         self.transfers = self.retries = 0
+        self._busy = False           # the last burst ended on a "busy" FILE_READ
         # The Pi's messages go through #58's own sender, on the same transfers.
         self.messages = cl.Link(_Bus(self), cl.NoReady(), session=self.session, sleep=lambda _: None)
 
@@ -175,18 +180,25 @@ class Client:
     def read(self, generation, size, at, out):
         """The file from at to size, appended to out, pipelined: each transfer carries the next FILE_READ
         and brings the last one's answer. Stops at the first answer that does not come; the next burst
-        goes on from there. Returns how far out holds the file."""
-        stalls = 0
+        goes on from there. Returns how far out holds the file. A round the board answered "busy" is
+        not a lost one: a streaming board says so until the bytes arrive, so up to BUSY_READS of them."""
+        stalls = busy = 0
         while at < size:
+            self._busy = False
             with self.lock:
                 got = self._burst(generation, size, at, out)
-            if got == at:
+            if got == at and self._busy:
+                busy += 1
+                self.retries += 1
+                if busy >= BUSY_READS:
+                    raise LinkError(f"FILE_READ at offset {at} still busy after {BUSY_READS} rounds")
+            elif got == at:
                 stalls += 1
                 self.retries += 1
                 if stalls >= ATTEMPTS:
                     raise LinkError(f"no FILE_READ answered at offset {at}")
             else:
-                stalls = 0
+                stalls = busy = 0
                 out.flush()
                 os.fsync(out.fileno())
             at = got
@@ -210,7 +222,8 @@ class Client:
                     got = self._answer(raw, pending[0], FILE_READ)
                 except BoardError as e:
                     if e.busy:
-                        self.sleep(0.05)
+                        self._busy = True
+                        self.sleep(BUSY_WAIT)
                         return at
                     if e.code in (4, 5):
                         raise OfferChanged(str(e)) from None

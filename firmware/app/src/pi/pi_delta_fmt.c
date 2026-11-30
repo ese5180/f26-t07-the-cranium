@@ -21,6 +21,7 @@ static const char *const reasons[PI_ERR_COUNT] = {
 	[PI_ERR_DIGEST_MISMATCH] = "digest_mismatch",
 	[PI_ERR_SD_READBACK] = "sd_readback_mismatch",
 	[PI_ERR_ABORTED] = "aborted",
+	[PI_ERR_PENDING] = "pending",
 };
 
 const char *pi_err_reason(enum pi_err err)

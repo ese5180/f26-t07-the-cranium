@@ -347,7 +347,7 @@ static uint32_t put_file(struct fake_disk *disk, const uint8_t *bytes, const cha
 	struct pi_card c;
 	struct pi_os o;
 	struct pi_fetch fetch = { .get = fake_server_get, .ctx = &server };
-	static const struct pi_os_config config = { CONFIG_APP_PI_DELTA_MAX_BLOCKS, 64, 2 };
+	static const struct pi_os_config config = { CONFIG_APP_PI_DELTA_MAX_BLOCKS, 64, 2, false };
 	struct pi_os_job job;
 	uint8_t io[PI_SECTOR_SIZE];
 
