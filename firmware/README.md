@@ -920,8 +920,9 @@ updating keeps 90 s, and the console's "updating" has to cover those four states
 
 **Tests.** `test_app.c` counts the light heartbeats apart from the reports, so every test of the report runs as before
 with the heartbeat on, and six tests are the heartbeat's own: its pace and its text, a report starting the count again,
-nothing offline, one that fails, the report's state left alone, and the uptime's count with a main loop held up and with
-a tick that comes late. `app_no_beat_tests` is the same file with the option at 0. Not yet run on a board: timing the
+nothing offline, one that fails, the report's state left alone, and the uptime's count with a main loop held up, with a
+tick that comes late, and across the wrap of the 32 bits of milliseconds it is kept in (49.7 days of uptime).
+`app_no_beat_tests` is the same file with the option at 0. Not yet run on a board: timing the
 console against a board that is unplugged, and watching a firmware update and a Pi update for a false offline, are the
 board test.
 
