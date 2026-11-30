@@ -1869,6 +1869,7 @@ test("a read before the page's own is of the boards alone, and the page's own re
   assert.deepEqual(core.nextRead({ own: 3000, boards: 9000, settle: 3000 }), { wait: 3000, boardsOnly: false });
   // A board's time, or the wait after a live message, whichever is first.
   assert.deepEqual(core.nextRead({ own: 30_000, boards: 9000 }), { wait: 9000, boardsOnly: true });
+  assert.deepEqual(core.nextRead({ own: 10_000, boards: 9000 }), { wait: 9000, boardsOnly: false });
   assert.deepEqual(core.nextRead({ own: 30_000, settle: 3000 }), { wait: 3000, boardsOnly: true });
   assert.deepEqual(core.nextRead({ own: 30_000, boards: 9000, settle: 3000 }), { wait: 3000, boardsOnly: true });
   assert.deepEqual(core.nextRead({ own: 30_000, boards: 1000, settle: 3000 }), { wait: 1000, boardsOnly: true });
