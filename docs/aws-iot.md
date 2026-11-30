@@ -241,8 +241,8 @@ online board from an offline one in about 15 seconds instead of 90 (`publish_bea
   message that carried the uptime. A report carries it too and starts the count again, whether or not it gets out,
   so five of these go between two reports, and the reports go exactly as they did: every 30 seconds, and at once
   when something changes. Offline, nothing is sent. One that does not get out is not sent again: the next goes a
-  pace later. A build with the option at 0 sends none, and neither does one whose pace is not below the report's
-  30 seconds, though its report says the pace.
+  pace later. A build with the option at 0 sends none. One whose pace is not below the report's 30 seconds sends
+  one only when a report is late, after a main loop that was held up, though its report says the pace.
 - **What it changes in the shadow.** The uptime, and the time AWS IoT stamps on it
   (`metadata.reported.uptime.timestamp`), which is what the console reads. Every other member keeps its value and
   its own stamp. So the uptime's stamp no longer says when the last report came: the stamp of `fw` does, as of every

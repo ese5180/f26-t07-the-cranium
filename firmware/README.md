@@ -873,8 +873,9 @@ from an offline one in about 15 seconds instead of 90. The reported state is exa
   the uptime too and starts the count again, whether or not it gets out: five light heartbeats go between two reports,
   and none in the second in which a report goes. Offline, nothing is sent. One that does not get out is not tried again
   every second: the next goes a pace later. With a pace that is not below the report's 30 s
-  (`CONFIG_APP_SHADOW_INTERVAL_SECONDS`) none is ever sent, since the report starts the count again first, and the
-  report says the pace all the same.
+  (`CONFIG_APP_SHADOW_INTERVAL_SECONDS`) none is due before the report starts the count again: one goes only when the
+  report is late, after a main loop that was held up, since the report goes by a count of ticks and the heartbeat by
+  the uptime. The report says the pace all the same.
 - **The report is as it was.** Every 30 s, and at once on a change, never sooner than 2 s after the last report. A light
   heartbeat is not a report: it does not count for that floor, and it changes nothing of what the report last said or
   of when the next is due. The one new thing in the report is `"beat":5`, just before the uptime: the pace, which the
@@ -937,9 +938,10 @@ starts the count again too; the report's state left alone; and the uptime's coun
 that comes late, to the millisecond on either side of half a tick, and across the wrap of the 32 bits of milliseconds
 it is kept in (49.7 days of uptime). `app_no_beat_tests` is the same file with the option at 0, and
 `app_beat_1_tests`, `app_beat_10_tests`, `app_beat_30_tests` and `app_beat_60_tests` are the file at those paces: a
-heartbeat at every tick but a report's own, two between two reports, and none at all at 30 and 60 s, with the pace in
-the report all the same. The build stops on a pace written as Kconfig would hand on `05`, `010` or `+5`, which would be
-no JSON in the report (`beat_pace_as_typed` in the tests' Makefile).
+heartbeat at every tick but a report's own, two between two reports, and at 30 and 60 s none while the ticks are on
+time and one before a report that a held-up main loop makes late, with the pace in the report all the same. The build
+stops on a pace written as Kconfig would hand on `05`, `010` or `+5`, which would be no JSON in the report
+(`beat_pace_as_typed` in the tests' Makefile).
 
 Not yet run on a board. The board test: timing the console against a board that is unplugged; watching a firmware
 update and a Pi update for a false offline; a location scan (the console's `report` on an idle board) for the gap it
