@@ -979,7 +979,7 @@ function connectDialog(ctx) {
         h(
           'p',
           { key: 'account-data' },
-          'Your customer data follows the account you signed in with. This local Bluetooth connection reads nearby board status; it does not change which boards your account owns.'
+          'The board identity is read over the passkey-protected Bluetooth link and checked against your account before it connects. Your customer data still comes from the owner-checked API.'
         ),
         h(
           'ol',
@@ -997,7 +997,7 @@ function connectDialog(ctx) {
           ? h(
               'section',
               { class: 'cs-panel cs-panel-pad', key: 'connected', 'aria-live': 'polite' },
-              h('h3', { class: 'cs-card-title' }, `Connected to ${pairing.board?.name ?? 'your board'}`),
+              h('h3', { class: 'cs-card-title' }, `Connected to ${pairing.accountBoard?.name ?? 'your board'}`),
               h('p', null, `Firmware ${pairing.status?.running ?? 'unknown'}`),
               h('p', null, pairing.status?.wifi ?? 'Wi-Fi status unknown'),
               h('p', null, pairing.status?.cloud ?? 'Cloud status unknown'),

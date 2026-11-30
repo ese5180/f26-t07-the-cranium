@@ -102,12 +102,15 @@ Export (the top bar) backs the journal up as JSON, which Import brings back, or 
 cell that starts like a formula starts with a quote instead. In the app, a file goes to the phone's share sheet.
 **Connect device** explains how the signed-in customer account works in the website and phone apps. On iPhone and Android,
 the shared customer page scans for a nearby board and connects through `ble.offline.*`; the phone's own system asks for the
-board's passkey, which neither the page nor the customer API receives. The person must hold Button 1 for 5 seconds to open
-the board's three-minute Bluetooth window. The dialog shows local firmware, Wi-Fi and cloud status while connected.
+board's passkey, which neither the page nor the customer API receives. On firmware 1.20.1 and later, the app also reads
+the board's hardware id over that authenticated link and asks the customer API to match it to a current claim. The API
+returns the same 404 for an unclaimed board and another customer's board. The person must hold Button 1 for 5 seconds to
+open the board's three-minute Bluetooth window. The dialog shows local firmware, Wi-Fi and cloud status while connected.
 The browser gives setup steps and sends the customer to the phone app because browser-only pages have no passkey pairing
 prompt. Customer boards and their live data still come from the signed-in account's owner-checked customer API. A local
 Bluetooth connection does not claim a board or grant access to another account; the board must first be claimed with its
-one-time handoff code. The board's advertising name is only a nearby picker label and is not a cloud identity.
+one-time handoff code. The board's advertising name is only a nearby picker label; its authenticated hardware id and the
+customer API check associate the connection with the claimed board.
 
 Mixes continue to show the customer's server-reported sessions or their imported journal/demo; a Bluetooth pairing does
 not make the Pi send tracks. Nothing rates a blend: an overlap is only how long two tracks played at once.
@@ -373,7 +376,7 @@ A board's activity, sessions, tracks, now playing and health are read from the t
 
 | Route | Who | On record |
 | --- | --- | --- |
-| `GET /api/c/me`, `/api/c/boards`, `/api/c/boards/{id}`, `/api/c/activity`, `/api/c/preferences` | a customer, their own only | no |
+| `GET /api/c/me`, `/api/c/boards`, `/api/c/boards/{id}`, `/api/c/pairing/{socId}`, `/api/c/activity`, `/api/c/preferences` | a customer, their own only; pairing resolves only an owned hardware id | no |
 | `GET /api/c/sessions` | a customer, their own boards only | no |
 | `POST /api/c/boards/{id}/label` `{ label }` | a customer, their own boards only | `customer_action.rename` (partition `CUS`) |
 | `POST /api/c/claims` `{ code }` | a customer, the customer bound to the pending code | `customer_action.claim` (partition `CUS`) |

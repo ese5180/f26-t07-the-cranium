@@ -125,7 +125,7 @@ const state = {
   claimForm: { code: '', busy: false, problem: null },
   // A nearby board is a local Bluetooth connection. Account data still comes only from the
   // customer API, which checks ownership on every request.
-  pairing: { step: 'start', boards: [], board: null, status: null, problem: null },
+  pairing: { step: 'start', boards: [], board: null, accountBoard: null, status: null, problem: null },
   preferences: resource(),
   preferencesSave: { busy: false, problem: null, done: false },
   account: {
@@ -1427,13 +1427,19 @@ const pairingActions = {
       const result = await appBridge.call('ble.offline.connect', { id: board.id });
       const status = pairingStatus(result?.payload);
       if (!status) throw new Error('The board sent a status this app cannot read.');
+      if (!/^[0-9a-f]{16}$/.test(result?.boardId ?? '')) {
+        throw new Error('This board needs firmware 1.20.1 or later before it can be linked to your account.');
+      }
+      const accountBoard = await api.verifyPairing(result.boardId);
       state.pairing = {
         ...state.pairing,
         step: 'connected',
         board: { ...board, name: result.name || board.name },
+        accountBoard,
         status,
       };
     } catch (error) {
+      await appBridge.call('ble.offline.disconnect').catch(() => {});
       state.pairing = {
         ...state.pairing,
         step: 'failed',
@@ -1448,11 +1454,11 @@ const pairingActions = {
       await appBridge.call('ble.scan', { on: false }).catch(() => {});
       if (wasConnected) await appBridge.call('ble.offline.disconnect').catch(() => {});
     }
-    state.pairing = { step: 'start', boards: [], board: null, status: null, problem: null };
+    state.pairing = { step: 'start', boards: [], board: null, accountBoard: null, status: null, problem: null };
   },
   async disconnect() {
     await appBridge?.call('ble.offline.disconnect').catch(() => {});
-    state.pairing = { step: 'start', boards: [], board: null, status: null, problem: null };
+    state.pairing = { step: 'start', boards: [], board: null, accountBoard: null, status: null, problem: null };
     draw();
   },
 };

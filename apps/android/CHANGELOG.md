@@ -4,6 +4,10 @@ One entry per version, newest first. The version is `craniumVersionName` in `app
 `craniumVersionCode` counts the versions); each is tagged `android-v<version>` on its commit. The two phone apps keep the
 same numbers for the same features. The first paragraph of an entry is what the console's Apps page shows.
 
+## 0.9.18
+
+The customer Connect device flow reads the board's identity over the passkey-protected Bluetooth link and checks it against the signed-in account before confirming the connection. (versionCode 55)
+
 ## 0.9.17
 
 Customers can claim a board from its one-time handoff code and unclaim it from the shared customer pages. The activity log has words for claim issue, redemption and release. (versionCode 54)

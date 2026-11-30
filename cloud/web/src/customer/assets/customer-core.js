@@ -357,6 +357,15 @@ export function createCustomerApi({ auth, fetch, onUnauthorized, base = '' }) {
       if (board === null) throw unreadable();
       return board;
     },
+    /** Resolve the id read from a passkey-authenticated Bluetooth link to one of this customer's claims. */
+    async verifyPairing(boardId) {
+      if (typeof boardId !== 'string' || !/^[0-9a-f]{16}$/.test(boardId)) {
+        throw new ApiError(404, 'not_your_board', 'This board is not claimed to your account.');
+      }
+      const board = readBoard((await get(`/api/c/pairing/${boardId}`)).board);
+      if (board === null) throw unreadable();
+      return board;
+    },
     /** Release a board from this account; the old assignment id stops working at once. */
     async unclaimBoard(id) {
       if (!BOARD_ID.test(id)) throw new ApiError(404, 'not_your_board', 'There is no board of yours at this address.');
