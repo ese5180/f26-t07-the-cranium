@@ -17,6 +17,12 @@ Customers can claim a board with a one-time code handed to them by a release man
 
 Closes #434
 
+## 2.31.16
+
+The customer site's Connect device flow now guides browser customers to the phone app and pairs nearby boards from the signed-in iPhone and Android customer page. The phone's native Bluetooth pairing prompt keeps the board passkey out of the site and API; customer data continues to use owner-checked routes.
+
+Closes #435
+
 ## 2.31.13
 
 Pi OS updates, from the review of #419: a build that cannot start, or a builder that dies, no longer leaves a release stuck in building; a built release can't be verified as a single file; an upload described with other sizes gets fresh keys; deltas come only from older releases (the latest 3); the builder image is published before the stack update. The Firmware page shows the website-upload note for Pi OS images in apps that can't upload, and checks image sizes before sending. On the Pi, the OTA code and settings that run as root are a root-owned copy; a kept slot is finished after a power cut; an update is refused when the running version is unknown.

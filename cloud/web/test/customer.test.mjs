@@ -1366,6 +1366,10 @@ async function openSite(
     app,
     landing: document.getElementById('landing'),
     text: () => textOf(app),
+    emit(event, data = {}) {
+      for (const listener of [...(listeners.get('cranium-native') ?? [])])
+        listener({ type: 'cranium-native', detail: JSON.stringify({ event, data }) });
+    },
     go(to) {
       location.hash = to;
     },
@@ -2157,18 +2161,61 @@ test('on a narrow phone the top bar fits: Connect device is its icon, and keeps 
   assert.ok(css.indexOf('.cs-connect-label {') > css.lastIndexOf('@media (max-width: 560px)'));
 });
 
-test('Connect device says the tracks from the Pi are built and need firmware 1.20.1 (Plays, console 2.29.0)', async (t) => {
+test('Connect device on the website explains sign-in and Bluetooth setup in the phone app', async (t) => {
   const tab = await openSite(t);
   await signInAsCustomer(tab);
   await until(() => /Hello, Ada\./.test(tab.text()), 'the overview');
   click(one(tab.app, 'button.cs-connect'));
-  await until(() => /A little more connected\./.test(tab.text()), 'the dialog');
+  await until(() => /Connect your phone to Cranium/.test(tab.text()), 'the dialog');
   const box = one(tab.app, 'dialog.cs-dialog');
   const words = textOf(box);
-  assert.match(words, /Needs firmware 1\.20\.1: the Raspberry Pi records the tracks Mixxx plays/);
-  assert.match(words, /That needs firmware 1\.20\.1 on your board\./);
-  assert.match(words, /Only what you played is kept/);
-  assert.doesNotMatch(words, /not built|when it is built|would send/i);
+  assert.match(words, /sign in with this customer account/);
+  assert.match(words, /Hold Button 1 on the board for 5 seconds/);
+  assert.match(words, /This browser cannot show the board’s passkey pairing prompt/);
+});
+
+test('the signed-in customer app pairs through the native passkey prompt and keeps account data server scoped', async (t) => {
+  const bytes = new Uint8Array(20);
+  bytes[0] = 1;
+  bytes[1] = 2;
+  bytes[2] = 2;
+  bytes[6] = 1;
+  bytes[7] = 20;
+  bytes[8] = 3;
+  const payload = btoa(String.fromCharCode(...bytes));
+  const tab = await signedInInApp(t, {
+    'app.hello': {
+      bridge: 1,
+      platform: 'ios',
+      shell: { version: '0.9.17', build: '1' },
+      bundle: {},
+      features: ['auth', 'biometric', 'ble', 'bleOffline', 'clipboard', 'open', 'settings'],
+    },
+    'ble.scan': {},
+    'ble.offline.connect': { name: 'Cranium-3F9C', payload },
+    'ble.offline.disconnect': {},
+  });
+  click(one(tab.app, 'button.cs-connect'));
+  await until(() => /Connect your Cranium board/.test(tab.text()), 'the pairing dialog');
+  assert.match(tab.text(), /does not change which boards your account owns/);
+  click(buttonNamed(tab, 'Find nearby boards'));
+  await until(() => tab.appCalls.some((call) => call.method === 'ble.scan'), 'Bluetooth scan');
+  tab.emit('ble.boards', { boards: [{ id: 'device-1', name: 'Cranium-3F9C', rssi: -41 }] });
+  await until(() => /Cranium-3F9C/.test(tab.text()), 'nearby board');
+  click(buttonNamed(tab, 'Cranium-3F9C'));
+  await until(() => /Connected to Cranium-3F9C/.test(tab.text()), 'paired board status');
+  assert.match(tab.text(), /Firmware 1\.20\.3\+0/);
+  const connect = tab.appCalls.find((call) => call.method === 'ble.offline.connect');
+  assert.deepEqual(connect.params, { id: 'device-1' });
+  assert.equal(
+    tab.appCalls.some((call) => JSON.stringify(call).includes('passkey')),
+    false
+  );
+  assert.ok(tab.requests.includes('GET /api/c/boards'));
+  assert.equal(
+    tab.requests.some((request) => request.includes('/api/boards/')),
+    false
+  );
 });
 
 test("on a 320 px phone the Overview's last set stays inside the page: its track table scrolls in its panel", () => {
