@@ -119,11 +119,17 @@ Check outcomes with `expect` and `expect_that`.
 - **The board:** an nRF7002 DK running a `--pi` build of firmware 1.20.0 or later, with an SD card and wired
   to the Pi as in `docs/pi-link.md`. `--nrf-image` can install that firmware as the first leg of the run.
 - **The Pi:** an A/B card made by `pi/bin/cranium-ab-setup` (`docs/pi-tryboot.md`), the repository in
-  `~/cranium`, the fetch timer on, and SSH sign-in with your key (the run never types a password).
-- **The console:** deployed, with its `cloud/.deploy/outputs.json` (or name the file with `--outputs`), an AWS
-  profile signed in, and you a release manager.
-- **The update file:** made with `python3 pi/cranium_ota.py make` (docs/pi-tryboot.md, step 4), newer than
-  what the Pi runs.
+  `~/cranium`, the fetch timer on, and SSH sign-in with your key (the run never types a password). A card set
+  up before the fetch timer existed has the confirm service but not the timer. To install the timer:
+  `sudo systemctl enable --now ~/cranium/pi/ota/cranium-update-fetch.service ~/cranium/pi/ota/cranium-update-fetch.timer`.
+- **The console:** deployed, with its `cloud/.deploy/outputs.json` (or name the file with `--outputs`), the AWS
+  CLI with a signed-in profile, and you a release manager.
+- **The update, newer than what the Pi runs.** Give it one of two ways:
+  - `--update FILE`: a file made with `python3 pi/cranium_ota.py make` (docs/pi-tryboot.md, step 4). The run
+    uploads it as the Firmware page would, and deploys it.
+  - `--version V`: a release the console holds already. Usually that's one its builder made from boot and root
+    images uploaded on the Firmware page, which needs no signing key on your computer. The run checks that it
+    is active, then deploys it, and the console picks the package that matches the Pi's version.
 
 ### Check first, then run
 

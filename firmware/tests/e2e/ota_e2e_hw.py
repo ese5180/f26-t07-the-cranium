@@ -90,10 +90,14 @@ class Cloud:
         self.sub = None
         self.log = log
 
-    def aws(self, *args):
+    def need_outputs(self):
         if self.outputs is None:
             raise HwFailed(f"no {self.outputs_path}: the deployed console's outputs (cloud/deploy.sh writes them; "
                            "apps/configure.sh's page can give them too), or name the file with --outputs")
+        return self.outputs
+
+    def aws(self, *args):
+        self.need_outputs()
         base = ["aws", "--profile", self.profile, "--region", self.outputs["Region"], "--output", "json",
                 "--no-cli-pager"]
         done = subprocess.run(base + list(args), capture_output=True, text=True, timeout=120)
@@ -111,6 +115,7 @@ class Cloud:
             return json.loads(out.read_text())["state"].get("reported", {})
 
     def release_manager(self):
+        self.need_outputs()
         users = self.aws("cognito-idp", "list-users-in-group", "--user-pool-id", self.outputs["UserPoolId"],
                          "--group-name", "release-managers")["Users"]
         for user in users:
@@ -209,17 +214,20 @@ class Serial:
             attrs[4] = attrs[5] = termios.B115200
             termios.tcsetattr(fd, termios.TCSANOW, attrs)
             termios.tcflush(fd, termios.TCIOFLUSH)
-            os.write(fd, b"GET_ID\r\n")
-            seen, end = b"", time.time() + 3
-            while time.time() < end:
-                try:
-                    seen += os.read(fd, 4096)
-                except BlockingIOError:
-                    time.sleep(0.05)
-                match = re.search(rb"^OK ([^|\r\n]*)\|(\S+)", seen, re.M)
-                if match:
-                    return match.group(1).decode(), match.group(2).decode()
-            raise HwFailed(f"no answer to GET_ID on {self.device}")
+            for _ in range(2):
+                # A blank line first: the console throws away a line that came in damaged, whole
+                # (firmware/README.md), and whatever is in its buffer from before ends there.
+                os.write(fd, b"\r\nGET_ID\r\n")
+                seen, end = b"", time.time() + 3
+                while time.time() < end:
+                    try:
+                        seen += os.read(fd, 4096)
+                    except BlockingIOError:
+                        time.sleep(0.05)
+                    match = re.search(rb"^OK ([^|\r\n]*)\|(\S+)", seen, re.M)
+                    if match:
+                        return match.group(1).decode(), match.group(2).decode()
+            raise HwFailed(f"no answer to GET_ID on {self.device} (is another program holding the port?)")
         finally:
             os.close(fd)
 
@@ -254,6 +262,26 @@ class Run:
         self.pi = PiHost(args.pi, log)
         self.serial = Serial(args.port) if args.port else None
         self.update = describe(Path(args.update)) if args.update else None
+        # The release the run deploys: the file's, or one the console holds already (--version).
+        self.version = self.update["version"] if self.update else args.version
+
+    def console_release(self):
+        """The console's record of --version (made by its builder, or uploaded before): it must be active."""
+        status, body = self.cloud.api("GET", "/api/pi-os")
+        if status != 200:
+            raise HwFailed(f"GET /api/pi-os answered {status}: {body.get('error', body)}")
+        for update in body.get("updates", []):
+            if update.get("version") == self.args.version:
+                if update.get("status") != "active":
+                    raise HwFailed(f"{self.args.version} is {update.get('status')} in the console, not active"
+                                   + (f": {update.get('failure') or update.get('refusedReason')}"
+                                      if update.get("failure") or update.get("refusedReason") else ""))
+                variants = update.get("variants")
+                packages = ", ".join(f"from {v['from']}" if v.get("from") else "full" for v in variants) \
+                    if variants else ("full" if update.get("from") is None else f"from {update['from']}")
+                return f"{self.args.version} is active ({packages})"
+        known = ", ".join(f"{u.get('version')} ({u.get('status')})" for u in body.get("updates", [])) or "none"
+        raise HwFailed(f"the console has no Pi OS release {self.args.version}; it has: {known}")
 
     # ---- checks that change nothing
     def preflight(self):
@@ -316,6 +344,11 @@ class Run:
             u = self.update
             self.log(f"ok    update file: {u['version']} from {u['from'] or '(full image)'}, "
                      f"{u['body']['size']} bytes, sha256 {u['body']['sha256'][:12]}...")
+        elif self.args.version:
+            check(f"console release {self.args.version}", self.console_release)
+        else:
+            problems.append("no update: name a file with --update, or a console release with --version")
+            self.log("FAIL  update: name a file with --update, or a release the console holds with --version")
         return problems
 
     def plan(self):
@@ -328,8 +361,10 @@ class Run:
             steps.append(f"Pi: {PI_CONF}: CRANIUM_OTA_HEALTH=false for the run (restored after)")
         if self.update:
             v = self.update["version"]
-            steps += [f"console: POST /api/pi-os (describe {v}), PUT the file to S3, POST /api/pi-os/{v}/verify",
-                      f"console: POST /api/pi-os/{v}/deploy to {a.thing}"]
+            steps.append(f"console: POST /api/pi-os (describe {v}), PUT the file to S3, POST /api/pi-os/{v}/verify")
+        if self.version:
+            steps.append(f"console: POST /api/pi-os/{self.version}/deploy to {a.thing} (the console picks the "
+                         "package for the version the Pi reports)")
         steps.append("follow every 10 s, at most "
                      f"{a.timeout} s: the job execution, the shadow's pi.os, and `cranium-update status` on the Pi")
         steps.append(f"insist: {HW_SCENARIOS[a.scenario]}")
@@ -367,7 +402,7 @@ class Run:
         self.log(f"console: verified; status {body['update']['status']}")
 
     def deploy(self):
-        status, body = self.cloud.api("POST", f"/api/pi-os/{self.update['version']}/deploy",
+        status, body = self.cloud.api("POST", f"/api/pi-os/{self.version}/deploy",
                                       {"things": [self.args.thing], "note": "firmware/tests/e2e/ota_e2e.py"})
         return status, body
 
@@ -431,7 +466,8 @@ def scenario_steps(run: Run):
         run.pi.set_failing_health()
         run.log(f"Pi: {PI_CONF} now has CRANIUM_OTA_HEALTH=false")
     try:
-        run.upload()
+        if run.update:
+            run.upload()
         status, body = run.deploy()
         if a.scenario == "not-newer":
             if status == 409 and "not_newer" in json.dumps(body):
@@ -463,7 +499,7 @@ def scenario_steps(run: Run):
         execution = run.follow(deployment, on_tick=audio)
         after = run.settled_pi()
         run.log(f"Pi after: {json.dumps(after, sort_keys=True)}")
-        version = run.update["version"]
+        version = run.version
         if a.scenario in ("confirmed", "audio-playing"):
             if execution["status"] != "SUCCEEDED":
                 raise HwFailed(f"the job ended {execution['status']}: {execution}")
@@ -492,7 +528,10 @@ def add_parsers(sub):
         p = sub.add_parser(name, help=text)
         p.add_argument("--thing", required=True, help="the board's AWS IoT thing name (THING on its console)")
         p.add_argument("--pi", required=True, help="the Pi over SSH, user@host (key-based sign-in)")
-        p.add_argument("--update", help="the Pi OS update file (cranium_ota.py make)")
+        what = p.add_mutually_exclusive_group()
+        what.add_argument("--update", help="the Pi OS update file to upload and deploy (cranium_ota.py make)")
+        what.add_argument("--version", help="deploy this Pi OS release, which the console holds already "
+                                            "(built by its builder from boot and root images, or uploaded before)")
         p.add_argument("--scenario", choices=list(HW_SCENARIOS), default="confirmed")
         p.add_argument("--as", dest="as_user", help="the release manager to act as in the console API")
         p.add_argument("--port", help="the board's serial console (optional; e.g. /dev/cu.usbmodem...3)")
@@ -517,8 +556,9 @@ def run(args) -> int:
     log = Log(out / f"hw-{args.scenario}.log")
     if args.command == "hw" and not args.as_user:
         raise SystemExit("hw acts as a release manager in the console API: name one with --as <email>")
-    if args.command == "hw" and not args.update:
-        raise SystemExit("hw needs --update: the Pi OS update file to send (cranium_ota.py make)")
+    if args.command == "hw" and not (args.update or args.version):
+        raise SystemExit("hw needs --update FILE (a Pi OS update to send) or --version V (a release the "
+                         "console holds already)")
     print(f"Pi OS update, end to end, on hardware: {args.scenario}\n")
     started = time.monotonic()
     error = None
