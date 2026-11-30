@@ -3095,3 +3095,104 @@ test('a Pi OS deployment made since the list was read is found, and one that is 
   assert.equal(tab.document.title, 'Deployment of 1.2.3+5 · Cranium');
   assert.equal(one(tab.nav, 'a', 'Deployments').getAttribute('aria-current'), 'page');
 });
+
+test('a board whose Pi is in the middle of an update is not offered another, and a refusal names where a board is held', async (t) => {
+  const pi = (version) => ({
+    card: 'ready',
+    version: '',
+    generation: 1,
+    step: 'idle',
+    done: 0,
+    total: 0,
+    os: { version, slot: 'a', last: 'confirmed', file: 'none', result: 'none', done: 0, size: 0 },
+  });
+  const earlier = 'pi-os-1-2-9-20261010T110000Z-cafe';
+  const world = {
+    ...WORLD,
+    devices: [
+      device(WAITING, { fw: { version: '1.20.0+0', confirmed: true }, pi: pi('1.2.1') }),
+      device(INSTALLING, { fw: { version: '1.20.0+0', confirmed: true }, pi: pi('1.2.1') }),
+    ],
+    piOsUpdates: [
+      {
+        kind: 'pi_os',
+        version: '1.3.0',
+        key: '1.3.0',
+        from: '1.2.1',
+        status: 'active',
+        size: 10240,
+        sha256: 'e'.repeat(64),
+        signatureChecked: true,
+        notes: '',
+        uploadedBy: { sub: 's', email: 'manager@example.invalid' },
+        uploadedAt: ago(600),
+        verifiedAt: ago(590),
+        refusedReason: '',
+      },
+    ],
+    piOsDeployments: [
+      {
+        id: earlier,
+        version: '1.2.9',
+        status: 'IN_PROGRESS',
+        createdAt: ago(900),
+        createdBy: MANAGER,
+        note: '',
+        things: [INSTALLING],
+        counts: { inProgress: 1 },
+        executions: [{ thing: INSTALLING, status: 'IN_PROGRESS', step: 'applied' }],
+      },
+    ],
+  };
+  const posted = [];
+  const tab = await openTab(t, {
+    world,
+    hash: '#/firmware',
+    answer: (method, url, body) => {
+      if (method !== 'POST' || !url.startsWith('/api/pi-os/')) return null;
+      posted.push([url, body]);
+      // The other board has a firmware update of its own that is not over, which only the server knows of.
+      return refusal(409, 'device_busy', `${WAITING} has an unfinished update. Wait for it or cancel it first.`, [
+        { thing: WAITING, deployment: OFFERED },
+      ]);
+    },
+  });
+  await tab.press(one(tab.main, 'li.pi-os-update'), 'button', 'Deploy');
+  const boards = () =>
+    all(tab.dialog(), 'input')
+      .filter((el) => el.getAttribute('type') === 'checkbox')
+      .map((el) => [el.checked, el.disabled]);
+  // The board in the Pi OS deployment under way is locked, with the way to that deployment; the other is ticked.
+  assert.deepEqual(boards(), [
+    [true, false],
+    [false, true],
+  ]);
+  const held = one(tab.dialog(), 'span.choice-warning');
+  assert.equal(textOf(held), 'Has an unfinished update to Pi OS 1.2.9. Finish or cancel that deployment first.');
+  assert.equal(one(held, 'a').getAttribute('href'), `#/deployments/${earlier}`);
+  await tab.submit();
+  await tab.submit();
+  assert.deepEqual(posted, [['/api/pi-os/1.3.0/deploy', { things: [WAITING], note: '' }]]);
+  // Refused: back at the boards, the board the server named locked as well, and where it is held up said.
+  const dialog = tab.dialog();
+  assert.ok(dialog, 'the dialog stays');
+  assert.equal(textOf(one(dialog, 'legend')), 'Which boards get Pi OS 1.3.0?');
+  assert.deepEqual(boards(), [
+    [false, true],
+    [false, true],
+  ]);
+  assert.deepEqual(
+    all(dialog, 'span.choice-warning').map((el) => textOf(el)),
+    [
+      'Has an unfinished update to 1.2.3+5. Finish or cancel that deployment first.',
+      'Has an unfinished update to Pi OS 1.2.9. Finish or cancel that deployment first.',
+    ]
+  );
+  assert.match(
+    textOf(one(dialog, 'div.dialog-error')),
+    /^The deployment was not started\. .* has an unfinished update\./
+  );
+  assert.match(textOf(one(dialog, 'div.dialog-error')), /That update is the deployment of 1\.2\.3\+5\./);
+  assert.equal(textOf(one(dialog, 'span.dialog-hint')), 'No board can take this release.');
+  assert.equal(tab.location.hash, '#/firmware');
+});

@@ -67,7 +67,7 @@ import {
 // Raspberry Pi images (console 2.30.0): the package's header, read before it is sent; boards that take one.
 import { PI_HEADER_SIZE, piUnderWay, readPiHeader, takesPiImage } from './core.js';
 // Raspberry Pi OS updates: board compatibility and per-device deployment choices.
-import { PI_OS_SOURCE_DEFAULT_MAX, piOsJobLabel, piOsRefusal, piOsSourcesFit } from './core.js';
+import { PI_OS_SOURCE_DEFAULT_MAX, busyBoards, piOsJobLabel, piOsRefusal, piOsSourcesFit } from './core.js';
 // A Pi OS update file: its manifest and signature read before anything is sent, and its SHA-256.
 import { fileSha256, readPiOsHead } from './core.js';
 import {
@@ -2926,7 +2926,8 @@ function openPiOsDeploy(update) {
   if (!state.me.canWrite || dialogOpen() || !update) return;
   let self = null;
   const boards = () => (state.devices.value?.devices ?? []).filter((device) => device.pi);
-  const able = (device) => model.update !== null && piOsRefusal(device, model.update) === null;
+  const able = (device) =>
+    model.update !== null && !model.busy.has(device.thing) && piOsRefusal(device, model.update) === null;
   const keyOf = (item) => item.key ?? item.version;
   // Every board that can take it, ticked; from the first tick by hand on, the choice is the user's own.
   const suggest = () => {
@@ -2953,6 +2954,20 @@ function openPiOsDeploy(update) {
     },
     get boards() {
       return boards();
+    },
+    // Boards with an update that is not over, which the server refuses to give another: those at work in the
+    // Pi OS deployments the page lists, and those the server named when it refused this one (`named`).
+    named: new Map(),
+    get busy() {
+      const busy = new Map(model.named);
+      for (const deployment of state.piOs.value?.deployments ?? []) {
+        for (const row of deployment.executions) {
+          if (isUnfinished(row.status)) {
+            busy.set(row.thing, { deployment: deployment.id, version: deployment.version || null, kind: 'Pi OS ' });
+          }
+        }
+      }
+      return busy;
     },
     chosen: new Set(),
     chosenByHand: false,
@@ -2994,7 +3009,25 @@ function openPiOsDeploy(update) {
         const things = model.boards
           .filter((device) => model.chosen.has(device.thing) && able(device))
           .map((device) => device.thing);
-        const made = await api.deployPiOs({ version: keyOf(release), things, note: model.note.trim() });
+        let made;
+        try {
+          made = await api.deployPiOs({ version: keyOf(release), things, note: model.note.trim() });
+        } catch (error) {
+          // A conflict says that what the dialog offers is out of date. The boards the server names as busy are
+          // kept as such, with where each is held up, and the dialog goes back to the boards.
+          if (error?.status === 409) {
+            for (const { thing, deployment } of busyBoards(error)) {
+              const label = piOsJobLabel(deployment);
+              model.named.set(thing, {
+                deployment,
+                version: versionOfDeployment(deployment) ?? label?.replace(/^Pi OS /, '') ?? null,
+                kind: label ? 'Pi OS ' : null,
+              });
+            }
+            if (error.code === 'device_busy') model.step = 1;
+          }
+          throw error;
+        }
         self.close(true);
         const boardsOf = (count) => (count === 1 ? '1 board' : `${count} boards`);
         await load(state.piOs, api.piOs);

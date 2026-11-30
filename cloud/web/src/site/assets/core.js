@@ -2385,7 +2385,11 @@ export function busyBoards(error) {
   if (!(error instanceof ApiError) || !Array.isArray(error.details)) return [];
   return error.details
     .filter((entry) => entry && isThing(entry.thing))
-    .map(({ thing, deployment }) => ({ thing, deployment: isDeploymentId(deployment) ? deployment : null }));
+    .map(({ thing, deployment }) => ({
+      thing,
+      // A board can be held up by a deployment of either kind: of its own firmware, or of its Pi's OS.
+      deployment: isDeploymentId(deployment) || isPiOsDeploymentId(deployment) ? deployment : null,
+    }));
 }
 
 // What a failed request means for what happens next.
