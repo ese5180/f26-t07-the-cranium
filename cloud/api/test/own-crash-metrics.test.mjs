@@ -507,7 +507,7 @@ test("GET /api/vitals/{thing} has the board's own heartbeats, and the issue of i
 
 test("a later crash's lost count is its own, through the shadow's merge", async () => {
   // AWS IoT merges an update into the shadow key by key, so the board sends "lost" every time, 0 too: a
-  // key it left out would keep the count of the record before (red-team review of #401).
+  // key it left out would keep the count of the record before (the review of #401).
   const w = fleetConsole({ startMs: NOW - DAY });
   await w.release('1.22.0+0');
   w.fake.addThing(A);
