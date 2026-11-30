@@ -990,7 +990,9 @@ function readDevice(raw) {
     ota,
     rssi: whole(item.rssi, -127, 0),
     uptime: whole(item.uptime, 0, 2 ** 32),
-    // The pace of its light heartbeat in seconds (firmware 1.20.4), or null: what makes its time short.
+    // The pace of its light heartbeat in seconds (firmware 1.20.4), or null, as the API says it. It is what
+    // makes a board's time short, and the API's to go by: the page goes by `window` alone (boardsCheckIn), and
+    // keeps this because it reads a board as the API sends it, member for member (cloud/dev/preview.test.mjs).
     beat: whole(item.beat, 1, 60),
     stuck: readStuck(item.stuck),
     diag: readDiag(item.diag),
@@ -4468,7 +4470,8 @@ export function refreshPlan({ interval, failed, visible }) {
 // A board that stops reporting turns offline when its time runs out, and nothing tells the page so. Each board
 // says how many seconds it may stay silent (`window`) and how many it had been when the answer was made
 // (`silent`; the API's lib/shadow.mjs), so the page reads its boards again a moment after the first of them
-// would turn: by its own clock from when the answer came, which needs no clock to be right.
+// would turn: by its own clock from when the answer came, which needs no clock to be right. The console and
+// the customer site, whose boards say the same three things, both go by what follows.
 export const ONLINE_CHECK_SLACK_MS = 1000;
 // A board with the light heartbeat (a time of under half a minute) that has just turned offline may be back
 // with its next one: it is looked at this often, for this long after it was last heard.
@@ -4496,9 +4499,42 @@ export function boardsCheckIn(devices, age) {
   return soonest;
 }
 
+/**
+ * The reads a page makes on its boards' account: one for each answer. `due(list, boards, now)` is how long
+ * until the boards of a list call for one (boardsCheckIn), in ms, or 0 for no reason to; `list` is what the
+ * page holds of them ({ loadedAt, error }), `boards` what that answer said. There is no reason to for a list
+ * that was never read, for one whose last read failed (the page tries again at its own pace, and no sooner),
+ * or for one that such a read was already made for and that has no newer answer since: without that, an
+ * answer that cannot be renewed would be asked for every second. `asked(list)` says that one is being made
+ * for the answer the list holds, or was due and is held back.
+ */
+export function createBoardsWatch() {
+  const made = new WeakMap();
+  return {
+    due(list, boards, now) {
+      if (!(list?.loadedAt > 0) || list.error || made.get(list) === list.loadedAt) return 0;
+      return boardsCheckIn(boards, now - list.loadedAt);
+    },
+    asked(list) {
+      made.set(list, list.loadedAt);
+    },
+  };
+}
+
 // A live message about a board comes the moment AWS IoT says it connected, a second or so before the report
 // that makes it online: the page reads at once, and once more this long after.
 export const LIVE_SETTLE_MS = 3000;
+
+/**
+ * When a page reads next, and what. `own` is the ms until its own pace has it read all that it shows, `boards`
+ * the ms until its boards call for a read (createBoardsWatch; 0 for none), and `settle` what is left of the
+ * wait after a live message (0 for none). A read that comes before the page's own is made on a board's
+ * account and is of the boards alone: the rest of the page keeps its pace.
+ */
+export function nextRead({ own, boards = 0, settle = 0 }) {
+  const sooner = Math.min(boards > 0 ? boards : Infinity, settle > 0 ? settle : Infinity);
+  return sooner < own ? { wait: sooner, boardsOnly: true } : { wait: Math.max(0, own), boardsOnly: false };
+}
 
 /** True while a chosen file is in hand: being read, waiting to be sent, on its way or refused. */
 export function uploadInHand(stage) {

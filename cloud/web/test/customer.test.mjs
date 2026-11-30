@@ -601,18 +601,20 @@ test('a board is read into a known shape, and anything else from the API is left
     assert.equal(site.readBoard({ ...BOARD, silent: junk }).silent, null, String(junk));
   }
   assert.equal(site.readBoard({ ...BOARD, window: 13, silent: 0 }).window, 13);
-  // The page reads its boards again a moment after the first of them would turn offline, by the same rule as
-  // the console (site/assets/core.js boardsCheckIn).
+  // The page reads its boards again a moment after the first of them would turn offline, by the console's
+  // own rule and no copy of it (core.js boardsCheckIn): a board as this page reads it says the same three
+  // things as one of the console's.
   const told = (changes) => site.readBoard({ ...BOARD, ...changes });
-  assert.equal(site.boardsCheckIn([told({ window: 13, silent: 5 })], 0), 9000);
-  assert.equal(site.boardsCheckIn([told({ window: 13, silent: 5 })], 4000), 5000);
-  assert.equal(site.boardsCheckIn([BOARD], 0), 71000);
-  assert.equal(site.boardsCheckIn([told({ online: false, status: 'offline', window: 13, silent: 14 })], 0), 5000);
-  assert.equal(site.boardsCheckIn([told({ online: false, status: 'offline', window: 13, silent: 120 })], 0), 0);
-  assert.equal(site.boardsCheckIn([told({ online: false, status: 'offline', window: 90, silent: 95 })], 0), 0);
-  assert.equal(site.boardsCheckIn([told({ window: undefined })], 0), 0);
-  assert.equal(site.boardsCheckIn(null, 0), 0);
-  assert.equal(site.LIVE_SETTLE_MS, 3000);
+  assert.equal(core.boardsCheckIn([told({ window: 13, silent: 5 })], 0), 9000);
+  assert.equal(core.boardsCheckIn([told({ window: 13, silent: 5 })], 4000), 5000);
+  assert.equal(core.boardsCheckIn([site.readBoard(BOARD)], 0), 71000);
+  assert.equal(core.boardsCheckIn([told({ online: false, status: 'offline', window: 13, silent: 14 })], 0), 5000);
+  assert.equal(core.boardsCheckIn([told({ online: false, status: 'offline', window: 13, silent: 120 })], 0), 0);
+  assert.equal(core.boardsCheckIn([told({ online: false, status: 'offline', window: 90, silent: 95 })], 0), 0);
+  assert.equal(core.boardsCheckIn([told({ window: undefined })], 0), 0);
+  for (const name of ['boardsCheckIn', 'LIVE_SETTLE_MS', 'GONE_CHECK_MS']) {
+    assert.equal(Object.hasOwn(site, name), false, `${name} is the console's, in core.js`);
+  }
   assert.equal(site.readBoard({ ...BOARD, id: 'cranium-0123456789abcdef' }), null);
   assert.equal(site.readBoard({ ...BOARD, status: 'hacked' }), null);
   const odd = site.readBoard({
@@ -1270,6 +1272,8 @@ async function openSite(
     camera = null,
     board: served = BOARD,
     sessions: sent = null,
+    // (method, url) => Response, asked first: what it leaves unanswered is answered as below.
+    answer: special = () => null,
   } = {}
 ) {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: NOW });
@@ -1333,6 +1337,8 @@ async function openSite(
       else if (address.startsWith(`${APP_CONSOLE}/api/`)) url = address.slice(APP_CONSOLE.length);
     }
     requests.push(`${init.method ?? 'GET'} ${url}`);
+    const answered = special(init.method ?? 'GET', url);
+    if (answered) return answered;
     if (url === `${IDP}/`) {
       const body = JSON.parse(init.body);
       const target = init.headers['x-amz-target'].split('.').pop();
@@ -1805,6 +1811,256 @@ test('with the live API, a change to one of her boards makes the page read them 
   sockets[0].onmessage({ data: JSON.stringify({ type: 'changed', boards: [BOARD.id], what: ['updates'], at: 'x' }) });
   t.mock.timers.tick(300);
   await until(() => boardRead() === once + 1, 'the board read again');
+});
+
+/** What the customer site asked of the customer API since the mark, the sign-in's own calls left out. */
+const askedSince = (tab, mark) => tab.requests.slice(mark).filter((line) => line.startsWith('GET /api/c/'));
+// All that the Overview shows, as one read of it asks: her boards, what they did and what they played.
+const OVERVIEW_READ = ['GET /api/c/activity', 'GET /api/c/boards', 'GET /api/c/sessions'];
+/** Let time pass on the tab's clock, a second at a time, each with what it set off. */
+async function passing(t, seconds) {
+  for (let second = 0; second < seconds; second += 1) {
+    t.mock.timers.tick(1000);
+    await settle();
+  }
+}
+
+test("her boards are read again the moment one would turn offline: the boards alone, at the page's usual pace the rest", async (t) => {
+  // A board with the light heartbeat: it may stay silent for 13 s, and had been for 5 when the API answered.
+  const tab = await openSite(t, { board: { ...BOARD, window: 13, silent: 5 } });
+  await signInAsCustomer(tab);
+  await until(() => /Hello, Ada\./.test(tab.text()) && /Came online/.test(tab.text()), 'the overview');
+  await settle();
+  let mark = tab.requests.length;
+  await passing(t, 8);
+  assert.deepEqual(askedSince(tab, mark), [], 'not before its time is up');
+  await passing(t, 1);
+  assert.deepEqual(askedSince(tab, mark), ['GET /api/c/boards'], 'a second after it would be, and the boards alone');
+  // Each answer has one read of its own, 9 s after it came; all that the page shows is read every 30 s, as
+  // it was, counted from when it was last read and not from the boards' reads in between.
+  await passing(t, 20);
+  assert.deepEqual(askedSince(tab, mark), ['GET /api/c/boards', 'GET /api/c/boards', 'GET /api/c/boards']);
+  await passing(t, 1);
+  assert.deepEqual(askedSince(tab, mark).slice(3).sort(), OVERVIEW_READ);
+  mark = tab.requests.length;
+  await passing(t, 30);
+  assert.deepEqual(
+    askedSince(tab, mark)
+      .filter((line) => line !== 'GET /api/c/boards')
+      .sort(),
+    ['GET /api/c/activity', 'GET /api/c/sessions'],
+    'what else the page shows, once in 30 s'
+  );
+  assert.equal(
+    askedSince(tab, mark).filter((line) => line === 'GET /api/c/boards').length,
+    4,
+    'the boards three times on their own account, and once with the rest'
+  );
+
+  // On a board's own page too: that board, when its time is up.
+  tab.go(`#/devices/${BOARD.id}`);
+  await until(() => tab.requests.includes(`GET /api/c/boards/${BOARD.id}`), 'the board page');
+  await settle();
+  mark = tab.requests.length;
+  await passing(t, 8);
+  assert.deepEqual(askedSince(tab, mark), []);
+  await passing(t, 1);
+  assert.deepEqual(askedSince(tab, mark), [`GET /api/c/boards/${BOARD.id}`]);
+});
+
+test('a board that says no time of its own, as from an older API, leaves her pages at 30 s', async (t) => {
+  const { window: _window, silent: _silent, ...plain } = BOARD;
+  const tab = await openSite(t, { board: plain });
+  await signInAsCustomer(tab);
+  await until(() => /Hello, Ada\./.test(tab.text()) && /Came online/.test(tab.text()), 'the overview');
+  await settle();
+  const mark = tab.requests.length;
+  await passing(t, 29);
+  assert.deepEqual(askedSince(tab, mark), []);
+  await passing(t, 1);
+  assert.deepEqual(askedSince(tab, mark).sort(), OVERVIEW_READ);
+});
+
+test("a board of today's firmware asks no more of her page: its 90 s outlast the page's own 30 s", async (t) => {
+  const tab = await openSite(t);
+  await signInAsCustomer(tab);
+  await until(() => /Hello, Ada\./.test(tab.text()) && /Came online/.test(tab.text()), 'the overview');
+  await settle();
+  const mark = tab.requests.length;
+  const reads = (path) => askedSince(tab, mark).filter((line) => line === `GET /api/c/${path}`).length;
+  // 90 s of which 20 were gone: each of the page's own reads brings a newer answer before those 70 s are up.
+  await passing(t, 100);
+  assert.deepEqual([reads('boards'), reads('activity')], [3, 3], 'at 30 s, 60 s and 90 s, and nothing between');
+  // With the page in the background nothing more is asked, as before: the read that was already due is the
+  // last. Back in view, the page is read at once.
+  tab.document.visibilityState = 'hidden';
+  await passing(t, 120);
+  assert.deepEqual([reads('boards'), reads('activity')], [4, 4]);
+  tab.document.visibilityState = 'visible';
+  tab.document.dispatchEvent({ type: 'visibilitychange' });
+  await settle();
+  assert.deepEqual([reads('boards'), reads('activity')], [5, 5]);
+});
+
+test('a read of her boards that fails is not tried again every second: the page keeps its 30 s', async (t) => {
+  let failing = false;
+  const refuse = (status, code) => Response.json({ error: { code, message: 'Not now.' } }, { status });
+  const tab = await openSite(t, {
+    board: { ...BOARD, window: 13, silent: 5 },
+    answer(method, url) {
+      if (!failing) return null;
+      if (url === '/api/c/boards') return refuse(503, 'unavailable');
+      return url === `/api/c/boards/${BOARD.id}` ? refuse(404, 'not_your_board') : null;
+    },
+  });
+  await signInAsCustomer(tab);
+  await until(() => /Hello, Ada\./.test(tab.text()), 'the overview');
+  tab.go('#/devices');
+  await until(() => tab.requests.filter((line) => line === 'GET /api/c/boards').length >= 2, 'the boards');
+  await settle();
+  const boards = (mark) => askedSince(tab, mark).filter((line) => line === 'GET /api/c/boards').length;
+
+  // The API stops answering. The board's time comes up after 9 s: that read is made, and fails.
+  failing = true;
+  let mark = tab.requests.length;
+  await passing(t, 9);
+  assert.equal(boards(mark), 1);
+  // The page still holds the old answer, whose time ran out long ago: it is not asked for on that account
+  // again, and the next read is the page's own, 30 s after the one that failed.
+  await passing(t, 29);
+  assert.equal(boards(mark), 1, 'not once a second');
+  await passing(t, 1);
+  assert.equal(boards(mark), 2);
+  mark = tab.requests.length;
+  await passing(t, 300);
+  assert.equal(boards(mark), 10, 'ten reads in five minutes, as before');
+
+  // It answers again: the next read is the page's own, and from its answer the boards' time counts again.
+  failing = false;
+  mark = tab.requests.length;
+  await passing(t, 30);
+  assert.equal(boards(mark), 1);
+  await passing(t, 9);
+  assert.equal(boards(mark), 2);
+
+  // A board's own page whose board has been taken back is answered 404 for as long as it is left open.
+  tab.go(`#/devices/${BOARD.id}`);
+  await until(() => tab.requests.includes(`GET /api/c/boards/${BOARD.id}`), 'the board page');
+  await settle();
+  failing = true;
+  mark = tab.requests.length;
+  await passing(t, 300);
+  assert.equal(
+    askedSince(tab, mark).filter((line) => line === `GET /api/c/boards/${BOARD.id}`).length,
+    10,
+    'the one when its time was up, and nine at the usual pace: not 300'
+  );
+});
+
+test("the page's own read of her boards that fails is not followed by one on the boards' account", async (t) => {
+  let failing = false;
+  const tab = await openSite(t, {
+    answer: (method, url) =>
+      failing && url === '/api/c/boards'
+        ? Response.json({ error: { code: 'unavailable', message: 'Not now.' } }, { status: 503 })
+        : null,
+  });
+  await signInAsCustomer(tab);
+  await until(() => /Hello, Ada\./.test(tab.text()) && /Came online/.test(tab.text()), 'the overview');
+  await settle();
+  // Her board has 90 s of which 20 were gone: its time is up 71 s after the page was read. The page's own
+  // reads at 30 s and 60 s fail, and no read is made at 71 s for an answer that could not be renewed.
+  failing = true;
+  const mark = tab.requests.length;
+  await passing(t, 85);
+  assert.equal(askedSince(tab, mark).filter((line) => line === 'GET /api/c/boards').length, 2);
+  assert.equal(askedSince(tab, mark).filter((line) => line === 'GET /api/c/activity').length, 2);
+});
+
+test('a read of her boards that is slow to answer is not asked for again every second meanwhile', async (t) => {
+  let slow = null;
+  let answerNow;
+  const tab = await openSite(t, {
+    board: { ...BOARD, window: 13, silent: 5 },
+    answer(method, url) {
+      // Who she is cannot be read today, so every read of the page asks for it again: that makes a read that
+      // asks nothing of the boards, because one of them is already under way, one that can be counted.
+      if (url === '/api/c/me') return Response.json({ error: { code: 'unavailable', message: '' } }, { status: 503 });
+      return url === '/api/c/boards' && slow ? slow : null;
+    },
+  });
+  await signInAsCustomer(tab);
+  await until(() => /Came online/.test(tab.text()), 'the overview');
+  await settle();
+  // The board's time comes up, and the read made for it gets no answer yet.
+  slow = new Promise((resolve) => {
+    answerNow = () => resolve(Response.json({ boards: [{ ...BOARD, window: 13, silent: 5 }] }));
+  });
+  await passing(t, 9);
+  let mark = tab.requests.length;
+  // The page comes back into view, which reads it again: all but the boards, whose read is still under way.
+  tab.document.dispatchEvent({ type: 'visibilitychange' });
+  await settle();
+  assert.deepEqual(askedSince(tab, mark).sort(), ['GET /api/c/activity', 'GET /api/c/me', 'GET /api/c/sessions']);
+  // The answer the page holds had its one read, the one that is under way: it is not asked for again, and
+  // the page waits for its own 30 s.
+  mark = tab.requests.length;
+  await passing(t, 29);
+  assert.deepEqual(askedSince(tab, mark), []);
+  answerNow();
+  await settle();
+  await passing(t, 1);
+  assert.equal(askedSince(tab, mark).includes('GET /api/c/activity'), true, "the page's own read");
+});
+
+test('a live message about one of her boards is followed by one more read 3 s later, of the boards alone', async (t) => {
+  const sockets = [];
+  class FakeSocket {
+    constructor(url, protocols) {
+      Object.assign(this, { url, protocols });
+      sockets.push(this);
+    }
+    send() {}
+    close() {}
+  }
+  const tab = await openSite(t, { liveUrl: 'wss://live.example/live', WebSocket: FakeSocket });
+  await signInAsCustomer(tab);
+  await until(() => /Hello, Ada\./.test(tab.text()) && /Came online/.test(tab.text()), 'the overview');
+  t.mock.timers.tick(5000);
+  await until(() => sockets.length === 1, 'the WebSocket');
+  sockets[0].onopen({});
+  await settle();
+  const tell = (what, boards = [BOARD.id]) =>
+    sockets[0].onmessage({ data: JSON.stringify({ type: 'changed', boards, what, at: 'x' }) });
+  const boards = (mark) => askedSince(tab, mark).filter((line) => line === 'GET /api/c/boards').length;
+  const activity = (mark) => askedSince(tab, mark).filter((line) => line === 'GET /api/c/activity').length;
+
+  // The message comes the moment the board connected, a second or so before the report that makes it online:
+  // the page reads at once, all that it shows, and once more, the boards alone.
+  let mark = tab.requests.length;
+  tell(['board']);
+  t.mock.timers.tick(300);
+  await until(() => boards(mark) === 1, 'the boards read again');
+  await settle();
+  assert.equal(activity(mark), 1);
+  t.mock.timers.tick(2500);
+  await settle();
+  assert.equal(boards(mark), 1, 'not before 3 s');
+  t.mock.timers.tick(500);
+  await until(() => boards(mark) === 2, 'the read after it');
+  await settle();
+  assert.equal(activity(mark), 1, 'the boards alone');
+  await passing(t, 20);
+  assert.deepEqual([boards(mark), activity(mark)], [2, 1], 'and then the usual pace');
+
+  // What is not about a board has no read after it.
+  mark = tab.requests.length;
+  tell(['ownership']);
+  t.mock.timers.tick(300);
+  await until(() => boards(mark) === 1, 'the boards read again');
+  await settle();
+  await passing(t, 6);
+  assert.equal(boards(mark), 1);
 });
 
 test('an invited customer chooses a password on the page, and signs in with it', async (t) => {

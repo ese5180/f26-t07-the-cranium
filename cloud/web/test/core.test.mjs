@@ -1256,12 +1256,15 @@ test('what a board reports is cut down to known shapes', async () => {
   assert.deepEqual(await timed('13', '5'), [null, null]);
   assert.deepEqual(await timed(12.5, 4.5), [null, null]);
   assert.deepEqual(await timed(3601, 2 ** 33), [null, null]);
-  // The pace of its light heartbeat: 1 to 60 s, or none.
+  // The pace of its light heartbeat, as the API says it: 1 to 60 s, or none. The page reads it as it reads
+  // every member of a board, and goes by the time alone.
   const paced = async (beat) =>
     (await answering(200, { devices: [{ ...honest, beat }] }).api.devices()).devices[0].beat;
   assert.equal(await paced(5), 5);
+  assert.equal(await paced(1), 1);
   assert.equal(await paced(60), 60);
   for (const beat of [0, 61, 2.5, '5', null, undefined, {}]) assert.equal(await paced(beat), null, String(beat));
+  assert.equal(core.boardsCheckIn([{ online: false, window: 90, silent: 95, beat: 5 }], 0), 0);
   // No position, and nothing said of where it is (docs/fleet.md).
   assert.deepEqual([bad.position, bad.location], [null, { status: 'none', at: null, apCount: null, checkedAt: null }]);
   assert.deepEqual([bad.name, bad.stuck, bad.diag, bad.diary, bad.bt], [null, null, null, null, null]);
@@ -1281,7 +1284,7 @@ test('what a board reports is cut down to known shapes', async () => {
     ...honest,
     name: null,
     label: null,
-    // An API before console 2.31.26 says none of the three.
+    // An API before console 2.31.25 says none of the three.
     window: null,
     silent: null,
     beat: null,
@@ -1811,6 +1814,69 @@ test('the boards are read again a moment after the first of them would turn offl
   ]) {
     assert.equal(core.boardsCheckIn([device], 0), 0, JSON.stringify(device));
   }
+});
+
+test("a read on the boards' account is made once for each answer, and not for one that could not be read", () => {
+  const beating = [{ online: true, window: 13, silent: 5 }];
+  const watch = core.createBoardsWatch();
+  // What a page holds of a list: when the answer came, and the error of a read that failed since.
+  const list = { loadedAt: 100_000, error: null };
+  assert.equal(watch.due(list, beating, 100_000), 9000);
+  assert.equal(watch.due(list, beating, 104_000), 5000);
+  assert.equal(watch.due(list, beating, 160_000), 1000);
+  assert.equal(watch.due(list, [{ online: true, window: 90, silent: 20 }], 100_000), 71_000);
+
+  // Asked for: no second read on account of the same answer, however long ago its time ran out. Without
+  // this, a list that the read does not renew would be asked for every second.
+  watch.asked(list);
+  for (const now of [100_000, 109_000, 110_000, 400_000]) assert.equal(watch.due(list, beating, now), 0, `${now}`);
+  // A newer answer is a new reason.
+  list.loadedAt = 110_000;
+  assert.equal(watch.due(list, beating, 110_000), 9000);
+  assert.equal(watch.due(list, beating, 119_500), 1000);
+  // Each list by itself, and each watch.
+  const other = { loadedAt: 110_000, error: null };
+  watch.asked(other);
+  assert.equal(watch.due(other, beating, 111_000), 0);
+  assert.equal(watch.due(list, beating, 111_000), 8000);
+  watch.asked(list);
+  assert.equal(core.createBoardsWatch().due(list, beating, 111_000), 8000);
+
+  // A list whose last read failed keeps the answer it had: the page tries again at its own pace, not sooner
+  // on that answer's account. Once it has been read, the boards count again.
+  const failed = { loadedAt: 100_000, error: new Error('unavailable') };
+  assert.equal(watch.due(failed, beating, 100_000), 0);
+  assert.equal(watch.due(failed, beating, 200_000), 0);
+  failed.error = null;
+  failed.loadedAt = 200_000;
+  assert.equal(watch.due(failed, beating, 200_000), 9000);
+
+  // Never read, or nothing held: no reason.
+  assert.equal(watch.due({ loadedAt: 0, error: null }, beating, 100_000), 0);
+  assert.equal(watch.due({ error: null }, beating, 100_000), 0);
+  assert.equal(watch.due(null, beating, 100_000), 0);
+  assert.equal(watch.due(undefined, beating, 100_000), 0);
+  assert.equal(watch.due({ loadedAt: 100_000, error: null }, null, 100_000), 0);
+  assert.equal(watch.due({ loadedAt: 100_000, error: null }, [], 100_000), 0);
+});
+
+test("a read before the page's own is of the boards alone, and the page's own read stays when it was", () => {
+  // Nothing sooner: the page's own read, of all that it shows.
+  assert.deepEqual(core.nextRead({ own: 30_000 }), { wait: 30_000, boardsOnly: false });
+  assert.deepEqual(core.nextRead({ own: 30_000, boards: 0, settle: 0 }), { wait: 30_000, boardsOnly: false });
+  assert.deepEqual(core.nextRead({ own: 30_000, boards: 71_000 }), { wait: 30_000, boardsOnly: false });
+  assert.deepEqual(core.nextRead({ own: 3000, boards: 9000, settle: 3000 }), { wait: 3000, boardsOnly: false });
+  // A board's time, or the wait after a live message, whichever is first.
+  assert.deepEqual(core.nextRead({ own: 30_000, boards: 9000 }), { wait: 9000, boardsOnly: true });
+  assert.deepEqual(core.nextRead({ own: 30_000, settle: 3000 }), { wait: 3000, boardsOnly: true });
+  assert.deepEqual(core.nextRead({ own: 30_000, boards: 9000, settle: 3000 }), { wait: 3000, boardsOnly: true });
+  assert.deepEqual(core.nextRead({ own: 30_000, boards: 1000, settle: 3000 }), { wait: 1000, boardsOnly: true });
+  assert.deepEqual(core.nextRead({ own: 21_000, boards: 9000 }), { wait: 9000, boardsOnly: true });
+  // The page's own read is overdue, as after a slow read of the boards: now, and never a negative wait.
+  assert.deepEqual(core.nextRead({ own: 0, boards: 9000 }), { wait: 0, boardsOnly: false });
+  assert.deepEqual(core.nextRead({ own: -400, boards: 1000, settle: 2000 }), { wait: 0, boardsOnly: false });
+  // Nonsense for a wait is no reason to read sooner.
+  assert.deepEqual(core.nextRead({ own: 30_000, boards: -5, settle: NaN }), { wait: 30_000, boardsOnly: false });
 });
 
 test('sign-in starts again shortly before the token ends, unless work is in hand', () => {
