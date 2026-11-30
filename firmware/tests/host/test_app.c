@@ -11,6 +11,10 @@
 #define CONFIG_APP_CLOUD_RETRY_SECONDS      30
 #define CONFIG_APP_SHADOW_INTERVAL_SECONDS  30
 #define CONFIG_APP_DIAG_INTERVAL_SECONDS    300
+/* The light heartbeat's pace, as a board has it. app_no_beat_tests is this file with it off, at 0. */
+#ifndef CONFIG_APP_BEAT_INTERVAL_SECONDS
+#define CONFIG_APP_BEAT_INTERVAL_SECONDS    5
+#endif
 
 #include <errno.h>
 #include <setjmp.h>
@@ -39,6 +43,18 @@
 
 static int failures;
 static int checks;
+
+/*
+ * What a full report says before its uptime, from 1.20.4: the light heartbeat's pace, which the
+ * console goes by, and nothing in a build with none. Written out here, not taken from main.c.
+ */
+#if CONFIG_APP_BEAT_INTERVAL_SECONDS == 5
+#define SAYS_BEAT "\"beat\":5,"
+#elif CONFIG_APP_BEAT_INTERVAL_SECONDS == 0
+#define SAYS_BEAT ""
+#else
+#error "test_app.c knows the light heartbeat at 5 s, and off"
+#endif
 
 #define CHECK(condition)                                                                     \
 	do {                                                                                 \
@@ -108,6 +124,14 @@ static struct {
 	/* The diagnostics report goes through the same call, and is counted apart. */
 	int diag_reports;
 	char last_diag[DIAG_REPORT_MAX];
+	/* So does the light heartbeat, from 1.20.4: the uptime alone. Counted apart, sent or not. */
+	int beats;
+	char last_beat[48];
+	int beat_result;
+	/* When the uptime last went out, in a full report or alone, and the longest wait between two. */
+	bool uptime_said;
+	int64_t uptime_said_ms;
+	int64_t longest_quiet_ms;
 	int fault_ticks;
 	/* A report that waited for its PUBACK: app_restart()'s, from 1.14.0. */
 	int acked_reports;
@@ -614,6 +638,16 @@ void location_on_cloud_down(void)
 	location.downs++;
 }
 
+/* AWS IoT stamps the time it gets the uptime: what the console goes by. */
+static void uptime_goes_out(void)
+{
+	if (board.uptime_said && uptime_ms - board.uptime_said_ms > board.longest_quiet_ms) {
+		board.longest_quiet_ms = uptime_ms - board.uptime_said_ms;
+	}
+	board.uptime_said = true;
+	board.uptime_said_ms = uptime_ms;
+}
+
 int cloud_shadow_report(const char *reported_json)
 {
 	if (strncmp(reported_json, "{\"diag\":", 8) == 0) {
@@ -621,8 +655,18 @@ int cloud_shadow_report(const char *reported_json)
 		board.diag_reports++;
 		return 0;
 	}
+	/* The light heartbeat starts with the uptime. A full report ends with it, or with a Pi's card. */
+	if (strncmp(reported_json, "{\"uptime\":", 10) == 0) {
+		strncpy(board.last_beat, reported_json, sizeof(board.last_beat) - 1);
+		board.beats++;
+		if (board.beat_result == 0) {
+			uptime_goes_out();
+		}
+		return board.beat_result;
+	}
 	strncpy(board.last_report, reported_json, sizeof(board.last_report) - 1);
 	board.shadow_reports++;
+	uptime_goes_out();
 	return 0;
 }
 
@@ -630,6 +674,7 @@ int cloud_shadow_report_acked(const char *reported_json, int32_t wait_ms)
 {
 	strncpy(board.last_report, reported_json, sizeof(board.last_report) - 1);
 	board.shadow_reports++;
+	uptime_goes_out();
 	board.acked_reports++;
 	board.ack_wait_ms = wait_ms;
 	board.flushes_at_ack = events.flushes;
@@ -833,6 +878,9 @@ static void run_main(enum device_boot result, bool factory, bool network, bool s
 	last_report_ms = -REPORT_FLOOR_MS;
 	reported_status[0] = '\0';
 	report_due = false;
+#if CONFIG_APP_BEAT_INTERVAL_SECONDS > 0
+	uptime_sent_ms = 0;
+#endif
 	memset(&events, 0, sizeof(events));
 	memset(&location, 0, sizeof(location));
 
@@ -3141,6 +3189,328 @@ static void test_a_change_is_reported_at_once_and_not_too_often(void)
 	}
 }
 
+/* ---- the light heartbeat, from 1.20.4 ------------------------------------------------------ */
+
+#if CONFIG_APP_BEAT_INTERVAL_SECONDS > 0
+#define BEAT             CONFIG_APP_BEAT_INTERVAL_SECONDS
+/* Between two full reports: at every pace that is not the full report's own second. */
+#define BEATS_PER_REPORT ((CONFIG_APP_SHADOW_INTERVAL_SECONDS - 1) / BEAT)
+
+/* The last light heartbeat is the uptime and nothing else, as it goes under state.reported. */
+static bool beat_says(int64_t seconds)
+{
+	char expected[sizeof(board.last_beat)];
+
+	snprintf(expected, sizeof(expected), "{\"uptime\":%lld}", (long long)seconds);
+	if (strcmp(board.last_beat, expected) != 0) {
+		printf("     light heartbeat: %s, and not %s\n", board.last_beat, expected);
+		return false;
+	}
+	return true;
+}
+
+/*
+ * The last full report says the pace as a member of its own, and then the uptime, which is its last
+ * member but for a Pi build's card.
+ */
+static bool report_says_the_pace_and(int64_t seconds)
+{
+	char expected[64];
+	const char *at;
+
+	snprintf(expected, sizeof(expected), "},\"beat\":5,\"uptime\":%lld", (long long)seconds);
+	at = strstr(board.last_report, expected);
+	if (at == NULL || (strcmp(at + strlen(expected), "}") != 0 &&
+			   strncmp(at + strlen(expected), ",\"pi\":", 6) != 0)) {
+		printf("     full report: %s\n", board.last_report);
+		return false;
+	}
+	return true;
+}
+
+/* A board that has been on the cloud since 7 s of uptime, where its first full report went. */
+static void board_on_the_cloud(void)
+{
+	boot(DEVICE_BOOT_OPERATING, false, true, true);
+	link_comes_up();
+	ticks(7);
+	cloud_attempt_comes_up();
+	CHECK(board.shadow_reports == 1 && board.beats == 0);
+}
+
+static void test_the_light_heartbeat_goes_between_the_full_reports(void)
+{
+	int64_t connected_at;
+
+	board_on_the_cloud();
+	connected_at = uptime_ms / MSEC_PER_SEC;
+
+	/* The full report said the pace: "beat":5, just before the uptime. */
+	CHECK(report_says_the_pace_and(connected_at));
+
+	/* Not before the pace has passed since that report: then the uptime, alone. */
+	ticks(BEAT - 1);
+	CHECK(board.beats == 0);
+	ticks(1);
+	CHECK(board.beats == 1);
+	CHECK(beat_says(connected_at + BEAT));
+	CHECK_TEXT(board.last_beat, "{\"uptime\":12}");
+	CHECK(board.shadow_reports == 1 && board.acked_reports == 0);
+
+	/* And again at every pace, until the second in which the full report is due. */
+	ticks(CONFIG_APP_SHADOW_INTERVAL_SECONDS - BEAT - 1);
+	CHECK(board.beats == BEATS_PER_REPORT);
+	CHECK(beat_says(connected_at + BEATS_PER_REPORT * BEAT));
+	CHECK(board.shadow_reports == 1);
+
+	/* That one goes when it always did, and carries the uptime itself: no heartbeat with it. */
+	ticks(1);
+	CHECK(board.shadow_reports == 2);
+	CHECK(board.beats == BEATS_PER_REPORT);
+	CHECK(report_says_the_pace_and(connected_at + CONFIG_APP_SHADOW_INTERVAL_SECONDS));
+
+	/* The count starts again from it. */
+	ticks(BEAT - 1);
+	CHECK(board.beats == BEATS_PER_REPORT);
+	ticks(1);
+	CHECK(board.beats == BEATS_PER_REPORT + 1);
+	CHECK(beat_says(connected_at + CONFIG_APP_SHADOW_INTERVAL_SECONDS + BEAT));
+
+	/*
+	 * Ten minutes of it: the full reports every interval, as with no light heartbeat at all, the
+	 * heartbeats between them, and the shadow never without the uptime for longer than the pace.
+	 */
+	board_on_the_cloud();
+	ticks(CONFIG_APP_SHADOW_INTERVAL_SECONDS * 20);
+	CHECK(board.shadow_reports == 1 + 20);
+	CHECK(board.beats == 20 * BEATS_PER_REPORT);
+	CHECK(board.longest_quiet_ms == BEAT * MSEC_PER_SEC);
+	CHECK(board.reboots == 0);
+}
+
+static void test_a_full_report_starts_the_light_heartbeat_s_count_again(void)
+{
+	int64_t now;
+
+	/* One that a change sends at once, two seconds after a heartbeat. */
+	board_on_the_cloud();
+	ticks(BEAT + 2);
+	CHECK(board.beats == 1);
+	board.ota = OTA_TESTING;
+	post_nothing();
+	CHECK(board.shadow_reports == 2);
+	now = uptime_ms / MSEC_PER_SEC;
+
+	/* Where the heartbeat would have been, three seconds on, there is none: it counts from the report. */
+	ticks(BEAT - 1);
+	CHECK(board.beats == 1);
+	ticks(1);
+	CHECK(board.beats == 2);
+	CHECK(beat_says(now + BEAT));
+
+	/* One that the console asks for (its report command). */
+	ticks(2);
+	app_send_reports();
+	CHECK(board.shadow_reports == 3);
+	now = uptime_ms / MSEC_PER_SEC;
+	ticks(BEAT - 1);
+	CHECK(board.beats == 2);
+	ticks(1);
+	CHECK(board.beats == 3);
+	CHECK(beat_says(now + BEAT));
+
+	/*
+	 * A change that the tick itself finds, in the second in which a heartbeat is due: the full report
+	 * goes, and no heartbeat beside it.
+	 */
+	board_on_the_cloud();
+	ticks(BEAT - 1);
+	board.ota = OTA_TESTING;
+	ticks(1);
+	CHECK(board.shadow_reports == 2);
+	CHECK(board.beats == 0);
+	ticks(BEAT);
+	CHECK(board.shadow_reports == 2);
+	CHECK(board.beats == 1);
+
+	/* With changes all the time, the shadow still never waits longer than the pace for the uptime. */
+	board_on_the_cloud();
+	for (int second = 1; second <= 120; second++) {
+		if (second % 7 == 0) {
+			board.ota = board.ota == OTA_IDLE ? OTA_TESTING : OTA_IDLE;
+			post_nothing();
+		}
+		ticks(1);
+	}
+	CHECK(board.beats > 0);
+	CHECK(board.longest_quiet_ms == BEAT * MSEC_PER_SEC);
+}
+
+static void test_no_light_heartbeat_while_not_connected(void)
+{
+	/* Wi-Fi and no cloud, for longer than two full reports would take. */
+	boot(DEVICE_BOOT_OPERATING, false, true, true);
+	link_comes_up();
+	ticks(CONFIG_APP_SHADOW_INTERVAL_SECONDS * 2 + BEAT - 1);
+	CHECK(board.beats == 0 && board.shadow_reports == 0);
+
+	/*
+	 * The connection is there before the main loop has been told: the tick sends the full report,
+	 * as it did, and no heartbeat first, though one would be due in this very second.
+	 */
+	board.cloud_up = true;
+	ticks(1);
+	CHECK(board.shadow_reports == 1);
+	CHECK(board.beats == 0);
+	ticks(BEAT - 1);
+	CHECK(board.beats == 0);
+	ticks(1);
+	CHECK(board.beats == 1);
+
+	/* The connection ends: nothing more, however long. */
+	cloud_connection_ends();
+	ticks(BEAT * 5);
+	CHECK(board.beats == 1);
+
+	/* And comes back: the full report first, and the heartbeat a pace after it. */
+	cloud_attempt_comes_up();
+	CHECK(board.shadow_reports == 2);
+	CHECK(board.beats == 1);
+	ticks(BEAT - 1);
+	CHECK(board.beats == 1);
+	ticks(1);
+	CHECK(board.beats == 2);
+	CHECK(beat_says(uptime_ms / MSEC_PER_SEC));
+
+	/* A board that was never provisioned, and one in factory mode, say nothing at all. */
+	boot(DEVICE_BOOT_OPERATING, false, false, false);
+	ticks(BEAT * 4);
+	CHECK(board.beats == 0);
+	boot(DEVICE_BOOT_FACTORY, true, true, false);
+	ticks(BEAT * 4);
+	CHECK(board.beats == 0);
+}
+
+static void test_a_light_heartbeat_that_fails_waits_for_the_next(void)
+{
+	board_on_the_cloud();
+	board.beat_result = -EIO;
+
+	/* Tried once, and not again every second: the next try is a pace later. */
+	ticks(BEAT);
+	CHECK(board.beats == 1);
+	ticks(BEAT - 1);
+	CHECK(board.beats == 1);
+	ticks(1);
+	CHECK(board.beats == 2);
+
+	/* The full report knows nothing of it: it is not due for that, and goes at its own time. */
+	CHECK(!report_due);
+	CHECK(board.shadow_reports == 1);
+	ticks(CONFIG_APP_SHADOW_INTERVAL_SECONDS - 2 * BEAT - 1);
+	CHECK(board.shadow_reports == 1);
+	ticks(1);
+	CHECK(board.shadow_reports == 2);
+
+	/* The next one that gets out is the next one due. */
+	board.beat_result = 0;
+	ticks(BEAT);
+	CHECK(board.beats == BEATS_PER_REPORT + 1);
+	CHECK(beat_says(uptime_ms / MSEC_PER_SEC));
+}
+
+static void test_the_light_heartbeat_leaves_the_full_report_as_it_was(void)
+{
+	char said[sizeof(reported_status)];
+	int64_t said_at;
+
+	board_on_the_cloud();
+	said_at = last_report_ms;
+	strcpy(said, reported_status);
+	CHECK(said[0] != '\0');
+
+	/* When the last report went, what it said, whether one is due, and its count of seconds. */
+	ticks(BEAT);
+	CHECK(board.beats == 1);
+	CHECK(last_report_ms == said_at);
+	CHECK_TEXT(reported_status, said);
+	CHECK(!report_due);
+	CHECK(seconds_since_report == BEAT);
+
+	/* The floor is the full report's own: a change right after a heartbeat goes at once. */
+	board.ota = OTA_TESTING;
+	post_nothing();
+	CHECK(board.shadow_reports == 2);
+	CHECK(strstr(board.last_report, "\"confirmed\":false") != NULL);
+
+	/* And the next change is held by that floor, as it was, for no heartbeat counts as a report. */
+	board.ota = OTA_IDLE;
+	post_nothing();
+	CHECK(board.shadow_reports == 2);
+	ticks(REPORT_FLOOR_MS / MSEC_PER_SEC);
+	CHECK(board.shadow_reports == 3);
+	CHECK(strstr(board.last_report, "\"confirmed\":true") != NULL);
+}
+
+static void test_the_light_heartbeat_goes_by_the_uptime(void)
+{
+	int64_t connected_at;
+
+	/*
+	 * A main loop that was held up for 7 s, as a slot's erase holds it: its ticks were lost but for
+	 * one (test_ticks_do_not_pile_up), and that one sends the heartbeat, which is late by then.
+	 */
+	board_on_the_cloud();
+	connected_at = uptime_ms / MSEC_PER_SEC;
+	ticks(1);
+	uptime_ms += 7 * MSEC_PER_SEC;
+	ticks(1);
+	CHECK(board.beats == 1);
+	CHECK(beat_says(connected_at + 9));
+
+	/* From there at the pace again. */
+	ticks(BEAT - 1);
+	CHECK(board.beats == 1);
+	ticks(1);
+	CHECK(board.beats == 2);
+
+	/*
+	 * A tick that the main loop gets to 300 ms late sends, and the ticks after it are on time: the
+	 * fifth of them comes 4.7 s after that heartbeat, and is the one to send, not the sixth.
+	 */
+	ticks(BEAT - 1);
+	uptime_ms += MSEC_PER_SEC + 300;
+	on_tick();
+	run_loop();
+	CHECK(board.beats == 3);
+	uptime_ms += MSEC_PER_SEC - 300;
+	on_tick();
+	run_loop();
+	ticks(BEAT - 2);
+	CHECK(board.beats == 3);
+	ticks(1);
+	CHECK(board.beats == 4);
+	CHECK(board.longest_quiet_ms == 9 * MSEC_PER_SEC);
+}
+#else
+/* A build with the option at 0: the board of before 1.20.4, for which the console keeps its 90 s. */
+static void test_no_light_heartbeat_with_the_option_at_0(void)
+{
+	boot(DEVICE_BOOT_OPERATING, false, true, true);
+	link_comes_up();
+	ticks(7);
+	cloud_attempt_comes_up();
+	CHECK(board.shadow_reports == 1);
+	CHECK(strstr(board.last_report, "},\"uptime\":7}") != NULL);
+
+	ticks(CONFIG_APP_SHADOW_INTERVAL_SECONDS * 20);
+	CHECK(board.beats == 0);
+	CHECK(board.shadow_reports == 1 + 20);
+	CHECK(strstr(board.last_report, "beat") == NULL);
+	CHECK(board.longest_quiet_ms == CONFIG_APP_SHADOW_INTERVAL_SECONDS * MSEC_PER_SEC);
+}
+#endif
+
 /* main.c hands the connection's comings and goings to the events, and gives them the main loop. */
 static void test_the_main_loop_gives_the_events_their_turn(void)
 {
@@ -3172,7 +3542,8 @@ static void test_the_report_says_how_it_stands_with_being_stuck(void)
 	board.cloud_up = true;
 	CHECK(app_event_post_simple(APP_EVENT_CLOUD_UP) == 0);
 	run_loop();
-	CHECK(strstr(board.last_report, ",\"stuck\":{\"count\":0,\"reason\":\"none\"},\"uptime\":") != NULL);
+	CHECK(strstr(board.last_report,
+		     ",\"stuck\":{\"count\":0,\"reason\":\"none\"}," SAYS_BEAT "\"uptime\":") != NULL);
 
 	/* After a restart for being stuck, at the first report. */
 	boot(DEVICE_BOOT_OPERATING, false, true, true);
@@ -3182,7 +3553,8 @@ static void test_the_report_says_how_it_stands_with_being_stuck(void)
 	board.cloud_up = true;
 	CHECK(app_event_post_simple(APP_EVENT_CLOUD_UP) == 0);
 	run_loop();
-	CHECK(strstr(board.last_report, ",\"stuck\":{\"count\":1,\"reason\":\"wifi_silent\"},\"uptime\":") != NULL);
+	CHECK(strstr(board.last_report,
+		     ",\"stuck\":{\"count\":1,\"reason\":\"wifi_silent\"}," SAYS_BEAT "\"uptime\":") != NULL);
 }
 
 static void test_diagnostics_go_on_connecting_and_every_five_minutes(void)
@@ -3370,6 +3742,8 @@ static void test_the_longest_report_fits(void)
 		"1234567890123456789012345678901234567890123456789012345678901234"
 		"\",\"progress\":100,\"last\":\"rolled_back\",\"error\":\"12345678901234567890123\"},"
 		"\"wifi\":{\"rssi\":-127},\"stuck\":{\"count\":4,\"reason\":\"update_stall\"},"
+		/* The pace at the top of its range (firmware/app/Kconfig). */
+		"\"beat\":60,"
 		"\"uptime\":9223372036854775}}}";
 
 	CHECK(sizeof(longest) < REPORT_BASE);
@@ -3419,8 +3793,13 @@ static bool heartbeat_with(const char *pi)
 	cJSON *report = cJSON_Parse(board.last_report);
 	const char *at = strstr(board.last_report, ",\"pi\":");
 	const char *uptime = strstr(board.last_report, ",\"uptime\":");
+	const cJSON *beat = cJSON_GetObjectItem(report, "beat");
 	bool ok = cJSON_IsObject(report) && cJSON_IsNumber(cJSON_GetObjectItem(report, "uptime")) &&
-		  cJSON_IsObject(cJSON_GetObjectItem(report, "fw")) && uptime != NULL;
+		  cJSON_IsObject(cJSON_GetObjectItem(report, "fw")) && uptime != NULL &&
+		  /* The light heartbeat's pace, a member of the report itself, or none in a build with none. */
+		  (CONFIG_APP_BEAT_INTERVAL_SECONDS > 0
+			   ? cJSON_IsNumber(beat) && beat->valueint == CONFIG_APP_BEAT_INTERVAL_SECONDS
+			   : beat == NULL);
 
 	if (ok && pi == NULL) {
 		ok = at == NULL && !cJSON_HasObjectItem(report, "pi") &&
@@ -3465,6 +3844,11 @@ static void test_a_pi_build_s_heartbeat_carries_its_card(void)
 	ticks(CONFIG_APP_SHADOW_INTERVAL_SECONDS);
 	CHECK(board.shadow_reports == reports + 1 && pi_card.calls == 2);
 	CHECK(heartbeat_with(PI_READY));
+#if CONFIG_APP_BEAT_INTERVAL_SECONDS > 0
+	/* The light heartbeats between the two are the uptime alone: the card was not asked for them. */
+	CHECK(board.beats == BEATS_PER_REPORT);
+	CHECK(strncmp(board.last_beat, "{\"uptime\":", 10) == 0 && strchr(board.last_beat, ',') == NULL);
+#endif
 
 	/* A card at its longest. */
 	CHECK(sizeof(longest) == PI_DELTA_REPORT_MAX);
@@ -3617,6 +4001,16 @@ int main(void)
 	test_a_join_held_at_the_supplicant();
 	test_the_heartbeat_is_the_report();
 	test_a_change_is_reported_at_once_and_not_too_often();
+#if CONFIG_APP_BEAT_INTERVAL_SECONDS > 0
+	test_the_light_heartbeat_goes_between_the_full_reports();
+	test_a_full_report_starts_the_light_heartbeat_s_count_again();
+	test_no_light_heartbeat_while_not_connected();
+	test_a_light_heartbeat_that_fails_waits_for_the_next();
+	test_the_light_heartbeat_leaves_the_full_report_as_it_was();
+	test_the_light_heartbeat_goes_by_the_uptime();
+#else
+	test_no_light_heartbeat_with_the_option_at_0();
+#endif
 	test_the_main_loop_gives_the_events_their_turn();
 	test_the_report_says_how_it_stands_with_being_stuck();
 	test_the_longest_report_fits();

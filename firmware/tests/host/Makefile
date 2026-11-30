@@ -30,6 +30,8 @@ CONSOLE_SOURCES := $(SRC)/console_cmd.c $(SRC)/console_parser.c $(SRC)/console_s
 CONSOLE_HEADERS := $(wildcard $(addsuffix /*.h,$(SRC_DIRS))) console_fakes.h
 
 .PHONY: test clean
+# main.c with the light heartbeat off, as a prerequisite-only rule of its own as well.
+test: $(BUILD)/app_no_beat_tests
 # The Pi update suites, as a prerequisite-only rule of their own so that the list above stays as it is.
 test: $(BUILD)/pi_delta_tests $(BUILD)/pi_delta_harness $(BUILD)/ota_pi_tests $(BUILD)/pi_rx_frames_tests $(BUILD)/pi_rx_frames_delta_tests $(BUILD)/app_pi_tests $(BUILD)/pi_os_tests $(BUILD)/pi_delta_ota_tests $(BUILD)/pi_delta_ota_stream.o
 test: $(BUILD)/host_tests $(BUILD)/console_tests $(BUILD)/console_output_tests $(BUILD)/app_tests $(BUILD)/console_sim \
@@ -49,6 +51,7 @@ test: $(BUILD)/host_tests $(BUILD)/console_tests $(BUILD)/console_output_tests $
 	./$(BUILD)/console_tests
 	./$(BUILD)/console_output_tests
 	./$(BUILD)/app_tests
+	./$(BUILD)/app_no_beat_tests
 	./$(BUILD)/ui_tests
 	./$(BUILD)/golden_policy_tests
 	./$(BUILD)/golden_record_tests
@@ -205,6 +208,15 @@ $(BUILD)/app_tests: test_app.c $(SRC)/main.c $(SRC)/net.c $(SRC)/diag.c $(SRC)/s
 		$(CONSOLE_HEADERS)
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARNINGS) $(CONSOLE_DEFINES) -o $@ test_app.c $(SRC)/policy/stuck_policy.c $(SRC)/policy/join_policy.c
+
+# main.c with CONFIG_APP_BEAT_INTERVAL_SECONDS at 0 (the light heartbeat, from 1.20.4, which every other
+# build of test_app.c has at 5 s as a board does): nothing goes between the full reports, and they say no
+# "beat". Every other test of the file runs in it too, as on a board built that way.
+$(BUILD)/app_no_beat_tests: test_app.c $(SRC)/main.c $(SRC)/net.c $(SRC)/diag.c $(SRC)/stuck.c $(SRC)/policy/stuck_policy.c $(SRC)/policy/join_policy.c \
+		$(CONSOLE_HEADERS)
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARNINGS) $(CONSOLE_DEFINES) -DCONFIG_APP_BEAT_INTERVAL_SECONDS=0 -o $@ test_app.c \
+		$(SRC)/policy/stuck_policy.c $(SRC)/policy/join_policy.c
 
 # main.c in a Pi build (CONFIG_APP_PI_DELTA, from 1.20.0): the heartbeat carries the SD card after its
 # uptime, against a fake of pi_delta_ota_report(), and goes without it when the card cannot be read.
