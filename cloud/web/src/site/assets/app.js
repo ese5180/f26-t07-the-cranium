@@ -40,7 +40,10 @@ import {
   activityActions,
   compareThings,
   cleanSearch,
+  filterSets,
   filtersHash,
+  filtersKey,
+  readFilterSet,
   readFilters,
   pollInterval,
   readConfig,
@@ -203,9 +206,11 @@ const state = {
   // On a phone, whether the sheet of the sections that are not tabs is open (views.js navView).
   moreOpen: false,
   // Each long list's search and filters (docs/search-filters.md), by page: what the address says after its ?,
-  // the search as it is typed. And whether the filters are unfolded on a phone.
+  // the search as it is typed. And whether the filters are unfolded on a phone. A page's second list has a
+  // named set of its own (core.js FILTER_SETS), kept under `page.set`, and its bar unfolds by itself.
   filters: {},
   filtersOpen: false,
+  filterSetsOpen: {},
   // The board whose QR code and label its page shows (labels.js), or null.
   labelShown: null,
   // A board's name in the console, while a release manager changes it: { thing, draft, busy, error }.
@@ -2001,9 +2006,15 @@ function showRoute() {
   if (dialog) dialog.close(true);
   // Leaving the Offline page lets go of the board, so that the radio is free for an update over Bluetooth.
   if (state.route?.view === 'offline' && route.view !== 'offline') offlineFlow?.leave();
-  // A page's filters are what its address says: none when it has no ?.
-  if (Object.hasOwn(FILTERS, route.view)) state.filters[route.view] = readFilters(route.view, route.query ?? {});
+  // A page's filters are what its address says: none when it has no ?. And those of its further lists.
+  if (Object.hasOwn(FILTERS, route.view)) {
+    state.filters[route.view] = readFilters(route.view, route.query ?? {});
+    for (const set of filterSets(route.view)) {
+      state.filters[filtersKey(route.view, set)] = readFilterSet(route.view, set, route.query ?? {});
+    }
+  }
   state.filtersOpen = false;
+  state.filterSetsOpen = {};
   state.route = route;
   state.interval = 0;
   state.moreOpen = false;
@@ -3336,23 +3347,34 @@ const READ_AGAIN = new Set(['activity', 'events']);
 const TYPING_MS = 400;
 let filterTimer = null;
 
-/** Change a page's filters, checked, and put them in the address if the page is open. */
-function writeFilters(view, changes) {
-  const next = { ...(state.filters[view] ?? readFilters(view)), ...changes };
+/** A set of a page's filters as the address holds it: checked, the search without what was only typed. */
+function addressFilters(view, set = '') {
+  const filters = state.filters[filtersKey(view, set)] ?? {};
+  return readFilters(view, { ...filters, q: cleanSearch(filters.q ?? '') }, set);
+}
+
+/**
+ * Change a page's filters, checked, and put them in the address if the page is open. `set` names one of the
+ * page's further lists (core.js FILTER_SETS): its filters change, and the address keeps every set of the page.
+ */
+function writeFilters(view, changes, set = '') {
+  const key = filtersKey(view, set);
+  const next = { ...(state.filters[key] ?? readFilters(view, {}, set)), ...changes };
   const typed = typeof next.q === 'string' ? next.q.slice(0, 100) : '';
-  const checked = readFilters(view, { ...next, q: cleanSearch(typed) });
-  state.filters[view] = { ...checked, q: typed };
+  const checked = readFilters(view, { ...next, q: cleanSearch(typed) }, set);
+  state.filters[key] = { ...checked, q: typed };
   if (state.route.view !== view) return;
-  const hash = filtersHash(state.route, checked);
+  const sets = Object.fromEntries(filterSets(view).map((name) => [name, addressFilters(view, name)]));
+  const hash = filtersHash(state.route, set === '' ? checked : addressFilters(view), sets);
   if (location.hash !== hash) {
     history.replaceState(history.state, '', location.pathname + hash);
     currentHash = location.hash;
   }
 }
 
-function setFilter(view, name, value) {
+function setFilter(view, name, value, set = '') {
   const before = cleanSearch(state.filters[view]?.q ?? '');
-  writeFilters(view, { [name]: value });
+  writeFilters(view, { [name]: value }, set);
   draw();
   if (!READ_AGAIN.has(view)) return;
   // A space or a capital typed does not change what the server is asked.
@@ -3366,9 +3388,9 @@ function setFilter(view, name, value) {
   );
 }
 
-function clearFilters(view) {
-  state.filters[view] = readFilters(view);
-  writeFilters(view, {});
+function clearFilters(view, set = '') {
+  state.filters[filtersKey(view, set)] = readFilters(view, {}, set);
+  writeFilters(view, {}, set);
   draw();
   if (READ_AGAIN.has(view)) {
     clearTimeout(filterTimer);
@@ -3482,8 +3504,13 @@ const actions = {
   toggleMore: () => showMore(!state.moreOpen),
   setFilter,
   clearFilters,
-  toggleFilters() {
-    state.filtersOpen = !state.filtersOpen;
+  // The page's bar hands over its click; the bar of a further list says which set it is (views.js filterBar).
+  toggleFilters(set) {
+    if (typeof set === 'string' && set !== '') {
+      state.filterSetsOpen = { ...state.filterSetsOpen, [set]: state.filterSetsOpen[set] !== true };
+    } else {
+      state.filtersOpen = !state.filtersOpen;
+    }
     draw();
   },
   closeMore: () => showMore(false),

@@ -103,8 +103,10 @@ import {
 import {
   ACTIVITY_KINDS,
   ACTIVITY_OUTCOMES,
+  PI_OS_STATUS_FILTER,
   filtering,
   filtersHash,
+  filtersKey,
   filtersSet,
   matchesSearch,
   cleanSearch,
@@ -1034,17 +1036,28 @@ function pageHead({ title, lede, meta, back, tools, eyebrow, how }) {
 // suit the list, how many rows are shown of how many, and Clear. On a phone the filters fold under a
 // Filters button, with the count of those that are set; from 700 px wide they stand in a row. What the bar
 // holds is the page's (state.filters, kept in the address by app.js), and each change goes through ctx.actions.
+//
+// A page with a second list gives that list a bar of its own: `set` names its filters (core.js FILTER_SETS), which
+// the address keeps beside the page's, and everything here then reads and changes that set alone. The page's own
+// bar asks for its changes in the words it always did: `set` is handed on only where there is one.
+
+/** What an action that changes a page's filters is called with: the set's name last, where there is one. */
+const forSet = (set, ...args) => (set === '' ? args : [...args, set]);
 
 /**
  * The bar. `filters` are the page's (core.js readFilters), the search as typed among them as q; `controls` are
  * its filters, made with filterSelect; `shown` and `total` count rows, or `count` says it in words where the
- * list is read from the server a page at a time.
+ * list is read from the server a page at a time. `set` is the named set of a further list of the page.
  */
-export function filterBar(ctx, view, { label, placeholder, controls = [], shown = null, total = null, count = null }) {
-  const filters = ctx.state.filters?.[view] ?? {};
-  const set = filtersSet(filters);
+export function filterBar(
+  ctx,
+  view,
+  { label, placeholder, controls = [], shown = null, total = null, count = null, set = '' }
+) {
+  const filters = ctx.state.filters?.[filtersKey(view, set)] ?? {};
+  const chosen = filtersSet(filters);
   const narrowed = filtering({ ...filters, q: cleanSearch(filters.q ?? '') });
-  const open = ctx.state.filtersOpen === true;
+  const open = set === '' ? ctx.state.filtersOpen === true : ctx.state.filterSetsOpen?.[set] === true;
   let counted = count;
   if (counted === null && shown !== null && total !== null) {
     counted = narrowed ? `${shown} of ${total} shown` : `${total} shown`;
@@ -1052,7 +1065,7 @@ export function filterBar(ctx, view, { label, placeholder, controls = [], shown 
   return h(
     'section',
     {
-      key: 'filter-bar',
+      key: set === '' ? 'filter-bar' : `filter-bar-${set}`,
       class: `ui-filter-bar filter-bar ${open ? 'is-open' : ''} ${controls.length > 0 ? 'has-controls' : ''}`
         .replace(/\s+/g, ' ')
         .trim(),
@@ -1077,7 +1090,7 @@ export function filterBar(ctx, view, { label, placeholder, controls = [], shown 
           autocapitalize: 'off',
           spellcheck: 'false',
           enterkeyhint: 'search',
-          onInput: (event) => ctx.actions.setFilter(view, 'q', event.currentTarget.value),
+          onInput: (event) => ctx.actions.setFilter(...forSet(set, view, 'q', event.currentTarget.value)),
         })
       ),
       controls.length > 0
@@ -1087,11 +1100,11 @@ export function filterBar(ctx, view, { label, placeholder, controls = [], shown 
               type: 'button',
               class: 'ui-btn btn is-small ui-filter-toggle filter-toggle',
               'aria-expanded': open ? 'true' : 'false',
-              onClick: ctx.actions.toggleFilters,
+              onClick: set === '' ? ctx.actions.toggleFilters : () => ctx.actions.toggleFilters(set),
             },
             icon('filter', 'is-small'),
             'Filters',
-            set > 0 ? h('span', { class: 'chip-count', 'aria-label': `${set} set` }, String(set)) : null
+            chosen > 0 ? h('span', { class: 'chip-count', 'aria-label': `${chosen} set` }, String(chosen)) : null
           )
         : null
     ),
@@ -1106,7 +1119,7 @@ export function filterBar(ctx, view, { label, placeholder, controls = [], shown 
             {
               type: 'button',
               class: 'ui-btn btn is-small is-quiet filter-clear',
-              onClick: () => ctx.actions.clearFilters(view),
+              onClick: () => ctx.actions.clearFilters(...forSet(set, view)),
             },
             icon('x', 'is-small'),
             'Clear'
@@ -1117,8 +1130,8 @@ export function filterBar(ctx, view, { label, placeholder, controls = [], shown 
 }
 
 /** One filter of the bar: a labelled select of `options` ([value, words, title?]), with `all` for no filter. */
-export function filterSelect(ctx, view, { name, label, all, options }) {
-  const value = ctx.state.filters?.[view]?.[name] ?? '';
+export function filterSelect(ctx, view, { name, label, all, options, set = '' }) {
+  const value = ctx.state.filters?.[filtersKey(view, set)]?.[name] ?? '';
   return h(
     'label',
     { class: 'inline-field ui-filter-field filter-field', key: name },
@@ -1128,7 +1141,7 @@ export function filterSelect(ctx, view, { name, label, all, options }) {
       {
         class: 'input is-select',
         value,
-        onChange: (event) => ctx.actions.setFilter(view, name, event.currentTarget.value),
+        onChange: (event) => ctx.actions.setFilter(...forSet(set, view, name, event.currentTarget.value)),
       },
       h('option', { value: '', key: '', selected: value === '' }, all),
       options.map(([option, words, title = null]) =>
@@ -1139,8 +1152,8 @@ export function filterSelect(ctx, view, { name, label, all, options }) {
 }
 
 /** One filter of the bar that is a day: from or to, as <input type="date"> writes it. */
-export function filterDay(ctx, view, { name, label }) {
-  const value = ctx.state.filters?.[view]?.[name] ?? '';
+export function filterDay(ctx, view, { name, label, set = '' }) {
+  const value = ctx.state.filters?.[filtersKey(view, set)]?.[name] ?? '';
   return h(
     'label',
     { class: 'inline-field ui-filter-field filter-field', key: name },
@@ -1149,21 +1162,24 @@ export function filterDay(ctx, view, { name, label }) {
       class: 'input ui-filter-day filter-day',
       type: 'date',
       value,
-      onChange: (event) => ctx.actions.setFilter(view, name, event.currentTarget.value),
+      onChange: (event) => ctx.actions.setFilter(...forSet(set, view, name, event.currentTarget.value)),
     })
   );
 }
 
-/** The rows of a short list that the page's search and filters keep: `keep(row, filters)` and `words(row)`. */
-export function filtered(ctx, view, rows, { words, keep = () => true }) {
-  const filters = { ...readFilters(view), ...ctx.state.filters?.[view] };
+/**
+ * The rows of a short list that the page's search and filters keep: `keep(row, filters)` and `words(row)`. With
+ * `set`, those of that named set of the page keep them.
+ */
+export function filtered(ctx, view, rows, { words, keep = () => true, set = '' }) {
+  const filters = { ...readFilters(view, {}, set), ...ctx.state.filters?.[filtersKey(view, set)] };
   return rows.filter((row) => keep(row, filters) && matchesSearch(words(row), filters.q ?? ''));
 }
 
-/** A list that the search and filters left empty: say so, with Clear. */
-export function noneMatch(ctx, view, what) {
+/** A list that the search and filters left empty: say so, with Clear. `set` is the list's named set, if it has one. */
+export function noneMatch(ctx, view, what, set = '') {
   return card(
-    { key: 'none-match' },
+    { key: set === '' ? 'none-match' : `none-match-${set}` },
     empty({
       iconName: 'search',
       title: `No ${what} match.`,
@@ -1172,7 +1188,12 @@ export function noneMatch(ctx, view, what) {
     h(
       'p',
       { class: 'ui-button-row button-row ui-filter-none filter-none', key: 'clear' },
-      button('', () => ctx.actions.clearFilters(view), icon('x', 'is-small'), 'Clear the search and filters')
+      button(
+        '',
+        () => ctx.actions.clearFilters(...forSet(set, view)),
+        icon('x', 'is-small'),
+        'Clear the search and filters'
+      )
     )
   );
 }
@@ -6438,6 +6459,38 @@ export function piOsSection(ctx) {
               'version'
             )
           : null,
+      // The page's second list: its filters are a named set of the page's, beside the board firmware's in the
+      // address (core.js FILTER_SETS).
+      search: {
+        view: 'firmware',
+        set: PI_FILTERS,
+        label: 'Pi OS releases',
+        placeholder: 'Search by version, notes or who uploaded it',
+        words: (update) => [
+          update.version,
+          update.key,
+          update.notes,
+          update.uploadedBy?.email,
+          piOsPackageWords(update),
+          update.refusedReason,
+          update.failure,
+        ],
+        keep: (update, filters) =>
+          filters.status === '' || (PI_OS_STATUS_FILTER[filters.status] ?? []).includes(update.status),
+        controls: [
+          filterSelect(ctx, 'firmware', {
+            set: PI_FILTERS,
+            name: 'status',
+            label: 'Status',
+            all: 'Every state',
+            options: [
+              ['active', 'Active'],
+              ['building', 'Uploading or building'],
+              ['failed', 'Failed or refused'],
+            ],
+          }),
+        ],
+      },
       row: piOsUpdateRow,
     }),
     h('h2', { class: 'section-title', key: 'pi-os-deploy-title' }, 'Deployments'),
@@ -6468,6 +6521,8 @@ export function piOsSection(ctx) {
 // The Firmware page's two parts, by the id of each one's title.
 const BOARD_PART = 'board-firmware';
 const PI_PART = 'pi-os';
+// The named set of filters of the Raspberry Pi's part, where a page lists both kinds (core.js FILTER_SETS).
+const PI_FILTERS = 'pi';
 
 /** Brings one of the page's parts into view, and the keyboard to its title: the address is the page's own. */
 function jumpTo(id) {
@@ -6497,32 +6552,32 @@ function partTitle(id, title, lede) {
  *   releases  every release of the kind, newest first; null until the list has been read
  *   none      the empty state when none has been uploaded: { iconName, title, text }
  *   timeline  the timeline card of its versions (releaseTimeline), or null where there is no version to draw
- *   search    the bar over the rows, where the kind has one: the page whose filters it holds (`view`), what the
- *             rows are (`label`), the `placeholder`, its `controls`, and `words` and `keep` as filtered() takes them
+ *   search    the bar over the rows: the page whose address holds its filters (`view`) and, for the page's second
+ *             list, their named `set`; what the rows are (`label`), the `placeholder`, its `controls`, and `words`
+ *             and `keep` as filtered() takes them
  *   row       a release as a row (releaseFrame)
  */
-function versionsAndReleases(ctx, { id, resource, what, releases, none, timeline, search = null, row }) {
+function versionsAndReleases(ctx, { id, resource, what, releases, none, timeline, search, row }) {
   const title = h('h2', { class: 'section-title', key: `${id}-releases-title` }, 'Releases');
   if (releases === null) return [title, pending(resource, what)];
   if (releases.length === 0) return [title, card({ key: `${id}-none` }, empty(none))];
-  const shown = search ? filtered(ctx, search.view, releases, search) : releases;
+  const shown = filtered(ctx, search.view, releases, search);
   return h(
     'details',
     { class: 'firmware-history', key: `${id}-history`, open: true },
     h('summary', { class: 'section-title' }, `Versions and releases (${releases.length})`),
     timeline,
     title,
-    search
-      ? filterBar(ctx, search.view, {
-          label: search.label,
-          placeholder: search.placeholder,
-          controls: search.controls,
-          shown: shown.length,
-          total: releases.length,
-        })
-      : null,
-    search && shown.length === 0
-      ? noneMatch(ctx, search.view, search.label)
+    filterBar(ctx, search.view, {
+      set: search.set,
+      label: search.label,
+      placeholder: search.placeholder,
+      controls: search.controls,
+      shown: shown.length,
+      total: releases.length,
+    }),
+    shown.length === 0
+      ? noneMatch(ctx, search.view, search.label, search.set)
       : card(
           { key: `${id}-releases`, className: 'is-flush' },
           h(
