@@ -2745,7 +2745,6 @@ static void test_after_the_restart_the_status_is_advertised_for_two_minutes(void
 	fake.cloud_up = true;
 	bt_ota_on_tick();
 	CHECK(fake.enables == 1);
-	fake.cloud_up = false;
 	fake.uptime_ms = 100000;
 	CHECK(atomic_get(&gate) == GATE_STATUS);
 	CHECK(strstr(fake.console, "status advertised for 120 s") != NULL);
@@ -2755,7 +2754,10 @@ static void test_after_the_restart_the_status_is_advertised_for_two_minutes(void
 	bt_ota_on_tick();
 	CHECK(fake.advertising);
 	CHECK(memcmp(fake.adv_uuid, status_uuid, 16) == 0);
+	CHECK(!pairing_reported);
+	CHECK(strstr(fake.last_shadow, "btpair") == NULL);
 	CHECK(strstr(fake.console, "advertising as Cranium-ABAB") != NULL);
+	fake.cloud_up = false;
 
 	/* A phone connects and reads, with no pairing asked for. */
 	phone_connects();

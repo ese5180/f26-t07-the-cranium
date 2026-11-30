@@ -1294,6 +1294,7 @@ static void close_status_window(void)
 	if (atomic_get(&status_link) != 0) {
 		bt_conn_foreach(BT_CONN_TYPE_LE, disconnect_one, NULL);
 	}
+	unreport_pairing();
 	console_event("BT", "status no longer advertised");
 }
 
@@ -1392,7 +1393,7 @@ static void advertise(void)
 	if (err != 0 && err != -EALREADY && err != -ENOMEM) {
 		LOG_WRN("Advertising did not start: %d", err);
 	}
-	if (err == 0 || err == -EALREADY) {
+	if (!status_only && (err == 0 || err == -EALREADY)) {
 		report_pairing_window();
 	}
 }
@@ -1746,6 +1747,9 @@ void bt_ota_on_tick(void)
 
 	if (report_waiting && have_record && cloud_is_connected()) {
 		bt_ota_on_cloud_up();
+	}
+	if (window.phase == BT_OTA_CLOSED && pairing_reported && cloud_is_connected()) {
+		unreport_pairing();
 	}
 
 #if defined(CONFIG_APP_BT_STATIC_PASSKEY)
