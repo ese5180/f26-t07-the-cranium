@@ -4,9 +4,9 @@ The website customers sign in to, on the name the team bought for it, with an **
 opens the firmware console. Customers see their own boards and nothing else; admins hand out the accounts and the boards
 from the console's **Customers** page. It is part of the console's stack (`cloud/`), from console 2.0.0.
 
-**It is live at https://craniumiot.com**, first deployed with console 2.1.0 (bcc5a19): the customer sign-in, and a staff
-sign-in that opens the console at https://craniumiot.com/admin. From console 2.4.5
-the two are one form ([Signing in](#signing-in)). https://www.craniumiot.com sends the
+**It is live at https://craniumiot.com**, first deployed with console 2.1.0 (bcc5a19). Since console 2.4.5, customers
+and staff use one sign-in form ([Signing in](#signing-in)); staff see only boards assigned to their own identity and can
+open the console at https://craniumiot.com/admin. https://www.craniumiot.com sends the
 browser to the bare name. The team's console also stays on its own name, https://console.craniumiot.com. The public home
 page that used to be on craniumiot.com is no longer deployed (`HomeDomainName` is empty), and the customer site uses
 the certificate it had, which covers both names. DNS is at Cloudflare, with "DNS only" CNAMEs.
@@ -18,14 +18,15 @@ Below, `example.com` stands for the customer site's name, so that the steps fit 
 | Address | Who | What |
 | --- | --- | --- |
 | `https://example.com/` | anybody | The site's own front page: what Cranium is, what an account shows, how updates work, what is coming, where the project stands. Plain HTML, readable without JavaScript |
-| `#/sign-in` | everybody | One form: e-mail and password; then the code of an authenticator app, in six boxes, when the account asks for one (a team account always); a new password at a customer's first sign-in. A staff account opens `/admin` |
+| `#/sign-in` | everybody | One form: e-mail and password; then the code of an authenticator app, in six boxes, when the account asks for one (a team account always); a new password at a customer's first sign-in. A staff account stays on the site |
 | `#/forgot` | everybody | A password reset with a code e-mailed by Cognito |
 | `#/overview` | a customer | The boards first, then the latest real session from the board or the customer's journal; an empty state until one exists |
-| `#/overview` | a staff account | A link to the console; customer board data is not shown |
+| `#/overview`, `#/devices`, `#/devices/<id>` | a staff account | Boards assigned to that staff identity; no other customer's data |
 | `#/devices`, `#/devices/<id>` | a customer | The boards as a table, each with a health dot; one board's health this week (a sentence and its restarts by day), state, firmware, last report, update, Wi-Fi signal, uptime and the last 30 days of what it did |
 | `#/mixes/<tab>` | signed in | History (sessions and transitions), Track library, Your listening and Saved moments. Real customer data is the default; demo data is opt-in |
 | `#/sessions/<id>` | signed in | One session: its shape on the two decks, every track, its transitions, Export set, and Remove for one of the journal |
 | `#/account` | a customer | Their address, a password change, two-step sign-in on or off, sign out |
+| `#/account` | a staff account | Staff identity, role and sign out; password and authenticator are managed through the console sign-in |
 | `#/help` | anybody | Questions and answers about the board, its updates and the account |
 | `#/about` | anybody | What Cranium is, the problem it solves and who it is for, and the team ([About](#about), below) |
 | `https://example.com/admin` | the team | The firmware console |
@@ -162,9 +163,9 @@ wrong do they go to the customer pool, the same way. So:
 - **After the password, the account's own steps**: a staff account's code, always; a customer's code if they turned
   two-step sign-in on, and their new password at the first sign-in. A staff account that needs a step only the
   console's sign-in does is sent there.
-- **Where it lands**: a staff account goes to the console at `/admin`, with the session under the console's
-  own keys, as the admin sign-in of before did; a customer to the page they asked for, or the Overview. An admin whose
-  session is already in the tab opens `/admin` directly, as before.
+- **Where it lands**: a staff account stays on the customer site and sees boards assigned to that staff identity; a
+  customer sees boards assigned to their customer identity. Staff get an **Admin** tab that opens `/admin`. A staff
+  user does not need a second customer-pool account.
 
 **Forgot your password?** is one form too. It asks both pools for a code, one request each: the staff pool hides
 addresses it does not have and answers as if a code went out, so its yes proves nothing and the customer pool is always
@@ -175,31 +176,34 @@ customer's.
 
 The console's own sign-in page, on its own name, stays staff-only: only staff accounts exist there.
 
-A customer's token never opens the console's API, and a staff token never opens the customer API:
+A customer's token never opens the console's API, and customer and staff tokens each have a separate customer-data
+route:
 
 - **At the gateway.** The console's authorizer keeps the staff pool as issuer and the staff clients as audience.
-  `GET /api/c/{proxy+}` has an authorizer of its own, issuer the customer pool, audience the customer site's client and
-  the phone apps' client of the customer pool, and
-  asks for the scope every access token of the user pool API carries (`aws.cognito.signin.user.admin`), so an ID token is
-  refused. There is no `POST /api/c/`: a POST there meets the console's authorizer, which refuses a customer's token.
+  `GET /api/c/{proxy+}` accepts the customer pool's site and phone clients. `GET /api/c/staff/{proxy+}` uses the staff
+  authorizer and staff clients. Both require the user-pool API scope (`aws.cognito.signin.user.admin`), so an ID token is
+  refused. Customer and staff tokens cannot cross these routes. Customer writes stay under the customer authorizer;
+  staff board claiming uses the staff-authorized console API.
 - **In the functions.** The console's API checks `client_id` against the staff clients, as before. The customer API
-  checks `token_use`, `client_id` and `iss` again, and asks Cognito whether the account is on (kept for a minute).
+  checks `token_use`, `client_id` and `iss` again; staff reads are restricted to GET routes and use the token's staff
+  `sub` as their owner identity. Customer requests also check that the customer account is enabled and confirmed.
 - **By role.** The customer API is a function of its own (`CustomerApiFn`). Its role may read customer ownership and
   claim items, conditionally write customer labels/preferences/claim attempt counters, atomically consume claims and
   create/release an `OWN` item, query the events table, read board shadows and look up a customer. Its writes are
   restricted to `OWN`, `CUS` and `CLM` keys; it has no firmware, deployment, staff-pool or console-audit permissions.
 
-## Admin destination
+## Staff destination
 
-Admins are the staff pool's people. All four of the team are release managers, the console's top role (a viewer who
-signs in would have read-only access, as on the console). On the customer site a staff account signs in on the one form,
-with its e-mail, password and code. The page shows a staff-only **Admin** destination that opens the console at `/admin`
-of the same name, signed in already. The console's account box links back to the **Customer site**.
+Staff accounts sign in on the same customer-site form with their e-mail, password and code. They stay on the customer
+site and see only boards assigned to their staff-pool `sub`; the staff-only **Admin** tab opens the console at `/admin`
+with the existing session. A viewer can read their own assigned boards, while the release-manager role is required to
+claim an unassigned board. No second customer-pool account is required. The console's account box links back to the
+**Customer site**.
 
 **Why the console is served under the customer site's name, not only on its own host:**
 
 - **One sign-in, no token in an address.** A browser keeps `sessionStorage` per origin and per tab. On one origin the
-  admin's session is in the tab when the console opens at `/admin`, under the console's own keys; on another host the
+  staff member's session is in the tab when the console opens at `/admin`, under the console's own keys; on another host the
   console could only get it by a second sign-in, or by putting a token in an address, which this design never does.
 - **CSP stays as strict.** Each page keeps its own policy: the customer site may talk to its own origin and to Cognito's
   user pool API (`https://cognito-idp.<Region>.amazonaws.com`, one origin for both pools because they are in the same
@@ -244,6 +248,15 @@ proximity or cryptographically attest the board. This flow makes no firmware cha
 Bluetooth pairing passkey. A factory reset does not erase cloud ownership or a pending claim: the customer must
 unclaim while signed in, or a release manager must take back/reissue the board in the console. A pending code expires
 after 24 hours. Direct admin assignment remains a privileged override and is audited separately.
+
+**A staff member's own board.** The staff site and iPhone app use the same staff-pool sign-in for the customer board
+experience. A release manager can self-claim an unassigned registered board by scanning its printed label only while
+Button 1 has opened a fresh Bluetooth pairing window. The console API verifies registration and the window, then
+conditionally assigns the board's `OWN` item to that release manager's staff `sub` and writes an audit entry. A viewer
+cannot claim. A board already owned by a customer or another staff identity returns the same not-found response; this
+flow cannot take it over. Staff reads go through `/api/c/staff/{proxy+}`, which accepts only staff tokens and resolves
+every board through the current owner mapping for that token's `sub`. Unclaim and factory reset behavior remain the
+same: reset does not clear cloud ownership, and the owner must release it or a release manager must take it back.
 
 ### Claim flow verification plan
 
@@ -406,6 +419,7 @@ A board's activity, sessions, tracks, now playing and health are read from the t
 | Route | Who | On record |
 | --- | --- | --- |
 | `GET /api/c/me`, `/api/c/boards`, `/api/c/boards/{id}`, `/api/c/pairing/{socId}`, `/api/c/activity`, `/api/c/preferences` | a customer, their own only; pairing resolves only an owned hardware id and returns its fresh Bluetooth name, never its passkey | no |
+| `GET /api/c/staff/me`, `/api/c/staff/boards`, `/api/c/staff/boards/{id}`, `/api/c/staff/pairing/{socId}`, `/api/c/staff/activity`, `/api/c/staff/sessions` | staff pool only; every board is scoped to the caller's staff `sub` | no |
 | `GET /api/c/sessions` | a customer, their own boards only | no |
 | `POST /api/c/boards/{id}/label` `{ label }` | a customer, their own boards only | `customer_action.rename` (partition `CUS`) |
 | `POST /api/c/claims` `{ code }` | a customer, the customer bound to the pending code | `customer_action.claim` (partition `CUS`) |
@@ -416,6 +430,7 @@ A board's activity, sessions, tracks, now playing and health are read from the t
 | `POST /api/customers/{id}/resend` | release managers | `customer.resend` |
 | `POST /api/customers/{id}/boards` `{ thing, label? }` | release managers | `customer.assign` |
 | `POST /api/customers/{id}/boards/{thing}/claim` `{ label? }` | release managers | `customer.claim_issue` |
+| `POST /api/customers/self/boards/claim` `{ boardId }` | release managers; unassigned registered board with a fresh physical pairing window | `customer.assign_self` |
 | `POST /api/customers/{id}/boards/{thing}/remove` | release managers | `customer.unassign` |
 | `POST /api/customers/{id}/disable`, `.../enable` | release managers | `customer.disable`, `customer.enable` |
 
@@ -508,7 +523,7 @@ nothing new.
 
 ## Inviting a customer
 
-On the console (or in admin mode): **Customers**, **Invite a customer**, the address and, if you like, a name. Cognito
+On the console: **Customers**, **Invite a customer**, the address and, if you like, a name. Cognito
 e-mails the invitation with a temporary password that works for 7 days and names the site. **Send the invitation again**
 while it is unused. **Give a board** picks one of the boards nobody has, with an optional name the customer sees.
 **Take back** and **Switch off** ask once more before they act. A customer switched off cannot sign in, and stops
@@ -532,7 +547,8 @@ by a thing name. The 30-second refresh stays, for when the WebSocket is down.
 - **The masthead.** The console's Customers item means the account box takes a second row at 1440 px wide; below
   1280 px it did already.
 - **The phone apps** (from 0.6.0) have the customer side: a customer signs in on the app and sees the same pages in the
-  same words, and an admin opens admin mode there ([docs/mobile-apps.md](mobile-apps.md#customers)). They do not have
+  same words. A staff member uses their existing team sign-in to see boards assigned to their staff identity and opens
+  the console from the Admin tab ([docs/mobile-apps.md](mobile-apps.md#customers)). They do not have
   the Customers page: inviting customers and giving them boards stays on the website. Their activity log reads the
   new entries in the website's words (Android `Audit.kt`, iOS `Words.swift`, held to it by `WebsiteListsTest`,
   `AuditParityTest` and `ParityTests`), and their customer screens read the site's own (`CustomerWordsTest`,
@@ -551,7 +567,7 @@ by a thing name. The 30-second refresh stays, for when the WebSocket is down.
 node cloud/dev/preview.mjs --customer --scenario customers
 ```
 
-The real customer site and admin mode, the real customer API and console API, with stand-ins for both pools (SRP, the
+The real customer site and staff board view, the real customer API and console API, with stand-ins for both pools (SRP, the
 code, a first sign-in's new password, a password reset) and the customer pool's authorizer. The scenario has Ada with two
 boards, Ben with one, Cleo with an unused invitation, and a board nobody has; the preview prints the made-up passwords.
 `cloud/dev/customer.test.mjs`, `cloud/web/test/customer.test.mjs` and `cloud/api/test/customers.test.mjs` are its tests.

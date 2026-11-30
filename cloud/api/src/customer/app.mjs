@@ -128,8 +128,12 @@ function claimsOf(event) {
 }
 
 /** The clients whose access tokens this API takes: the customer site's, and the phone apps'. */
-function clientsOf(config) {
+function customerClientsOf(config) {
   return [config.customerClientId, config.customerMobileClientId].filter((id) => typeof id === 'string' && id !== '');
+}
+
+function staffClientsOf(config) {
+  return [config.staffClientId, config.staffMobileClientId].filter((id) => typeof id === 'string' && id !== '');
 }
 
 /**
@@ -139,16 +143,28 @@ function clientsOf(config) {
 export function authenticateCustomer(event, config) {
   const claims = claimsOf(event);
   if (claims === null) throw unauthorized();
-  if (
-    claims.token_use !== 'access' ||
-    typeof claims.client_id !== 'string' ||
-    !clientsOf(config).includes(claims.client_id)
-  ) {
+  const path = event?.rawPath ?? event?.requestContext?.http?.path;
+  const staffRoute = typeof path === 'string' && path.startsWith('/api/c/staff/');
+  const clients = staffRoute ? staffClientsOf(config) : customerClientsOf(config);
+  const issuer = staffRoute ? config.staffIssuer : config.issuer;
+  if (claims.token_use !== 'access' || typeof claims.client_id !== 'string' || !clients.includes(claims.client_id)) {
     throw unauthorized();
   }
   // The gateway checked the issuer; a token of another pool must not get this far even if it did not.
-  if (claims.iss !== undefined && claims.iss !== config.issuer) throw unauthorized();
+  if (claims.iss !== undefined && claims.iss !== issuer) throw unauthorized();
   if (typeof claims.sub !== 'string' || !SUB.test(claims.sub)) throw unauthorized();
+  if (staffRoute) {
+    const rawGroups = claims['cognito:groups'];
+    const groups = Array.isArray(rawGroups)
+      ? rawGroups
+      : typeof rawGroups === 'string' && /^\[[a-z,-]+(?: [a-z,-]+)*\]$/.test(rawGroups)
+        ? rawGroups.slice(1, -1).split(' ')
+        : [];
+    if (!groups.some((group) => group === 'release-managers' || group === 'viewers')) {
+      throw unauthorized();
+    }
+    return { sub: claims.sub, client: 'staff', staff: true, email: '', name: '' };
+  }
   return { sub: claims.sub, client: claims.client_id === config.customerClientId ? 'site' : 'phone' };
 }
 
@@ -160,7 +176,20 @@ function pathSegments(event) {
 
 function routeOf(method, segments) {
   if (segments === null || segments[0] !== 'api' || segments[1] !== 'c') return null;
-  const rest = segments.slice(2);
+  const staff = segments[2] === 'staff';
+  const rest = segments.slice(staff ? 3 : 2);
+  const tagged = (route) => (staff ? { ...route, staff: true } : route);
+  if (staff) {
+    if (method !== 'GET') return null;
+    if (rest.length === 1 && rest[0] === 'me') return tagged({ name: 'me' });
+    if (rest.length === 1 && rest[0] === 'boards') return tagged({ name: 'boards' });
+    if (rest.length === 1 && rest[0] === 'activity') return tagged({ name: 'activity' });
+    if (rest.length === 1 && rest[0] === 'sessions') return tagged({ name: 'sessions' });
+    if (rest.length === 2 && rest[0] === 'pairing' && rest[1] !== '')
+      return tagged({ name: 'pairing.verify', id: rest[1] });
+    if (rest.length === 2 && rest[0] === 'boards' && rest[1] !== '') return tagged({ name: 'board', id: rest[1] });
+    return null;
+  }
   if (method === 'POST') {
     if (rest.length === 3 && rest[0] === 'boards' && rest[1] !== '' && rest[2] === 'label') {
       return { name: 'rename', id: rest[1], write: true };
@@ -627,12 +656,16 @@ export function createCustomerApp({
     const route = routeOf(method, pathSegments(event));
     let sub = null;
     let client;
+    let staff = false;
     let response;
     try {
       const body = await withinBudget(async () => {
-        ({ sub, client } = authenticateCustomer(event, config));
+        ({ sub, client, staff } = authenticateCustomer(event, config));
+        if (Boolean(route?.staff) !== Boolean(staff)) throw unauthorized();
         // A write asks Cognito again, whatever it said a moment ago.
-        const customer = await liveCustomer(sub, requestId, { fresh: route?.write === true });
+        const customer = staff
+          ? { email: '', name: '' }
+          : await liveCustomer(sub, requestId, { fresh: route?.write === true });
         if (route === null) throw notFound('not_found', 'There is nothing at this address.');
         if (route.write === true) return write(route, sub, event, requestId);
         return run(route, customer, sub);

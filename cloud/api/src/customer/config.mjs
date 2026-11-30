@@ -20,8 +20,11 @@ const PATTERNS = Object.freeze({
   EVENTS_TABLE: /^[A-Za-z0-9_.-]{3,255}$/,
   AUDIT_TABLE: /^[A-Za-z0-9_.-]{3,255}$/,
   CUSTOMER_POOL_ID: /^[a-z]{2}(?:-[a-z]+)+-\d{1,2}_[0-9A-Za-z]{1,64}$/,
+  USER_POOL_ID: /^[a-z]{2}(?:-[a-z]+)+-\d{1,2}_[0-9A-Za-z]{1,64}$/,
   CUSTOMER_CLIENT_ID: /^[\w+]{1,128}$/,
   CUSTOMER_MOBILE_CLIENT_ID: /^[\w+]{1,128}$/,
+  USER_POOL_CLIENT_ID: /^[\w+]{1,128}$/,
+  MOBILE_CLIENT_ID: /^[\w+]{1,128}$/,
   // https://<host>/, as the stack writes it, or nothing.
   CUSTOMER_SITE_URL: /^(?:|https:\/\/[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?\/)$/,
 });
@@ -41,6 +44,7 @@ export function issuerOf(poolId) {
 
 export function loadCustomerApiConfig(env = process.env) {
   const customerPoolId = read(env, 'CUSTOMER_POOL_ID');
+  const staffPoolId = read(env, 'USER_POOL_ID');
   return Object.freeze({
     region: read(env, 'AWS_REGION'),
     stateTable: read(env, 'STATE_TABLE'),
@@ -51,6 +55,10 @@ export function loadCustomerApiConfig(env = process.env) {
     customerClientId: read(env, 'CUSTOMER_CLIENT_ID'),
     customerMobileClientId: read(env, 'CUSTOMER_MOBILE_CLIENT_ID'),
     issuer: issuerOf(customerPoolId),
+    staffPoolId,
+    staffClientId: read(env, 'USER_POOL_CLIENT_ID'),
+    staffMobileClientId: read(env, 'MOBILE_CLIENT_ID'),
+    staffIssuer: issuerOf(staffPoolId),
   });
 }
 

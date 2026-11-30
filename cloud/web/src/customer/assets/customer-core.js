@@ -53,7 +53,17 @@ export function readSiteConfig(json) {
   if (typeof home !== 'string' || !HOME.test(home) || adminPath !== '/admin') return null;
   // The live API's WebSocket (live.js, docs/live.md). Without it, or with something else, the site polls.
   const liveUrl = typeof value.liveUrl === 'string' && LIVE_URL.test(value.liveUrl) ? value.liveUrl : null;
-  return { customer, admin, idpOrigin, home, adminPath, ...(liveUrl ? { liveUrl } : {}) };
+  const consoleApi =
+    typeof value.consoleApi === 'string' && ORIGIN.test(value.consoleApi) ? value.consoleApi.replace(/\/+$/, '') : null;
+  return {
+    customer,
+    admin,
+    idpOrigin,
+    home,
+    adminPath,
+    ...(consoleApi ? { consoleApi } : {}),
+    ...(liveUrl ? { liveUrl } : {}),
+  };
 }
 
 /**
@@ -286,23 +296,35 @@ const list = (value, read) => (Array.isArray(value) ? value.map(read).filter((it
 /**
  * @param {object} options
  * @param {object} options.auth            the customer's createAuth
+ * @param {object} [options.staffAuth]     the staff createAuth, for its own separately authorized route
+ * @param {() => boolean} [options.useStaff] whether this request is for the signed-in staff member
  * @param {Function} options.fetch
  * @param {Function} options.onUnauthorized called when the API turns the session away
  * @param {string} [options.base]          where the customer API is: the page's own origin on the website,
  *                                         the customer API's address in the app (bridge.js)
  */
-export function createCustomerApi({ auth, fetch, onUnauthorized, base = '' }) {
+export function createCustomerApi({
+  auth,
+  staffAuth = null,
+  useStaff = () => false,
+  fetch,
+  onUnauthorized,
+  base = '',
+}) {
   async function get(path, body = null) {
-    const token = auth.accessToken();
+    const staff = useStaff() === true;
+    const currentAuth = staff ? staffAuth : auth;
+    const token = currentAuth?.accessToken() ?? null;
     if (token === null) {
-      onUnauthorized();
+      onUnauthorized(staff);
       throw new ApiError(401, 'unauthorized', 'Your session has ended. Sign in again.');
     }
     let response;
     try {
       const headers = { authorization: `Bearer ${token}`, accept: 'application/json' };
       if (body !== null) headers['content-type'] = 'application/json';
-      response = await fetch(`${base}${path}`, {
+      const apiPath = staff ? path.replace('/api/c/', '/api/c/staff/') : path;
+      response = await fetch(`${base}${apiPath}`, {
         method: body === null ? 'GET' : 'POST',
         headers,
         ...(body === null ? {} : { body: JSON.stringify(body) }),
@@ -314,8 +336,8 @@ export function createCustomerApi({ auth, fetch, onUnauthorized, base = '' }) {
       throw new ApiError(0, 'network', 'Cranium could not be reached. Check the connection.');
     }
     if (response.status === 401) {
-      auth.tokenRefused();
-      onUnauthorized();
+      currentAuth.tokenRefused();
+      onUnauthorized(staff);
       throw new ApiError(401, 'unauthorized', 'Your session has ended. Sign in again.');
     }
     let payload = null;

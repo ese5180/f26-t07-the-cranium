@@ -722,6 +722,13 @@ export function createApp({
     ),
     // Customers of the customer site. The customer API itself is another function (customer/app.mjs).
     route('GET', '/api/customers', customers.list, null, releaseManagerRead),
+    route(
+      'POST',
+      '/api/customers/self/boards/claim',
+      customers.assignSelf,
+      customerChange('customer.assign_self'),
+      customerAdmin
+    ),
     route('POST', '/api/customers', customers.create, customerChange('customer.create'), customerAdmin),
     route('POST', '/api/customers/{id}/resend', customers.resend, customerChange('customer.resend'), customerAdmin),
     route('POST', '/api/customers/{id}/boards', customers.assign, customerChange('customer.assign'), customerAdmin),

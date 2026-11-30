@@ -266,7 +266,11 @@ function boardsBadge(ctx) {
 }
 
 function who(ctx) {
-  const person = ctx.state.customer ? ctx.state.me.value : ctx.state.staff.value;
+  const person = ctx.state.staffCustomer
+    ? ctx.state.staff.value
+    : ctx.state.customer
+      ? ctx.state.me.value
+      : ctx.state.staff.value;
   const email = person?.email ?? '';
   return h(
     'div',
@@ -276,7 +280,11 @@ function who(ctx) {
       'span',
       { class: 'cs-who-text' },
       h('span', { class: 'cs-who-email', title: email || null }, email || 'Signed in'),
-      h('span', { class: 'cs-who-role' }, ctx.state.customer ? 'Your studio' : roleOf(ctx))
+      h(
+        'span',
+        { class: 'cs-who-role' },
+        ctx.state.staffCustomer ? roleOf(ctx) : ctx.state.customer ? 'Your studio' : roleOf(ctx)
+      )
     ),
     button('is-small is-quiet cs-sign-out', ctx.actions.signOut, icon('sign-out'), h('span', null, 'Sign out'))
   );
@@ -1608,12 +1616,16 @@ function authenticatorCard(ctx) {
 }
 
 export function accountView(ctx) {
-  if (!ctx.state.customer) {
+  if (!ctx.state.customer || ctx.state.staffCustomer) {
     const me = ctx.state.staff.value;
     return h(
       'div',
-      { class: 'cs-page', key: 'admin-account' },
-      head({ eyebrow: 'Admin', title: 'Your account', lede: 'Your team account.' }),
+      { class: 'cs-page', key: ctx.state.staffCustomer ? 'staff-customer-account' : 'admin-account' },
+      head({
+        eyebrow: ctx.state.staffCustomer ? 'Your studio' : 'Admin',
+        title: 'Your account',
+        lede: 'Your sign-in and account.',
+      }),
       card(
         { title: 'Signed in as' },
         facts([
@@ -1627,10 +1639,14 @@ export function accountView(ctx) {
           h(
             'span',
             null,
-            "An admin's password and codes are kept by the console's own sign-in. To change them, ask the person who invited you."
+            ctx.state.staffCustomer
+              ? 'This sign-in also opens your customer board view. Only boards assigned to this account appear here.'
+              : "Your password and codes are kept by the console's own sign-in. To change them, ask the person who invited you."
           )
         ),
-        h('a', { class: 'btn is-primary', href: ctx.site.adminPath }, icon('key'), 'Open console')
+        ctx.state.staffCustomer
+          ? button('is-primary', ctx.actions.signOut, 'Sign out')
+          : h('a', { class: 'btn is-primary', href: ctx.site.adminPath }, icon('key'), 'Open console')
       )
     );
   }

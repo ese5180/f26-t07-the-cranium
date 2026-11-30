@@ -493,6 +493,14 @@ test('the settings in the page are read with care, and each sign-in gets its own
   ]) {
     assert.equal(site.readSiteConfig(JSON.stringify(broken)), null);
   }
+  assert.equal(
+    site.readSiteConfig(JSON.stringify({ ...SITE_CONFIG, consoleApi: 'https://api.example' })).consoleApi,
+    'https://api.example'
+  );
+  assert.equal(
+    site.readSiteConfig(JSON.stringify({ ...SITE_CONFIG, consoleApi: 'javascript:alert(1)' })).consoleApi,
+    undefined
+  );
   assert.equal(site.readSiteConfig('not json'), null);
   assert.deepEqual(site.authConfig(config, 'customer'), {
     clientId: 'customerclient',
@@ -791,6 +799,33 @@ test("the customer API's client sends the customer's token, and a refusal ends t
   assert.equal(token, null);
   await assert.rejects(api.board('cranium-0123456789abcdef'), (error) => error.status === 404);
   assert.equal(sent.length, 2, 'a board that is not an id is never asked for');
+});
+
+test('a staff session uses only its own separately authorized customer route', async () => {
+  const sent = [];
+  let staff = true;
+  let refused = 0;
+  const staffAuth = {
+    accessToken: () => 'STAFF-TOKEN',
+    tokenRefused() {
+      refused += 1;
+    },
+  };
+  const api = site.createCustomerApi({
+    auth: { accessToken: () => null, tokenRefused() {} },
+    staffAuth,
+    useStaff: () => staff,
+    onUnauthorized() {},
+    async fetch(path, init) {
+      sent.push([path, init.headers.authorization]);
+      return Response.json({ boards: [BOARD] });
+    },
+  });
+  assert.deepEqual(await api.boards(), [BOARD]);
+  assert.deepEqual(sent, [['/api/c/staff/boards', 'Bearer STAFF-TOKEN']]);
+  staff = false;
+  await assert.rejects(api.boards(), (error) => error.status === 401);
+  assert.equal(refused, 0, 'a missing customer token does not revoke or refuse the staff session');
 });
 
 test('the customer API redeems a claim code and releases only a well-formed assignment id', async () => {
@@ -1261,6 +1296,20 @@ async function openSite(
       return body.ClientId === 'staffclient' ? staff.fetch(IDP, url, init) : customers.fetch(IDP, url, init);
     }
     const token = String(init.headers?.authorization ?? '').replace('Bearer ', '');
+    if (url.startsWith('/api/c/staff/')) {
+      if (token !== 'STAFF-TOKEN') return Response.json({ message: 'Unauthorized' }, { status: 401 });
+      const path = url.slice('/api/c/staff'.length);
+      if (path === '/me') return Response.json({ email: '', name: '', boards: 1 });
+      if (path === '/boards') return Response.json({ boards: [board] });
+      if (path === '/activity') return Response.json({ activity: [] });
+      if (path === '/sessions') return Response.json({ sessions: [], nowPlaying: [] });
+      if (path === `/pairing/${BOARD.id.slice('cranium-'.length)}`)
+        return Response.json({ board, bluetoothName: 'Cranium-3F9C' });
+      return Response.json(
+        { error: { code: 'not_your_board', message: 'There is no board of yours at this address.' } },
+        { status: 404 }
+      );
+    }
     if (url.startsWith('/api/c/')) {
       if (customers.session(token) === null) return Response.json({ message: 'Unauthorized' }, { status: 401 });
       if (url === `/api/c/boards/${BOARD.id}/label` && init.method === 'POST') {
@@ -1693,7 +1742,7 @@ test('an invited customer chooses a password on the page, and signs in with it',
   assert.equal(tab.accounts.get('5d0e1f2a-3b4c-4d5e-8f60-718293a4b5c6').status, 'CONFIRMED');
 });
 
-test('an admin signs in on the one form with password and code, lands in admin mode at /admin, and has the site too', async (t) => {
+test('a staff sign-in opens the staff member customer view without another login', async (t) => {
   const tab = await openSite(t);
   tab.go('#/sign-in');
   await until(() => tab.document.getElementById('signin-email') !== null, 'the sign-in');
@@ -1707,9 +1756,10 @@ test('an admin signs in on the one form with password and code, lands in admin m
   const first = tab.document.getElementById('code-digit-1');
   first.value = STAFF.code;
   first.dispatchEvent({ type: 'input', target: first, data: STAFF.code });
-  await until(() => tab.navigations.includes('/admin'), 'admin mode');
-  assert.deepEqual(tab.navigations, ['/admin']);
-  // The session is under the console's own keys: the console at /admin reads it from this tab.
+  await until(() => tab.requests.includes('GET /api/c/staff/boards'), 'the staff-owned customer boards');
+  await until(() => /release manager/.test(tab.text()), 'the staff identity');
+  assert.deepEqual(tab.navigations, [], 'the customer site stays open');
+  // The staff session stays under the console's keys; no second customer-pool identity is created.
   assert.equal(JSON.parse(tab.stored.get('cranium.session')).accessToken, 'STAFF-TOKEN');
   assert.equal(tab.stored.has('customer:cranium.session'), false);
   assert.equal(
@@ -1717,33 +1767,23 @@ test('an admin signs in on the one form with password and code, lands in admin m
     4,
     "the team pool's three steps and the revocation: the customer pool is never asked"
   );
-  // The customer site stays open to staff and offers an Admin destination without exposing customer board data.
-  tab.go('#/overview');
-  await until(() => /Use Admin to manage the Cranium fleet\./.test(tab.text()), 'the staff overview');
-  const ways = all(tab.app, 'a').filter((link) => link.getAttribute('href') === '/admin');
-  assert.ok(ways.length >= 2, 'the Admin destination is available');
-  assert.ok(ways.every((link) => /^Admin$|Open console/.test(textOf(link))));
-  assert.equal(all(tab.app, 'a.cs-tab').length, 5, 'admins get a fifth Admin tab');
+  assert.ok(tab.requests.includes('GET /api/c/staff/me'));
+  assert.equal(
+    tab.requests.some((line) => line.includes('/api/c/boards')),
+    false,
+    'staff tokens do not call customer routes'
+  );
+  assert.equal(
+    tab.requests.some((line) => line.includes('/api/c/staff/boards')),
+    true
+  );
+  assert.equal(all(tab.app, 'a.cs-tab').length, 5, 'staff get a fifth Admin tab');
   assert.equal(textOf(all(tab.app, 'a.cs-tab').at(-1)), 'Admin');
-  await until(() => /release manager/.test(tab.text()), 'who the admin is');
   // No token in any address.
   for (const link of all(tab.app, 'a')) assert.doesNotMatch(link.getAttribute('href') ?? '', /TOKEN|token=/);
-  // Every link of the side panel (and of the tab bar of a small screen) opens its own page for an admin, who has no
-  // boards of their own: not the overview, which Devices and Account once fell back to.
-  const titles = new Map([
-    ['overview', 'Welcome back.'],
-    ['devices', 'Boards, for admins'],
-    ...MIX_TITLES,
-    ['account', 'Your account'],
-    ['help', 'How can we help?'],
-    ['about', 'Your DJ controller, without the laptop.'],
-  ]);
-  await openEverySection(tab, titles);
-  // A board's own page is a customer's: an admin gets the list's page.
-  tab.go(`#/devices/${BOARD.id}`);
-  await until(() => tab.location.hash === '#/devices', 'the devices page');
-  assert.match(tab.text(), /Boards, for admins/);
-  assert.ok(all(tab.app, 'a').some((link) => link.getAttribute('href') === '/admin' && /Admin/.test(textOf(link))));
+  tab.go('#/account');
+  await until(() => /Only boards assigned to this account appear here/.test(tab.text()), 'the staff account page');
+  assert.match(tab.text(), /Your sign-in and account/);
 });
 
 // The mixes' four pages, in the side panel; the tab bar of a small screen has the first three.
@@ -1847,7 +1887,7 @@ test("in the phone app the site opens on its sign-in, and the customer's refresh
   assert.match(tab.text(), /Unlock with Face ID/);
 });
 
-test('in the phone app, signing out of the customer side makes the app forget both sign-ins, as the website does', async (t) => {
+test('in the iPhone app, a staff sign-in opens its customer view and sign out clears both auth stores', async (t) => {
   const tab = await openSite(t, {
     app: {
       'auth.session': ({ pool }) =>
@@ -1855,14 +1895,11 @@ test('in the phone app, signing out of the customer side makes the app forget bo
       'auth.signOut': {},
     },
   });
-  // The admin is signed in already, from the app: the customer signs in as well, on the same one form.
-  await until(() => /Use Admin to manage the Cranium fleet/.test(tab.text()), 'the staff overview');
-  tab.go('#/sign-in');
-  await until(() => tab.document.getElementById('signin-email') !== null, 'the sign-in page');
-  await tab.type('signin-email', 'ada@example.invalid');
-  tab.document.getElementById('signin-password').value = 'her own password';
-  tab.submit();
-  await until(() => /Hello, Ada\./.test(tab.text()), 'the overview');
+  await until(() => tab.requests.includes('GET /api/c/staff/boards'), 'staff-owned boards');
+  assert.equal(
+    tab.requests.some((line) => line.includes('GET /api/c/boards')),
+    false
+  );
   click(all(tab.app, 'button').find((button) => textOf(button) === 'Sign out'));
   await until(() => tab.appCalls.filter((message) => message.method === 'auth.signOut').length === 2, 'both sign-outs');
   assert.deepEqual(

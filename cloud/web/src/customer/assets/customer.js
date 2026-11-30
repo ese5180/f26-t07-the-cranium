@@ -113,6 +113,8 @@ const state = {
   // Where a page that needed a sign-in was going.
   after: null,
   customer: false,
+  // A staff sign-in is also the customer identity for boards assigned to that staff sub.
+  staffCustomer: false,
   admin: false,
   me: resource(),
   staff: resource(),
@@ -199,8 +201,11 @@ function setUp({ storage, vaults = null, customerBase = '' }) {
   });
   api = createCustomerApi({
     auth: customerAuth,
+    staffAuth: adminAuth,
+    useStaff: () => state.staffCustomer,
     fetch: common.fetch,
-    onUnauthorized: () => customerEnded('Your session has ended. Sign in again to carry on.'),
+    onUnauthorized: (staff) =>
+      staff ? adminEnded() : customerEnded('Your session has ended. Sign in again to carry on.'),
     base: customerBase,
   });
   account = createAccount({ fetch: common.fetch, site, accessToken: () => customerAuth.accessToken() });
@@ -389,9 +394,9 @@ async function refresh(full) {
       const { id } = state.route;
       jobs.push(load(detailOf(id), () => api.board(id)));
     }
-    if (view === 'account' && (full || state.account.profile.value === null))
+    if (view === 'account' && !state.staffCustomer && (full || state.account.profile.value === null))
       jobs.push(load(state.account.profile, readProfile));
-    if (view === 'account' && (full || state.preferences.value === null))
+    if (view === 'account' && !state.staffCustomer && (full || state.preferences.value === null))
       jobs.push(load(state.preferences, () => api.preferences()));
   }
   if (state.admin && state.staff.value === null) jobs.push(load(state.staff, staffMe));
@@ -421,7 +426,7 @@ async function refresh(full) {
  * pages that show boards read them again at once. A board's page, only for its own board.
  */
 function liveChanged({ boards, what, resync }) {
-  if (!state.customer || document.visibilityState === 'hidden') return;
+  if (!state.customer || state.staffCustomer || document.visibilityState === 'hidden') return;
   const { view, id } = state.route;
   if (!['overview', 'devices', 'device'].includes(view)) return;
   if (view === 'device' && !resync && !what.includes('ownership') && !boards.includes(id)) return;
@@ -440,7 +445,7 @@ function startLive() {
     .then((module) => {
       live = module.createLive({
         url: module.readLiveUrl(site.liveUrl),
-        accessToken: () => (state.customer ? customerAuth.accessToken() : null),
+        accessToken: () => (state.customer && !state.staffCustomer ? customerAuth.accessToken() : null),
         onChange: liveChanged,
       });
       live.start();
@@ -485,6 +490,7 @@ async function staffMe() {
 function customerEnded(lead) {
   if (!state.customer) return;
   state.customer = false;
+  state.staffCustomer = false;
   state.me = resource();
   state.boards = resource();
   state.activity = resource();
@@ -494,6 +500,13 @@ function customerEnded(lead) {
   state.boardDialog = null;
   state.preferences = resource();
   state.preferencesSave = { busy: false, problem: null, done: false };
+  if (state.admin) {
+    state.customer = true;
+    state.staffCustomer = true;
+    draw();
+    refresh(true);
+    return;
+  }
   if (!state.admin && !PUBLIC_VIEWS.includes(state.route.view)) {
     state.after = state.route;
     state.signIn = null;
@@ -508,6 +521,16 @@ function adminEnded() {
   if (!state.admin) return;
   state.admin = false;
   state.staff = resource();
+  if (state.staffCustomer) {
+    state.staffCustomer = false;
+    state.customer = customerAuth.accessToken() !== null;
+    state.me = resource();
+    state.boards = resource();
+    state.activity = resource();
+    state.sessions = resource();
+    state.details.clear();
+    if (state.customer) state.sessionLeft = customerAuth.secondsLeft();
+  }
   if (!state.customer && !PUBLIC_VIEWS.includes(state.route.view)) {
     state.signIn = null;
     beginSignIn('Your admin session has ended. Sign in again to carry on.');
@@ -525,7 +548,7 @@ function checkSessions() {
   // In the app, the app renews a session that is about to end; it is over only if the app cannot.
   if (appBridge && !renewing) {
     const due = [
-      [state.customer, customerAuth],
+      [state.customer && !state.staffCustomer, customerAuth],
       [state.admin, adminAuth],
     ].filter(([on, auth]) => on && auth.inApp && auth.needsRenewal());
     if (due.length > 0) {
@@ -536,10 +559,10 @@ function checkSessions() {
       return;
     }
   }
-  if (state.customer && customerAuth.accessToken() === null)
+  if (state.customer && !state.staffCustomer && customerAuth.accessToken() === null)
     customerEnded('Your session has ended. Sign in again to carry on.');
   if (state.admin && adminAuth.accessToken() === null) adminEnded();
-  if (state.customer) state.sessionLeft = customerAuth.secondsLeft();
+  if (state.customer) state.sessionLeft = state.staffCustomer ? adminAuth.secondsLeft() : customerAuth.secondsLeft();
 }
 
 function signOut() {
@@ -569,6 +592,45 @@ function stopWebCamera() {
   webCameraVideo = null;
 }
 
+async function claimStaffBoard(boardId) {
+  const token = adminAuth.accessToken();
+  if (token === null) throw new Error('Your session has ended. Sign in again, then try once more.');
+  let response;
+  try {
+    response = await common.fetch(`${consoleApi}/api/customers/self/boards/claim`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, accept: 'application/json', 'content-type': 'application/json' },
+      body: JSON.stringify({ boardId }),
+      cache: 'no-store',
+      credentials: 'omit',
+    });
+  } catch {
+    throw new Error('Cranium could not be reached. Check the connection.');
+  }
+  let payload = null;
+  try {
+    payload = await response.json();
+  } catch {
+    payload = null;
+  }
+  if (!response.ok || payload === null) {
+    const message = payload?.error?.message;
+    throw new Error(typeof message === 'string' ? message : 'This board could not be added to your account.');
+  }
+}
+
+async function pairingTargetForSignedIn(boardId) {
+  try {
+    return await api.pairingTarget(boardId);
+  } catch (error) {
+    if (!state.staffCustomer || error?.status !== 404) throw error;
+    // A staff user may add only an unassigned board. The console verifies the board is registered
+    // and its physical button has opened a fresh Bluetooth window before assigning it to this sub.
+    await claimStaffBoard(boardId);
+    return await api.pairingTarget(boardId);
+  }
+}
+
 function closeWebScanner() {
   webScanGeneration += 1;
   stopWebCamera();
@@ -589,7 +651,7 @@ async function readWebCameraFrame(generation) {
     if (code?.rawValue) {
       const id = boardIdFromLabel(code.rawValue, site.home);
       if (id === null) throw new Error('That QR code is not a Cranium board label.');
-      const { board } = await api.pairingTarget(id);
+      const { board } = await pairingTargetForSignedIn(id);
       if (generation !== webScanGeneration || !state.webScan) return;
       stopWebCamera();
       state.webScan = null;
@@ -736,12 +798,20 @@ function afterStep(outcome) {
 async function signedIn(kind) {
   state.signIn = null;
   if (kind === 'admin') {
-    // An admin lands in admin mode: the console at /admin, which finds the session in this tab (or
-    // asks the app for it). The unused refresh token is dealt with first, before the page goes.
     state.admin = true;
+    state.staffCustomer = true;
+    state.customer = true;
+    state.sessionLeft = adminAuth.secondsLeft();
+    state.me = resource();
+    state.boards = resource();
+    state.activity = resource();
+    state.sessions = resource();
+    state.staff = resource();
+    state.details.clear();
     state.after = null;
+    go({ view: 'overview' });
     await authOf(kind).revocation();
-    window.location.assign(site.adminPath);
+    refresh(true);
     return;
   }
   state.customer = true;
@@ -1548,7 +1618,7 @@ const pairingActions = {
       const { thing } = await appBridge.call('camera.scan');
       const match = /^cranium-([0-9a-f]{16})$/.exec(thing ?? '');
       if (!match) throw new Error('This QR code is not a Cranium board label.');
-      const target = { ...(await api.pairingTarget(match[1])), socId: match[1] };
+      const target = { ...(await pairingTargetForSignedIn(match[1])), socId: match[1] };
       if (!target.bluetoothName) {
         throw new Error(
           'Board selected. Hold Button 1 for 5 seconds to open Bluetooth, keep the board online, then scan its label again.'
@@ -1732,8 +1802,10 @@ async function fromApp() {
 async function start() {
   if (!(await fromApp())) return;
   if (!site) return;
+  // In the browser, the web host serves both APIs. The app bridge supplies the console API's
+  // absolute origin because its customer API can be hosted separately.
+  consoleApi = site.consoleApi ?? '';
   if (appBridge) {
-    consoleApi = site.consoleApi;
     const vault = appBridge.has('auth');
     setUp({
       storage: () => bridgeScript.memoryStorage(),
@@ -1749,11 +1821,12 @@ async function start() {
     setUp({ storage: (prefix) => namespaced(window.sessionStorage, prefix) });
   }
   const [mine, theirs] = await Promise.all([customerAuth.resume(), adminAuth.resume()]);
-  state.customer = mine.status === 'signed-in';
   state.admin = theirs.status === 'signed-in';
-  if (state.customer) state.sessionLeft = customerAuth.secondsLeft();
+  state.staffCustomer = mine.status !== 'signed-in' && state.admin;
+  state.customer = mine.status === 'signed-in' || state.staffCustomer;
+  if (state.customer) state.sessionLeft = state.staffCustomer ? adminAuth.secondsLeft() : customerAuth.secondsLeft();
   customerChannel?.addEventListener('message', (event) => {
-    if (event.data !== SIGNED_OUT_SIGNAL || !state.customer) return;
+    if (event.data !== SIGNED_OUT_SIGNAL || !state.customer || state.staffCustomer) return;
     customerAuth.signedOutElsewhere();
     customerEnded('You signed out in another tab.');
   });

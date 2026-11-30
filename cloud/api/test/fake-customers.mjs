@@ -354,6 +354,10 @@ export function createCustomerWorld({
     customerClientId: CUSTOMER_CLIENT_ID,
     customerMobileClientId: CUSTOMER_MOBILE_CLIENT_ID,
     issuer: issuerOf(CUSTOMER_POOL_ID),
+    staffPoolId: fakeEnv().USER_POOL_ID,
+    staffClientId: fakeEnv().USER_POOL_CLIENT_ID,
+    staffMobileClientId: fakeEnv().MOBILE_CLIENT_ID,
+    staffIssuer: issuerOf(fakeEnv().USER_POOL_ID),
   });
   const customerApp = createCustomerApp({
     aws: {

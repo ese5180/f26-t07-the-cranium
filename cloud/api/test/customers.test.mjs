@@ -469,6 +469,60 @@ test('a board has one owner: assigning is checked, and every assignment and retu
   assert.deepEqual(entries.at(-1).changes, [{ field: 'owner', from: 'ada@example.invalid', to: null }]);
 });
 
+test('a staff member uses customer views under their own identity and can claim only a present unassigned board', async () => {
+  const w = await world();
+  const boardId = BOARD_C.slice('cranium-'.length);
+  w.fake.device(BOARD_C).report({ btpair: { name: 'Cranium-ABCD', window: true } });
+
+  const claimed = await w.console('POST', '/api/customers/self/boards/claim', {
+    as: w.admin,
+    body: { boardId },
+  });
+  assert.deepEqual([claimed.status, claimed.body.board], [200, { id: boardId, claimed: true }], JSON.stringify(w.logs));
+
+  const staffBoards = await w.customer('/api/c/staff/boards', { as: w.admin });
+  assert.equal(staffBoards.status, 200);
+  assert.equal(staffBoards.body.boards.length, 1);
+  const staffRef = staffBoards.body.boards[0].id;
+  assert.equal((await w.customer('/api/c/boards', { as: w.admin })).status, 401);
+  assert.equal((await w.customer('/api/c/staff/boards', { as: w.ada })).status, 401);
+
+  await w.assign(w.ada, BOARD_A);
+  const otherRef = (await w.customer('/api/c/boards', { as: w.ada })).body.boards[0].id;
+  const crossAccount = await w.customer(`/api/c/staff/boards/${otherRef}`, { as: w.admin });
+  assert.deepEqual([crossAccount.status, crossAccount.body.error.code], [404, 'not_your_board']);
+  assert.equal((await w.customer(`/api/c/staff/boards/${staffRef}`, { as: w.admin })).status, 200);
+
+  const viewerTry = await w.console('POST', '/api/customers/self/boards/claim', {
+    as: w.viewer,
+    body: { boardId: BOARD_B.slice('cranium-'.length) },
+  });
+  assert.equal(viewerTry.status, 403);
+  assert.equal(
+    w.fake.auditLog().some((entry) => entry.action === 'customer.assign_self'),
+    true
+  );
+});
+
+test('staff cannot self-assign without a fresh button pairing window or take an assigned board', async () => {
+  const w = await world();
+  const boardId = BOARD_C.slice('cranium-'.length);
+  const noWindow = await w.console('POST', '/api/customers/self/boards/claim', {
+    as: w.admin,
+    body: { boardId },
+  });
+  assert.deepEqual([noWindow.status, noWindow.body.error.code], [409, 'pairing_window_closed']);
+  assert.equal((await w.customer('/api/c/staff/boards', { as: w.admin })).body.boards.length, 0);
+
+  await w.assign(w.ada, BOARD_A);
+  w.fake.device(BOARD_A).report({ btpair: { name: 'Cranium-A1A1', window: true } });
+  const taken = await w.console('POST', '/api/customers/self/boards/claim', {
+    as: w.admin,
+    body: { boardId: BOARD_A.slice('cranium-'.length) },
+  });
+  assert.deepEqual([taken.status, taken.body.error.code], [404, 'unknown_device']);
+});
+
 test('switching a customer off and on is on record, and the list says which they are', async () => {
   const w = await world();
   assert.equal((await w.console('POST', `/api/customers/${w.ben.sub}/disable`, { as: w.viewer })).status, 403);
@@ -565,10 +619,15 @@ test('the customer API needs all of its settings, and the console only the pool 
     CUSTOMER_POOL_ID: CUSTOMER_POOL_ID,
     CUSTOMER_CLIENT_ID: CUSTOMER_CLIENT_ID,
     CUSTOMER_MOBILE_CLIENT_ID: CUSTOMER_MOBILE_CLIENT_ID,
+    USER_POOL_ID: 'us-east-1_local',
+    USER_POOL_CLIENT_ID: 'localclient',
+    MOBILE_CLIENT_ID: 'localmobile',
   };
   const config = loadCustomerApiConfig(env);
   assert.equal(config.issuer, `https://cognito-idp.us-east-1.amazonaws.com/${CUSTOMER_POOL_ID}`);
   assert.equal(config.customerMobileClientId, CUSTOMER_MOBILE_CLIENT_ID);
+  assert.equal(config.staffClientId, 'localclient');
+  assert.equal(config.staffMobileClientId, 'localmobile');
   for (const name of Object.keys(env)) {
     assert.throws(() => loadCustomerApiConfig({ ...env, [name]: '' }), new RegExp(name));
   }

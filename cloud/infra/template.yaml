@@ -375,13 +375,11 @@ Resources:
       RouteKey: 'GET /api/sidestore/{proxy+}'
       AuthorizationType: NONE
       Target: !Sub 'integrations/${ApiIntegration}'
-  # The customer site's API (docs/customer-site.md): another function, behind an authorizer of
-  # its own, whose issuer is the customer pool and whose audience is the customer site's client.
-  # Authorizer above keeps the staff pool and the staff clients, so neither kind of token opens the
-  # other's API, at the gateway, before any code runs. The most specific route wins, so nothing
-  # under /api/c/ reaches the console's routes. GET reads; POST is a customer's few changes (a
-  # board's name of their own, their e-mails: customer/app.mjs), behind the same authorizer. There
-  # is no PUT: a PUT to /api/c/ meets the console's authorizer, which refuses a customer's token.
+  # The customer site's API (docs/customer-site.md): reads and customer writes use its customer-pool
+  # authorizer. Staff use a separate GET-only route and the staff-pool authorizer, with ownership
+  # still scoped to the signed-in staff sub in the handler. The most specific route wins, so these
+  # never reach the console's routes. There is no PUT: a PUT to /api/c/ meets the console's
+  # authorizer, which refuses a customer's token.
   CustomerAuthorizer:
     Type: AWS::ApiGatewayV2::Authorizer
     Properties:
@@ -414,6 +412,19 @@ Resources:
       RouteKey: 'GET /api/c/{proxy+}'
       AuthorizationType: JWT
       AuthorizerId: !Ref CustomerAuthorizer
+      AuthorizationScopes:
+        - aws.cognito.signin.user.admin
+      Target: !Sub 'integrations/${CustomerApiIntegration}'
+
+  # Staff may use the customer experience too, but only through a separate route and only for
+  # boards assigned to their own staff identity. Customer tokens cannot reach this route.
+  CustomerStaffReadRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref Api
+      RouteKey: 'GET /api/c/staff/{proxy+}'
+      AuthorizationType: JWT
+      AuthorizerId: !Ref Authorizer
       AuthorizationScopes:
         - aws.cognito.signin.user.admin
       Target: !Sub 'integrations/${CustomerApiIntegration}'
@@ -552,6 +563,7 @@ Resources:
       - ApiTokenPutRoute
       - ApiSidestoreRoute
       - CustomerApiReadRoute
+      - CustomerStaffReadRoute
       - CustomerApiWriteRoute
     Properties:
       ApiId: !Ref Api
@@ -2416,6 +2428,9 @@ Resources:
           CUSTOMER_POOL_ID: !Ref CustomerUserPool
           CUSTOMER_CLIENT_ID: !Ref CustomerUserPoolClient
           CUSTOMER_MOBILE_CLIENT_ID: !Ref CustomerMobileUserPoolClient
+          USER_POOL_ID: !Ref UserPool
+          USER_POOL_CLIENT_ID: !Ref UserPoolClient
+          MOBILE_CLIENT_ID: !Ref MobileUserPoolClient
 
   EventsLogGroup:
     Type: AWS::Logs::LogGroup
