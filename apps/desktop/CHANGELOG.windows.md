@@ -8,7 +8,7 @@ paragraph is what a release says.
 
 Crashes and hourly metrics from the boards' own records (console 2.32.0 and later): a board on firmware 1.22.0 sends its last crash, and a crash is an issue under Crashes with its registers and the addresses it was called from; every hour it also sends what it counted itself, and a board's Vitals show it (time on AWS IoT and Wi-Fi, Wi-Fi drops, reconnects, reports not sent, CPU and supply voltage), with a chart of each hour of the last 7 days.
 
-Nothing of the app changed but its version: the pages are the console's, and the app loads them as before.
+Nothing of the app changed but its version and one line of its security policy (`src/lib/policy.mjs`), which leaves the shared template's place for the Pi package upload's address empty, as the desktop app has no such upload (#421, which gave the app no number): the pages are the console's, and the app loads them as before.
 
 ## 0.1.21
 

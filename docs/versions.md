@@ -4,7 +4,7 @@ These things have their own version number, changelog and git tags. The rule is 
 for almost everything (1.11.0 to 1.11.1), the middle one only for something big (1.11.x to 1.12.0), and never the
 first; see [Which number goes up](#which-number-goes-up). Each version is a git tag on the commit it was built from, so `git checkout <tag>` gives exactly that source.
 
-| What | Version lives in | Changelog | In the files (2026-11-29) | Shown |
+| What | Version lives in | Changelog | In the files (2026-11-30) | Shown |
 | --- | --- | --- | --- | --- |
 | Firmware | `firmware/app/VERSION` (`scripts/firmware/build.sh` sets the next one) | [`firmware/CHANGELOG.md`](../firmware/CHANGELOG.md) | 1.22.0 (our own crash record and hourly heartbeat line, Memfault opt-in; not tried on a board, #469); main's is 1.20.4 (the light heartbeat, #466) | On the console's Firmware page, each release with its note from the changelog |
 | Console (website, API, AWS stack) | `cloud/VERSION` | [`cloud/CHANGELOG.md`](../cloud/CHANGELOG.md) | 2.32.0 (#469), not yet deployed; main's is 2.31.26; prod is 2.31.26 (`console-v2.31.26`, deployed 2026-11-30) | At the foot of every page, What's new on its History page, and `GET /api/me` |
