@@ -378,22 +378,26 @@ same with `--memfault`:
 
 | Build | Application flash free | Application RAM free |
 | --- | ---: | ---: |
-| `main` today: 1.19.7, with Memfault | 37,986 | 932 |
-| 1.22.0, the default: our own, no Memfault | 51,078 | 8,792 |
-| 1.22.0 with `--memfault` | 38,002 | 932 |
+| `main`'s default build, with Memfault: 1.20.1's, the last measured (`tools/memory_budgets.json`; 1.20.2 and 1.20.3 changed the Pi build only) | 32,690 | 1,852 |
+| 1.22.0, the default: our own, no Memfault | 45,774 | 9,720 |
+| `main`'s Pi build (`--pi`), with Memfault: 1.20.3 | 42,474 | 2,448 |
+| 1.22.0 `--pi`: our own, no Memfault | 55,710 | 10,348 |
+| 1.22.0 with `--memfault`, on 1.19.7 (not measured again on 1.20.3) | 38,002 | 932 |
 
-The default build leaves 13,092 bytes more flash and 7,860 more RAM free than `main`. Flash: the SDK and
-`src/mflt/` are out and our own code is in (743,396 bytes used against 756,488), and no unwind tables:
+The default build leaves 13,084 bytes more flash and 7,868 more RAM free than `main`'s, and the Pi build 13,236 and
+7,900 more than `main`'s. Flash: the SDK and
+`src/mflt/` are out and our own code is in (748,700 bytes used against 761,784 in the default build), and no unwind tables:
 `CONFIG_EXTRA_EXCEPTION_INFO`, which the crash record needs, would turn on Zephyr's stack walker for the fault log
 (`CONFIG_ARCH_STACKWALK`) and with it `-funwind-tables`, 23 KB of `.ARM.exidx` and `.ARM.extab`; it is off, as the SDK
 has it, since the record finds its return addresses itself. RAM: the application's region is 3,964 bytes larger
-(409,468, up to the record, as Memfault's two regions are its own again) and uses 3,896 bytes less (400,676: the SDK's
+(409,468, up to the record, as Memfault's two regions are its own again) and uses 3,904 bytes less (399,748: the SDK's
 event storage, its coredump bookkeeping, its metrics and the thread names it turned on). Of our own, the second red-team
 pass added 432 bytes of flash and 36 of RAM: the wrapper of `z_arm_fault()`, TF-M's copy, the record kept until it is
-acknowledged (4 bytes more of it), the acknowledged send and CPU from the kernel's statistics. The `--memfault` build is
+acknowledged (4 bytes more of it), the acknowledged send and CPU from the kernel's statistics. The `--memfault` build was
 `main`'s image of 1.19.7 in RAM and within 16 bytes in flash (LTO lays out `on_tick()` and `golden_promote_on_job()`
-a little differently). The floors in `tools/memory_budgets.json` (37,888 flash, 900 RAM) hold for
-both and are not changed here. MCUboot, TF-M and the network core's image are the same in all three.
+a little differently); it was not built again on 1.20.3. The floors in `tools/memory_budgets.json` (32,512 flash and
+900 RAM for the default build, 41,984 and 2,048 for the Pi build) hold and are not changed here. MCUboot, TF-M and the
+network core's image have `main`'s sizes in both builds.
 
 **Not yet**: the function names (the release's symbols in our cloud, stage 4), whole coredumps with every thread's
 stack (stage 6), and a log ring buffer with a crash. **On a board** (not run yet): a crash, for example a test image with a `k_oops()` (the
