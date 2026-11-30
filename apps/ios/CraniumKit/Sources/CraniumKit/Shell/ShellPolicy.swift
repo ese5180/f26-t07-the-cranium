@@ -11,7 +11,7 @@ public enum ShellPolicy {
     /// bridge.json's `policies`, word for word; BridgeSpecTests compares them with the file.
     public static let templates: [String: String] = [
         "console": "default-src 'none'; script-src 'self' {self}; style-src 'self' {self}; img-src 'self' {self} data: https://tile.openstreetmap.org; connect-src 'self' {self} {console} {customer} {idp} {live} {upload}; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'",
-        "customer": "default-src 'none'; script-src 'self' {self}; style-src 'self' {self}; img-src 'self' {self} data:; connect-src 'self' {self} {console} {customer} {idp} {live} {upload}; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'; require-trusted-types-for 'script'; trusted-types 'none'",
+        "customer": "default-src 'none'; script-src 'self' {self}; style-src 'self' {self}; img-src 'self' {self} data:; connect-src 'self' {self} {console} {customer} {idp} {live}; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'; require-trusted-types-for 'script'; trusted-types 'none'",
     ]
 
     /// The schemes an address may have to be opened outside the app: the system browser, SideStore, an

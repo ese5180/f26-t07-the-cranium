@@ -11,6 +11,19 @@ import Testing
         mobileClientId: "client", userPool: pool,
         customer: CustomerConfig(apiURL: URL(string: "https://customer.test")!, clientId: "customer", pool: customerPool))
 
+    /// The Pi image upload goes to the firmware bucket from the console's pages only, never the customer site's.
+    @Test func theUploadOriginIsInTheConsolePolicyOnly() throws {
+        let bucket = "https://bucket-example.s3.xx-test-1.amazonaws.com"
+        let configured = CraniumConfig(
+            consoleURL: Self.config.consoleURL, loginDomain: Self.config.loginDomain,
+            mobileClientId: "client", userPool: Self.pool, customer: Self.config.customer,
+            piUploadOrigin: URL(string: bucket)!)
+        let console = try #require(ShellPolicy.contentSecurityPolicy("console", config: configured))
+        let customer = try #require(ShellPolicy.contentSecurityPolicy("customer", config: configured))
+        #expect(console.contains(bucket))
+        #expect(!customer.contains(bucket))
+    }
+
     /// A page of the bundle never comes without its route's Content-Security-Policy, by whatever path it is
     /// asked for (#333): /admin/index.html and /index.html served the console and the customer site whole
     /// with none, so markup injected into either could run as script on the bundle's origin.

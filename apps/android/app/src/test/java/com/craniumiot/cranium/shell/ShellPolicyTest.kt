@@ -43,6 +43,14 @@ class ShellPolicyTest {
     }
 
     @Test
+    fun `the upload origin is in the console's policy only`() {
+        val bucket = "https://bucket-example.s3.us-east-1.amazonaws.com"
+        val configured = withCustomer.copy(piUploadOrigin = bucket)
+        assertTrue(bucket in ShellPolicy.csp("console", configured))
+        assertFalse(bucket in ShellPolicy.csp("customer", configured))
+    }
+
+    @Test
     fun `no customer API, and a customer pool in another Region`() {
         assertTrue(
             "connect-src 'self' https://appassets.androidplatform.net https://console.example.com https://cognito-idp.us-east-1.amazonaws.com;" in

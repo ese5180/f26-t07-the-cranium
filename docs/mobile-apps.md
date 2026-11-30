@@ -402,7 +402,9 @@ too: run `apps/configure.sh` after deploying 2.4.0 or later, then set the secret
 
 `piUploadOrigin` is the exact firmware bucket origin, from the stack's `FirmwareBucketName` and `Region` outputs.
 Apps from 0.9.14 allow the Firmware page to PUT a signed Pi image package to that origin; it is not allowed in the
-customer site's policy. Older app configurations without it keep the website-upload fallback.
+customer site's policy. Older app configurations without it keep the website-upload fallback. On the iPhone the picker the page needs exists from
+iOS 18.4; before that the app leaves `piUploadOrigin` out of `app.config`, so the page offers the website upload. The desktop
+and Mac apps never give it and always show the website upload.
 
 `apps/config/cranium.example.json` has this shape with made-up values, for building without a stack.
 
