@@ -13,6 +13,12 @@ The Firmware page can build and deploy signed Raspberry Pi OS updates from boot 
 
 Closes #423
 
+## 2.31.13
+
+Pi play messages now carry the Mixxx key and original play age through the SPI queue. The cloud combines the Pi and board ages so customer Mixes show keys and preserve the order and time played when messages were queued.
+
+Closes #425
+
 ## 2.31.11
 
 Pi image packages can now be selected and uploaded from the console inside the iPhone and Android apps. The page allows uploads only to the firmware bucket configured for each app; the existing signed PUT and server verification still apply.

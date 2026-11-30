@@ -20,13 +20,14 @@
  *   { v, type: "now", playing: true, title, artist?, playedAt, durationS?, session? }
  *   { v, type: "play", ageS?, np: Np }                                    (firmware 1.20.1)
  *   Track: { title, artist?, playedAt, durationS }
- *   Np: { t: "np", ti?, ar?, ge?, bpm10?, dur?, ky? }, the Pi's own message as it came
+ *   Np: { t: "np", ti?, ar?, ge?, bpm10?, dur?, ky?, ageS? }, the Pi's own message as it came
  *
  * A play is one track Mixxx reported playing (the Pi's np, pi/cranium_collect.py), which the board
- * forwards whole. The board has no clock: `ageS` is how long ago the np reached it, and the play is
- * dated from `received` less that. The np's texts are the Pi's, so they are cleaned (a control
- * character becomes a space, then cut to MAX_TEXT) rather than refused, and a field the cloud does not
- * know yet is left out, not refused: the Pi can add one (the key, `ky`) before the cloud reads it.
+ * forwards whole. The board has no clock: its `ageS` is how long ago the np reached it; the Pi's
+ * optional `np.ageS` preserves how long the track had already been in Mixxx's history. The play is
+ * dated from `received` less both ages. The np's texts are the Pi's, so they are cleaned (a control
+ * character becomes a space, then cut to MAX_TEXT) rather than refused, and an unknown np field is
+ * left out rather than refusing the play.
  *
  * Items, in the events table, in a partition of their own (pk "SES#<thing>"), so that nothing that reads
  * a board's events sees them:
@@ -173,6 +174,10 @@ function playItems(thing, body, receivedMs, nowMs) {
   if (ageS === null) return { ignored: 'bad_age' };
   const np = body.np;
   if (!isObject(np) || np.t !== 'np') return { ignored: 'bad_np' };
+  const piAgeS = countOf(np.ageS, MAX_AGE_S);
+  if (piAgeS === null) return { ignored: 'bad_np' };
+  const totalAgeS = ageS + piAgeS;
+  if (totalAgeS > MAX_AGE_S) return { ignored: 'bad_age' };
   const title = cleanedOf(np.ti, MAX_TEXT);
   const artist = cleanedOf(np.ar, MAX_TEXT);
   const genre = cleanedOf(np.ge, MAX_TEXT);
@@ -181,7 +186,7 @@ function playItems(thing, body, receivedMs, nowMs) {
   // A length past MAX_LENGTH_S is not a track's: left out, as a length of 0 is.
   const dur = np.dur === undefined ? 0 : Number.isSafeInteger(np.dur) && np.dur >= 0 ? np.dur : null;
   if ([title, artist, genre, key, bpm10, dur].includes(null)) return { ignored: 'bad_np' };
-  const playedMs = Math.round(receivedMs) - ageS * 1000;
+  const playedMs = Math.round(receivedMs) - totalAgeS * 1000;
   if (playedMs < EARLIEST_MS || playedMs > nowMs + AHEAD_MS) return { ignored: 'bad_time' };
   const playedAt = new Date(playedMs).toISOString();
   const pk = `${PARTITION}${thing}`;

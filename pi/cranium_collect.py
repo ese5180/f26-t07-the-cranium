@@ -33,6 +33,7 @@ Usage:
 Standard library only.
 """
 import argparse
+import datetime
 import json
 import os
 import re
@@ -44,6 +45,7 @@ import cranium_mixxxdb
 HOME = os.path.expanduser("~")
 METRICS_RE = re.compile(r"CRANIUM_METRICS (\{.*\})\s*$")
 TEXT_MAX = 40
+KEY_MAX = 12
 LATE_S = 3          # a metrics line written this many seconds after its "t": Mixxx is not flushing its log
 HEARTBEAT_MIN = 1.0
 
@@ -95,9 +97,37 @@ class LogTail:
         return out
 
 
-def clip(s):
+def clip(s, maximum=TEXT_MAX):
     s = (s or "").strip()
-    return s if len(s) <= TEXT_MAX else s[: TEXT_MAX - 1] + "…"
+    return s if len(s) <= maximum else s[: maximum - 1] + "…"
+
+
+def play_age_s(added, now=None):
+    """Age of Mixxx's history time when it is readable; None when its clock was not recorded."""
+    if not added:
+        return None
+    try:
+        added_at = added if isinstance(added, datetime.datetime) else datetime.datetime.fromisoformat(str(added))
+        elapsed = (time.time() if now is None else now) - added_at.timestamp()
+    except (TypeError, ValueError, OverflowError, OSError):
+        return None
+    return max(0, int(elapsed))
+
+
+def np_fields(play, now=None):
+    """The collector's now-playing fields; ageS preserves Mixxx's time through the SPI backlog."""
+    fields = {
+        "ti": clip(cranium_mixxxdb.title_of(play)) or "Untitled",
+        "ar": clip(play.artist) or "Unknown artist",
+        "ge": clip(play.genre),
+        "bpm10": x10(play.bpm),
+        "dur": int(play.duration or 0),
+        "ky": clip(play.key, KEY_MAX),
+    }
+    age = play_age_s(play.added, now)
+    if age is not None:
+        fields["ageS"] = age
+    return fields
 
 
 def x10(value):
@@ -197,9 +227,7 @@ class Collector:
         if last is not None and current[0] < last[0]:
             return
         self.tracks_played += 1
-        self.now_playing = {"ti": clip(cranium_mixxxdb.title_of(play)) or "Untitled",
-                            "ar": clip(play.artist) or "Unknown artist", "ge": clip(play.genre),
-                            "bpm10": x10(play.bpm), "dur": int(play.duration or 0)}
+        self.now_playing = np_fields(play)
         self.emit({"t": "np", **self.now_playing})
 
     # ---- outputs

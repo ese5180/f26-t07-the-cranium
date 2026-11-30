@@ -170,7 +170,7 @@ pi messages    12
 pi repeats     0
 pi polls       12
 pi bad frames  0 (crc 0)
-pi last np     {"t":"np","ti":"Can I Live","ar":"Jaÿ‐Z","ge":"","bpm10":1520,"dur":250}
+pi last np     {"t":"np","ti":"Can I Live","ar":"Jaÿ‐Z","ge":"","bpm10":1520,"dur":250,"ky":"8A","ageS":2}
 pi last hb     {"t":"hb","up":28,"mx":1,"pl":2,"bpm10":1520,...}
 ```
 
