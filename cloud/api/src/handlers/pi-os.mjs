@@ -100,6 +100,9 @@ function plural(count, word) {
   return `${count} ${word}${count === 1 ? '' : 's'}`;
 }
 
+/** A release 'building' for longer than this lost its builder task; building it again is allowed. */
+const PI_OS_BUILD_TIMEOUT_MS = 2 * 60 * 60 * 1000;
+
 export function createPiOsHandlers({ aws, config, now, randomHex, log }, { devices, deployments }) {
   const closed = new Map(); // "id/thing" -> an execution that has ended, described once
   let listed = null; // { body, at }
@@ -367,8 +370,9 @@ export function createPiOsHandlers({ aws, config, now, randomHex, log }, { devic
             },
           };
         }
-        if (existing.status === 'failed') {
-          // A failed build may have found a wrong image. S3 objects are write-once, so a retry must
+        if (existing.status === 'failed' || existing.status === 'uploading') {
+          // A failed build may have found a wrong image, and an upload described with other sizes can never
+          // be completed under its write-once keys. S3 objects are write-once, so a retry must
           // use fresh keys even when the corrected image has the same size.
           const attempt = String(randomHex(8)).slice(0, 16);
           const sourceBoot = `firmware/pi-os-source-${version}-${attempt}-boot.img`;
@@ -450,8 +454,15 @@ export function createPiOsHandlers({ aws, config, now, randomHex, log }, { devic
       const update = await find(version);
       if (update === null) throw unknownUpdate(version);
       if (update.status === 'active') return { body: { update: presentPiOsUpdate(update) } };
-      if (update.status === 'building') throw conflict('pi_os_building', `Pi OS update ${version} is being built.`);
-      if (!['uploading', 'failed'].includes(update.status)) {
+      if (update.status === 'building') {
+        // A builder task that died leaves its release 'building'; after the timeout the build may start again.
+        const raw = await aws.getFleetItem({ pk: PI_OS_PK, sk: version });
+        const startedAt = Date.parse(raw?.buildStartedAt ?? '');
+        if (!Number.isFinite(startedAt) || now() - startedAt < PI_OS_BUILD_TIMEOUT_MS) {
+          throw conflict('pi_os_building', `Pi OS update ${version} is being built.`);
+        }
+      }
+      if (!['uploading', 'failed', 'building'].includes(update.status)) {
         throw conflict('pi_os_build_failed', `Pi OS update ${version} is ${update.status}.`);
       }
       if (config.piOsKey === null) {
@@ -470,10 +481,16 @@ export function createPiOsHandlers({ aws, config, now, randomHex, log }, { devic
         pk: PI_OS_PK,
         sk: version,
         rev: update.rev,
-        set: { status: 'building' },
+        set: { status: 'building', buildStartedAt: new Date(now()).toISOString(), failure: '' },
       });
       if (!changed.ok) throw conflict('upload_conflict', 'The Pi OS release changed meanwhile. Load the page again.');
-      const started = await aws.startPiOsBuild({ version });
+      let started;
+      try {
+        started = await aws.startPiOsBuild({ version });
+      } catch (error) {
+        await aws.updateFleetItem({ pk: PI_OS_PK, sk: version, rev: changed.item.rev, set: { status: 'uploading' } });
+        throw error;
+      }
       if (!started.ok) {
         await aws.updateFleetItem({ pk: PI_OS_PK, sk: version, rev: changed.item.rev, set: { status: 'uploading' } });
         throw conflict('pi_os_builder_unavailable', 'The Pi OS builder did not accept this release. Try again.');
@@ -492,6 +509,12 @@ export function createPiOsHandlers({ aws, config, now, randomHex, log }, { devic
       if (update.status === 'active') return { body: { update: presentPiOsUpdate(update) } };
       if (update.status === 'refused') {
         throw conflict('pi_os_refused', `Pi OS update ${version} was refused: ${update.refusedReason}`);
+      }
+      if (Array.isArray(update.variants)) {
+        throw conflict(
+          'pi_os_built_release',
+          `Pi OS update ${version} is built by the console; it has no single file to check.`
+        );
       }
       const arrived = await aws.headFirmwareObject(update.object);
       if (arrived === null) {
