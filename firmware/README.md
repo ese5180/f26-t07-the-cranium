@@ -859,6 +859,72 @@ and reason, and whether Wi-Fi is up. Never sooner than 2 s after the last report
 the 2 s are up. The signal strength and the uptime change all the time, and do not count. Offline, nothing is
 said: the first report of the next connection says how it stands.
 
+### The light heartbeat
+
+From 1.20.4 the board also sends its uptime alone between two reports, so that the console can tell an online board
+from an offline one in about 15 seconds instead of 90. The reported state is exactly this, and nothing else:
+
+```json
+{"uptime":1239}
+```
+
+- **When.** While the cloud is connected, when `CONFIG_APP_BEAT_INTERVAL_SECONDS` (5; 0 to 60) have passed since the
+  last message that carried the uptime (`publish_beat()` in `src/main.c`, from the main loop's tick). A report carries
+  the uptime too and starts the count again: five light heartbeats go between two reports, and none in the second in
+  which a report goes. Offline, nothing is sent. One that does not get out is not tried again every second: the next
+  goes a pace later.
+- **The report is as it was.** Every 30 s, and at once on a change, never sooner than 2 s after the last report. A light
+  heartbeat is not a report: it does not count for that floor, and it changes nothing of what the report last said or
+  of when the next is due. The one new thing in the report is `"beat":5`, just before the uptime: the pace, which the
+  console goes by. With the option at 0 a build sends no light heartbeat, and its report says no `beat`.
+- **The console's rule.** A board whose last report said `"beat": N`, and which is not updating, is online while its
+  uptime's stamp is under 2 x N + 3 seconds old (13 s for 5). A board that does not say it, the golden image and a
+  board that is updating keep 90 s, and `rebooting` keeps 240 s. The console's side is PR #452;
+  [`docs/aws-iot.md`](../docs/aws-iot.md#the-light-heartbeat) has what the shadow holds.
+- **By the uptime.** The count is the uptime's, not a count of ticks. The tick nearest to the pace sends: one that the
+  main loop gets to a little early or late (half a second either way) does not put the heartbeat off by a second. And
+  a main loop that was held up, whose ticks were lost but for one, sends at that one.
+
+**Where it can be late.** It goes from the main loop, so it waits for whatever the main loop is doing, and then for the
+network. From reading the code; none of these was timed on a board:
+
+| What holds the main loop | For how long | `ota.state` in the last report before it |
+| --- | --- | --- |
+| The check of a downloaded image: its SHA-256, read back from external flash 1 KiB at a time and hashed through TF-M (`verify_download()`) | Seconds, for an image of about 880 KB | `downloading` |
+| The erase of the secondary slot, 933,888 bytes of the MX25R64 in fourteen 64 KiB blocks and four sectors (`boot_erase_img_bank()`): after a download that fails its check or is for another board, a job withdrawn once its image is down, and in the standard build a Bluetooth window that closes after an upload | Several seconds, and more on a slow chip: the longest hold there is | `downloading`, `verifying`, `rebooting` or `bluetooth` |
+| The last report before a restart waits for AWS IoT's acknowledgement | 2 s at most | `rebooting`, and the board restarts |
+| Leaving a Wi-Fi network: a new one from the console, `CLEAR_WIFI`, a network whose security is not allowed | Up to 5 s, inside the Wi-Fi stack | any; the link goes with it |
+| A publish that TCP cannot take, on a link that has stalled | Up to 60 s (`CONFIG_MQTT_HELPER_SEND_TIMEOUT_SEC`) | any; the board is cut off, and offline is what it is |
+| A record written to TF-M's storage: the boot diary as the cloud comes up, an update's record, the stuck record | Short: flash pages, inside TF-M | any |
+| Pi build: a report waits for the card's lock (`pi_delta_ota_report()`), and the watch on an offered Pi OS update | 0.5 s at most for each report, 50 ms a tick | `idle`: a Pi update leaves `ota.state` alone |
+| Pi build with an SD card (not the streaming build that `pi_delta.conf` makes): offering a file, taking an offer back, a card pulled out, which take the card's lock with no limit | As long as the card operation another thread is in: milliseconds on a good card, the SD stack's timeouts (10 s, three retries) on one that fails | `idle` |
+
+What is not on the main loop does not hold it: a connection's TLS handshake (its own work queue), a download with its TLS
+and its flash writes (the downloader's thread), and a Pi update's ranges, TLS and card (its own thread) all run below
+the main loop's priority, as does the Pi link's own queue in a Pi build, which takes the Pi's SPI frames one at a time.
+They share TF-M with the main loop, which takes one call at a time, so a publish can wait for one signature check or key
+agreement of another thread: a fraction of a second. On the network, a location scan (once a boot, every 6 hours, and
+on `report`) takes the radio off its channel for moments, a lost frame goes again after 0.2 s, doubling, and AWS IoT
+stamps whole seconds.
+
+So with heartbeats 5 s apart and a window of 13 s, a board is called offline wrongly only when a heartbeat arrives more
+than 8 s late. The holds that long are the slot's erase and, on a slow day, the image's check: both belong to a firmware
+update, with `downloading`, `verifying`, `rebooting` or `bluetooth` in the last report, which is why a board that is
+updating keeps 90 s, and the console's "updating" has to cover those four states. A Pi update runs with `ota.state` at
+`idle`, and holds the loop for half a second at most unless its card fails. A board whose link stalls for more than
+8 s shows as offline until its next heartbeat arrives, which is true of it.
+
+**What it costs.** 136 bytes of flash and 8 of RAM in the default build, and 120 bytes of flash in the Pi build
+([`CHANGELOG.md`](CHANGELOG.md), 1.20.4). In messages, 17,280 shadow updates a day carry the uptime instead of 2,880
+([`docs/aws-iot.md`](../docs/aws-iot.md#the-light-heartbeat)).
+
+**Tests.** `test_app.c` counts the light heartbeats apart from the reports, so every test of the report runs as before
+with the heartbeat on, and six tests are the heartbeat's own: its pace and its text, a report starting the count again,
+nothing offline, one that fails, the report's state left alone, and the uptime's count with a main loop held up and with
+a tick that comes late. `app_no_beat_tests` is the same file with the option at 0. Not yet run on a board: timing the
+console against a board that is unplugged, and watching a firmware update and a Pi update for a false offline, are the
+board test.
+
 ## Board type and compatibility
 
 From firmware 1.13.0 every image says what it is compatible with: the kind of board and the flash layout it is built

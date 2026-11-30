@@ -7,6 +7,37 @@ choosing a release, in at most 440 characters. Anything after it is detail for t
 
 A version without an entry here still gets a note: the subjects of the firmware commits since the previous version.
 
+## 1.20.4
+
+The board tells the console it is there every 5 seconds instead of every 30: between its full reports it sends its uptime alone, and each report says the pace ("beat": 5). A console that reads it (PR #452) can show a board that lost power or Wi-Fi as offline in about 15 seconds instead of 90. Six times as many shadow updates per board. This image is the Pi build (build.sh --pi), for boards wired to a Raspberry Pi.
+
+`CONFIG_APP_BEAT_INTERVAL_SECONDS` (default 5, 0 to 60, 0 turns it off) and `publish_beat()` in `src/main.c`, in every
+build. While the cloud is connected, when that many seconds have passed since the last message that carried the uptime,
+the board sends a shadow update whose reported state is `{"uptime":<seconds since boot>}` and nothing else, through
+`cloud_shadow_report()` as the report goes. A report carries the uptime too and starts the count again, so five light
+heartbeats go between two reports. Offline nothing is sent, and one that does not get out is not tried again every
+second. The count goes by the uptime and not by ticks: a main loop that was held up sends at the first tick it gets to.
+
+The report itself is as it was, every 30 s and at once on a change, with one member more: `"beat":5`, just before
+`"uptime"`, in a build with the light heartbeat on. The console goes by it: a board whose last report said `"beat": N`,
+and which is not updating, is online while its uptime's stamp is under 2 x N + 3 seconds old (13 s for 5); a board that
+does not say it, the golden image and a board that is updating keep 90 s, and `rebooting` keeps 240 s. A board on this
+firmware with a console that does not read `beat` yet is online and offline as before, by the 90 s.
+
+Where a light heartbeat can be late, and what it costs in messages: [`README.md`](README.md#the-light-heartbeat) and
+[`docs/aws-iot.md`](../docs/aws-iot.md#the-light-heartbeat). Each one is a shadow update, 17,280 a day per board
+instead of 2,880, and each passes the events rule to the recorder as a report does.
+
+Memory, with every floor in `tools/memory_budgets.json` as it was. The default build (a check build of this version):
+the application has 32,554 bytes of flash and 1,844 bytes of RAM free, against floors of 32,512 and 900; the light
+heartbeat takes 136 bytes of flash and 8 of RAM there, and leaves 42 bytes above the flash floor. The Pi build (this
+image, signed): 42,354 bytes of flash and 2,448 bytes of RAM free, against floors of 41,984 and 2,048; 120 bytes of
+flash, and no RAM. TF-M and MCUboot are unchanged.
+
+Host tests: `test_app.c` counts the light heartbeats apart from the reports, so every test of the report's schedule
+runs unchanged with the heartbeat on; six new tests are the heartbeat's own, and `app_no_beat_tests` is the file built
+with the option at 0. Not yet run on a board, and not uploaded to the console.
+
 ## 1.20.3
 
 Pi build only (build.sh --pi): the board wired to a Raspberry Pi has Bluetooth again, for pairing only. Hold Button 1 for 5 seconds and a phone can pair with the board's passkey and read its status and hardware id, so customer QR pairing works on the same image that updates the Pi. It takes no firmware over Bluetooth: firmware and Pi updates still come from the cloud.
