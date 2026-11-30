@@ -2964,7 +2964,7 @@ a.cs-panel-foot:hover {
   }
 
   .cs-tab {
-    font-size: 0.7rem;
+    font-size: var(--type-small);
   }
 }
 
