@@ -159,6 +159,15 @@ object AuditText {
         "firmware.pi_verify" to Action(
             "checked the Pi image", "tried to check the Pi image", "tried to check a Pi image", Glyph.SHIELD,
         ),
+        "firmware.pi_download" to Action(
+            "took the download links of the Pi OS images", "tried to take the download links of the Pi OS images",
+            "tried to take the download links of Pi OS images", Glyph.DOWNLOAD,
+            doneAlone = "took the download links of Pi OS images",
+        ),
+        "firmware.pi_golden" to Action(
+            "made golden the Pi OS release", "tried to make golden the Pi OS release",
+            "tried to choose the golden Pi OS release", Glyph.SHIELD, doneAlone = "chose the golden Pi OS release",
+        ),
         "deployment.pi_create" to Action(
             "deployed the Pi image", "tried to deploy the Pi image", "tried to start a Pi deployment", Glyph.SEND,
             doneAlone = "started a Pi deployment",
@@ -208,6 +217,10 @@ object AuditText {
         ),
         "customer.assign" to Action(
             "gave {} to a customer", "tried to give {} to a customer", "tried to give a board to a customer", Glyph.CHIP,
+        ),
+        "customer.assign_self" to Action(
+            "claimed {} for their account", "tried to claim {} for their account", "tried to claim a board for their account",
+            Glyph.CHIP,
         ),
         "customer.claim_issue" to Action(
             "prepared a board claim for {} to a customer", "tried to prepare a board claim for {} for a customer",
@@ -306,7 +319,8 @@ object AuditText {
 
     /** The customer actions whose target is a board, and whose sentence ends with the customer. */
     private val CUSTOMER_BOARD = setOf(
-        "customer.assign", "customer.claim_issue", "customer.unassign", "customer_action.claim", "customer_action.unclaim",
+        "customer.assign", "customer.assign_self", "customer.claim_issue", "customer.unassign", "customer_action.claim",
+        "customer_action.unclaim",
     )
 
     /** What the schedule that moves staged rollouts on did is the console's own: no person asked for it. */
@@ -399,6 +413,17 @@ object AuditText {
         "pi_os_key_missing" to "The Pi OS signing key is not configured on this console",
         "pi_os_builder_unavailable" to "The Pi OS builder could not start",
         "pi_os_building" to "This Pi OS release is already building",
+        "pi_os_not_built" to "This Pi OS update is a single uploaded file, with no images to make a delta from",
+        "pi_os_not_active" to "This Pi OS release is not ready yet",
+        "pi_os_no_source" to "The console does not hold the images of that Pi OS version, so it cannot make a delta from it",
+        "pi_source_too_large" to "The image is too large for one upload; send it in parts",
+        "pi_os_not_in_parts" to "This Pi OS release is not waiting for images sent in parts",
+        "invalid_parts" to "The parts of the image were not all named, in order, with their ETags",
+        "pi_source_parts_refused" to "S3 did not join the parts of the image; send them again",
+        "pi_os_delta_building" to "The console is making the delta these Pis need; deploy again in a few minutes",
+        "pi_os_no_images" to "The console does not hold the boot and root images of that Pi OS release",
+        "pi_os_delta_failed" to "The delta failed to build; make it again from the Firmware page once the cause is fixed",
+        "no_golden_pi_os" to "No Pi OS release is golden yet; make one golden first",
         "pi_os_build_failed" to "The Pi OS package build did not finish",
         "pi_os_build_invalid" to "The signed Pi OS packages failed validation",
         "pi_os_deploy_stopped" to "The Pi OS deployment could not start every version group; jobs already started were canceled",
@@ -555,6 +580,8 @@ object AuditText {
         // The customer site's customers (the API's handlers/customers.mjs) and its own API.
         "customers_not_set_up" to "This deployment has no customer pool",
         "customer_site_has_no_address" to "The customer site has no address yet, so an invitation would lead nowhere",
+        "invalid_board_id" to "The printed board label is not valid",
+        "pairing_window_closed" to "Hold Button 1 for 5 seconds to open Bluetooth, then scan the QR code again",
         "invalid_customer" to "Not a valid customer ID",
         "invalid_email" to "Not an e-mail address",
         "unknown_customer" to "There is no customer with that ID",

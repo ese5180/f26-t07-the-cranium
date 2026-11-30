@@ -284,6 +284,8 @@ class AuditParityTest {
         val given = listOf("customer" to sub, email, "label" to "Deck")
         assertEquals("a@b gave $thingOfTest to ada@example.invalid", sentence("customer.assign", thingOfTest, "ok", given))
         assertEquals(listOf("Customer $sub", "Called: Deck"), facts(describe("customer.assign", thingOfTest, "ok", given).facts))
+        assertEquals("a@b claimed $thingOfTest for their account",
+            sentence("customer.assign_self", thingOfTest, "ok", listOf(email, "proof" to "button_pairing_window")))
         assertEquals("a@b took $thingOfTest back from a customer",
             sentence("customer.unassign", thingOfTest, "ok", listOf("customer" to sub)))
         assertEquals("a@b tried to give a board to a customer",

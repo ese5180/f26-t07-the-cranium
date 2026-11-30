@@ -243,7 +243,7 @@ import Testing
                        "account.tier", "account.disable", "account.enable", "account.reset", "account.remove",
                        "device.register", "setup.wifi_defaults", "db.export", "customer_action.rename", "customer_action.notifications",
                        "customer_action.claim", "customer_action.unclaim",
-                       "report.export", "report.settings"] {
+                       "firmware.pi_download", "firmware.pi_golden", "report.export", "report.settings"] {
             #expect(source.contains("'\(action)': {"), "\(action) on the website")
             #expect(Words.auditActions[action] != nil, "\(action) in the app")
         }

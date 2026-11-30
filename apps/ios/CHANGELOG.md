@@ -10,6 +10,8 @@ Nothing made up is left in customer mode: Mixes shows only the sessions your boa
 
 The classic screens' Help answer is the customer site's new one (`CustomerWords.help`, held to it by `CustomerWordsTests`). The made-up boards of a Debug build started with `-CraniumDemo` (`App/DemoData.swift`, for screenshots in the Simulator) stay: a Release build has none of them.
 
+The classic activity log has words for what Pi OS releases added to the console (2.31.19): taking the images' download links, choosing the golden Pi OS release, and the refusals of an update with no images to make a delta from, of images sent in parts and of a delta that is still building or failed.
+
 ## 0.9.19
 
 Sign out is available directly from More, without first opening Account. (build 58)

@@ -10,6 +10,8 @@ Nothing made up is left in customer mode: Mixes shows only the sessions your boa
 
 The classic screens' Help answer is the customer site's new one (`CustomerText.HELP_SECTIONS`, held to it by `CustomerWordsTest`).
 
+The classic activity log has words for what Pi OS releases added to the console (2.31.19): taking the images' download links, choosing the golden Pi OS release, and the refusals of an update with no images to make a delta from, of images sent in parts and of a delta that is still building or failed. It also has the words the iPhone app already had for a staff member who claims a board for their own account, and for a pairing refused because the printed label is not valid or the board's Bluetooth window is closed.
+
 ## 0.9.18
 
 Customers tap Pair on Devices and scan the QR code on the printed board label; the app matches the selected board over Bluetooth and checks its passkey-protected identity against the signed-in account. (versionCode 55)
