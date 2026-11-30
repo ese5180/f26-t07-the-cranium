@@ -291,13 +291,13 @@ the Devices page has **Scan board**:
 - **The platform's reader, no service.** The iPhone uses AVFoundation's own QR reader (`App/Shell/BoardScanner.swift`).
   Android has no QR reader of its own, so the app uses CameraX for the picture and ZXing's core library (Apache 2.0,
   plain Java, on the phone) for the code (`shell/BoardScanner.kt`, `core/QrFrames.kt`). Nothing is sent anywhere.
-- **Only this console's boards.** Before the page hears anything, the app checks the code (`BoardLink` in CraniumKit
-  and in `core/BoardLink.kt`, with the same cases as labels.js `readBoardLink` on the website): the same scheme, host
-  and port as the app's `consoleUrl`, no user, the root path, no query, and `#/devices/<thing>` with a thing name of
-  `A-Z a-z 0-9 _ : -`, 128 at most. Anything else is refused with `not_allowed` and nothing opens; the page says
-  "That code is not a board of this console, so the app did not open it." Cancel says nothing; a camera the person
-  did not allow is `unavailable`, and the page says to allow it in Settings. The page then opens `#/devices/<thing>`
-  itself, after checking the thing name again.
+- **The code selects a board; it grants no access.** Before the page hears anything, the app checks the label URL:
+  HTTPS (or localhost HTTP for a local preview), no user information or query, the root path, and `#/devices/<thing>` with a thing name of `A-Z a-z 0-9 _ : -`,
+  128 at most. It extracts the ID and opens only an in-app route; it never follows the QR's host. That allows a label
+  printed from a console alias to work in the customer app. The signed-in API still checks ownership, and customer
+  Bluetooth pairing also compares the scanned ID with the passkey-authenticated hardware id. Malformed labels are
+  refused with `not_allowed`. Cancel says nothing; a camera the person did not allow is `unavailable`, and the page says
+  to allow it in Settings.
 - **Not in the desktop app.** A computer doesn't scan its boards' labels: the desktop app doesn't offer `camera`
   (`src/lib/features.mjs`, `NOT_OFFERED`), so the Devices page has no Scan board there, as on the website. It prints
   labels like the website. No page is left out, so `apps/shared/pages.json` is unchanged.
@@ -513,19 +513,19 @@ of 0.6 to 0.8.1 are no longer the way in. How the site's features work in a shel
 | Import session | The file picker: iPhone, the web view's own; Android, `ACTION_GET_CONTENT` with the MIME types the `accept` list names (`.csv`, `.json`, `.bin`), any file when a name is unknown |
 | Export, Back up, CSV | `file.share` through the share sheet (Save to Files, AirDrop, mail). A backup over about 3 MB passes the bridge's 4 MiB request limit and is refused |
 | Explore demo, My journal, saved moments, range | Kept by the app (`storage.*`), so they last across launches on both phones; what an older app left in the page's `localStorage` is moved over once. An app without `storage` says "This app cannot keep the journal" |
-| Connect device | The customer page's nearby-board picker, with passkey pairing through the iPhone or Android bridge; website browsers get phone setup steps |
+| Pair | The customer's Devices page opens the camera to scan a printed board QR, then selects that board for passkey pairing through the iPhone or Android bridge; website browsers get phone setup steps |
 | Links | `https:` addresses open in the system browser (`app.open`) |
 | Sign-in, account | As below; the refresh token goes to the app, never into the page |
 | Live updates | The site's live connection (`liveUrl` in `app.config`), as in a browser |
 | Back (Android) | The back button goes back through the site's routes before it leaves the app |
 
-**Pairing a customer board.** Connect device in the signed-in customer page uses the existing `bleOffline` link in
-`ShellRadio` (iPhone) and `ShellBle` (Android). It finds a nearby board advertising the Bluetooth update service, asks the
-native phone stack to pair with the board's own passkey, then reads the offline status and (firmware 1.20.1+) hardware
-identity characteristics. The page never receives the passkey. The customer API checks that identity against current
-ownership before the page confirms the pairing; another customer's or an unclaimed board gets the same 404. The board's
-Button 1 must open its three-minute window first. Customer data continues to come from the account's owner-checked API.
-Closing the dialog releases the BLE link. The website gives these steps but cannot pair in a browser.
+**Pairing a customer board.** On Devices, tap **Pair** and scan the board's printed label. The QR ID selects the board;
+the owner-checked API returns its current Bluetooth advertising name only to that owner and only during a fresh pairing
+window (never the passkey). The page scans for that name, and the phone stack pairs using the passkey shown by the board.
+It then reads the hardware id (firmware 1.20.1+) and asks the owner-checked API to confirm the same board before showing
+success. An unclaimed or other customer's board gets the same 404; a different nearby board cannot satisfy the ID check.
+The board's Button 1 opens its three-minute window. Customer data continues to come from the signed-in owner's API.
+Closing or leaving the page stops scanning and releases the BLE link. A browser cannot pair: it explains the phone steps.
 
 Overview, Devices and a board are read again every 30 seconds while they are on screen, and on a pull. A
 board is only ever named by the id of its assignment (16 hex digits), as the API gives it, never by a thing

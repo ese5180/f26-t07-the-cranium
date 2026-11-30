@@ -9,7 +9,7 @@ A version without an entry here still gets a note: the subjects of the firmware 
 
 ## 1.20.1
 
-The customer's phone can identify the board over its authenticated Bluetooth link and verify it against the signed-in account's claim.
+The customer's phone can confirm a QR-selected board over its passkey-authenticated Bluetooth link and check it against the signed-in account's claim.
 
 The identity is a read-only characteristic on the offline service and uses the same passkey-protected link as the status. No thing name, passkey or customer data is sent over Bluetooth.
 

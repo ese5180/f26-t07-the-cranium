@@ -100,17 +100,18 @@ What each page works out, the same for all three:
 
 Export (the top bar) backs the journal up as JSON, which Import brings back, or writes every track as a CSV, where a
 cell that starts like a formula starts with a quote instead. In the app, a file goes to the phone's share sheet.
-**Connect device** explains how the signed-in customer account works in the website and phone apps. On iPhone and Android,
-the shared customer page scans for a nearby board and connects through `ble.offline.*`; the phone's own system asks for the
-board's passkey, which neither the page nor the customer API receives. On firmware 1.20.1 and later, the app also reads
-the board's hardware id over that authenticated link and asks the customer API to match it to a current claim. The API
-returns the same 404 for an unclaimed board and another customer's board. The person must hold Button 1 for 5 seconds to
-open the board's three-minute Bluetooth window. The dialog shows local firmware, Wi-Fi and cloud status while connected.
+On iPhone and Android, the signed-in customer taps **Pair** on Devices and scans the QR code on the board's printed label.
+The QR selects a board but proves neither possession nor ownership. The customer API checks the current account owner and
+returns only the board's fresh Bluetooth advertising name (never its passkey). The phone matches that name, opens the
+native passkey prompt, then reads the board's hardware id over the authenticated link and asks the API to match it to the
+same current claim. An unclaimed board or another customer's board returns the same 404. The person must hold Button 1
+for 5 seconds to open Bluetooth for 3 minutes. The page never sees the passkey; after pairing it shows local firmware,
+Wi-Fi and cloud status.
 The browser gives setup steps and sends the customer to the phone app because browser-only pages have no passkey pairing
 prompt. Customer boards and their live data still come from the signed-in account's owner-checked customer API. A local
 Bluetooth connection does not claim a board or grant access to another account; the board must first be claimed with its
-one-time handoff code. The board's advertising name is only a nearby picker label; its authenticated hardware id and the
-customer API check associate the connection with the claimed board.
+one-time handoff code. The Bluetooth name helps the phone find the selected board but grants no access; the authenticated
+hardware id and customer API check associate the connection with the claimed board.
 
 Mixes continue to show the customer's server-reported sessions or their imported journal/demo; a Bluetooth pairing does
 not make the Pi send tracks. Nothing rates a blend: an overlap is only how long two tracks played at once.
@@ -266,15 +267,41 @@ authorization. Do not count a simulator run as an end-to-end claim test.
    non-production real board, perform the actual factory reset as the final hardware check; verify claim,
    cross-account denial, reset retention and unclaim before considering the flow verified.
 
-5. In the iPhone and Android app simulations, scan, choose a board, complete the OS passkey prompt, read status, close the
-   Bluetooth window, and verify the customer page shows only the signed-in account's board data. Reject malformed status,
-   a wrong passkey, a board without the offline service, and a disconnect during the session. Verify closing the dialog
-   releases the radio. Repeat with Ada and Ben: a local pairing by Ben must never change the API's 404 response for Ada's
-   board id.
-6. On a provisioned non-production real board, confirm the button-opened window and native passkey prompt on both phone
-   platforms, pair, read status, close, reopen and pair again (bonds are not kept). Perform factory reset only after the
-   account ownership checks above; verify ownership persists until unclaim/reassignment, then verify a fresh claim and
-   pairing. This real-board run is the final hardware check.
+5. In the iPhone and Android app simulations, tap **Pair** on Devices. The camera scans the printed board label; the QR
+   selects a board but is not proof of ownership. The API first confirms that the signed-in customer owns it, then the
+   phone waits for that board's current Bluetooth name. Complete the native passkey prompt, and confirm that the
+   authenticated BLE hardware id matches the QR and the current owner before the page reports success. Reject a wrong
+   account, a different board answering on Bluetooth, an expired pairing window, a bad passkey, and a disconnect during
+   the session. Closing the page releases the radio. The customer API must continue to return 404 to the other account.
+6. On a provisioned non-production real board, do the same scan and passkey flow on both phone platforms; disconnect,
+   reopen Bluetooth and pair again (bonds are not kept). Confirm the customer account's board data remains visible after
+   pairing. Then check unclaim, factory-reset ownership retention and re-claim. This real-board run is the final hardware
+   check.
+
+### PR #437 operator checklist
+
+Use a non-production stack and a board registered to it. The QR code is a selector only; the API and the passkey-protected
+BLE identity remain the authorization checks. Do not use production for this test.
+
+- [x] Add a **Pair** action to the signed-in customer's Devices page and scan the printed board label in the iPhone and
+  Android apps.
+- [x] Confirm a scanned label only selects a `cranium-<16 lowercase hex>` board; the app does not open the encoded URL.
+- [x] Return the temporary Bluetooth name only to the account that owns the board; never return its passkey from the
+  customer API.
+- [x] Match the Bluetooth advertiser to the scanned label, then compare the board's passkey-authenticated hardware id
+  with the scanned id before confirming pairing.
+- [x] Pass API ownership/passkey tests, the customer Pair flow test, the console scan test, and iOS QR parser tests.
+- [ ] Run Android `BoardLinkTest` in an environment with Java; this checkout has no Java runtime.
+- [ ] Create/sign in to a non-production customer account and assign the test nRF DK to it.
+- [ ] Press Button 1 for 5 seconds, tap **Pair**, scan the QR label, enter the passkey in the phone's system prompt, and
+  confirm the board status and account data appear.
+- [ ] Try the same QR while signed in to a second customer account; confirm the API refuses it and no board data appears.
+- [ ] Close and reopen the Bluetooth window; confirm pairing works again, then unclaim and verify the old owner loses
+  access. Factory reset does not erase cloud ownership; explicitly unclaim/re-claim to test that lifecycle.
+
+The local API/web/mobile tests exercise the authorization and UI paths. Only the final checks with the owner's customer
+login and a real nRF DK prove camera, native passkey prompt, and BLE behavior. Do not mark this checklist verified until
+those checks pass on the PR's current build and a non-production API.
 
 The simulator cannot prove possession of the handoff code, Bluetooth proximity or the native OS pairing dialog. Only the
 real-board checks exercise those operational steps; the customer API remains the authority for board ownership.
@@ -376,7 +403,7 @@ A board's activity, sessions, tracks, now playing and health are read from the t
 
 | Route | Who | On record |
 | --- | --- | --- |
-| `GET /api/c/me`, `/api/c/boards`, `/api/c/boards/{id}`, `/api/c/pairing/{socId}`, `/api/c/activity`, `/api/c/preferences` | a customer, their own only; pairing resolves only an owned hardware id | no |
+| `GET /api/c/me`, `/api/c/boards`, `/api/c/boards/{id}`, `/api/c/pairing/{socId}`, `/api/c/activity`, `/api/c/preferences` | a customer, their own only; pairing resolves only an owned hardware id and returns its fresh Bluetooth name, never its passkey | no |
 | `GET /api/c/sessions` | a customer, their own boards only | no |
 | `POST /api/c/boards/{id}/label` `{ label }` | a customer, their own boards only | `customer_action.rename` (partition `CUS`) |
 | `POST /api/c/claims` `{ code }` | a customer, the customer bound to the pending code | `customer_action.claim` (partition `CUS`) |

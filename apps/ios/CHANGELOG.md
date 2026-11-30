@@ -6,7 +6,7 @@ same numbers for the same features. The first paragraph of an entry is what the 
 
 ## 0.9.18
 
-The customer Connect device flow reads the board's identity over the passkey-protected Bluetooth link and checks it against the signed-in account before confirming the connection. (build 57)
+Customers tap Pair on Devices and scan the QR code on the printed board label; the app matches the selected board over Bluetooth and checks its passkey-protected identity against the signed-in account. (build 57)
 
 ## 0.9.17
 

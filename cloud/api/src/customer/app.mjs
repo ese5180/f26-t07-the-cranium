@@ -39,7 +39,7 @@
  *   GET  /api/c/me                  -> { email, name, boards }
  *   GET  /api/c/boards              -> { boards: [Board], generatedAt }      each with its health
  *   GET  /api/c/boards/{id}         -> { board: Board, activity: [Event] }   the last 30 days
- *   GET  /api/c/pairing/{socId}     -> { board: Board }                     only if this claimed board matches
+ *   GET  /api/c/pairing/{socId}     -> { board: Board, bluetoothName }     only if owned and window is fresh
  *   GET  /api/c/activity            -> { activity: [Event] }                 every board, the last 7 days
  *   GET  /api/c/sessions            -> { sessions, nowPlaying, generatedAt } what their boards played (customer/sessions.mjs)
  *   GET  /api/c/preferences         -> Preferences
@@ -72,7 +72,7 @@ import {
 } from '../http.mjs';
 import { auditDigest, auditItem } from '../lib/audit.mjs';
 import { eventFromItem, eventRange } from '../lib/events.mjs';
-import { deviceFromShadow, unknownDevice } from '../lib/shadow.mjs';
+import { deviceFromShadow, pairingFromShadow, unknownDevice } from '../lib/shadow.mjs';
 import { CUSTOMER_KINDS, LABEL_LIMIT, REF, boardStatus, customerBoard, customerEvent } from './boards.mjs';
 import { boardSessions } from './sessions.mjs';
 import { HEALTH_DAYS, HEALTH_EVENTS, HEALTH_KINDS, boardHealth } from './health.mjs';
@@ -237,7 +237,7 @@ export function createCustomerApp({
       if (result.status === 'rejected') {
         log({ level: 'warn', event: 'shadow_unreadable', error: describeError(result.reason).message });
       }
-      return { ownership: item, device };
+      return { ownership: item, device, shadow: result.status === 'fulfilled' ? result.value : null };
     });
   }
 
@@ -573,13 +573,18 @@ export function createCustomerApp({
       }
       case 'pairing.verify': {
         if (!/^[0-9a-f]{16}$/.test(route.id)) throw unknownBoard();
-        // The id is read only from the passkey-protected BLE identity characteristic. Resolve it
-        // against current ownership here; the phone never supplies a thing name or customer id.
+        // The id can arrive from a printed QR to choose a board, or from the passkey-protected BLE
+        // identity after connecting. In either case resolve it against current ownership; the phone
+        // never supplies a thing name or customer id.
         const thing = `cranium-${route.id}`;
         const found = (await ownedBoards(sub)).find(({ ownership }) => ownership.thing === thing);
         if (found === undefined) throw unknownBoard();
         const [board] = await shownBoards([found]);
-        return { board };
+        // A printed QR selects the hardware; it is not proof of ownership. Only the owner gets
+        // its short-lived advertised name, and only while the board reports an active pairing
+        // window. Never return the passkey: the phone OS handles that prompt directly.
+        const pairing = pairingFromShadow(found.shadow, now());
+        return { board, bluetoothName: pairing?.name ?? null };
       }
       case 'board': {
         if (!REF.test(route.id)) throw unknownBoard();

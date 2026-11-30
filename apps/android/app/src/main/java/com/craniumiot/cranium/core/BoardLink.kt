@@ -5,17 +5,16 @@ import java.net.URISyntaxException
 
 /**
  * A board's QR code, as Scan board reads it (apps/shared/bridge.json `camera.scan`; docs/mobile-apps.md
- * "Scan board"). The console prints `<console>/#/devices/<thing>` on a board's label (labels.js); the app
- * opens that page only when the link is exactly that, on the console of the app's own configuration. The
- * website checks a link by the same rules (labels.js readBoardLink), and so does the iPhone app
- * (BoardLink.swift).
+ * "Scan board"). The QR is used only to select a board inside this app, never opened as a web link. Its
+ * identifier is accepted from a secure board-label URL, then the signed-in API and authenticated BLE identity
+ * check access.
  */
 object BoardLink {
     /** Why a code is not opened; [message] is what the page is told, with not_allowed. */
     enum class Refusal(val message: String) {
         NOT_A_LINK("That code is not a link to a board."),
-        OTHER_CONSOLE("That code is for another console, so the app did not open it."),
-        NOT_A_BOARD("That code is not a board’s page on this console."),
+        OTHER_CONSOLE("That code must use HTTPS and cannot contain sign-in details."),
+        NOT_A_BOARD("That code is not a Cranium board label."),
     }
 
     sealed interface Result {
@@ -56,12 +55,11 @@ object BoardLink {
     /** The board's thing name in a scanned code, or why the app does not open it. */
     fun thing(text: String, console: String): Result {
         if (text.toByteArray(Charsets.UTF_8).size > MAX_LENGTH) return Result.Refused(Refusal.NOT_A_LINK)
-        val own = origin(console) ?: return Result.Refused(Refusal.NOT_A_LINK)
+        if (origin(console) == null) return Result.Refused(Refusal.NOT_A_LINK)
         val uri = parse(text) ?: return Result.Refused(Refusal.NOT_A_LINK)
         val scheme = uri.scheme?.lowercase() ?: return Result.Refused(Refusal.NOT_A_LINK)
         val host = uri.host?.lowercase()?.takeIf { it.isNotEmpty() } ?: return Result.Refused(Refusal.NOT_A_LINK)
-        val port = if (uri.port == -1) defaultPort(scheme) else uri.port
-        if (scheme != own.scheme || host != own.host || port != own.port || uri.rawUserInfo != null) {
+        if ((scheme != "https" && !(scheme == "http" && host in setOf("localhost", "127.0.0.1"))) || uri.rawUserInfo != null) {
             return Result.Refused(Refusal.OTHER_CONSOLE)
         }
         if ((uri.rawPath ?: "") !in setOf("", "/") || uri.rawQuery != null) return Result.Refused(Refusal.NOT_A_BOARD)

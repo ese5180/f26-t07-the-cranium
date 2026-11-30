@@ -366,6 +366,16 @@ export function createCustomerApi({ auth, fetch, onUnauthorized, base = '' }) {
       if (board === null) throw unreadable();
       return board;
     },
+    /** Resolve a printed board-label id to an owned board and its fresh, non-secret BLE name. */
+    async pairingTarget(boardId) {
+      if (typeof boardId !== 'string' || !/^[0-9a-f]{16}$/.test(boardId)) {
+        throw new ApiError(404, 'not_your_board', 'This board is not claimed to your account.');
+      }
+      const answer = await get(`/api/c/pairing/${boardId}`);
+      const board = readBoard(answer.board);
+      if (board === null) throw unreadable();
+      return { board, bluetoothName: typeof answer.bluetoothName === 'string' ? answer.bluetoothName : null };
+    },
     /** Release a board from this account; the old assignment id stops working at once. */
     async unclaimBoard(id) {
       if (!BOARD_ID.test(id)) throw new ApiError(404, 'not_your_board', 'There is no board of yours at this address.');

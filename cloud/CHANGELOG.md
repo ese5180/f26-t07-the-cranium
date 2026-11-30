@@ -19,7 +19,7 @@ Closes #434
 
 ## 2.31.16
 
-The customer site's Connect device flow now guides browser customers to the phone app and pairs nearby boards from the signed-in iPhone and Android customer page. The phone's native Bluetooth pairing prompt keeps the board passkey out of the site and API; an authenticated hardware id is checked against the customer's claim before the connection is confirmed.
+Customers tap Pair on Devices and scan the QR code on their board's printed label. The site checks account ownership before connecting and confirms the board's identity over Bluetooth.
 
 Closes #435
 

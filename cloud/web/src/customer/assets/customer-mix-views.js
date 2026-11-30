@@ -985,12 +985,12 @@ function connectDialog(ctx) {
           'ol',
           { class: 'cs-steps', key: 'setup' },
           h('li', null, 'At the board, hold Button 1 for 5 seconds to open Bluetooth for 3 minutes.'),
+          h('li', null, 'Tap Pair and scan the QR code on that board’s printed label.'),
           h(
             'li',
             null,
-            'Choose the matching Cranium board below. Your phone asks for the passkey shown when Bluetooth was set up.'
-          ),
-          h('li', null, 'The passkey goes into the phone’s system pairing prompt. Cranium never reads or sends it.')
+            'Your phone asks for the board’s passkey. Enter it in the system prompt; Cranium never reads or sends it.'
+          )
         ),
         pairing.problem ? h('p', { class: 'notice is-error', role: 'alert', key: 'problem' }, pairing.problem) : null,
         pairing.step === 'connected'
@@ -1009,30 +1009,28 @@ function connectDialog(ctx) {
               button('is-small is-quiet', ctx.actions.pairing.disconnect, 'Disconnect')
             )
           : null,
-        ['start', 'scanning', 'failed'].includes(pairing.step)
+        ['start', 'failed'].includes(pairing.step)
           ? h(
               'div',
               { class: 'cs-device-picker', key: 'picker' },
-              (pairing.boards ?? []).map((board) =>
-                button('is-small', () => ctx.actions.pairing.connect(board), board.name, mixIcon('bluetooth'))
-              ),
-              (pairing.boards ?? []).length === 0 && pairing.step === 'scanning'
-                ? h('p', { role: 'status' }, 'Looking for nearby boards. Keep Bluetooth on and the board window open.')
-                : null,
               button(
                 'is-primary',
                 ctx.actions.pairing.scan,
-                pairing.step === 'scanning' ? 'Scan again' : 'Find nearby boards',
+                pairing.step === 'failed' ? 'Try again' : 'Scan board label',
                 mixIcon('bluetooth')
               )
             )
-          : pairing.step === 'connecting'
-            ? h(
-                'p',
-                { role: 'status', key: 'connecting' },
-                `Pairing with ${pairing.board?.name ?? 'the board'}… Follow the passkey prompt on your phone.`
-              )
-            : null,
+          : pairing.step === 'reading-label'
+            ? h('p', { role: 'status', key: 'reading-label' }, 'Scan the QR code on the board’s printed label.')
+            : pairing.step === 'scanning'
+              ? h('p', { role: 'status', key: 'scanning' }, 'Board selected. Looking for its Bluetooth signal…')
+              : pairing.step === 'connecting'
+                ? h(
+                    'p',
+                    { role: 'status', key: 'connecting' },
+                    `Pairing with ${pairing.board?.name ?? 'the board'}… Follow the passkey prompt on your phone.`
+                  )
+                : null,
       ]
     : [
         h(
@@ -1040,7 +1038,7 @@ function connectDialog(ctx) {
           { key: 'account-data' },
           'Your customer data is tied to your Cranium sign-in and loads on this page and in the iPhone and Android apps. Boards must first be claimed to your account with their one-time handoff code.'
         ),
-        h('h3', { class: 'cs-card-title', key: 'phone-title' }, 'Connect from your phone'),
+        h('h3', { class: 'cs-card-title', key: 'phone-title' }, 'Pair from your phone'),
         h(
           'ol',
           { class: 'cs-steps', key: 'phone-steps' },
@@ -1049,7 +1047,11 @@ function connectDialog(ctx) {
             null,
             'Open the Cranium app on your iPhone or Android phone, then sign in with this customer account.'
           ),
-          h('li', null, 'Tap Connect device. Hold Button 1 on the board for 5 seconds, then choose it nearby.'),
+          h(
+            'li',
+            null,
+            'On Devices, tap Pair, hold Button 1 on the board for 5 seconds, and scan its printed QR label.'
+          ),
           h(
             'li',
             null,

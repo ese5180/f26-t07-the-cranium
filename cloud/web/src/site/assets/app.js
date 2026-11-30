@@ -1402,7 +1402,7 @@ async function scanBoard() {
     notify(error?.code === 'not_allowed' || error?.message === 'not a board' ? SCAN_REFUSED : scanFailed(error), 'bad');
   }
 }
-const SCAN_REFUSED = 'That code is not a board of this console, so the app did not open it.';
+const SCAN_REFUSED = 'That code is not a valid Cranium board label. Scan the QR code printed from a board page.';
 const scanFailed = (error) =>
   error?.code === 'unavailable'
     ? `The app cannot use the camera: allow it in the settings of this ${state.app?.device ?? 'device'}.`
