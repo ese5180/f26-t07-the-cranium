@@ -181,7 +181,7 @@ def main():
     print(f"# {a.version}: boot {sizes['boot']} bytes, root {sizes['root']} bytes" + (f", on {a.via}" if a.via else ""))
 
     console = Console(console_url(), token())
-    _, created = console.call("POST", "/api/pi-os/releases", {
+    _, created = console.call("POST", "/pi-os/releases", {
         "version": a.version, "notes": a.notes, "parts": True,
         "boot": {"size": sizes["boot"]}, "root": {"size": sizes["root"]},
     })
@@ -201,10 +201,10 @@ def main():
         done[name] = {"uploadId": upload["uploadId"],
                       "parts": sorted(({"number": x["number"], "etag": x["etag"]} for x in answers),
                                       key=lambda x: x["number"])}
-    console.call("POST", f"/api/pi-os/releases/{a.version}/complete", done)
+    console.call("POST", f"/pi-os/releases/{a.version}/complete", done)
     print(f"Uploaded: Pi OS {a.version}'s boot and root images are on the console.")
     if a.build:
-        _, built = console.call("POST", f"/api/pi-os/{a.version}/build", {})
+        _, built = console.call("POST", f"/pi-os/{a.version}/build", {})
         print(f"Building: {a.version} is {built['update']['status']}; the Firmware page shows its progress.")
 
 

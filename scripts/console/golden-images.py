@@ -32,7 +32,7 @@ def main():
     if a.version != "golden" and not re.fullmatch(r"\d+(\.\d+)*", a.version):
         uploader.die("the version is whole numbers between dots, such as 1.5.0")
     console = uploader.Console(uploader.console_url(), uploader.token())
-    _, images = console.call("GET", f"/api/pi-os/{a.version}/images")
+    _, images = console.call("GET", f"/pi-os/{a.version}/images")
     fd = os.open(a.out, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w") as f:
         json.dump(images, f)
