@@ -108,6 +108,8 @@ def play_age_s(added, now=None):
         return None
     try:
         added_at = added if isinstance(added, datetime.datetime) else datetime.datetime.fromisoformat(str(added))
+        if added_at.tzinfo is None:  # SQLite CURRENT_TIMESTAMP: UTC with no offset
+            added_at = added_at.replace(tzinfo=datetime.timezone.utc)
         elapsed = (time.time() if now is None else now) - added_at.timestamp()
     except (TypeError, ValueError, OverflowError, OSError):
         return None
