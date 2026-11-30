@@ -920,9 +920,9 @@ function readDevice(raw) {
     ota,
     rssi: whole(item.rssi, -127, 0),
     uptime: whole(item.uptime, 0, 2 ** 32),
-    // The pace of its light heartbeat in seconds (firmware 1.20.4), or null, as the API says it. It is what
-    // makes a board's time short, and the API's to go by: the page goes by `window` alone (boardsCheckIn), and
-    // keeps this because it reads a board as the API sends it, member for member (cloud/dev/preview.test.mjs).
+    // The pace of its light heartbeat in seconds (firmware 1.20.4), or null. The page times its reads by
+    // `window`, which already holds the pace, the floor and a busy board's 90 s (boardsCheckIn); this is kept
+    // because the client reads every member of a board the API sends (cloud/dev/preview.test.mjs).
     beat: whole(item.beat, 1, 60),
     stuck: readStuck(item.stuck),
     diag: readDiag(item.diag),
@@ -4273,7 +4273,8 @@ export function refreshPlan({ interval, failed, visible }) {
 // the customer site, whose boards say the same three things, both go by what follows.
 export const ONLINE_CHECK_SLACK_MS = 1000;
 // A board with the light heartbeat (a time of under half a minute) that has just turned offline may be back
-// with its next one: it is looked at this often, for this long after it was last heard.
+// with its next one: it is looked at this often, for this long after it was last heard. It goes by the time,
+// not the pace: under the page's own 30 s, its next heartbeat comes before that read; others are seen at it.
 export const GONE_CHECK_MS = 5000;
 export const GONE_WATCH_S = 120;
 const LIGHT_WINDOW_S = 30;
