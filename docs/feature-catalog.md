@@ -175,6 +175,7 @@ Each feature as it lands, newest first. Earlier features are in the sections abo
 
 | Date | Feature | Version | PR |
 | --- | --- | --- | --- |
+| 2026-11-30 | Board firmware and Pi OS alike on the console: two titled parts on the Firmware and Deployments pages, each with the same upload panel, open list of versions and releases with its search bar, release rows, three-step deploy dialog, deployment rows and deployment page | console 2.31.25 | #449 |
 | 2026-11-30 | Customer site without made-up data: the demo sessions, the Explore demo switch, the Demo tags and the sample file are gone; the mixes show only what a board sent or what the customer imported | console 2.31.23 | — |
 | 2026-11-30 | Customer web QR scanning and simpler customer navigation: real-data default, History disclosures, and Admin only in staff navigation | console 2.31.20 | #443 |
 | 2026-11-29 | Customer Pair scans a printed board QR, then matches its passkey-protected BLE identity against the signed-in account's claim | console 2.31.16, firmware 1.20.1, iPhone and Android 0.9.18 | #437 |

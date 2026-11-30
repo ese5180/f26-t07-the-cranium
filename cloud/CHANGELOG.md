@@ -7,6 +7,33 @@ everything, the middle only for something big, never the first (docs/versions.md
 have been 1.11.0. The first paragraph of an entry is what the console shows under "What's new". Versions before 1.9.1
 were given later, from the history; each names its commit.
 
+## 2.31.25
+
+The Firmware page has two parts that look and work alike, "Board firmware (nRF)" and "Raspberry Pi OS": the same upload panel, the same open list of versions and releases with its timeline and search bar, the same release rows, three-step deploy dialog, deployment rows and deployment page. The Deployments page lists both kinds, each in its own part. Until now only the Pi OS list was open on the Firmware page, and each kind had a look of its own.
+
+- **Two cards on top.** What is current of each kind: its newest release that can be deployed, who uploaded it, how
+  many boards or Pis run it, how many releases there are, and a button to its part of the page.
+- **One list for both.** "Versions and releases (N)" is one function for both kinds, open when the page opens: the
+  release timeline (boards on each firmware version, Pis on each Pi OS version), "Releases", the search bar and
+  the rows. A list a reader folds stays folded when the page is read again. Pi OS releases have the search bar of
+  the firmware releases, with their own states; its filters are kept in the page's address beside the firmware
+  list's.
+- **A Pi OS release row** is the firmware release's row: version, state badge, what it is made of, note, size,
+  who uploaded it and when, the start of its SHA-256 with a copy button, Deploy, and Details with each package's
+  size and digest. What only Pi OS has (Golden, Images held, Delta from, Way back) is in the row's badges and
+  actions.
+- **Deploying a Pi OS release** is the firmware dialog step for step: Release, Boards, Review. A board with an
+  unfinished update is locked with a link to it, as in a firmware deployment.
+- **Deployments alike.** Each part of the Firmware page lists its own newest deployments with the same row, then
+  the same line that leads to all of them; the Deployments page has the same two parts. A Pi OS deployment has a
+  page of its own, `#/deployments/pi-os-…`, with each board's steps, as a firmware deployment has.
+- **The Pi OS upload** is in the panel of the firmware upload: the same frame, the "Upload, verify, deploy" stages,
+  a drop zone for the update file, the build from boot and root images as the second way, and beside it what
+  checks an update: signed when made, checked on upload, checked again by the Pi. The upload itself is unchanged.
+- No request of the API changed, and nothing a release or deployment of either kind could do is gone. The phone
+  and desktop apps show these pages as they are. For developers: `node cloud/dev/preview.mjs --scenario
+  firmware-and-pi-os` has both kinds on the page.
+
 ## 2.31.24
 
 A journal that still held an import of the earlier versions' sample file or demo no longer shows it: a session made only of those made-up tracks is left out, and so is a saved moment between two of them. A session with any track of the person's own is kept whole.
