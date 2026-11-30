@@ -36,6 +36,15 @@
  *        demand by the builder (PI_OS_FROM) and added to the release's packages: for a board whose Pi runs
  *        a version no package starts from. Deploy starts these by itself for the boards it names.
  *
+ *   POST /api/pi-os/{version}/golden       {}
+ *        The release new Pis start from: one whose images the console holds, one at a time (the one before is no
+ *        longer golden). cranium-flash-golden writes it onto a new Pi's card; deltas from it to any later release
+ *        are made on demand. On record as firmware.pi_golden.
+ *
+ *   GET  /api/pi-os/{version}/images       (and GET /api/pi-os/golden/images)
+ *        Download links, good for an hour, to a release's boot and root images, with their sizes and SHA-256, for
+ *        imaging a new Pi (pi/bin/cranium-flash-golden). Release managers only; on record as firmware.pi_download.
+ *
  *   POST /api/pi-os/{version}/deploy       { "things": [...], "note": "..." }
  *        A pi_os job to boards whose Pi has told them what it runs (a Pi build of 1.20.0 or later, with a
  *        card): refused for a board whose Pi runs another version than the delta starts from, or one not
@@ -69,6 +78,7 @@ import {
 import {
   MAX_MANIFEST,
   MAX_UPDATE_SIZE,
+  PI_OS_DOWNGRADE_KEY,
   PI_OS_PK,
   PI_OS_SOURCE_PREFIX,
   PI_OS_VERSION,
@@ -81,6 +91,7 @@ import {
   parsePiOsJobId,
   piOsVariantFor,
   piOsExecutionDetails,
+  piOsKeyOf,
   piOsUpdateFromItem,
   piOsVersionOfDescription,
   presentPiOsUpdate,
@@ -102,12 +113,23 @@ const MAX_SOURCE_SIZE = 5_000_000_000;
 const MAX_SOURCE_PARTS_SIZE = 64 * 1024 ** 3;
 const SOURCE_PART_SIZE = 256 * 1024 ** 2;
 const MAX_PART_ETAG = 200;
+// A download link to a release's images: long enough for 6.5 GB over a slow link, short enough to be no standing key.
+const IMAGES_EXPIRES_SEC = 3600;
 
 function requireVersion(value) {
   if (typeof value !== 'string' || !PI_OS_VERSION.test(value)) {
     throw badRequest('invalid_version', 'A Pi OS version is whole numbers between dots, such as 1.3.0.');
   }
   return value;
+}
+
+/** A Pi OS update's key in a route: a version, or a downgrade's "<version>-from-<from>". */
+function requireKey(value) {
+  if (typeof value === 'string' && (PI_OS_VERSION.test(value) || PI_OS_DOWNGRADE_KEY.test(value))) return value;
+  throw badRequest(
+    'invalid_version',
+    'A Pi OS version is whole numbers between dots, such as 1.3.0 (a downgrade: 1.5.0-from-1.8.0).'
+  );
 }
 
 function unknownUpdate(version) {
@@ -382,7 +404,9 @@ export function createPiOsHandlers({ aws, config, now, randomHex, log }, { devic
         if (error instanceof UpdateFileError) throw unprocessable('bad_update', error.message);
         throw error;
       }
-      entry.target = manifest.version;
+      const key = piOsKeyOf(manifest.version, manifest.from?.version ?? null, manifest.downgrade);
+      entry.target = key;
+      if (manifest.downgrade) entry.detail.downgrade = 'true';
       entry.detail.sha256 = sha256;
       entry.detail.size = String(size);
       if (size > MAX_UPDATE_SIZE) {
@@ -410,6 +434,7 @@ export function createPiOsHandlers({ aws, config, now, randomHex, log }, { devic
         manifest: manifestText,
         signature: signatureHex,
         signatureChecked,
+        ...(manifest.downgrade ? { downgrade: true } : {}),
         notes,
         uploadedBy: { sub: actor.sub, email: actor.email },
         uploadedAt: new Date(now()).toISOString(),
@@ -417,21 +442,18 @@ export function createPiOsHandlers({ aws, config, now, randomHex, log }, { devic
         refusedReason: '',
         rev: 0,
       };
-      const existing = await find(manifest.version);
+      const existing = await find(key);
       if (existing !== null) {
         // The same file again, while it has not arrived: a new URL, so that a broken upload can start over.
         if (existing.status === 'uploading' && existing.sha256 === sha256 && existing.manifest === manifestText) {
           return { status: 201, body: { update: presentPiOsUpdate(existing), upload: await uploadFor(existing) } };
         }
-        throw conflict(
-          'version_exists',
-          `There is a Pi OS update ${manifest.version} already. A version is used once.`
-        );
+        throw conflict('version_exists', `There is a Pi OS update ${key} already. A version is used once.`);
       }
-      const put = await aws.putFleetItem({ pk: PI_OS_PK, sk: manifest.version, item: update });
-      if (!put.ok) throw conflict('version_exists', `There is a Pi OS update ${manifest.version} already.`);
+      const put = await aws.putFleetItem({ pk: PI_OS_PK, sk: key, item: update });
+      if (!put.ok) throw conflict('version_exists', `There is a Pi OS update ${key} already.`);
       listed = null;
-      change(entry, 'pi_os_update', null, manifest.version);
+      change(entry, 'pi_os_update', null, key);
       const stored = piOsUpdateFromItem(update);
       return { status: 201, body: { update: presentPiOsUpdate(stored), upload: await uploadFor(stored) } };
     },
@@ -621,6 +643,72 @@ export function createPiOsHandlers({ aws, config, now, randomHex, log }, { devic
       return { body: { update: presentPiOsUpdate(update) } };
     },
 
+    async golden({ params, entry }) {
+      const version = requireVersion(params.version);
+      entry.target = version;
+      entry.detail.kind = 'pi_os';
+      const update = await find(version);
+      if (update === null) throw unknownUpdate(version);
+      if (!Array.isArray(update.variants) || update.status !== 'active' || !update.imagesHeld) {
+        throw conflict(
+          'pi_os_no_images',
+          `The console does not hold the boot and root images of Pi OS ${version}: only a release built from its ` +
+            'images can be golden.'
+        );
+      }
+      if (update.golden) return { body: { update: presentPiOsUpdate(update) } };
+      const before = (await aws.listFleetItems(PI_OS_PK))
+        .map(piOsUpdateFromItem)
+        .filter((other) => other !== null && other.golden === true && other.version !== version);
+      for (const other of before) {
+        const cleared = await aws.updateFleetItem({
+          pk: PI_OS_PK,
+          sk: other.version,
+          rev: other.rev,
+          set: { golden: false },
+        });
+        if (!cleared.ok) throw conflict('upload_conflict', 'A Pi OS release changed meanwhile. Try again.');
+      }
+      const made = await aws.updateFleetItem({ pk: PI_OS_PK, sk: version, rev: update.rev, set: { golden: true } });
+      if (!made.ok) throw conflict('upload_conflict', 'The Pi OS release changed meanwhile. Try again.');
+      listed = null;
+      change(entry, 'golden', before.length ? before.map((other) => other.version).join(' ') : null, version);
+      return { body: { update: presentPiOsUpdate(piOsUpdateFromItem(made.item)) } };
+    },
+
+    async images({ params, entry }) {
+      let update;
+      if (params.version === 'golden') {
+        const all = (await aws.listFleetItems(PI_OS_PK)).map(piOsUpdateFromItem);
+        update = all.find((item) => item !== null && item.golden === true) ?? null;
+        if (update === null)
+          throw notFound('no_golden_pi_os', 'No Pi OS release is golden yet: make one golden first.');
+      } else {
+        update = await find(requireVersion(params.version));
+        if (update === null) throw unknownUpdate(params.version);
+      }
+      entry.target = update.version;
+      entry.detail.kind = 'pi_os';
+      if (!Array.isArray(update.variants) || update.status !== 'active' || !update.imagesHeld) {
+        throw conflict(
+          'pi_os_no_images',
+          `The console does not hold the boot and root images of Pi OS ${update.version}.`
+        );
+      }
+      const image = async (key, size, sha256) => {
+        const signed = await aws.presignSourceDownload({ key, expiresIn: IMAGES_EXPIRES_SEC });
+        return { url: signed.url, size, sha256, expiresAt: signed.expiresAt };
+      };
+      return {
+        body: {
+          version: update.version,
+          golden: update.golden,
+          boot: await image(update.sourceBoot, update.sourceBootSize, update.sourceBootSha256),
+          root: await image(update.sourceRoot, update.sourceRootSize, update.sourceRootSha256),
+        },
+      };
+    },
+
     async deltas({ params, json, entry }) {
       const version = requireVersion(params.version);
       entry.target = version;
@@ -689,7 +777,7 @@ export function createPiOsHandlers({ aws, config, now, randomHex, log }, { devic
     },
 
     async verify({ params, entry }) {
-      const version = requireVersion(params.version);
+      const version = requireKey(params.version);
       entry.target = version;
       entry.detail.kind = 'pi_os';
       const update = await find(version);
@@ -733,7 +821,7 @@ export function createPiOsHandlers({ aws, config, now, randomHex, log }, { devic
       }
       const at = new Date(now()).toISOString();
       const set = wrong === null ? { status: 'active', verifiedAt: at } : { status: 'refused', refusedReason: wrong };
-      const updated = await aws.updateFleetItem({ pk: PI_OS_PK, sk: version, rev: update.rev, set });
+      const updated = await aws.updateFleetItem({ pk: PI_OS_PK, sk: update.key ?? version, rev: update.rev, set });
       if (!updated.ok) throw conflict('upload_conflict', 'The Pi OS update changed meanwhile. Load the page again.');
       listed = null;
       change(entry, 'status', 'uploading', set.status);
@@ -749,7 +837,7 @@ export function createPiOsHandlers({ aws, config, now, randomHex, log }, { devic
     },
 
     async deploy({ actor, params, json, entry }) {
-      const version = requireVersion(params.version);
+      const version = requireKey(params.version);
       entry.target = version;
       entry.detail.kind = 'pi_os';
       const body = json();
@@ -777,7 +865,11 @@ export function createPiOsHandlers({ aws, config, now, randomHex, log }, { devic
         );
       }
       // What the Pi would refuse: refused here, so that the board does not download it for nothing.
-      const notNewer = reported.filter((d) => d.pi.os.version !== null && !isNewer(update.version, d.pi.os.version));
+      // A downgrade goes back on purpose: only to a Pi on exactly the release it starts from (the package check
+      // below), never to one that is not newer.
+      const notNewer = update.downgrade
+        ? []
+        : reported.filter((d) => d.pi.os.version !== null && !isNewer(update.version, d.pi.os.version));
       if (notNewer.length > 0) {
         throw conflict(
           'pi_os_not_newer',

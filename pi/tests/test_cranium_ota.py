@@ -518,6 +518,48 @@ class Versions(CardTest):
             self.apply(update)
 
 
+class Downgrade(CardTest):
+    """The way back to an older release: a delta from exactly the running one, signed as a downgrade."""
+
+    def make_down(self, version, new, from_version="1.0.0", downgrade=True):
+        out = self.path(f"{version}-down.update")
+        with redirect_stdout(io.StringIO()):
+            ota.make_update(version, new["boot"], new["root"], self.key, out, old_boot=self.v1["boot"],
+                            old_root=self.v1["root"], old_version=from_version, downgrade=downgrade)
+        return out
+
+    def test_a_signed_downgrade_rebuilds_the_spare_slot_with_the_older_release(self):
+        old = self.new_version("0.9.0", changed=(3,))
+        update = self.make_down("0.9.0", old)
+        self.assertEqual(self.apply(update), "b")
+        self.assertTrue(self.same(self.card.part("b", "root"), old["root"]))
+        self.assertEqual(self.card.load_state()["pending"]["version"], "0.9.0")
+        self.assertTrue(any("downgrade" in line for line in self.log))
+
+    def test_the_same_older_release_without_the_signed_flag_is_refused(self):
+        update = self.make_down("0.9.0", self.new_version("0.9.0"), downgrade=False)
+        with self.assertRaisesRegex(ota.UpdateError, "not newer"):
+            self.apply(update)
+
+    def test_a_downgrade_that_starts_from_another_release_is_refused(self):
+        # Made as if from 1.0.1: the Pi runs 1.0.0, so it is not this Pi's way back.
+        update = self.make_down("0.9.0", self.new_version("0.9.0"), from_version="1.0.1")
+        with self.assertRaisesRegex(ota.UpdateError, "must start from the running 1.0.0"):
+            self.apply(update)
+
+    def test_make_refuses_a_full_image_or_a_newer_version_as_a_downgrade(self):
+        new = self.new_version("0.9.0")
+        with self.assertRaisesRegex(ota.UpdateError, "a downgrade is a delta to an older version"):
+            ota.make_update("0.9.0", new["boot"], new["root"], self.key, self.path("x"), downgrade=True)
+        with self.assertRaisesRegex(ota.UpdateError, "a downgrade is a delta to an older version"):
+            self.make_down("1.1.0", self.new_version("1.1.0"))
+
+    def test_an_ordinary_update_has_no_downgrade_field(self):
+        update = self.make("1.1.0", self.new_version("1.1.0"))
+        with tarfile.open(update) as tar:
+            self.assertNotIn("downgrade", json.loads(tar.extractfile("manifest.json").read()))
+
+
 class Audio(CardTest):
     """No update while audio plays: the collector's latest.json, and whether Mixxx runs."""
 

@@ -36,6 +36,13 @@ export const PI_OS_PK = 'PIOS';
 
 // A version as the Pi's version_key() takes it: whole numbers between dots, and the board's 31 characters.
 export const PI_OS_VERSION = /^(?=.{1,31}$)\d+(\.\d+)*$/;
+/** The key of a downgrade update: the version it goes back to and the one it starts from (1.5.0-from-1.8.0). */
+export const PI_OS_DOWNGRADE_KEY = /^(?=.{1,70}$)(\d+(?:\.\d+)*)-from-(\d+(?:\.\d+)*)$/;
+
+/** Where a Pi OS update is kept: its version, or for a downgrade, "<version>-from-<from>". */
+export function piOsKeyOf(version, from, downgrade) {
+  return downgrade ? `${version}-from-${from}` : version;
+}
 // What the console checks before the board serves it: every byte of the file is hashed on its way through.
 export const MAX_UPDATE_SIZE = 256 * 1024 * 1024;
 // The Pi's on-card file size and job document use a uint32. Builder output bypasses the
@@ -113,7 +120,14 @@ export function decodeUpdateManifest(text) {
     if (!isObject(m.from) || versionKey(m.from.version) === null) {
       throw new UpdateFileError('The version the delta starts from is not whole numbers between dots.');
     }
-    if (!isNewer(m.version, m.from.version)) {
+    if (m.downgrade === true) {
+      // Signed as a way back (cranium_ota.py make --downgrade): to an older release, from exactly this one.
+      if (!isNewer(m.from.version, m.version)) {
+        throw new UpdateFileError(
+          `A downgrade goes to an older version: ${m.version} is not older than ${m.from.version}.`
+        );
+      }
+    } else if (!isNewer(m.version, m.from.version)) {
       throw new UpdateFileError(`${m.version} is not newer than ${m.from.version}, the version it starts from.`);
     }
     from = {
@@ -125,7 +139,11 @@ export function decodeUpdateManifest(text) {
   const to = isObject(m.to) ? m.to : null;
   const parts = isObject(m.parts) ? m.parts : null;
   if (to === null || parts === null) throw new UpdateFileError('The manifest has no images or parts.');
-  const out = { version: m.version, from, to: {}, parts: {} };
+  if (m.downgrade !== undefined && m.downgrade !== true) throw new UpdateFileError('"downgrade" is only ever true.');
+  if (m.downgrade === true && from === null) {
+    throw new UpdateFileError('A downgrade is a delta from the release a Pi runs, never a full image.');
+  }
+  const out = { version: m.version, from, to: {}, parts: {}, downgrade: m.downgrade === true };
   for (const name of PARTS) {
     out.to[name] = image(to[name], `${name} image`);
     const part = parts[name];
@@ -397,6 +415,7 @@ export function piOsUpdateFromItem(item) {
       return null;
     return {
       version: item.version,
+      key: item.version,
       from: null,
       status: item.status,
       variants,
@@ -407,6 +426,11 @@ export function piOsUpdateFromItem(item) {
       signatureChecked: item.signatureChecked === true,
       buildProgress: progress,
       deltaBuilds,
+      // The release new Pis start from (cranium-flash-golden): one at a time, POST /api/pi-os/{version}/golden.
+      golden: item.golden === true,
+      imagesHeld: HEX64.test(item.sourceBootSha256 ?? '') && HEX64.test(item.sourceRootSha256 ?? ''),
+      sourceBootSha256: HEX64.test(item.sourceBootSha256 ?? '') ? item.sourceBootSha256 : '',
+      sourceRootSha256: HEX64.test(item.sourceRootSha256 ?? '') ? item.sourceRootSha256 : '',
       notes: text(item.notes, 500),
       uploadedBy: { sub: text(item.uploadedBy?.sub, 128), email: text(item.uploadedBy?.email, 320) },
       uploadedAt: text(item.uploadedAt, 40),
@@ -439,6 +463,8 @@ export function piOsUpdateFromItem(item) {
     signature: item.signature,
     signatureChecked: item.signatureChecked,
     object: piOsObjectKey(item.version, item.sha256),
+    downgrade: item.downgrade === true && item.from !== null,
+    key: piOsKeyOf(item.version, item.from, item.downgrade === true && item.from !== null),
     notes: text(item.notes, 500),
     uploadedBy: { sub: text(item.uploadedBy?.sub, 128), email: text(item.uploadedBy?.email, 320) },
     uploadedAt: text(item.uploadedAt, 40),

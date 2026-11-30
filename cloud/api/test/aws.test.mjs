@@ -672,6 +672,7 @@ test('the adapter and the in-memory fake have the same methods', () => {
       'createSourceUpload',
       'presignSourcePart',
       'completeSourceUpload',
+      'presignSourceDownload',
       'getFirmwareRange',
       // The fleet (docs/fleet.md).
       'describeThing',

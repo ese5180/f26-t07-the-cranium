@@ -83,6 +83,9 @@
  *   completeSourceUpload({ key, uploadId, parts: [{ number, etag }] })
  *                                 -> { ok: true } | { ok: false, reason: "exists" | "invalid" }
  *                                    the parts joined, "only if new"; invalid: a part is missing or wrong
+ *   presignSourceDownload({ key, expiresIn })
+ *                                 -> { url, expiresAt }   a URL to GET a Pi OS release's boot or root image from,
+ *                                    for cranium-flash-golden to write onto a new Pi's card
  *   headFirmwareObject(key)       -> { size } | null   what S3 holds under that key, null for nothing
  *   getFirmwareRange(key, first, last)
  *                                 -> Buffer | null   bytes first to last (both kept) of an object; null
@@ -946,6 +949,23 @@ export function createAws(env) {
         expiresIn,
         headers: { 'content-length': String(size) },
         query: { partNumber: String(partNumber), uploadId },
+      });
+      return { url: signed.url, expiresAt: signed.expiresAt };
+    },
+
+    async presignSourceDownload({ key, expiresIn }) {
+      const { AWS_ACCESS_KEY_ID: accessKeyId, AWS_SECRET_ACCESS_KEY: secretAccessKey } = env;
+      if (typeof accessKeyId !== 'string' || accessKeyId === '' || typeof secretAccessKey !== 'string') {
+        throw failure('PresignGetObject', new Error('the function has no credentials to sign with'));
+      }
+      const signed = presignUrl({
+        method: 'GET',
+        host: `${bucket}.s3.${region}.amazonaws.com`,
+        key,
+        region,
+        credentials: { accessKeyId, secretAccessKey, sessionToken: env.AWS_SESSION_TOKEN },
+        at: Date.now(),
+        expiresIn,
       });
       return { url: signed.url, expiresAt: signed.expiresAt };
     },

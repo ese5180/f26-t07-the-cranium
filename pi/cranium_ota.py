@@ -282,10 +282,17 @@ def run(cmd):
 
 # ---- update files
 
-def make_update(version, new_boot, new_root, key, out_path, old_boot=None, old_root=None, old_version=None):
-    """Build and sign an update. With old_* it is a delta from that slot; without, a full image."""
+def make_update(version, new_boot, new_root, key, out_path, old_boot=None, old_root=None, old_version=None,
+                downgrade=False):
+    """Build and sign an update. With old_* it is a delta from that slot; without, a full image.
+
+    With downgrade, the update goes back to an older release: a delta from exactly the running one (a Pi takes
+    no older version otherwise). "downgrade": true is in the signed manifest, so only the key's holder can roll
+    a Pi back, and a full image is never one: an old full image cannot be replayed onto any Pi."""
     if (old_boot is None) != (old_root is None) or (old_boot is not None and not old_version):
         raise UpdateError("a delta needs the old boot and root images and the old version")
+    if downgrade and (old_boot is None or version_key(version) >= version_key(old_version)):
+        raise UpdateError("a downgrade is a delta to an older version than the one it starts from")
     version_key(version)
     for boot in (new_boot, old_boot):
         if boot is not None:
@@ -308,6 +315,8 @@ def make_update(version, new_boot, new_root, key, out_path, old_boot=None, old_r
             "to": {"boot": image_info(new_boot), "root": image_info(new_root)},
             "parts": parts,
         }
+        if downgrade:
+            manifest["downgrade"] = True
         body = json.dumps(manifest, indent=1, sort_keys=True).encode()
         with tarfile.open(out_path, "w") as tar:
             for name, data in (("manifest.json", body), ("manifest.sig", sign(body, key))):
@@ -539,7 +548,13 @@ def apply_update(card, conf, update_path, reboot=True, log=print):
         m = open_update(update_path, conf["CRANIUM_OTA_PUBKEY"], work)
         log(f"# update {m['version']} ({'delta from ' + m['from']['version'] if m['from'] else 'full image'}),"
             f" running slot {active} ({running})")
-        if version_key(m["version"]) <= version_key(running):
+        if m.get("downgrade") is True:
+            # Signed as a way back: only from exactly the running release, and only to an older one.
+            if not m["from"] or m["from"]["version"] != running or version_key(m["version"]) >= version_key(running):
+                raise UpdateError(f"a downgrade to {m['version']} must start from the running {running} "
+                                  "and go to an older version")
+            log(f"# a downgrade, signed as one: back to {m['version']}")
+        elif version_key(m["version"]) <= version_key(running):
             raise UpdateError(f"{m['version']} is not newer than the running {running}")
         if m["from"]:
             for name in PARTS:
@@ -724,6 +739,8 @@ def main(argv=None):
     mk.add_argument("--from-boot", help="that version's boot partition image (a delta; else a full image)")
     mk.add_argument("--from-root", help="that version's root partition image")
     mk.add_argument("--key", default=os.path.join(HOME, ".cranium", "pi_os_signing_key.pem"))
+    mk.add_argument("--downgrade", action="store_true",
+                    help="back to an older release: a delta from the running one, signed as a downgrade")
     mk.add_argument("--out", required=True)
     ap_apply = sub.add_parser("apply", help="install an update into the spare slot and boot it on trial")
     ap_apply.add_argument("update")
@@ -739,7 +756,7 @@ def main(argv=None):
     try:
         if args.cmd == "make":
             m, blocks = make_update(args.version, args.boot, args.root, args.key, args.out,
-                                    args.from_boot, args.from_root, args.from_version)
+                                    args.from_boot, args.from_root, args.from_version, downgrade=args.downgrade)
             kind = f"delta from {m['from']['version']}" if m["from"] else "full image"
             print(f"{args.out}: {m['version']}, {kind}, {blocks['boot']} + {blocks['root']} blocks of {BLOCK} "
                   f"bytes, {os.path.getsize(args.out)} bytes in all")

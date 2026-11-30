@@ -103,6 +103,7 @@ elif command == 'describe':
         parsed = json.loads(manifest)
         version = parsed['version']
         start = (parsed.get('from') or {}).get('version') or 'full'
+        down = parsed.get('downgrade') is True
     except (ValueError, KeyError, AttributeError, TypeError):
         sys.exit('not an update file: manifest.json is not an update\'s manifest')
     if len(signature) != 64:
@@ -115,7 +116,9 @@ elif command == 'describe':
     with open(out, 'w', encoding='utf-8') as f:
         json.dump({'manifest': manifest, 'signature': signature.hex(), 'size': size,
                    'sha256': digest.hexdigest(), 'notes': say(notes, 500)}, f)
-    print(say(version, 40), say(start, 40), size, digest.hexdigest())
+    # The console keeps a downgrade under "<version>-from-<start>": a version is used once.
+    key = f"{version}-from-{start}" if down else version
+    print(say(version, 40), say(start, 40), size, digest.hexdigest(), say(key, 80))
 elif command == 'put-config':
     # The upload's address and headers, from the console's answer, into a curl config file (mode 600).
     reply, out, local = args
@@ -146,7 +149,7 @@ elif command == 'listed':
     # Of GET /api/pi-os: the version's status and SHA-256, or nothing.
     data, version = load(args[0]), args[1]
     for update in (data or {}).get('updates', []) if isinstance(data, dict) else []:
-        if isinstance(update, dict) and update.get('version') == version:
+        if isinstance(update, dict) and update.get('key', update.get('version')) == version:
             print(say(update.get('status', '?'), 20), say(update.get('sha256', '?'), 64))
             break
 elif command == 'deploy-body':
@@ -221,8 +224,9 @@ reply="$work/reply.json"
 
 described="$(py describe "$file" "$notes" "$work/body.json")" \
   || die "$file is not a Pi OS update file" "Make one with pi/cranium_ota.py make."
-read -r version start size sha256 <<< "$described"
+read -r version start size sha256 key <<< "$described"
 [[ "$version" =~ ^[0-9]+(\.[0-9]+)*$ ]] || die "the update's version is not whole numbers between dots: $version"
+[ "$key" = "$version" ] || echo "A downgrade, signed as one: back to $version from $start (kept on the console as $key)."
 
 api() {
   local method="$1" path="$2" body="${3:-}"
@@ -248,7 +252,7 @@ deploy_if_asked() {
   [ -n "$deploy_to" ] || return 0
   echo "Deploying Pi OS update $version to $deploy_to."
   py deploy-body "$deploy_to" "Deployed by scripts/console/upload-pi-os-update.sh" "$work/deploy.json"
-  api POST "/pi-os/$version/deploy" "$work/deploy.json"
+  api POST "/pi-os/$key/deploy" "$work/deploy.json"
   [ "$http_status" = 201 ] || fail_on "the console did not deploy it"
   echo "Deployed: $(py deployment "$reply"). The board downloads it and offers it to its Pi; follow it on the"
   echo "Firmware page or on the board's serial console (STATUS|update, STATUS|pi)."
@@ -259,7 +263,7 @@ echo "Pi OS update $version ($( [ "$start" = full ] && echo 'full image' || echo
 # would refuse it as "already registered", and the activity log would show that refusal before every --deploy).
 api GET /pi-os
 [ "$http_status" = 200 ] || fail_on "the console's list of Pi OS updates could not be read"
-read -r status listed_sha <<< "$(py listed "$reply" "$version")"
+read -r status listed_sha <<< "$(py listed "$reply" "$key")"
 if [ -n "${status:-}" ]; then
   if [ "$listed_sha" = "$sha256" ] && [ "$status" = active ]; then
     echo "Pi OS update $version is on the console already, with these same bytes, and checked."
@@ -286,7 +290,7 @@ case "$put_status" in
 esac
 
 echo "Asking the console to check what arrived."
-api POST "/pi-os/$version/verify"
+api POST "/pi-os/$key/verify"
 [ "$http_status" = 200 ] || fail_on "the console could not check the file"
 read -r status checked_sha <<< "$(py update "$reply")"
 [ "$status" = active ] || die "the console did not take it: it says $status" "$(py error "$reply")"

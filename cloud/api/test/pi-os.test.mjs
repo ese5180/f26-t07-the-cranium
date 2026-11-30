@@ -4,9 +4,11 @@
 // cancellation. The files are the ones the Pi's own cranium_ota.py make wrote (fixtures/pi-os.json).
 
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { createPublicKey } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 import { parsePiJobId } from '../src/lib/pi-images.mjs';
 import {
@@ -40,6 +42,10 @@ const SILENT = 'cranium-0123456789abcdef'; // a Pi build whose Pi has not said w
 const PLAIN = 'cranium-2222222222222222'; // no Pi build
 
 const fileOf = (part) => Buffer.from(part.file, 'base64');
+
+const FIXTURE_MANIFEST = () => JSON.parse(tarMembers(fileOf(FIXTURE.delta))[0].data.toString('utf8'));
+const FIXTURE_TO = () => FIXTURE_MANIFEST().to;
+const FIXTURE_PARTS = () => FIXTURE_MANIFEST().parts;
 
 /** What the Firmware page sends: the tar's first two members, and the size and SHA-256 of the whole file. */
 function described(part, notes = '') {
@@ -735,6 +741,129 @@ test('without the builder on the stack, a delta on demand is a clear refusal', a
   const asked = await world.call('POST', '/api/pi-os/1.3.0/deltas', { as: manager, body: { from: '1.1.0' } });
   assert.equal(asked.status, 409, JSON.stringify(asked.body));
   assert.equal(asked.body.error.code, 'pi_os_builder_unavailable');
+});
+
+test('one golden release at a time, and the images of a release the console holds go to a release manager', async () => {
+  const { world, manager, viewer } = setup();
+  world.manager = manager;
+  await built(world, '1.5.0');
+  await built(world, '1.6.0');
+  const none = await world.call('GET', '/api/pi-os/golden/images', { as: manager });
+  assert.equal(none.status, 404, JSON.stringify(none.body));
+  assert.equal(none.body.error.code, 'no_golden_pi_os');
+
+  const made = await world.call('POST', '/api/pi-os/1.5.0/golden', { as: manager, body: {} });
+  assert.equal(made.status, 200, JSON.stringify(made.body));
+  assert.equal(made.body.update.golden, true);
+  assert.equal((await world.call('POST', '/api/pi-os/1.5.0/golden', { as: viewer, body: {} })).status, 403);
+  const images = await world.call('GET', '/api/pi-os/golden/images', { as: manager });
+  assert.equal(images.status, 200, JSON.stringify(images.body));
+  assert.equal(images.body.version, '1.5.0');
+  assert.equal(images.body.root.size, 16);
+  assert.equal(images.body.root.sha256, 'b'.repeat(64));
+  assert.match(images.body.boot.url, /^https:\/\/bucket\.s3\.example\/pi-os-sources\/1\.5\.0-[0-9a-f]{16}-boot\.img\?/);
+  assert.equal((await world.call('GET', '/api/pi-os/1.5.0/images', { as: viewer })).status, 403);
+  assert.ok(world.fake.auditLog().some((item) => item.action === 'firmware.pi_download' && item.target === '1.5.0'));
+
+  // Another one golden: the first no longer is.
+  assert.equal((await world.call('POST', '/api/pi-os/1.6.0/golden', { as: manager, body: {} })).status, 200);
+  const listed = (await world.call('GET', '/api/pi-os', { as: manager })).body.updates;
+  assert.deepEqual(
+    listed.filter((u) => u.golden).map((u) => u.version),
+    ['1.6.0']
+  );
+  assert.equal(listed.find((u) => u.version === '1.5.0').imagesHeld, true);
+
+  // An uploaded file has no images to be golden with, or to download.
+  assert.equal((await uploaded(world, manager, FIXTURE.delta)).status, 200);
+  const file = await world.call('POST', '/api/pi-os/1.3.0/golden', { as: manager, body: {} });
+  assert.equal(file.body.error.code, 'pi_os_no_images');
+  assert.equal(
+    (await world.call('GET', '/api/pi-os/1.3.0/images', { as: manager })).body.error.code,
+    'pi_os_no_images'
+  );
+});
+
+/** A real downgrade file from the Pi's own make, with a throwaway key: 1.5.0, from 1.8.0. */
+function downgradeFile() {
+  const code = [
+    'import base64, json, os, subprocess, sys, tempfile',
+    `sys.path.insert(0, ${JSON.stringify(fileURLToPath(new URL('../../../pi/', import.meta.url)))})`,
+    'import cranium_ota as ota',
+    'd = tempfile.mkdtemp()',
+    'p = lambda n: os.path.join(d, n)',
+    'key = p("k.pem")',
+    'subprocess.run(["openssl", "genpkey", "-algorithm", "ed25519", "-out", key], check=True)',
+    'pub = subprocess.run(["openssl", "pkey", "-in", key, "-pubout", "-outform", "DER"], check=True, capture_output=True).stdout',
+    'boot = bytearray(8 * 4096); boot[100:121] = b"root=PARTLABEL=root_a"',
+    'for n, data in (("b", boot), ("r18", b"\\x18" * 8 * 4096), ("r15", b"\\x15" * 8 * 4096)):',
+    '    open(p(n), "wb").write(data)',
+    'out = p("down.update")',
+    'import io, contextlib',
+    'with contextlib.redirect_stdout(io.StringIO()):',
+    '    ota.make_update("1.5.0", p("b"), p("r15"), key, out, old_boot=p("b"), old_root=p("r18"), old_version="1.8.0", downgrade=True)',
+    'data = open(out, "rb").read()',
+    'import hashlib',
+    'print(json.dumps({"file": base64.b64encode(data).decode(), "size": len(data), "sha256": hashlib.sha256(data).hexdigest(), "publicKey": base64.b64encode(pub).decode()}))',
+  ].join('\n');
+  const run = spawnSync('python3', ['-B', '-c', code], {
+    encoding: 'utf8',
+    env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1' },
+  });
+  assert.equal(run.status, 0, run.stderr);
+  return JSON.parse(run.stdout);
+}
+
+test('a signed downgrade is kept under its own key and goes only to a Pi on the release it starts from', async () => {
+  const down = downgradeFile();
+  const world = createTestConsole({ env: { SIGNING_PUBLIC_KEY_B64: FW_KEY, PI_OS_PUBLIC_KEY_B64: down.publicKey } });
+  const manager = world.addUser('manager', ['release-managers']);
+  const os = (version) => ({
+    card: 'ready',
+    version: '',
+    generation: 1,
+    step: 'idle',
+    done: 0,
+    total: 0,
+    os: { version, slot: 'a', last: 'confirmed', file: 'none', result: 'none', done: 0, size: 0 },
+  });
+  for (const [thing, version] of [
+    [BOARD, '1.8.0'],
+    [BEHIND, '1.6.0'],
+  ]) {
+    world.fake.addThing(thing);
+    world.fake.device(thing).report({ fw: { version: '1.20.0+0', confirmed: true }, uptime: 60, pi: os(version) });
+  }
+  const made = await world.call('POST', '/api/pi-os', { as: manager, body: described(down) });
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  assert.equal(made.body.update.key, '1.5.0-from-1.8.0');
+  assert.equal(made.body.update.downgrade, true);
+  assert.equal(world.fake.piUploads.receive(piOsObjectKey('1.5.0', down.sha256), fileOf(down)).stored, true);
+  const checked = await world.call('POST', '/api/pi-os/1.5.0-from-1.8.0/verify', { as: manager });
+  assert.equal(checked.status, 200, JSON.stringify(checked.body));
+  const deploy = (things) =>
+    world.call('POST', '/api/pi-os/1.5.0-from-1.8.0/deploy', { as: manager, body: { things, note: 'back to golden' } });
+  assert.equal((await deploy([BEHIND])).body.error.code, 'pi_os_wrong_start');
+  const sent = await deploy([BOARD]);
+  assert.equal(sent.status, 201, JSON.stringify(sent.body));
+  const job = JSON.parse(world.fake.calls.find((item) => item.method === 'createJob').args[0].document);
+  assert.deepEqual([job.pi.version, job.pi.from, job.pi.sha256], ['1.5.0', '1.8.0', down.sha256]);
+  // An ordinary update file of 1.5.0 is another key: a downgrade never takes a release's own version.
+  assert.equal((await world.call('GET', '/api/pi-os', { as: manager })).body.updates[0].key, '1.5.0-from-1.8.0');
+});
+
+test('a manifest that says downgrade must go to an older version, from a release', () => {
+  const base = { format: 1, version: '1.5.0', to: FIXTURE_TO(), parts: FIXTURE_PARTS() };
+  assert.throws(
+    () => decodeUpdateManifest(JSON.stringify({ ...base, downgrade: true, from: null })),
+    /never a full image/
+  );
+  const from = { version: '1.4.0', boot: FIXTURE_TO().boot, root: FIXTURE_TO().root };
+  assert.throws(() => decodeUpdateManifest(JSON.stringify({ ...base, downgrade: true, from })), /not older than/);
+  assert.throws(
+    () => decodeUpdateManifest(JSON.stringify({ ...base, downgrade: false, from: { ...from, version: '1.4.0' } })),
+    /only ever true/
+  );
 });
 
 test("the builder's copy of cranium_ota.py is the Pi's, byte for byte", () => {

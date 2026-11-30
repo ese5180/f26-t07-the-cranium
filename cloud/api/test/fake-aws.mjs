@@ -753,6 +753,17 @@ export function createFakeAws({
       };
     },
 
+    async presignSourceDownload({ key, expiresIn }) {
+      if (typeof key !== 'string' || !(key.startsWith('pi-os-sources/') || key.startsWith('firmware/pi-os-source-')))
+        throw invalid('PresignGetObject', 'key');
+      if (!Number.isInteger(expiresIn) || expiresIn < 1 || expiresIn > 604800)
+        throw invalid('PresignGetObject', 'expires');
+      return {
+        url: `https://bucket.s3.example/${key}?X-Amz-Expires=${expiresIn}&get=1`,
+        expiresAt: new Date(clock() + expiresIn * 1000).toISOString(),
+      };
+    },
+
     async completeSourceUpload({ key, uploadId, parts }) {
       const upload = piUploads.multipart.get(uploadId);
       if (upload === undefined || upload.key !== key) return { ok: false, reason: 'invalid' };

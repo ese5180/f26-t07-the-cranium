@@ -99,6 +99,10 @@ export const ACTIONS = Object.freeze([
   'firmware.pi_verify',
   'deployment.pi_create',
   'deployment.pi_cancel',
+  // A Pi OS release's own images (handlers/pi-os.mjs): download links for imaging a new Pi, and which release is
+  // the golden one new Pis start from.
+  'firmware.pi_download',
+  'firmware.pi_golden',
   // The phone apps (handlers/apps.mjs): the URL an APK is sent to S3 with, the release published once
   // what arrived is checked, and each download link handed out, for a person or a QR code.
   'app.upload',

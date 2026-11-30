@@ -348,6 +348,14 @@ const ROUTES = [
     body: {},
   },
   {
+    route: 'POST /api/pi-os/{version}/golden',
+    path: '/api/pi-os/1.4.0/golden',
+    status: 404,
+    phone: true,
+    body: {},
+  },
+  { route: 'GET /api/pi-os/{version}/images', path: '/api/pi-os/1.4.0/images', status: 404, phone: true },
+  {
     route: 'POST /api/pi-os/{version}/deltas',
     path: '/api/pi-os/1.4.0/deltas',
     status: 404,

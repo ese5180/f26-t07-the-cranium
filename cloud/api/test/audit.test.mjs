@@ -148,6 +148,8 @@ test('an audit item carries who, what, when and how it ended', () => {
     'firmware.pi_verify',
     'deployment.pi_create',
     'deployment.pi_cancel',
+    'firmware.pi_download',
+    'firmware.pi_golden',
     'app.upload',
     'app.publish',
     'app.download',
