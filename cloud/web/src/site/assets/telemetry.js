@@ -104,8 +104,10 @@ const AUDIT_PAGE = 100;
 const AUDIT_PAGES = 5;
 // Up to this many boards each get a card; with more, one at a time and a list to pick from.
 export const CARDS_AT_ONCE = 3;
-// A board counts as online for this long after a heartbeat (cloud/api/src/lib/shadow.mjs).
+// A board counts as online for this long after a heartbeat, unless it says its own time (`window`, in seconds:
+// 13 with the light heartbeat of firmware 1.20.4; cloud/api/src/lib/shadow.mjs).
 const ONLINE_WINDOW_MS = 90_000;
+const windowOf = (device) => (device?.window > 0 ? device.window * 1000 : ONLINE_WINDOW_MS);
 // Diagnostics reports come from this firmware on; the boot diary from 1.7.4.
 const DIAG_FROM = [1, 10, 0];
 const DIARY_FROM = [1, 7, 4];
@@ -348,7 +350,7 @@ export function onlineBands(events, { fromMs, toMs, device = null, live = false 
   if (up) {
     // Still connected when the range ends, unless its heartbeat has stopped since.
     const end =
-      live && device && !device.online && Number.isFinite(heard) ? Math.min(toMs, heard + ONLINE_WINDOW_MS) : toMs;
+      live && device && !device.online && Number.isFinite(heard) ? Math.min(toMs, heard + windowOf(device)) : toMs;
     bands.push({ fromMs: since, toMs: end, inferred: false });
   } else if (live && device?.online && changes.length > 0) {
     // Connected now, with no event to say since when: from its last disconnection, as far as is known.
