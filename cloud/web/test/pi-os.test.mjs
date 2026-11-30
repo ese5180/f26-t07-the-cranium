@@ -150,11 +150,13 @@ const counts = (changes = {}) => ({
 
 /**
  * An element's own shape and that of what it holds: its tag and classes, then its child elements the same way.
- * `without` are the classes that only say which kind of thing a row is, and nothing of how it looks.
+ * An icon is an icon, whatever it draws. `without` are the classes that only say which kind of thing a row is,
+ * and nothing of how it looks.
  */
 function shape(el, without = []) {
   const classes = el.className.split(/\s+/).filter((name) => name !== '' && !without.includes(name));
-  return [[el.localName, ...classes].join('.'), ...el.children.map((child) => shape(child, without))];
+  const inside = el.localName === 'svg' ? [] : el.children.map((child) => shape(child, without));
+  return [[el.localName, ...classes].join('.'), ...inside];
 }
 
 // --- the file, read in the browser -----------------------------------------------------------------
@@ -299,7 +301,9 @@ test('the Firmware page lists the Pi OS releases as it lists firmware releases, 
   const details = one(rows[0], 'details.more');
   assert.equal(details.hasAttribute('open'), false);
   assert.match(textOf(one(details, 'summary')), /^Details of Pi OS 1\.3\.0$/);
-  const facts = Object.fromEntries(all(details, 'div.fact').map((fact) => [textOf(one(fact, 'dt')), textOf(one(fact, 'dd'))]));
+  const facts = Object.fromEntries(
+    all(details, 'div.fact').map((fact) => [textOf(one(fact, 'dt')), textOf(one(fact, 'dd'))])
+  );
   assert.match(facts['Delta from 1.2.1'], /^10,240 bytes File SHA-256 e{64}: what a board checks after downloading\.$/);
   assert.match(facts.Signature, /^Checked by this console against the Pi OS key\./);
   assert.match(facts.Uploaded, /account s$/);
@@ -522,8 +526,14 @@ test('a Pi OS deployment is a row that opens its page, where each board has its 
   assert.equal(one(box, 'a.back').getAttribute('href'), '#/firmware');
   assert.equal(textOf(one(box, 'h1.page-title')), 'Deployment of Pi OS 1.3.0 Updating');
   assert.equal(textOf(one(box, 'p.page-lede')), 'To the two boards on the bench.');
-  assert.match(textOf(one(box, 'div.page-meta')), /^Started .* · 1 h ago by manager@example\.invalid pi-os-1-3-0-20261129T110000Z-beef$/);
-  assert.equal(one(one(box, 'div.deployment-summary'), 'div.segments').getAttribute('aria-label'), 'Boards: 1 updating, 1 failed.');
+  assert.match(
+    textOf(one(box, 'div.page-meta')),
+    /^Started .* · 1 h ago by manager@example\.invalid pi-os-1-3-0-20261129T110000Z-beef$/
+  );
+  assert.equal(
+    one(one(box, 'div.deployment-summary'), 'div.segments').getAttribute('aria-label'),
+    'Boards: 1 updating, 1 failed.'
+  );
   const cards = all(box, 'article.execution');
   assert.deepEqual(
     cards.map((item) => item.className),
@@ -538,7 +548,10 @@ test('a Pi OS deployment is a row that opens its page, where each board has its 
   assert.equal(textOf(one(cards[1], 'span.badge')), 'Offline');
   assert.equal(textOf(one(cards[1], 'p.execution-title')), 'Refused by its Pi');
   assert.equal(textOf(one(cards[1], 'p.execution-text')), 'Its Pi refused it (“1.3.0 is not newer than the runn”).');
-  assert.match(textOf(one(cards[1], 'section.moments')), /Its Pi last reported 1\.3\.0, slot aBoard last seen 15 min ago$/);
+  assert.match(
+    textOf(one(cards[1], 'section.moments')),
+    /Its Pi last reported 1\.3\.0, slot aBoard last seen 15 min ago$/
+  );
   one(box, 'button', 'Cancel deployment').dispatchEvent({ type: 'click' });
   assert.deepEqual(
     calls.filter(([name]) => name === 'openPiOsCancel').map(([, value]) => value.id),
@@ -547,7 +560,10 @@ test('a Pi OS deployment is a row that opens its page, where each board has its 
 
   // A viewer reads it and cancels nothing; and once it is over there is nothing to cancel.
   const viewed = deploymentPage(deployment, { devices, canWrite: false });
-  assert.equal(all(viewed.box, 'button').some((el) => /Cancel/.test(textOf(el))), false);
+  assert.equal(
+    all(viewed.box, 'button').some((el) => /Cancel/.test(textOf(el))),
+    false
+  );
   const over = {
     ...deployment,
     status: 'COMPLETED',
@@ -556,10 +572,16 @@ test('a Pi OS deployment is a row that opens its page, where each board has its 
     executions: [{ thing: A, status: 'SUCCEEDED', piVersion: '1.3.0' }, deployment.executions[1]],
   };
   const ended = deploymentPage(over, { devices });
-  assert.equal(all(ended.box, 'button').some((el) => /Cancel/.test(textOf(el))), false);
+  assert.equal(
+    all(ended.box, 'button').some((el) => /Cancel/.test(textOf(el))),
+    false
+  );
   assert.equal(textOf(one(ended.box, 'h1.page-title')), 'Deployment of Pi OS 1.3.0 Partly succeeded');
   assert.match(textOf(one(ended.box, 'div.page-meta')), /, finished .* · 1 min ago/);
-  assert.equal(textOf(one(all(ended.box, 'article.execution')[0], 'p.execution-text')), 'Its Pi runs 1.3.0, kept after its trial.');
+  assert.equal(
+    textOf(one(all(ended.box, 'article.execution')[0], 'p.execution-text')),
+    'Its Pi runs 1.3.0, kept after its trial.'
+  );
   // An address that names no deployment of the list says so, and leads back.
   const gone = page({
     view: views.piOsDeploymentView,
@@ -574,7 +596,11 @@ test('a Pi OS deployment has an address, as a firmware deployment has, and the u
   assert.deepEqual(core.parseRoute(`#/deployments/${id}`), { view: 'pi-os-deployment', id });
   assert.equal(core.routeHash({ view: 'pi-os-deployment', id }), `#/deployments/${id}`);
   assert.equal(core.deploymentHref(id), `#/deployments/${id}`);
-  assert.equal(core.isPiOsDeploymentId('pi-2026-11-24-1-20261124T110000Z-beef'), false, 'a Pi image deployment has none');
+  assert.equal(
+    core.isPiOsDeploymentId('pi-2026-11-24-1-20261124T110000Z-beef'),
+    false,
+    'a Pi image deployment has none'
+  );
   assert.equal(core.parseRoute('#/deployments/pi-os-'), null);
   assert.equal(core.parseRoute('#/deployments/pi-os-a_b'), null);
   // A firmware deployment's address is its own still.
@@ -585,7 +611,11 @@ test('a Pi OS deployment has an address, as a firmware deployment has, and the u
 /** The model of the deploy dialog, as app.js makes it (openPiOsDeploy), at a step. */
 function deployModel(changes = {}) {
   const calls = [];
-  const note = (name) => (...args) => calls.push([name, ...args]);
+  // A handler is also handed the event that set it off; that is left out.
+  const note =
+    (name) =>
+    (...args) =>
+      calls.push([name, ...args.filter((value) => !(value?.type && value.currentTarget))]);
   return {
     calls,
     step: 1,
@@ -629,7 +659,10 @@ test('the deploy dialog has the steps of a firmware deployment, and ticks only t
     ]
   );
   assert.equal(textOf(one(box, 'legend')), 'Which boards get Pi OS 1.3.0?');
-  assert.match(textOf(one(box, 'p.choice-hint')), /^For boards with a Raspberry Pi only: 1 board without one is not offered it\.$/);
+  assert.match(
+    textOf(one(box, 'p.choice-hint')),
+    /^For boards with a Raspberry Pi only: 1 board without one is not offered it\.$/
+  );
   const boxes = all(box, 'input').filter((el) => el.getAttribute('type') === 'checkbox');
   assert.equal(boxes.length, 3);
   assert.deepEqual(
@@ -643,7 +676,10 @@ test('the deploy dialog has the steps of a firmware deployment, and ticks only t
   const choices = all(box, 'label.choice').map((el) => textOf(el));
   assert.equal(choices[0], `${A} Online Pi OS 1.2.1, slot a`);
   assert.match(choices[1], /Pi OS 1\.1\.0, slot aIts Pi runs 1\.1\.0; this delta starts from 1\.2\.1\.$/);
-  assert.match(choices[2], /Offline Its Pi has not said what it runs · last seen 15 min agoIts Pi has not said what it runs yet\.$/);
+  assert.match(
+    choices[2],
+    /Offline Its Pi has not said what it runs · last seen 15 min agoIts Pi has not said what it runs yet\.$/
+  );
   // Why a board cannot take it stands where a firmware deployment says that a board is busy.
   assert.equal(all(box, 'span.choice-warning').length, 2);
   assert.deepEqual(
@@ -689,7 +725,9 @@ test('its first step chooses among the releases that can be deployed, and its la
 
   const last = deployModel({ step: 2 });
   const review = draw(views.piOsDeployDialog(last, dialogCtx()));
-  const facts = Object.fromEntries(all(review, 'div.fact').map((fact) => [textOf(one(fact, 'dt')), textOf(one(fact, 'dd'))]));
+  const facts = Object.fromEntries(
+    all(review, 'div.fact').map((fact) => [textOf(one(fact, 'dt')), textOf(one(fact, 'dd'))])
+  );
   assert.equal(facts.Release, `1.3.0 Delta from 1.2.1 · 10 KiB · SHA-256 ${'e'.repeat(12)}…`);
   assert.equal(facts.Boards, `${A} Online`);
   assert.equal(textOf(one(review, 'span.field-label')), 'Note (optional, shown with the deployment)');
@@ -716,7 +754,10 @@ test('its first step chooses among the releases that can be deployed, and its la
       dialogCtx()
     )
   );
-  assert.match(textOf(one(refused, 'div.dialog-error')), /^The deployment was not started\. Pi OS update 1\.3\.0 is refused\./);
+  assert.match(
+    textOf(one(refused, 'div.dialog-error')),
+    /^The deployment was not started\. Pi OS update 1\.3\.0 is refused\./
+  );
   // A release the console built goes to each Pi as the package from what it runs.
   const built = draw(
     views.piOsDeployDialog(
@@ -737,7 +778,10 @@ test('its first step chooses among the releases that can be deployed, and its la
     )
   );
   assert.match(textOf(built), /1 delta \+ full package · 4 KiB · SHA-256 aaaaaaaaaaaa…/);
-  assert.match(textOf(built), /Each Pi gets the delta from the release it runs where this release has one, and otherwise the full image\./);
+  assert.match(
+    textOf(built),
+    /Each Pi gets the delta from the release it runs where this release has one, and otherwise the full image\./
+  );
 });
 
 test('cancelling a Pi OS deployment is the dialog of a firmware deployment, with what the boards and their Pis do', () => {
@@ -764,7 +808,10 @@ test('cancelling a Pi OS deployment is the dialog of a firmware deployment, with
   };
   const box = draw(views.piOsCancelDialog(model));
   assert.equal(textOf(one(box, 'h2.dialog-title')), 'Cancel the deployment of Pi OS 1.3.0?');
-  assert.match(textOf(box), /Right now 1 board is waiting and 1 board has started\. Boards that already finished are not affected\./);
+  assert.match(
+    textOf(box),
+    /Right now 1 board is waiting and 1 board has started\. Boards that already finished are not affected\./
+  );
   assert.deepEqual(
     all(box, 'label.choice').map((el) => textOf(el)),
     [
@@ -827,7 +874,7 @@ test('the API client keeps every Pi OS deployment when a mixed fleet needs separ
 
 // --- the demo's gaps (console 2.31.18) ---------------------------------------------------------------
 
-test('each board of a Pi OS deployment shows its stage, with a meter while its Pi reads the file', () => {
+test('each board of a Pi OS deployment shows its steps, as a firmware update does, with a bar while its Pi reads', () => {
   const row = (changes) => ({ thing: A, status: 'IN_PROGRESS', progress: null, read: null, total: null, ...changes });
   assert.deepEqual(core.piOsStage({ thing: A, status: 'QUEUED' }), { at: -1, failed: false, percent: null });
   assert.equal(core.piOsStage(row({ step: 'offered', read: 0, total: 10240 })).at, 1);
@@ -850,6 +897,7 @@ test('each board of a Pi OS deployment shows its stage, with a meter while its P
     percent: null,
   });
   assert.equal(core.PI_OS_STAGES.length, 6);
+  assert.equal(core.PI_OS_STAGE_ICONS.length, core.PI_OS_STAGES.length);
 
   const deployment = {
     id: 'pi-os-1-4-0-20261130T150000Z-c0de',
@@ -859,22 +907,369 @@ test('each board of a Pi OS deployment shows its stage, with a meter while its P
     createdBy: null,
     note: '',
     things: [A],
-    counts: { queued: 0, inProgress: 1, succeeded: 0, failed: 0, rejected: 0, canceled: 0, timedOut: 0, removed: 0 },
-    executions: [row({ step: 'fetched', read: 2560, total: 10240, lastUpdatedAt: at(5_000) })],
+    counts: counts({ inProgress: 1 }),
+    executions: [row({ step: 'fetched', read: 2560, total: 10240, lastUpdatedAt: at(5_000), secondsLeft: 600 })],
   };
-  const { box } = page({ deployments: [deployment] });
-  const item = one(box, 'li.pi-os-deployment');
-  const stages = all(item, '.pi-stage');
+  const { box } = deploymentPage(deployment);
+  const item = one(box, 'article.execution');
+  // The list of steps a firmware update has, with the Pi's own steps in it.
+  const list = one(item, 'ol.steps');
+  assert.equal(list.className, 'steps is-live');
+  assert.equal(list.getAttribute('aria-label'), 'Steps of the Pi OS update');
+  const steps = all(list, 'li.step');
   assert.deepEqual(
-    stages.map((stage) => textOf(stage)),
-    ['Board has it', 'Offered to the Pi', 'Pi reading', 'Pi writing its slot', 'On trial', 'Kept']
+    steps.map((step) => textOf(one(step, 'span.step-label'))),
+    ['Board has it', 'Offered to the Pi', 'Pi reading 25%', 'Pi writing its slot', 'On trial', 'Kept']
   );
   assert.deepEqual(
-    stages.map((stage) => stage.className.replace('pi-stage ', '')),
-    ['is-done', 'is-done', 'is-now', 'is-later', 'is-later', 'is-later']
+    steps.map((step) => step.className),
+    [
+      'step is-done',
+      'step is-done',
+      'step is-current has-progress',
+      'step is-upcoming',
+      'step is-upcoming',
+      'step is-upcoming',
+    ]
   );
-  assert.equal(all(item, '.meter').length, 1, 'a meter while the Pi reads');
-  assert.match(textOf(item), /Last heard from the board/);
+  assert.deepEqual(
+    steps.map((step) => textOf(one(step, 'span.step-state'))),
+    ['done', 'done', 'in progress', 'not started', 'not started', 'not started']
+  );
+  assert.equal(steps[2].getAttribute('aria-current'), 'step');
+  assert.equal(steps[2].custom.get('--progress'), '25%');
+  const bars = all(item, 'div.meter');
+  assert.equal(bars.length, 1, 'a bar while the Pi reads');
+  assert.equal(bars[0].getAttribute('aria-label'), `Read by the Pi on ${A}`);
+  assert.equal(
+    textOf(one(item, 'section.moments')),
+    'What happened when Last heard from the board 6:59 AM · 5 s agoTimes out in 10 min'
+  );
+  // One board alone is not counted: there is no bar of boards over it.
+  assert.equal(all(box, 'div.deployment-summary').length, 0);
+});
+
+test('where a board stands is told in the form of a firmware update: a tone, a mark, a title, a sentence', () => {
+  const told = (row) => {
+    const { tone, icon, title, text, progress, code, steps } = core.describePiOsExecution({ thing: A, ...row });
+    return [tone, icon, title, text, progress, code, steps.map((step) => step.state[0]).join('')];
+  };
+  assert.deepEqual(told({ status: 'QUEUED' }), [
+    'wait',
+    'clock',
+    'Waiting for the board',
+    'The board has not taken the update yet.',
+    null,
+    null,
+    'uuuuuu',
+  ]);
+  assert.deepEqual(told({ status: 'IN_PROGRESS', step: 'download', progress: 40 }), [
+    'live',
+    'download',
+    'Downloading 40%',
+    'The board is downloading the update, to offer it to its Pi.',
+    40,
+    null,
+    'cuuuuu',
+  ]);
+  assert.deepEqual(told({ status: 'IN_PROGRESS', step: 'verify' }).slice(0, 3), [
+    'live',
+    'shield',
+    'Checking the download',
+  ]);
+  assert.deepEqual(told({ status: 'IN_PROGRESS', step: 'offered', read: 0, total: 10240 }), [
+    'live',
+    'send',
+    'Offered to the Pi',
+    'Its Pi asks the board about once a minute.',
+    null,
+    null,
+    'dcuuuu',
+  ]);
+  assert.deepEqual(told({ status: 'IN_PROGRESS', step: 'fetched', read: 10240, total: 10240 }), [
+    'live',
+    'chip',
+    'Pi writing its slot',
+    'Its Pi has all 10 KiB and is writing its spare slot (about 15 min), then restarts on trial.',
+    null,
+    null,
+    'dddcuu',
+  ]);
+  assert.deepEqual(told({ status: 'IN_PROGRESS', step: 'applied' }), [
+    'live',
+    'pulse',
+    'On trial',
+    'Its Pi applied it and waits for its health check.',
+    null,
+    null,
+    'ddddcu',
+  ]);
+  assert.deepEqual(told({ status: 'SUCCEEDED', piVersion: '1.3.0' }), [
+    'good',
+    'check-circle',
+    'Kept',
+    'Its Pi runs 1.3.0, kept after its trial.',
+    null,
+    null,
+    'dddddd',
+  ]);
+  // Where it stopped is the step marked, and the steps after it were not reached.
+  assert.deepEqual(told({ status: 'FAILED', step: 'result', reason: 'rolled_back', piReason: 'health check failed' }), [
+    'bad',
+    'undo',
+    'Rolled back',
+    'Its Pi rolled the trial back (“health check failed”).',
+    null,
+    null,
+    'ddddfs',
+  ]);
+  assert.deepEqual(told({ status: 'REJECTED', step: 'result', reason: 'refused' }).slice(0, 4), [
+    'warn',
+    'ban',
+    'Refused by its Pi',
+    'Its Pi refused it.',
+  ]);
+  // A reason the console has no words for is shown as the board gave it.
+  assert.deepEqual(told({ status: 'FAILED', step: 'download', reason: 'odd_reason' }).slice(2, 6), [
+    'Failed',
+    'The board gave a reason this console has no words for.',
+    null,
+    'odd_reason',
+  ]);
+  assert.deepEqual(told({ status: 'FAILED', step: null, reason: null }).slice(2, 4), ['Failed', 'No reason given.']);
+  assert.deepEqual(told({ status: 'TIMED_OUT', step: 'offered' }), [
+    'bad',
+    'hourglass',
+    'Ran out of time',
+    'The update ran out of time.',
+    null,
+    null,
+    'dfssss',
+  ]);
+  // Cancelled where it was, which is no failure; cancelled before the board said anything, nowhere.
+  assert.deepEqual(told({ status: 'CANCELED', step: 'fetched', read: 10, total: 10240 }).slice(0, 3), [
+    'idle',
+    'stop',
+    'Cancelled',
+  ]);
+  assert.equal(told({ status: 'CANCELED', step: 'fetched', read: 10, total: 10240 })[6], 'ddssss');
+  assert.equal(told({ status: 'CANCELED', step: null })[6], 'ssssss');
+});
+
+// --- parity with the board's own firmware: the same components, part for part ---------------------------
+
+test('a Pi OS release and a firmware release are the same row, and so are their deployments', () => {
+  const firmwareRelease = release('1.20.0+0', { notes: 'Reconnects faster.', board: 'nrf7002dk', layout: 1 });
+  const firmwareJob = firmwareDeployment('cranium-1-20-0-b0-20261129T110000Z-0a0a', {
+    version: '1.20.0+0',
+    status: 'IN_PROGRESS',
+    createdAt: at(3_600_000),
+    createdBy: { sub: 's', email: 'manager@example.invalid' },
+    note: 'To the bench.',
+    things: [A, B],
+    counts: counts({ inProgress: 1, failed: 1 }),
+  });
+  const piJob = {
+    id: 'pi-os-1-3-0-20261129T110000Z-beef',
+    version: '1.3.0',
+    status: 'IN_PROGRESS',
+    createdAt: at(3_600_000),
+    createdBy: { sub: 's', email: 'manager@example.invalid' },
+    note: 'To the bench.',
+    things: [A, B],
+    counts: counts({ inProgress: 1, failed: 1 }),
+    executions: [
+      { thing: A, status: 'IN_PROGRESS', step: 'offered', read: 0, total: 10240 },
+      { thing: B, status: 'FAILED', step: 'result', reason: 'refused' },
+    ],
+  };
+  const { box } = page({ updates: [update()], deployments: [piJob], firmwareReleases: [firmwareRelease] });
+  const firmwareRow = all(box, 'li.release').find((row) => !/pi-/.test(row.className));
+  const piRow = one(box, 'li.pi-os-update');
+
+  // The release: the row itself, and its three parts in the same order.
+  assert.equal(firmwareRow.className, 'row release');
+  assert.equal(piRow.className, 'row release pi-os-update');
+  const parts = (row) => row.children.map((el) => `${el.localName}.${el.className}`);
+  assert.deepEqual(parts(firmwareRow), ['div.release-main', 'div.release-actions', 'details.more']);
+  assert.deepEqual(parts(piRow), parts(firmwareRow));
+  // Its story: the title, then the note.
+  const story = (row) => one(row, 'div.release-story').children.map((el) => `${el.localName}.${el.className}`);
+  assert.deepEqual(story(firmwareRow), ['div.release-title', 'p.release-notes is-clamped']);
+  assert.deepEqual(story(piRow), story(firmwareRow));
+  // Its title: the version, its state, then what it is for.
+  const title = (row) => shape(one(row, 'div.release-title'));
+  assert.deepEqual(title(firmwareRow), [
+    'div.release-title',
+    ['span.mono.release-version'],
+    ['span.ui-badge.badge.is-good', ['svg.icon'], ['span']],
+    ['span.fleet-chip.board-chip'],
+  ]);
+  assert.deepEqual(title(piRow), title(firmwareRow));
+  assert.deepEqual(
+    [firmwareRow, piRow].map((row) => textOf(all(one(row, 'div.release-title'), 'span.badge')[0])),
+    ['Active', 'Active']
+  );
+  // Its numbers: the size and who uploaded it, then the digest and its copy button. A firmware release also says
+  // how much of the board's update slot it takes, which a Pi has none of.
+  const numbers = (row) =>
+    shape(one(row, 'div.release-numbers')).filter((part) => !Array.isArray(part) || part[0] !== 'div.slot-fit');
+  assert.deepEqual(numbers(firmwareRow), [
+    'div.release-numbers',
+    ['p.row-note.dotted', ['span'], ['span', ['time'], ['span.who']]],
+    ['p.row-note.digest-row', ['span.mono'], ['button.ui-btn.btn.is-quiet.is-icon', ['svg.icon']]],
+  ]);
+  assert.deepEqual(numbers(piRow), numbers(firmwareRow));
+  // Its buttons: Deploy first, the same button.
+  const deploy = (row) => all(one(row, 'div.release-actions'), 'button')[0];
+  assert.deepEqual(shape(deploy(firmwareRow)), ['button.ui-btn.btn.is-small', ['svg.icon']]);
+  assert.deepEqual(shape(deploy(piRow)), shape(deploy(firmwareRow)));
+  assert.deepEqual([textOf(deploy(firmwareRow)), textOf(deploy(piRow))], ['Deploy', 'Deploy']);
+  // Its Details: a summary, and the same table of facts.
+  const details = (row) =>
+    shape(one(row, 'details.more'))
+      .slice(0, 3)
+      .map((part) => (Array.isArray(part) ? part[0] : part));
+  assert.deepEqual(details(firmwareRow), ['details.more', 'summary', 'dl.facts']);
+  assert.deepEqual(details(piRow), details(firmwareRow));
+  const fact = (row) => shape(all(row, 'div.fact').at(-1));
+  assert.deepEqual(fact(piRow).slice(0, 2), fact(firmwareRow).slice(0, 2));
+
+  // The deployment: the same row, element for element.
+  const firmwarePage = page({
+    view: views.deploymentsView,
+    route: { view: 'deployments' },
+    firmwareReleases: [firmwareRelease],
+    firmwareDeployments: [firmwareJob],
+  });
+  const firmwareJobRow = one(firmwarePage.box, 'li.deployment-row');
+  const piJobRow = one(box, 'li.pi-os-deployment');
+  assert.equal(firmwareJobRow.className, 'row deployment-row');
+  assert.deepEqual(shape(firmwareJobRow), [
+    'li.row.deployment-row',
+    [
+      'div.row-main',
+      [
+        'div.release-title',
+        ['a.mono.release-version.cover-link'],
+        ['span.ui-badge.badge.is-live', ['svg.icon'], ['span']],
+      ],
+      ['p.release-notes'],
+      ['p.row-note.dotted', ['span', ['time'], ['span.who']], ['span']],
+    ],
+    [
+      'div.row-outcome',
+      ['div.segments.is-thin', ['span.segment.is-live'], ['span.segment.is-bad']],
+      ['ul.counts', ['li.status.is-live', ['svg.icon'], ['span']], ['li.status.is-bad', ['svg.icon'], ['span']]],
+    ],
+    ['span.row-chevron', ['svg.icon']],
+  ]);
+  assert.deepEqual(shape(piJobRow, ['pi-os-deployment']), shape(firmwareJobRow));
+  // And they say it in the same words: how it stands, who started it, the boards by how each went.
+  for (const selector of ['span.badge', 'p.row-note.dotted', 'ul.counts']) {
+    assert.equal(textOf(one(piJobRow, selector)), textOf(one(firmwareJobRow, selector)), selector);
+  }
+  assert.equal(
+    one(piJobRow, 'div.segments').getAttribute('aria-label'),
+    one(firmwareJobRow, 'div.segments').getAttribute('aria-label')
+  );
+  // Each opens its own page, at an address of the same form.
+  assert.match(one(firmwareJobRow, 'a.cover-link').getAttribute('href'), /^#\/deployments\/cranium-/);
+  assert.match(one(piJobRow, 'a.cover-link').getAttribute('href'), /^#\/deployments\/pi-os-/);
+});
+
+test('a board in a Pi OS deployment and a board in a firmware deployment are the same card', () => {
+  const id = 'cranium-1-20-0-b0-20261129T110000Z-0a0a';
+  const firmwareJob = {
+    ...firmwareDeployment(id, { version: '1.20.0+0', status: 'IN_PROGRESS', things: [A] }),
+    counts: counts({ inProgress: 1 }),
+    executions: [
+      {
+        thing: A,
+        status: 'IN_PROGRESS',
+        phase: 'downloading',
+        progress: 40,
+        online: true,
+        reason: null,
+        detail: null,
+        ranAtEnd: null,
+        reported: null,
+        queuedAt: at(120_000),
+        startedAt: at(60_000),
+        lastUpdatedAt: at(5_000),
+        secondsLeft: 600,
+      },
+    ],
+  };
+  const piJob = {
+    id: 'pi-os-1-3-0-20261129T110000Z-beef',
+    version: '1.3.0',
+    status: 'IN_PROGRESS',
+    createdAt: at(120_000),
+    createdBy: null,
+    note: '',
+    things: [A],
+    counts: counts({ inProgress: 1 }),
+    executions: [
+      { thing: A, status: 'IN_PROGRESS', step: 'download', progress: 40, lastUpdatedAt: at(5_000), secondsLeft: 600 },
+    ],
+  };
+  const devices = [
+    {
+      ...board(A, '1.19.0+0', card(os('1.2.1'))),
+      online: true,
+      lastSeen: at(20_000),
+      ota: { state: 'downloading', job: id, progress: 40, last: 'none', error: '' },
+    },
+  ];
+  const calls = [];
+  const state = {
+    now: NOW,
+    interval: 0,
+    me: { canWrite: true },
+    route: { view: 'deployment', id },
+    firmware: loaded({ releases: [release('1.20.0+0')], fingerprint: 'd'.repeat(64), slotSize: 933888 }),
+    devices: loaded({ devices }),
+    deviceDetails: new Map(),
+    deploymentDetails: new Map([[id, loaded(firmwareJob)]]),
+    audit: loaded({ entries: [] }),
+  };
+  const actions = new Proxy({}, { get: (target, name) => () => calls.push(name) });
+  const firmwareCard = one(draw(views.deploymentView({ state, actions })), 'article.execution');
+  const piCard = one(deploymentPage(piJob, { devices }).box, 'article.execution');
+  assert.equal(piCard.className, firmwareCard.className);
+  // The board and whether it is online; what it is doing, in words, as a figure and as a bar; the steps; and
+  // under them what happened when.
+  const parts = (item) => item.children.map((el) => `${el.localName}.${el.className}`);
+  assert.deepEqual(parts(firmwareCard), [
+    'header.execution-head',
+    'div.execution-state',
+    'div.pipeline',
+    'div.execution-lower',
+  ]);
+  assert.deepEqual(parts(piCard), parts(firmwareCard));
+  for (const selector of ['header.execution-head', 'div.execution-state']) {
+    assert.deepEqual(shape(one(piCard, selector)), shape(one(firmwareCard, selector)), selector);
+  }
+  assert.deepEqual(
+    [textOf(one(firmwareCard, 'p.execution-title')), textOf(one(piCard, 'p.execution-title'))],
+    ['Downloading 40%', 'Downloading 40%']
+  );
+  // The steps are the same list, one step like another: seven for the board's firmware, six for a Pi's OS.
+  const [firmwareSteps, piSteps] = [firmwareCard, piCard].map((item) => one(item, 'ol.steps'));
+  assert.equal(piSteps.className, firmwareSteps.className);
+  assert.deepEqual([all(firmwareSteps, 'li.step').length, all(piSteps, 'li.step').length], [7, 6]);
+  const stepShapes = (list) => [...new Set(all(list, 'li.step').map((step) => JSON.stringify(shape(step).slice(1))))];
+  assert.deepEqual(stepShapes(piSteps), stepShapes(firmwareSteps));
+  assert.equal(
+    one(piSteps, 'li.has-progress').custom.get('--progress'),
+    one(firmwareSteps, 'li.has-progress').custom.get('--progress')
+  );
+  // What happened when: the same list of moments, with times in the same form.
+  const moments = (item) => shape(one(item, 'section.moments'));
+  assert.deepEqual(moments(piCard).slice(0, 2), moments(firmwareCard).slice(0, 2));
+  assert.match(textOf(one(firmwareCard, 'section.moments')), /Times out in 10 min/);
+  assert.match(textOf(one(piCard, 'section.moments')), /6:59 AM · 5 s agoTimes out in 10 min/);
 });
 
 test('a ready-made .update file can be chosen and uploaded on the Firmware page', () => {
