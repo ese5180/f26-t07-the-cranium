@@ -1,6 +1,7 @@
 /**
- * The customer site's mixes (customer-mixes.js): the demo, what the figures and the transitions
- * work out, reading a session file, and writing one.
+ * The customer site's mixes (customer-mixes.js): what the figures and the transitions work out,
+ * reading a session file, and writing one. The module makes no session up: the sessions here are
+ * this file's own.
  */
 
 import assert from 'node:assert/strict';
@@ -14,10 +15,10 @@ const mixes = await import(
 const {
   ImportProblem,
   LIMITS,
+  cleanJournal,
   cleanSession,
   clock,
   deckSeconds,
-  demoJournal,
   emptyJournal,
   figures,
   fileName,
@@ -30,7 +31,6 @@ const {
   momentToRevisit,
   onDecks,
   readImport,
-  sampleFile,
   sessionId,
   sessionsCsv,
   transitionsOf,
@@ -49,27 +49,95 @@ const CSV = [
   'Late one,2026-11-01T23:00:00Z,Only Track,Someone,,,,,',
 ].join('\r\n');
 
-test('the demo: three made-up sessions, dated from today, that every figure can be worked out from', () => {
-  const { sessions, moments } = demoJournal(NOW);
-  assert.equal(sessions.length, 3);
-  assert.deepEqual(moments, []);
-  assert.ok(sessions.every((session) => session.source === 'demo' && /^s[0-9a-f]{8}$/.test(session.id)));
-  assert.deepEqual(figures(sessions), {
-    seconds: figures(sessions).seconds,
-    sessions: 3,
-    plays: 20,
-    unique: 9,
-    overlaps: 17,
-  });
-  assert.equal(inRange(sessions, '7', NOW).length, 2);
-  assert.equal(inRange(sessions, '30', NOW).length, 3);
-  assert.equal(inRange(sessions, 'all', NOW).length, 3);
-  // The same day makes the same sessions: a saved moment of the demo finds its pair again.
-  assert.deepEqual(
-    demoJournal(NOW + 1000).sessions.map((session) => session.id),
-    sessions.map((session) => session.id)
+// Three sets of this file's own, 1, 4 and 9 days before NOW: each track plays five minutes, the last
+// 30 seconds of it with the next one. Five different tracks, nine plays.
+const DAY = 86400000;
+const TRACKS = [
+  ['First Track', 'Artist One'],
+  ['Second Track', 'Artist Two'],
+  ['Third Track', 'Artist One'],
+  ['Fourth Track', 'Artist Three'],
+  ['Fifth Track', 'Artist Two'],
+];
+const SETS = [
+  [1, 'Newest set', [0, 1, 2, 3]],
+  [4, 'Middle set', [0, 1, 4]],
+  [9, 'Oldest set', [0, 2]],
+].map(([daysAgo, title, plays]) =>
+  cleanSession({
+    title,
+    startedAt: new Date(NOW - daysAgo * DAY).toISOString(),
+    tracks: plays.map((index, position) => ({
+      title: TRACKS[index][0],
+      artist: TRACKS[index][1],
+      deck: position % 2 === 0 ? 'A' : 'B',
+      start: position * 270,
+      end: position * 270 + 300,
+      bpm: 120 + index,
+      key: '8A',
+    })),
+  })
+);
+
+test('no session is made up: the module has no demo and no sample file, and an empty journal is empty', () => {
+  assert.equal(mixes.demoJournal, undefined);
+  assert.equal(mixes.sampleFile, undefined);
+  // Nothing the module exports gives a session without being given one.
+  const made = Object.keys(mixes).filter((name) => /demo|sample|example|fake|mock/i.test(name));
+  assert.deepEqual(made, []);
+  assert.deepEqual(emptyJournal(), { sessions: [], moments: [] });
+  assert.deepEqual(cleanJournal(null), { sessions: [], moments: [] });
+  assert.deepEqual(figures([]), { seconds: 0, sessions: 0, plays: 0, unique: 0, overlaps: 0 });
+  assert.deepEqual(libraryOf([]), []);
+  assert.equal(momentToRevisit([]), null);
+});
+
+test('the figures and the ranges are worked out from the sessions given, and from nothing else', () => {
+  assert.ok(SETS.every((session) => session.source === 'journal' && /^s[0-9a-f]{8}$/.test(session.id)));
+  // 4, 3 and 2 tracks of 300 s, each next one 30 s in: 1110 + 840 + 570 seconds with music on a deck.
+  assert.deepEqual(figures(SETS), { seconds: 2520, sessions: 3, plays: 9, unique: 5, overlaps: 6 });
+  assert.equal(inRange(SETS, '7', NOW).length, 2);
+  assert.equal(inRange(SETS, '30', NOW).length, 3);
+  assert.equal(inRange(SETS, 'all', NOW).length, 3);
+});
+
+test('a moment kept from the demo of earlier versions is left out, of the kept journal and of a backup', () => {
+  const [pair] = transitionsOf(SETS);
+  const mine = momentOf(pair, 'Filter on B', NOW);
+  // A moment says nothing of a demo any more.
+  assert.deepEqual(Object.keys(mine).sort(), ['from', 'id', 'note', 'overlap', 'savedAt', 'session', 'to']);
+  // As an earlier version kept them: each with its "demo", true for a pair of the made-up sessions.
+  const kept = {
+    sessions: SETS,
+    moments: [
+      { ...mine, demo: false },
+      {
+        id: 's0a1b2c3d:1',
+        from: { title: 'Copper Light', artist: 'Hollis Vane' },
+        to: { title: 'Low Tide Radio', artist: 'Marigold Hours' },
+        session: 'Saturday, no plan',
+        overlap: 39,
+        note: 'Try this one',
+        savedAt: new Date(NOW).toISOString(),
+        demo: true,
+      },
+    ],
+  };
+  const journal = cleanJournal(kept);
+  assert.deepEqual(journal.moments, [mine]);
+  assert.equal(journal.sessions.length, 3);
+  assert.doesNotMatch(JSON.stringify(journal), /Copper Light|Low Tide Radio|demo/);
+  // The same from a backup an earlier version wrote, and into a journal that has moments of its own.
+  const backup = JSON.stringify({ format: 'cranium-mixes', version: 1, ...kept });
+  const imported = readImport(backup, 'backup.json');
+  assert.deepEqual(imported.moments, [mine]);
+  assert.deepEqual(mergeJournal(emptyJournal(), imported).moments, [mine]);
+  assert.doesNotMatch(journalFile(mergeJournal(journal, imported), NOW), /Copper Light|"demo"/);
+  // A backup of nothing but such moments has nothing to bring in.
+  assert.throws(
+    () => readImport(JSON.stringify({ format: 'cranium-mixes', version: 1, moments: [kept.moments[1]] }), 'x.json'),
+    ImportProblem
   );
-  assert.equal(JSON.parse(sampleFile(NOW)).format, 'cranium-mixes');
 });
 
 test('time on the decks counts two decks at once once, and a transition is the overlap of two tracks in start order', () => {
@@ -195,15 +263,24 @@ test('a backup brings the journal back as it was, and an export to a spreadsheet
 });
 
 test('the library ranks tracks by plays, and the search finds a track by its name or artist', () => {
-  const { sessions } = demoJournal(NOW);
-  const library = libraryOf(sessions);
-  assert.equal(library.length, 9);
+  const library = libraryOf(SETS);
+  assert.equal(library.length, 5);
   assert.ok(library.every((track, index) => index === 0 || library[index - 1].plays >= track.plays));
+  assert.deepEqual(
+    library.map((track) => [track.title, track.plays]),
+    [
+      ['First Track', 3],
+      ['Second Track', 2],
+      ['Third Track', 2],
+      ['Fifth Track', 1],
+      ['Fourth Track', 1],
+    ]
+  );
   assert.equal(
     library.reduce((sum, track) => sum + track.plays, 0),
-    20
+    9
   );
-  assert.ok(matches({ title: 'Copper Light', artist: 'Hollis Vane' }, 'hollis'));
-  assert.ok(matches({ title: 'Copper Light', artist: 'Hollis Vane' }, ''));
-  assert.equal(matches({ title: 'Copper Light', artist: 'Hollis Vane' }, 'radio'), false);
+  assert.ok(matches({ title: 'First Track', artist: 'Artist One' }, 'artist one'));
+  assert.ok(matches({ title: 'First Track', artist: 'Artist One' }, ''));
+  assert.equal(matches({ title: 'First Track', artist: 'Artist One' }, 'second'), false);
 });

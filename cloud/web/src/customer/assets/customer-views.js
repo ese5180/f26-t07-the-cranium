@@ -10,8 +10,8 @@
  *
  * The layout follows the mockup the owner chose: a dark sidebar of the studio's sections, a bar on
  * top with how the boards are, Export and Connect device, and pages of mixes (customer-mix-views.js)
- * beside the boards. Boards do not send what they play yet, so the mixes are the demo, which says
- * it is made up wherever it shows, or the customer's own journal of the session files they import.
+ * beside the boards. The mixes are what the customer's board sent or, until it has sent a session,
+ * the customer's own journal of the session files they import; nothing in them is made up.
  */
 
 import { CODE_LENGTH, SIGN_IN_WORDS, dateAndTime, duration, exactTime, signalQuality, timeAgo } from './core.js';
@@ -1414,12 +1414,7 @@ export function sessionView(ctx) {
     { class: 'cs-page', key: `session-${session.id}` },
     back,
     head({
-      eyebrow:
-        session.source === 'demo'
-          ? 'A session of the demo'
-          : session.source === 'board'
-            ? 'A session from your board'
-            : 'A session of your journal',
+      eyebrow: session.source === 'board' ? 'A session from your board' : 'A session of your journal',
       title: session.title,
     }),
     sessionPage(ctx, session)
@@ -1870,7 +1865,7 @@ const HELP = [
     [
       [
         'Where are my sessions and tracks?',
-        'Your board sends its sessions once its firmware supports it (firmware 1.18.0, not yet released). Until then the site shows the demo, made-up sessions marked as such, or the journal you import, kept on this device only.',
+        'Your board sends its sessions from firmware 1.20.1. Until it has sent any, Mixes is empty unless you import your own journal, which is kept on this device only. Nothing is made up.',
       ],
     ],
   ],

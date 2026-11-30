@@ -67,7 +67,6 @@ import {
   LIMITS,
   RANGES,
   cleanJournal,
-  demoJournal,
   emptyJournal,
   fileName,
   inRange,
@@ -75,7 +74,6 @@ import {
   mergeJournal,
   momentOf,
   readImport,
-  sampleFile,
   sessionsCsv,
   transitionsOf,
   withMoment,
@@ -1120,8 +1118,8 @@ function context() {
   };
 }
 
-// The mixes (customer-mixes.js): the demo, and the journal of what this person imported, kept under their
-// e-mail address. On the website it is this browser's localStorage. In the app the page's own storage does not
+// The mixes (customer-mixes.js): what the boards sent, and the journal of what this person imported, kept under
+// their e-mail address. On the website it is this browser's localStorage. In the app the page's own storage does not
 // last (the iPhone app's web view keeps nothing on disk), so the app keeps it (storage.*, apps/shared/bridge.json),
 // on the phone only; an app without storage.* keeps it as long as the page. Export makes a backup either way.
 
@@ -1130,8 +1128,6 @@ const PREFS_KEY = 'cranium.mixes.prefs.v1';
 const mixes = {
   owner: null,
   journal: emptyJournal(),
-  demo: null,
-  source: null,
   range: 'all',
   query: '',
   libraryQuery: '',
@@ -1174,8 +1170,9 @@ function takeKept(journalText, prefsText) {
   } catch {
     prefs = null;
   }
+  // Only the range: the "source" an earlier version kept beside it (the journal, or the demo the site had before
+  // console 2.31.23) is not read, and the journal is what shows.
   mixes.range = RANGES.some(([value]) => value === prefs?.range) ? prefs.range : 'all';
-  mixes.source = prefs?.source === 'demo' || prefs?.source === 'journal' ? prefs.source : 'journal';
 }
 
 /** The journal of whoever is signed in, read once for each person. */
@@ -1252,7 +1249,7 @@ function keepJournal() {
 }
 
 function keepPrefs() {
-  const value = JSON.stringify({ source: mixes.source, range: mixes.range });
+  const value = JSON.stringify({ range: mixes.range });
   const app = appStore();
   if (app) {
     // Only a preference: the page goes on without it.
@@ -1269,18 +1266,15 @@ function keepPrefs() {
 function mixesContext() {
   followOwner();
   const now = Date.now();
-  if (mixes.demo === null) mixes.demo = demoJournal(now);
-  // The board's own sessions when it has sent any; else the demo only when the person chose it, or their journal.
+  // The board's own sessions when it has sent any; else the journal of what this person imported. Nothing else.
   const sent = state.customer ? (state.sessions.value?.sessions ?? []) : [];
   const fromBoard = sent.length > 0;
-  const all = fromBoard ? sent : mixes.source === 'journal' ? mixes.journal.sessions : mixes.demo.sessions;
-  const pairs = new Map(
-    transitionsOf([...sent, ...mixes.demo.sessions, ...mixes.journal.sessions]).map((pair) => [pair.id, pair])
-  );
+  const all = fromBoard ? sent : mixes.journal.sessions;
+  const pairs = new Map(transitionsOf([...sent, ...mixes.journal.sessions]).map((pair) => [pair.id, pair]));
   return {
     ...mixes,
     fromBoard,
-    source: fromBoard ? 'board' : mixes.source,
+    source: fromBoard ? 'board' : 'journal',
     nowPlaying: fromBoard ? (state.sessions.value?.nowPlaying ?? []) : [],
     // Where the journal is kept, as the pages say it.
     app: state.app !== null,
@@ -1290,10 +1284,7 @@ function mixesContext() {
     sessions: inRange(all, mixes.range, now),
     pairs,
     find: (id) =>
-      sent.find((session) => session.id === id) ??
-      mixes.journal.sessions.find((session) => session.id === id) ??
-      mixes.demo.sessions.find((session) => session.id === id) ??
-      null,
+      sent.find((session) => session.id === id) ?? mixes.journal.sessions.find((session) => session.id === id) ?? null,
   };
 }
 
@@ -1463,12 +1454,6 @@ const preferenceActions = {
 };
 
 const mixActions = {
-  setSource(source) {
-    if (source !== 'demo' && source !== 'journal') return;
-    mixes.source = source;
-    keepPrefs();
-    draw();
-  },
   setRange(range) {
     if (!RANGES.some(([value]) => value === range)) return;
     mixes.range = range;
@@ -1550,8 +1535,6 @@ const mixActions = {
       const imported = readImport(await file.text(), file.name);
       mixes.journal = mergeJournal(mixes.journal, imported);
       keepJournal();
-      mixes.source = 'journal';
-      keepPrefs();
       const sessions = imported.sessions.length === 1 ? '1 session' : `${imported.sessions.length} sessions`;
       const moments = imported.moments.length
         ? ` and ${imported.moments.length === 1 ? '1 saved moment' : `${imported.moments.length} saved moments`}`
@@ -1574,9 +1557,6 @@ const mixActions = {
   exportSession(id) {
     const session = mixesContext().find(id);
     if (session) giveFile(fileName(session.title, Date.now(), 'csv'), 'text/csv', sessionsCsv([session]));
-  },
-  sample() {
-    giveFile('cranium-sample-session.json', 'application/json', sampleFile(Date.now()));
   },
 };
 

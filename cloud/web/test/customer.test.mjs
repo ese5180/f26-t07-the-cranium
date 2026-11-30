@@ -24,6 +24,7 @@ import {
   VIEWS,
   all,
   click,
+  controls,
   createDocument,
   descendants,
   one,
@@ -359,6 +360,21 @@ test("the site's scripts never write markup or run text as code, and hold no e-m
     assert.doesNotMatch(source, /[\w.+-]+@[\w-]+\.[a-z]{2,}/i, name);
   }
   assert.doesNotMatch(page, /[\w.+-]+@[\w-]+\.[a-z]{2,}/i);
+});
+
+test('nothing the site is made of makes a session up: no demo, no sample file, no switch or tag for one', () => {
+  // The demo the site had until console 2.31.22, by the names its parts had; the tracks it made up, too.
+  const gone =
+    /demoJournal|sampleFile|Explore (?:the )?demo|cs-demo-tag|Download a sample|made-up sessions|Copper Light|Hollis Vane/i;
+  for (const name of ownAssets) {
+    assert.doesNotMatch(readFileSync(new URL(`assets/${name}`, CUSTOMER_DIR), 'utf8'), gone, name);
+  }
+  assert.doesNotMatch(page, gone);
+  // What the phone and desktop apps share with the pages names none of it either.
+  const shared = new URL('../../../apps/shared/', import.meta.url);
+  for (const file of readdirSync(shared, { withFileTypes: true }).filter((entry) => entry.isFile())) {
+    assert.doesNotMatch(readFileSync(new URL(file.name, shared), 'utf8'), gone, `apps/shared/${file.name}`);
+  }
 });
 
 test('the home page says what is built and what is not, and promises nothing more', () => {
@@ -1230,6 +1246,7 @@ async function openSite(
     local = null,
     camera = null,
     board: served = BOARD,
+    sessions: sent = null,
   } = {}
 ) {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: NOW });
@@ -1342,6 +1359,8 @@ async function openSite(
           activity: [{ at: BOARD.lastSeen, board: BOARD.id, kind: 'connection', what: 'connected' }],
         });
       if (url === `/api/c/boards/${BOARD.id}`) return Response.json({ board, activity: [] });
+      // What her board played, when the test gives it: { sessions, nowPlaying }. Without, the route is not there.
+      if (url === '/api/c/sessions' && sent) return Response.json(sent);
       if (url === '/api/c/pairing/00000000000000aa') return Response.json({ board, bluetoothName: 'Cranium-3F9C' });
       return Response.json(
         { error: { code: 'not_your_board', message: 'There is no board of yours at this address.' } },
@@ -1482,6 +1501,22 @@ async function openSite(
   };
 }
 
+/**
+ * No page offers or shows a demo: no made-up session, no switch to one, no tag of one and no sample file. These
+ * are the words and the tracks the site had for it until console 2.31.22.
+ */
+function assertNothingMadeUp(tab) {
+  assert.doesNotMatch(
+    tab.text(),
+    /demo|made-up sessions|Copper Light|Low Tide Radio|Saturday, no plan|My first session|sample/i
+  );
+  assert.deepEqual(
+    controls(tab.app).filter((label) => /demo|sample|My journal/i.test(label)),
+    []
+  );
+  assert.equal(all(tab.app, '.cs-demo-tag').length + all(tab.app, '.cs-switch-option').length, 0);
+}
+
 async function signInAsCustomer(tab, password = 'her own password') {
   tab.go('#/sign-in');
   await until(() => tab.document.getElementById('signin-email') !== null, 'the sign-in page');
@@ -1512,6 +1547,18 @@ test('signed out, the home page is shown; a page of the studio asks for a sign-i
   await until(() => /How can we help\?/.test(tab.text()), 'the help page');
   assert.equal(tab.location.hash, '#/help');
   assert.match(tab.text(), /A support address for customers is not set up yet/);
+  // Where the sessions come from, in the words the phone apps' own Help has too: from the board, or the journal
+  // she imports, and nothing made up. The demo it used to name is gone.
+  assert.match(tab.text(), /Where are my sessions and tracks\?/);
+  assert.ok(
+    tab
+      .text()
+      .includes(
+        'Your board sends its sessions from firmware 1.20.1. Until it has sent any, Mixes is empty unless you ' +
+          'import your own journal, which is kept on this device only. Nothing is made up.'
+      )
+  );
+  assert.doesNotMatch(tab.text(), /demo/i);
   assert.equal(
     tab.requests.filter((line) => line.includes('/api/')).length,
     0,
@@ -1560,17 +1607,23 @@ test('a customer signs in, lands on the page they asked for, and sees their boar
   assert.doesNotMatch(tab.text(), /Fault|watchdog|stack|core ?dump/i);
   tab.go('#/mixes/history');
   await until(() => /Your sets and transitions\./.test(tab.text()), 'History');
-  // Real customer data is the default. The demo remains available only when explicitly chosen.
+  // Only what her board sent or she imported: with neither, every page of the mixes says it is empty, and why.
   assert.match(tab.text(), /Your journal is empty\./);
-  assert.doesNotMatch(tab.text(), /Copper Light|Low Tide Radio/);
-  click(all(tab.app, 'button').find((button) => textOf(button) === 'Explore demo'));
-  await until(() => /Copper Light → Low Tide Radio/.test(tab.text()), 'the opt-in demo');
-  assert.match(tab.text(), /Made-up sessions, to show what this will be/);
-  click(all(tab.app, 'button').find((button) => textOf(button) === 'My journal'));
-  await until(() => /Your journal is empty\./.test(tab.text()), 'the empty journal');
   assert.match(tab.text(), /Your board: Needs firmware 1\.20\.1/);
   assert.doesNotMatch(tab.text(), /not built/i);
   assert.match(tab.text(), /Nothing here is made up in the meantime\./);
+  assertNothingMadeUp(tab);
+  assert.ok(buttonNamed(tab, 'Import session'), 'importing is the way to start the journal');
+  for (const [hash, title, words] of [
+    ['#/mixes/library', /Your rotation, revealed\./, /Your journal is empty\./],
+    ['#/mixes/listening', /Your week on the decks\./, /Nothing to show about your listening yet\./],
+    ['#/mixes/moments', /Keep the good ones\./, /No saved moments yet\./],
+  ]) {
+    tab.go(hash);
+    await until(() => title.test(tab.text()), hash);
+    assert.match(tab.text(), words);
+    assertNothingMadeUp(tab);
+  }
   // No admin mode for a customer.
   assert.equal(
     all(tab.app, 'a').some((link) => link.getAttribute('href') === '/admin'),
@@ -1651,14 +1704,15 @@ test('the overview: figures, the boards and what they did; the account page labe
   // Each board on the overview says how its week went, with its strip.
   assert.match(tab.text(), /Restarted unexpectedly twice this week/);
   assert.equal(all(tab.app, 'span.cs-week').length, 1);
-  // The boards come before the real-session summary; demo data does not appear on the Overview.
+  // The boards come before the real-session summary; nothing made up appears on the Overview.
   assert.equal(textOf(tab.document.getElementById('page-title')), 'Hello, Ada.');
   const parts = descendants(tab.app)
     .map((el) => el.getAttribute?.('class'))
     .filter((name) => name === 'cs-boards-part' || name === 'cs-mixes-part');
   assert.deepEqual(parts, ['cs-boards-part', 'cs-mixes-part']);
   assert.ok(tab.text().indexOf('Your boards') < tab.text().indexOf('Recent sessions'));
-  assert.doesNotMatch(tab.text(), /Copper Light|Low Tide Radio|Made-up sessions/);
+  assertNothingMadeUp(tab);
+  assert.match(tab.text(), /No sessions yet\./);
   // Each board's health in words: the sentence, then what its strip draws.
   assert.match(tab.text(), /Restarted unexpectedly twice this week.*3 restarts this week: 2 unexpected/);
   // The label first, the board's own name second.
@@ -1987,16 +2041,27 @@ async function importSet(tab, name = 'set.csv', text = SET_CSV) {
   await until(() => /Imported 1 session/.test(tab.text()), 'the import');
 }
 
-test('in the phone app, an imported session file is kept by the app, with the choice of the journal', async (t) => {
+test('in the phone app, an imported session file is kept by the app, and shows at once: there is no source to choose', async (t) => {
   const kept = new Map();
   const tab = await signedInInApp(t, keepingApp(kept));
   await importSet(tab);
   const stored = JSON.parse(kept.get(JOURNAL));
   assert.equal(stored.sessions.length, 1);
   assert.equal(stored.sessions[0].title, 'Friday');
-  assert.equal(JSON.parse(kept.get(PREFS)).source, 'journal');
+  // The journal is the only place the sessions can be from: no choice of a source is kept with it.
+  assert.equal(kept.has(PREFS), false);
   // The page's own storage is not where it went.
   assert.equal(tab.stored.size, 0);
+  // The dialog offers no sample file, and "See my journal" closes it on the session.
+  assert.deepEqual(
+    controls(one(tab.app, 'dialog.cs-dialog')).filter((label) => label !== 'Close'),
+    ['See my journal']
+  );
+  click(buttonNamed(tab, 'See my journal'));
+  await until(() => all(tab.app, 'dialog.cs-dialog').length === 0, 'the dialog to close');
+  assert.match(tab.text(), /Your journal: 1 session, kept in this app/);
+  assert.match(tab.text(), /Opening Track/);
+  assertNothingMadeUp(tab);
 });
 
 test('in the phone app, Back up and CSV go through the share sheet as files', async (t) => {
@@ -2035,9 +2100,199 @@ test("in the phone app, a journal an older app left in the page's storage is mov
   await until(() => kept.has(JOURNAL), 'the move');
   assert.equal(JSON.parse(kept.get(JOURNAL)).sessions[0].title, 'Older set');
   tab.go('#/mixes/sessions');
-  await until(() => buttonNamed(tab, 'My journal') !== undefined, 'the mixes');
-  click(buttonNamed(tab, 'My journal'));
   await until(() => /Older set/.test(tab.text()), 'the older session');
+});
+
+// The demo the site had until console 2.31.22 is gone: what an earlier version kept of it is not shown, and breaks
+// no page.
+
+/** The choice of the demo as an earlier version kept it, with a range. */
+const DEMO_CHOICE = JSON.stringify({ source: 'demo', range: '30' });
+/** A journal as an earlier version kept it: her own session, a moment of her own, and one kept from the demo. */
+const JOURNAL_WITH_DEMO_MOMENT = JSON.stringify({
+  sessions: JSON.parse(OLDER_JOURNAL).sessions,
+  moments: [
+    {
+      id: 's0a1b2c3d:1',
+      from: { title: 'Copper Light', artist: 'Hollis Vane' },
+      to: { title: 'Low Tide Radio', artist: 'Marigold Hours' },
+      session: 'Saturday, no plan',
+      overlap: 39,
+      note: 'A note on the demo',
+      savedAt: '2026-11-03T10:00:00.000Z',
+      demo: true,
+    },
+    {
+      id: 's1b2c3d4e:1',
+      from: { title: 'Old Track', artist: 'Someone' },
+      to: { title: 'Next Track', artist: 'Someone' },
+      session: 'Older set',
+      overlap: 20,
+      note: 'A note of her own',
+      savedAt: '2026-11-03T11:00:00.000Z',
+      demo: false,
+    },
+  ],
+});
+
+/** The mixes of somebody whose browser or app kept the demo as their choice: every page, and what is kept next. */
+async function checkDemoChoiceFallsBack(tab, { place, kept }) {
+  tab.go('#/mixes/history');
+  await until(
+    () => /Your sets and transitions\./.test(tab.text()) && /Sessions ?1\b.*Older set/.test(tab.text()),
+    'her own session'
+  );
+  assert.match(tab.text(), new RegExp(`Your journal: 1 session, kept in ${place}`));
+  // The range she had chosen is still hers.
+  const range = one(tab.app, 'select.cs-range-select');
+  assert.equal(range.value, '30');
+  assertNothingMadeUp(tab);
+  for (const [hash, title, hers] of [
+    ['#/overview', /Hello, Ada\./, /Recent sessions.*Older set/],
+    ['#/mixes/library', /Your rotation, revealed\./, /Your tracks, the most played first.*Old Track/],
+    [
+      '#/mixes/listening',
+      /Your week on the decks\./,
+      /Worked out from the session files you imported, not from your board\./,
+    ],
+  ]) {
+    tab.go(hash);
+    await until(() => title.test(tab.text()), hash);
+    assert.match(tab.text(), hers);
+    assertNothingMadeUp(tab);
+  }
+  // Saved moments: her own, and not the one kept from the demo, in the list and in the count beside its name.
+  tab.go('#/mixes/moments');
+  await until(() => /A note of her own/.test(tab.text()), 'her saved moment');
+  assert.equal(all(tab.app, 'li.cs-moment').length, 1);
+  assert.deepEqual(
+    all(tab.app, 'span.cs-nav-count').map((count) => textOf(count)),
+    ['1']
+  );
+  assertNothingMadeUp(tab);
+  // A link to a session of the demo, or to the pair kept from it, from before: there is no such session, and no error.
+  tab.go('#/sessions/s0a1b2c3d');
+  await until(() => /There is no such session here\./.test(tab.text()), 'no such session');
+  assertNothingMadeUp(tab);
+  // What is kept from now on has no source in it.
+  tab.go('#/mixes/history');
+  await until(() => all(tab.app, 'select.cs-range-select').length === 1, 'History again');
+  const select = one(tab.app, 'select.cs-range-select');
+  select.value = '7';
+  select.dispatchEvent({ type: 'change' });
+  await until(() => kept.get(PREFS) !== DEMO_CHOICE, 'the range to be kept');
+  assert.deepEqual(JSON.parse(kept.get(PREFS)), { range: '7' });
+  assert.match(tab.text(), /Older set/);
+  // Her own session opens as one of her journal, which she can still remove.
+  const own = all(tab.app, 'a').find((link) => /^#\/sessions\/s[0-9a-f]{8}$/.test(link.getAttribute('href') ?? ''));
+  tab.go(own.getAttribute('href'));
+  await until(() => /A session of your journal/.test(tab.text()), 'her own session, opened');
+  assert.deepEqual(
+    controls(tab.app).filter((label) => /Remove|Export set/.test(label)),
+    ['Export set', 'Remove']
+  );
+  assertNothingMadeUp(tab);
+}
+
+test('a choice of the demo kept by an earlier version shows the journal instead, with no demo and no error', async (t) => {
+  const local = new Map([
+    [PREFS, DEMO_CHOICE],
+    [JOURNAL, JOURNAL_WITH_DEMO_MOMENT],
+  ]);
+  const tab = await openSite(t, { local });
+  await signInAsCustomer(tab);
+  await until(() => /Hello, Ada\./.test(tab.text()), 'the overview');
+  await checkDemoChoiceFallsBack(tab, { place: 'this browser', kept: local });
+  // The Import dialog has no sample file to download, and Export says nothing of a demo.
+  await openImport(tab);
+  assert.deepEqual(
+    controls(one(tab.app, 'dialog.cs-dialog')).filter((label) => label !== 'Close'),
+    ['Cancel']
+  );
+  assertNothingMadeUp(tab);
+  click(buttonNamed(tab, 'Cancel'));
+  await until(() => all(tab.app, 'dialog.cs-dialog').length === 0, 'the dialog to close');
+  click(one(tab.app, 'button.cs-export'));
+  await until(() => buttonNamed(tab, 'Back up') !== undefined, 'the export dialog');
+  assertNothingMadeUp(tab);
+});
+
+test('in the phone app, a choice of the demo kept by an earlier version shows the journal instead', async (t) => {
+  const kept = new Map([
+    [PREFS, DEMO_CHOICE],
+    [JOURNAL, JOURNAL_WITH_DEMO_MOMENT],
+  ]);
+  const shared = [];
+  const tab = await signedInInApp(t, keepingApp(kept, shared));
+  await checkDemoChoiceFallsBack(tab, { place: 'this app', kept });
+  // A backup made now holds her own moment, and not the one kept from the demo.
+  click(one(tab.app, 'button.cs-export'));
+  await until(() => buttonNamed(tab, 'Back up') !== undefined, 'the Back up button');
+  click(buttonNamed(tab, 'Back up'));
+  await until(() => shared.length === 1, 'the backup');
+  const backup = Buffer.from(shared[0].data, 'base64').toString('utf8');
+  assert.deepEqual(
+    JSON.parse(backup).moments.map((moment) => moment.note),
+    ['A note of her own']
+  );
+  assert.doesNotMatch(backup, /Copper Light|demo/i);
+});
+
+// Sessions from the board: they are what the mixes show, as they are, with nothing beside them.
+
+const BOARD_SESSIONS = {
+  sessions: [
+    {
+      id: 's0123abcd',
+      board: BOARD.id,
+      title: 'Tuesday at home',
+      startedAt: '2026-11-03T20:00:00.000Z',
+      endedAt: '2026-11-03T20:11:00.000Z',
+      tracks: [
+        { title: 'Board Track One', artist: 'Real Artist', start: 0, end: 330, playedAt: '2026-11-03T20:00:00.000Z' },
+        { title: 'Board Track Two', artist: 'Real Artist', start: 300, end: 660, playedAt: '2026-11-03T20:05:00.000Z' },
+      ],
+    },
+  ],
+  nowPlaying: [{ title: 'Board Track Two', artist: 'Real Artist', playedAt: '2026-11-03T20:05:00.000Z' }],
+};
+
+test("the board's own sessions show as the board sent them: no demo beside them, and no Remove for what is not the journal's", async (t) => {
+  const local = new Map([[PREFS, DEMO_CHOICE]]);
+  const tab = await openSite(t, { local, sessions: BOARD_SESSIONS });
+  await signInAsCustomer(tab);
+  await until(() => /Hello, Ada\./.test(tab.text()) && /Tuesday at home/.test(tab.text()), 'the overview');
+  assertNothingMadeUp(tab);
+  tab.go('#/mixes/history');
+  await until(
+    () => /Your sets and transitions\./.test(tab.text()) && /Sessions ?1\b.*Tuesday at home/.test(tab.text()),
+    'the session from the board'
+  );
+  assert.match(tab.text(), /From your board\. Now playing: Board Track Two, Real Artist/);
+  assert.doesNotMatch(tab.text(), /Your journal/);
+  assertNothingMadeUp(tab);
+  tab.go('#/sessions/s0123abcd');
+  await until(() => /A session from your board/.test(tab.text()), 'the session page');
+  assert.match(tab.text(), /Board Track One/);
+  assert.ok(buttonNamed(tab, 'Export set'), 'a session from the board can be exported');
+  // Only a session of the journal can be removed.
+  assert.deepEqual(
+    controls(tab.app).filter((label) => /Remove/.test(label)),
+    []
+  );
+  assertNothingMadeUp(tab);
+  for (const [hash, title, words] of [
+    ['#/mixes/library', /Your rotation, revealed\./, /Board Track One/],
+    ['#/mixes/listening', /Your week on the decks\./, /Top tracks, last 30 days.*Board Track One/],
+  ]) {
+    tab.go(hash);
+    await until(() => title.test(tab.text()), hash);
+    assert.match(tab.text(), words);
+    assert.match(tab.text(), /From your board/);
+    // The board's own numbers need no line about where they came from.
+    assert.doesNotMatch(tab.text(), /imported/);
+    assertNothingMadeUp(tab);
+  }
 });
 
 test('an app without storage says it cannot keep the journal, and asks the app for nothing', async (t) => {

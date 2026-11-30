@@ -3,10 +3,10 @@
  * their tracks, the track library and saved moments, worked out from sessions.
  *
  * A session is what one set played: when it started, and for each track its name, its artist, the
- * deck it played on and when it started and stopped, in seconds from the start of the set. Boards do
- * not send sessions until firmware 1.18.0, so until then they come from two places only:
+ * deck it played on and when it started and stopped, in seconds from the start of the set. Sessions
+ * come from two places only, and nothing here makes one up:
  *
- *   - the demo, made up here and said to be made up wherever it shows (`demoJournal`);
+ *   - the board, which sends what it played (`boardSession`, from firmware 1.20.1);
  *   - the customer's own journal: session files they import, kept in their browser (customer.js).
  *
  * Everything here is pure: no page, no storage, no clock but the `now` it is given. What a file
@@ -118,6 +118,8 @@ export function cleanSession(raw, source = 'journal') {
 
 function cleanMoment(raw) {
   if (raw === null || typeof raw !== 'object') return null;
+  // A moment kept from the demo the site had before console 2.31.23, which no board played: left out.
+  if (raw.demo === true) return null;
   const from = text(raw.from?.title);
   const to = text(raw.to?.title);
   const id = text(raw.id, 40);
@@ -130,7 +132,6 @@ function cleanMoment(raw) {
     overlap: seconds(raw.overlap),
     note: text(raw.note, LIMITS.note),
     savedAt: isoOf(raw.savedAt) ?? new Date(0).toISOString(),
-    demo: raw.demo === true,
   };
 }
 
@@ -331,82 +332,6 @@ export function fileName(what, now, extension) {
   return `cranium-${slug}-${day}.${extension}`;
 }
 
-// The demo: made up, and dated from today, so that the ranges have something to show.
-
-const DEMO_TRACKS = [
-  ['Copper Light', 'Hollis Vane', 122, '8A'],
-  ['Low Tide Radio', 'Marigold Hours', 124, '8A'],
-  ['Paper Planets', 'Oda Pell', 124, '9A'],
-  ['Night Bus Home', 'Tamsin Rowe', 126, '9A'],
-  ['Slow Orbit', 'Kettle & Wren', 126, '10A'],
-  ['Glass Garden', 'Ilse Moreau', 128, '10A'],
-  ['Second Wind', 'Fenn Hale', 125, '11A'],
-  ['Morning Static', 'Harbour Club', 123, '7A'],
-  ['Amber Line', 'Noor Calder', 121, '7A'],
-];
-
-// [days ago, hour, title, [[track, seconds on the deck, seconds with the next one], ...]]
-const DEMO_SESSIONS = [
-  [
-    1,
-    21,
-    'Saturday, no plan',
-    [
-      [0, 300, 39],
-      [1, 330, 48],
-      [2, 360, 27],
-      [3, 300, 42],
-      [4, 330, 54],
-      [5, 300, 30],
-      [6, 290, 36],
-      [7, 300, 0],
-    ],
-  ],
-  [
-    4,
-    23,
-    'One more before midnight',
-    [
-      [8, 290, 24],
-      [0, 300, 39],
-      [1, 320, 48],
-      [2, 300, 30],
-      [6, 310, 36],
-      [7, 300, 0],
-    ],
-  ],
-  [
-    9,
-    20,
-    'Finding the groove',
-    [
-      [7, 300, 30],
-      [0, 290, 36],
-      [3, 300, 42],
-      [4, 280, 30],
-      [1, 300, 45],
-      [5, 290, 0],
-    ],
-  ],
-];
-
-export function demoJournal(now) {
-  const sessions = DEMO_SESSIONS.map(([daysAgo, hour, title, plays]) => {
-    const day = new Date(now - daysAgo * DAY_MS);
-    day.setHours(hour, 0, 0, 0);
-    let start = 0;
-    const tracks = plays.map(([index, length, overlap], position) => {
-      const [name, artist, bpm, key] = DEMO_TRACKS[index];
-      const track = { title: name, artist, deck: position % 2 === 0 ? 'A' : 'B', start, end: start + length, bpm, key };
-      start = start + length - overlap;
-      return track;
-    });
-    const startedAt = day.toISOString();
-    return { id: sessionId(startedAt, title), title, startedAt, source: 'demo', tracks };
-  });
-  return { sessions, moments: [] };
-}
-
 /**
  * A session the board sent, as the API serves it (cloud/api/src/customer/sessions.mjs), checked again: its
  * own id and board kept, its source always "board", a track without a name or a time dropped. Null for a
@@ -584,7 +509,6 @@ export function momentOf(pair, note, now) {
     overlap: pair.overlap,
     note,
     savedAt: new Date(now).toISOString(),
-    demo: pair.session.source === 'demo',
   });
 }
 
@@ -641,18 +565,4 @@ export function trackShade(track) {
 export function sessionDay(iso) {
   const then = new Date(Date.parse(iso));
   return Number.isNaN(then.getTime()) ? '' : then.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-}
-
-/** A file to start from: one session in the format the site reads, made up like the demo. */
-export function sampleFile(now) {
-  const [session] = demoJournal(now).sessions;
-  return JSON.stringify(
-    {
-      format: MIX_FORMAT,
-      version: MIX_FORMAT_VERSION,
-      session: { title: 'My first session', startedAt: session.startedAt, tracks: session.tracks },
-    },
-    null,
-    2
-  );
 }

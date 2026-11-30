@@ -139,19 +139,20 @@ test("a track's play time is the session's start plus the track's start", () => 
   assert.equal(playedAt(set, set.tracks[0]), Date.parse('2026-11-10T20:01:30Z'));
 });
 
-test('the source says whether the numbers are made up, imported or the board', () => {
-  const demo = session('2026-11-10T20:00:00Z', [track('A', 'X')], 'demo');
+test('the source says whether the numbers are imported, the board, or both, and never that they are made up', () => {
   const mine = session('2026-11-10T20:00:00Z', [track('A', 'X')], 'journal');
   const board = session('2026-11-10T20:00:00Z', [track('A', 'X')], 'board');
   assert.equal(sourceOf([]), null);
-  assert.equal(sourceOf([demo]), 'demo');
   assert.equal(sourceOf([mine]), 'imported');
   assert.equal(sourceOf([board]), 'board');
-  assert.equal(sourceOf([demo, mine]), 'mixed');
-  assert.match(sourceWords('demo'), /Made-up/);
-  assert.match(sourceWords('imported'), /imported/);
-  assert.match(sourceWords('mixed'), /imported/);
+  assert.equal(sourceOf([mine, board]), 'mixed');
+  assert.match(sourceWords('imported'), /imported.*not from your board/);
+  assert.match(sourceWords('mixed'), /imported.*from your board/);
   assert.equal(sourceWords('board'), null);
+  // The demo an earlier version had is no source any more: no words for it, and none that say "made up".
+  assert.equal(sourceWords('demo'), null);
+  for (const source of ['imported', 'mixed']) assert.doesNotMatch(sourceWords(source), /made.up|demo/i);
+  assert.equal(listeningStats([mine], NOW).source, 'imported');
   assert.equal(hourWords(0), '12 am');
   assert.equal(hourWords(12), '12 pm');
   assert.equal(hourWords(21), '9 pm');

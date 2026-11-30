@@ -1487,7 +1487,7 @@
   text-align: center;
 }
 
-/* The mixes (customer-mix-views.js): the tools of a page, the switch between the demo and the journal. */
+/* The mixes (customer-mix-views.js): the tools of a page, and the line that says where its sessions come from. */
 
 .cs-head-tools {
   display: flex;
@@ -1507,45 +1507,9 @@
 
 .cs-source {
   display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  align-items: center;
-  gap: 10px 16px;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
   margin-top: calc(-1 * clamp(8px, 1.2vw, 16px));
-}
-
-.cs-switch {
-  display: inline-flex;
-  gap: 2px;
-  padding: 3px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-tile);
-  background: var(--well);
-}
-
-.cs-switch-option {
-  min-height: 34px;
-  padding: 6px 14px;
-  border: 0;
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--ink-2);
-  font: inherit;
-  font-size: var(--type-small);
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.cs-switch-option:hover {
-  color: var(--ink);
-}
-
-.cs-switch-option[aria-pressed="true"] {
-  background: var(--cs-orange-wash);
-  box-shadow:
-    0 1px 2px rgb(28 24 20 / 0.12),
-    0 0 0 1px var(--line);
-  color: var(--cs-orange-ink);
-  font-weight: 600;
 }
 
 .cs-source-note {
@@ -1915,12 +1879,6 @@ a.cs-panel-foot:hover {
 
 .cs-set-meta {
   color: var(--ink-2);
-  font-size: var(--type-small);
-}
-
-.cs-demo-tag {
-  align-self: flex-start;
-  margin-left: auto;
   font-size: var(--type-small);
 }
 
@@ -2901,12 +2859,6 @@ a.cs-panel-foot:hover {
     width: 100%;
   }
 
-  .cs-source {
-    grid-template-columns: minmax(0, 1fr);
-    justify-items: start;
-    gap: 6px;
-  }
-
   .cs-source-note {
     align-items: flex-start;
   }
@@ -3026,12 +2978,17 @@ a.cs-panel-foot:hover {
   border-top: 1px solid var(--line);
 }
 
+/* The border and the fill used to reach these switches from a rule of the mixes with the same class name, which went
+   with console 2.31.23: they are written here now, so that the switches look as they did. */
 .cs-switch {
   display: grid;
   grid-template-columns: auto 1fr;
   align-items: start;
   gap: 12px;
   padding: 10px 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-tile);
+  background: var(--well);
   cursor: pointer;
 }
 

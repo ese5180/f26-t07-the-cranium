@@ -3,9 +3,10 @@
  * them, Sessions and one session, Transitions, the Track library and Saved moments, and their
  * dialogs: connecting a board, importing a session file, exporting, and keeping a transition.
  *
- * What they show comes from customer-mixes.js: the demo, which says it is made up wherever it shows,
- * or the customer's own journal of the session files they imported. Every name in a session is set
- * as text by the console's renderer (views.js), never as markup.
+ * What they show comes from customer-mixes.js: the sessions the customer's board sent or, until it
+ * has sent one, the customer's own journal of the session files they imported. Nothing is made up:
+ * with neither, a page says it is empty. Every name in a session is set as text by the console's
+ * renderer (views.js), never as markup.
  */
 
 import { badge, button, empty, h, icon } from './views.js';
@@ -73,12 +74,12 @@ export function mixIcon(name, className = '') {
   );
 }
 
-/** What the mixes' pages show now: the demo or the journal, in the range chosen. */
+/** What the mixes' pages show now: the board's sessions or the journal's, in the range chosen. */
 export function shown(ctx) {
   return ctx.mixes.sessions;
 }
 
-// The tools above a page of mixes: the range, importing, and which sessions it shows.
+// The tools above a page of mixes: the range and importing, and under them where its sessions come from.
 
 export function mixTools(ctx) {
   const { mixes } = ctx;
@@ -106,10 +107,11 @@ export function mixTools(ctx) {
   ];
 }
 
+/** Where the sessions of a page come from: the board, with what it plays now, or the journal and what it holds. */
 export function sourceBar(ctx) {
   const { mixes } = ctx;
   if (mixes.fromBoard) {
-    // The board's own sessions: nothing made up, nothing imported to switch to.
+    // The board's own sessions: the journal is not shown beside them.
     const [now] = mixes.nowPlaying ?? [];
     return h(
       'div',
@@ -122,37 +124,17 @@ export function sourceBar(ctx) {
       )
     );
   }
-  const demo = mixes.source === 'demo';
   const count = mixes.journal.sessions.length;
   return h(
     'div',
     { class: 'cs-source', key: 'source' },
     h(
-      'div',
-      { class: 'cs-switch', role: 'group', 'aria-label': 'Which sessions to show' },
-      ['demo', 'journal'].map((source) =>
-        h(
-          'button',
-          {
-            key: source,
-            type: 'button',
-            class: 'cs-switch-option',
-            'aria-pressed': mixes.source === source ? 'true' : 'false',
-            onClick: () => ctx.actions.mix.setSource(source),
-          },
-          source === 'demo' ? 'Explore demo' : 'My journal'
-        )
-      )
-    ),
-    h(
       'p',
       { class: 'cs-source-note' },
       mixIcon('info', 'is-small'),
-      demo
-        ? 'Made-up sessions, to show what this will be: no board sends what you play yet'
-        : count === 0
-          ? 'Your journal is empty: import a session file to start it'
-          : `Your journal: ${count === 1 ? '1 session' : `${count} sessions`}, kept in ${mixes.place}`
+      count === 0
+        ? 'Your journal is empty: import a session file to start it'
+        : `Your journal: ${count === 1 ? '1 session' : `${count} sessions`}, kept in ${mixes.place}`
     )
   );
 }
@@ -179,10 +161,6 @@ function trackName(track) {
       track.artist ? h('span', { class: 'cs-track-artist' }, track.artist) : null
     )
   );
-}
-
-function demoTag(session) {
-  return session.source === 'demo' ? h('span', { class: 'tag cs-demo-tag' }, 'Demo') : null;
 }
 
 // The shape of a set: the two decks as lanes, each track where and as long as it played.
@@ -262,8 +240,7 @@ function sessionHead(session, { level = 'h3', link = false } = {}) {
         ' · ',
         `${onDecks(elapsedSeconds(session))} recorded`
       )
-    ),
-    demoTag(session)
+    )
   );
 }
 
@@ -581,8 +558,7 @@ export function noSessions(ctx) {
           () => ctx.actions.mix.open({ kind: 'import' }),
           icon('upload'),
           h('span', null, 'Import session')
-        ),
-        button('', () => ctx.actions.mix.setSource('demo'), h('span', null, 'Explore the demo'))
+        )
       )
     );
   }
@@ -685,7 +661,8 @@ export function historyList(ctx, preferredOpen = 'sessions') {
 
 /** One session, all of it. */
 export function sessionPage(ctx, session) {
-  const own = session.source !== 'demo';
+  // Remove is for a session of the journal: what the board sent is not the page's to take away.
+  const own = session.source === 'journal';
   return [
     h(
       'div',
@@ -921,8 +898,7 @@ export function momentsList(ctx) {
             'p',
             { class: 'cs-pair-meta' },
             h('span', null, moment.session || 'A session'),
-            moment.overlap !== null ? h('span', null, `${moment.overlap}s overlap`) : null,
-            moment.demo ? h('span', { class: 'tag cs-demo-tag' }, 'Demo') : null
+            moment.overlap !== null ? h('span', null, `${moment.overlap}s overlap`) : null
           ),
           moment.note
             ? h('blockquote', { class: 'cs-moment-note' }, moment.note)
@@ -1144,17 +1120,9 @@ function importDialog(ctx) {
           ),
     ],
     [
-      button('is-quiet', () => ctx.actions.mix.sample(), icon('download'), h('span', null, 'Download a sample')),
       h('span', { class: 'dialog-spacer', key: 'spacer' }),
       model.done
-        ? button(
-            'is-primary',
-            () => {
-              ctx.actions.mix.close();
-              ctx.actions.mix.setSource('journal');
-            },
-            'See my journal'
-          )
+        ? button('is-primary', () => ctx.actions.mix.close(), 'See my journal')
         : button('', () => ctx.actions.mix.close(), 'Cancel'),
     ]
   );
@@ -1199,13 +1167,7 @@ function exportDialog(ctx) {
           button('is-small', () => ctx.actions.mix.exportJournal('csv'), icon('download'), h('span', null, 'CSV'))
         )
       ),
-      none
-        ? h(
-            'p',
-            { class: 'cs-fine', key: 'none' },
-            'Your journal is empty, so the files will be too. The demo is not part of it.'
-          )
-        : null,
+      none ? h('p', { class: 'cs-fine', key: 'none' }, 'Your journal is empty, so the files will be too.') : null,
     ],
     [h('span', { class: 'dialog-spacer', key: 'spacer' }), button('', () => ctx.actions.mix.close(), 'Done')]
   );

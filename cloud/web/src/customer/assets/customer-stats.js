@@ -47,14 +47,10 @@ function rank(counts, limit) {
     .map(({ name, artist, plays }) => (artist === undefined ? { name, plays } : { name, artist, plays }));
 }
 
-/** Where the sessions came from: 'demo', 'imported', 'mixed', or 'board' (anything else); null with none. */
+/** Where the sessions came from: 'imported' (the journal), 'board' (anything else) or 'mixed'; null with none. */
 export function sourceOf(sessions) {
   if (sessions.length === 0) return null;
-  const kinds = new Set(
-    sessions.map((session) =>
-      session.source === 'demo' ? 'demo' : session.source === 'journal' ? 'imported' : 'board'
-    )
-  );
+  const kinds = new Set(sessions.map((session) => (session.source === 'journal' ? 'imported' : 'board')));
   return kinds.size === 1 ? [...kinds][0] : 'mixed';
 }
 
@@ -150,8 +146,7 @@ export function hourWords(hour) {
 
 /** The words that say where the numbers came from, or null for the board's own. */
 export function sourceWords(source) {
-  if (source === 'demo') return 'Made-up sessions, to show what this will be: no board sends what you play yet.';
   if (source === 'imported') return 'Worked out from the session files you imported, not from your board.';
-  if (source === 'mixed') return 'Includes made-up or imported sessions as well as sessions from your board.';
+  if (source === 'mixed') return 'Includes sessions you imported as well as sessions from your board.';
   return null;
 }
