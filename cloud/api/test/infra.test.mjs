@@ -1280,6 +1280,31 @@ test('a browser may PUT a Pi image package to the firmware bucket with a presign
   assert.ok(web.includes("UPLOAD_ORIGIN: !Sub 'https://${FirmwareBucket}.s3.${AWS::Region}.amazonaws.com'"));
 });
 
+test('the Pi OS builder is an isolated on-demand Fargate task with scoped access', () => {
+  const task = block(template, 'PiOsBuilderTaskDefinition');
+  assert.ok(task.includes('RequiresCompatibilities: [FARGATE]'));
+  assert.ok(task.includes("Cpu: '4096'"));
+  assert.ok(task.includes("Memory: '16384'"));
+  assert.ok(task.includes('SizeInGiB: 200'));
+  assert.ok(task.includes('Name: PI_OS_SIGNING_SECRET_ARN\n              Value: !Ref PiOsSigningKey'));
+  assert.ok(!task.includes('SecretString'));
+  assert.ok(block(template, 'PiOsBuilderRepository').includes('ImageTagMutability: IMMUTABLE'));
+  const taskRole = block(template, 'PiOsBuilderTaskRole');
+  assert.ok(taskRole.includes("Resource: !Sub '${FirmwareBucket.Arn}/firmware/pi-os-source-*'"));
+  assert.ok(taskRole.includes("Resource: !Sub '${FirmwareBucket.Arn}/firmware/pi-os-built/*'"));
+  assert.ok(taskRole.includes('dynamodb:GetItem, dynamodb:Query, dynamodb:UpdateItem'));
+  assert.ok(taskRole.includes('dynamodb:LeadingKeys: [PIOS]'));
+  assert.ok(taskRole.includes('Action: [secretsmanager:GetSecretValue]'));
+  assert.equal(/Action:.*s3:\*/.test(taskRole), false);
+  const apiRole = block(template, 'ApiRole');
+  assert.ok(statement(apiRole, 'StartPiOsBuilder').includes('Action: ecs:RunTask'));
+  assert.ok(statement(apiRole, 'StartPiOsBuilder').includes('Resource: !Ref PiOsBuilderTaskDefinition'));
+  assert.ok(statement(apiRole, 'PassPiOsBuilderRoles').includes('iam:PassedToService: ecs-tasks.amazonaws.com'));
+  const securityGroup = block(template, 'PiOsBuilderSecurityGroup');
+  assert.equal(securityGroup.includes('SecurityGroupIngress'), false);
+  assert.ok(securityGroup.includes('SecurityGroupEgress'));
+});
+
 test("the phone apps' bundle has a route of its own to the web function, public and with its own limits", () => {
   const route = block(template, 'AppBundleRoute');
   assert.ok(route.includes("RouteKey: 'GET /app/{proxy+}'"));
@@ -1377,11 +1402,16 @@ test('AWS IoT may sign the download URL of a firmware deployment and of a Pi ima
   assert.equal(matchesJob(patterns, buildGoldenJobId('1.19.3+0', 1, at, 'a1b2')), false);
 });
 
-// A new kind of job comes with a new caller of createJob: it has to join the ids above, and the roles.
-test('only the three kinds of job above are created', () => {
+// Each job kind has one caller of createJob; its id prefix and role are granted in the stack.
+test('only the four kinds of job above are created', () => {
   const src = new URL('../src/', import.meta.url);
   const creators = readdirSync(src, { recursive: true }).filter(
     (name) => name.endsWith('.mjs') && readFileSync(new URL(name, src), 'utf8').includes('.createJob(')
   );
-  assert.deepEqual(creators.sort(), ['handlers/deployments.mjs', 'handlers/golden.mjs', 'handlers/pi-images.mjs']);
+  assert.deepEqual(creators.sort(), [
+    'handlers/deployments.mjs',
+    'handlers/golden.mjs',
+    'handlers/pi-images.mjs',
+    'handlers/pi-os.mjs',
+  ]);
 });

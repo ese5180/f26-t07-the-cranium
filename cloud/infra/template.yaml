@@ -24,6 +24,21 @@ Parameters:
     AllowedPattern: '^(|MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE[A-Za-z0-9+/]{86}==)$'
     ConstraintDescription: >-
       must be empty, or the base64 DER SubjectPublicKeyInfo of an ECDSA P-256 public key, on one line
+  PiOsSigningPublicKey:
+    Type: String
+    Default: ''
+    Description: Ed25519 public key for checking the Pi OS update manifests; base64 DER SPKI.
+    AllowedPattern: '^(|MCowBQYDK2VwAyEA[A-Za-z0-9+/]{43}=)$'
+  PiOsBuilderVpcId:
+    Type: String
+    Default: ''
+    AllowedPattern: '^(|vpc-[0-9a-f]+)$'
+    Description: Default VPC for on-demand Pi OS Fargate builds, empty to leave building disabled.
+  PiOsBuilderSubnetIds:
+    Type: String
+    Default: ''
+    AllowedPattern: '^(|subnet-[0-9a-f]+(,subnet-[0-9a-f]+)*)$'
+    Description: Comma-separated public subnet IDs for the Pi OS builder tasks.
   SlotSize:
     Type: Number
     Default: 933888
@@ -162,6 +177,9 @@ Conditions:
   CustomerSelfSignUpAllowed: !Equals [!Ref CustomerSelfSignUp, 'true']
   ProtectFromDeletion: !Equals [!Ref UserPoolDeletionProtection, ACTIVE]
   RestrictedIotLoggingTrust: !Equals [!Ref RestrictIotLoggingTrust, 'true']
+  HasPiOsBuilderNetwork: !And
+    - !Not [!Equals [!Ref PiOsBuilderVpcId, '']]
+    - !Not [!Equals [!Ref PiOsBuilderSubnetIds, '']]
 
 Resources:
 
@@ -1208,6 +1226,126 @@ Resources:
       PointInTimeRecoverySpecification:
         PointInTimeRecoveryEnabled: true
 
+  # Pi OS signing material is set by cloud/deploy.sh from the owner's local key file. Only the
+  # isolated builder task can read it; neither the API nor the task definition receives its value.
+  PiOsSigningKey:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Sub '${AWS::StackName}/pi-os-signing-key'
+      Description: Ed25519 private key for Pi OS update manifests; set by cloud/deploy.sh.
+
+  PiOsBuilderCluster:
+    Type: AWS::ECS::Cluster
+    Properties:
+      ClusterName: !Sub '${AWS::StackName}-pi-os-builder'
+
+  PiOsBuilderRepository:
+    Type: AWS::ECR::Repository
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      RepositoryName: !Sub '${AWS::StackName}-pi-os-builder'
+      ImageTagMutability: IMMUTABLE
+      ImageScanningConfiguration:
+        ScanOnPush: true
+      EncryptionConfiguration:
+        EncryptionType: AES256
+
+  PiOsBuilderLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/ecs/${AWS::StackName}-pi-os-builder'
+      RetentionInDays: 90
+
+  PiOsBuilderExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ecs-tasks.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub 'arn:${AWS::Partition}:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy'
+
+  PiOsBuilderTaskRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ecs-tasks.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: build-pi-os-updates
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [s3:GetObject]
+                Resource: !Sub '${FirmwareBucket.Arn}/firmware/pi-os-source-*'
+              - Effect: Allow
+                Action: [s3:PutObject]
+                Resource: !Sub '${FirmwareBucket.Arn}/firmware/pi-os-built/*'
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:Query, dynamodb:UpdateItem]
+                Resource: !GetAtt StateTable.Arn
+                Condition:
+                  ForAllValues:StringEquals:
+                    dynamodb:LeadingKeys: [PIOS]
+              - Effect: Allow
+                Action: [secretsmanager:GetSecretValue]
+                Resource: !Ref PiOsSigningKey
+
+  PiOsBuilderSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Condition: HasPiOsBuilderNetwork
+    Properties:
+      GroupDescription: Outbound-only network access for on-demand Pi OS builds.
+      VpcId: !Ref PiOsBuilderVpcId
+      SecurityGroupEgress:
+        - IpProtocol: '-1'
+          CidrIp: 0.0.0.0/0
+
+  PiOsBuilderTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: !Sub '${AWS::StackName}-pi-os-builder'
+      RequiresCompatibilities: [FARGATE]
+      NetworkMode: awsvpc
+      Cpu: '4096'
+      Memory: '16384'
+      EphemeralStorage:
+        SizeInGiB: 200
+      RuntimePlatform:
+        CpuArchitecture: X86_64
+        OperatingSystemFamily: LINUX
+      ExecutionRoleArn: !GetAtt PiOsBuilderExecutionRole.Arn
+      TaskRoleArn: !GetAtt PiOsBuilderTaskRole.Arn
+      ContainerDefinitions:
+        - Name: pi-os-builder
+          Image: !Sub '${PiOsBuilderRepository.RepositoryUri}:${DeployedCommit}'
+          Essential: true
+          Environment:
+            - Name: AWS_REGION
+              Value: !Ref AWS::Region
+            - Name: FIRMWARE_BUCKET
+              Value: !Ref FirmwareBucket
+            - Name: STATE_TABLE
+              Value: !Ref StateTable
+            - Name: PI_OS_SIGNING_SECRET_ARN
+              Value: !Ref PiOsSigningKey
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref PiOsBuilderLogGroup
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: build
+
   # The API role may put and query items and nothing else, and it is refused anything
   # that deletes or updates (ApiRole). Note what IAM cannot do: PutItem also replaces an
   # item with the same key, and no condition key can require the "only if new" condition
@@ -1744,6 +1882,22 @@ Resources:
                 Effect: Allow
                 Action: s3:GetObject
                 Resource: !Sub '${FirmwareBucket.Arn}/firmware/*'
+              - Sid: StartPiOsBuilder
+                Effect: Allow
+                Action: ecs:RunTask
+                Resource: !Ref PiOsBuilderTaskDefinition
+                Condition:
+                  ArnEquals:
+                    ecs:cluster: !GetAtt PiOsBuilderCluster.Arn
+              - Sid: PassPiOsBuilderRoles
+                Effect: Allow
+                Action: iam:PassRole
+                Resource:
+                  - !GetAtt PiOsBuilderExecutionRole.Arn
+                  - !GetAtt PiOsBuilderTaskRole.Arn
+                Condition:
+                  StringEquals:
+                    iam:PassedToService: ecs-tasks.amazonaws.com
               # Mark an image as revoked, which makes the bucket refuse to serve it. The
               # role can set exactly this tag and nothing else, so it cannot clear the
               # mark. Both conditions are needed: on its own, the second lets through a
@@ -2060,6 +2214,12 @@ Resources:
           AUDIT_TABLE: !Ref AuditTable
           EVENTS_TABLE: !Ref EventsTable
           FIRMWARE_BUCKET: !Ref FirmwareBucket
+          PI_OS_PUBLIC_KEY_B64: !Ref PiOsSigningPublicKey
+          PI_OS_BUILDER_CLUSTER_ARN: !GetAtt PiOsBuilderCluster.Arn
+          PI_OS_BUILDER_TASK_ARN: !Ref PiOsBuilderTaskDefinition
+          PI_OS_BUILDER_SUBNET_IDS: !Ref PiOsBuilderSubnetIds
+          PI_OS_BUILDER_SECURITY_GROUP_ID: !If [HasPiOsBuilderNetwork, !Ref PiOsBuilderSecurityGroup, '']
+          PI_OS_BUILDER_ENABLED: !If [HasPiOsBuilderNetwork, 'true', 'false']
           THING_GROUP: !Ref DeviceGroup
           PRESIGN_ROLE_ARN: !GetAtt PresignRole.Arn
           USER_POOL_ID: !Ref UserPool
@@ -3285,6 +3445,12 @@ Outputs:
     Description: >-
       The secret of Board setup's Wi-Fi defaults. cloud/deploy.sh stores ~/.cranium/wifi_secrets.h in it.
     Value: !Ref WifiDefaults
+  PiOsSigningKeyArn:
+    Description: The secret read only by the Fargate task that builds signed Pi OS updates.
+    Value: !Ref PiOsSigningKey
+  PiOsBuilderRepositoryUri:
+    Description: Private ECR repository for the on-demand Pi OS builder image.
+    Value: !GetAtt PiOsBuilderRepository.RepositoryUri
   AlertTopicArn:
     Description: Where the e-mail alerts go. Release managers subscribe on the console's Account page.
     Value: !Ref AlertTopic

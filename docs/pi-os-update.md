@@ -65,7 +65,7 @@ range downloader with resume and retries, SPI link and frames, and heartbeat rep
 | Pi 1. `cranium-update fetch`: ask, read the manifest first, decline what is not for this Pi, pull in chunks into `/data/cranium-ota/` with resume, run `apply` | Not here (`pi/` is Demetrius's). What it must do, step by step: [What `cranium-update fetch` does](#what-cranium-update-fetch-does). `tools/pi_os_sim.py` is a stand-in that does all of it against the board's real code |
 | Pi 2. Frame types: "what update do you have", "bytes from offset X with a CRC", "here is the result" | FILE_INFO, FILE_READ, RESULT, byte by byte below |
 | Pi 3. The Pi telling the nRF what it runs, at start and after each update: a new message type; `np`/`hb` unchanged | A message, `{"t":"os",...}` with the rest of `cranium-update status`'s line, sent by `cranium-link`'s own `Link` ([The Pi's status](#the-pis-status)); `os` stands in for the type's name until the Pi side picks one. `np` and `hb` are untouched |
-| Cloud 1, 2: keep every release's images, make a delta from each version in use, pick the delta by the Pi's reported version | Not here: a console PR. The Pi's version is in the shadow (`reported.pi.os.version`) for it |
+| Cloud 1, 2: keep every release's images, make a delta from each version in use, pick the delta by the Pi's reported version | The console accepts boot and root source images, uploads them directly to S3, and starts an on-demand Fargate builder. It stores a signed full package and a signed delta from each earlier active release with source images. The Firmware page selects the delta matching `reported.pi.os.version`, or the full package when there is no matching delta. See `cloud/pi-os-builder/` and the Firmware page. |
 
 ## The job
 

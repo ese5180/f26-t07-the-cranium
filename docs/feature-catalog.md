@@ -1,6 +1,6 @@
 # Cranium IoT platform: feature catalog
 
-As of 2026-11-28. Every feature of the platform, kept up to date as features merge, as a reference for building other IoT devices.
+As of 2026-11-29. Every feature of the platform, kept up to date as features merge, as a reference for building other IoT devices.
 
 ## How to use this catalog
 
@@ -54,6 +54,7 @@ The cloud is one AWS SAM stack (`cloud/infra/template.yaml`): an HTTP API, AWS I
 | Devices and board pages | Every board as it last reported: version, Wi-Fi, cloud, update state, boot diary, diagnostics | 1.x | `devices`, `device` pages | Reads the device shadow; no polling of boards |
 | Make golden | A release manager uploads a release's signed promotion record (checked against the golden public key and the release's image hash) and makes it golden on one board, a group or every board that runs it; each board's golden version on its page; both on the activity log | 2.27.7 | `cloud/api/src/handlers/golden.mjs`, Firmware page | The console verifies and never signs: the golden private key stays offline |
 | Raspberry Pi images | Upload a Pi image package from the website or phone apps (its header and signature checked before anything is stored; then direct to S3, and what arrived checked); deploy it as a `pi_delta` job to boards that report a Pi; what each would download, each board's progress, Pi marks on images and boards | 2.30.0, app upload 2.31.11 | `cloud/api/src/handlers/pi-images.mjs`, `lib/pi-images.mjs`, Firmware page | Needs firmware 1.20.0 built with `--pi`; a package of up to 5 GiB (one PUT) |
+| Raspberry Pi OS updates | Upload boot and root source images from the console or phone apps; an on-demand Fargate task verifies their hashes, signs a full package and deltas from previous active releases, and records build progress. Deployment groups boards by their reported Pi OS version and selects the matching delta, with a full package fallback. | 2.31.12 | `cloud/api/src/handlers/pi-os.mjs`, `cloud/pi-os-builder/`, Firmware page | The private Ed25519 key stays in Secrets Manager; the Pi OS public key must match the key in the Pi image. Fargate builds require Docker-based publishing and a configured VPC. |
 | Board names | A label first, the hardware ID second, everywhere | 2.25.14 | console 2.25.14 | People recognise names, not IDs |
 | Console navigation | Sections in groups in the sidebar; on a phone a floating pill tab bar (Overview, Devices, Deploy, Alerts, More) whose corners follow the screen's; old addresses redirect | 2.28.0 | `views.js` `navView`, `core.js` `MOVED`, `app.css` "The frame", `docs/console-design.md` | Concentric radii from one token, `--radius-screen` |
 | Firmware releases | Upload a signed image; the console checks the signature and registers the version once | 1.x | `firmware` page, `scripts/firmware/upload-to-console.sh` | A version number is burned once uploaded |
@@ -184,6 +185,7 @@ Each feature as it lands, newest first. Earlier features are in the sections abo
 | 2026-11-25 | Canary time limit: a canary that has not confirmed in time halts the rest, unless visibly still at work; a deployment of several boards gets a canary | console 2.30.1, apps 0.9.3, desktop 0.1.17 | #293 |
 | 2026-11-24 | Raspberry Pi images on the Firmware page: upload checked as a board checks it, deploy as `pi_delta` jobs, download estimates, each board's progress, Pi marks (boards need draft #321) | console 2.30.0, apps 0.9.2, desktop 0.1.16 | #288 |
 | 2026-11-29 | Upload Raspberry Pi image packages from the phone apps to the configured firmware bucket | console 2.31.11, iPhone and Android apps 0.9.14 | #421 |
+| 2026-11-29 | Upload Pi OS boot and root images from the console and phone apps; build signed full and per-version delta packages on demand, then deploy by each Pi's reported version | console 2.31.12 | #424 |
 | 2026-11-24 | Plays: what each board played from its Pi, in order with BPM, key and time played, on its page and the customer's Mixes | console 2.29.0 | #283 |
 | 2026-11-16 | Golden image promotion over the air: signed record, counter floor, the bootloader seals it (board runs it; the promotion itself not yet tried on hardware) | firmware 1.19.3 | v1.19.3 |
 | 2026-11-15 | Closed-loop HIL bench (Adam's): UART to Bluetooth telemetry app, Saleae and PPK2 acceptance, MCP bench tools, host tests in CI (not yet on hardware) | — | #261 |

@@ -180,9 +180,10 @@ test('no other role may read the key; the API may only see whether there is one'
   for (const name of ['EventsRole', 'WebRole', 'LocationRole', 'SignInScopeRole', 'PresignRole']) {
     assert.equal(block(template, name).includes('secretsmanager:GetSecretValue'), false, name);
   }
-  // The forwarder's project key, the API's Memfault token, and the API's Wi-Fi defaults: one reader each,
-  // and the Memfault token a second, the rollouts' schedule (the health gate and the alert rules).
-  assert.equal(template.split('secretsmanager:GetSecretValue').length - 1, 4);
+  // The forwarder's project key, the API's Memfault token, the API's Wi-Fi defaults and the Pi OS builder key:
+  // one reader each, plus the Memfault token a second time for the rollout schedule.
+  assert.equal(template.split('secretsmanager:GetSecretValue').length - 1, 5);
+  assert.equal(block(template, 'PiOsBuilderTaskRole').split('secretsmanager:GetSecretValue').length - 1, 1);
   const tick = block(template, 'RolloutTickRole');
   assert.equal(tick.split('secretsmanager:GetSecretValue').length - 1, 1);
   assert.ok(statement(tick, 'ReadMemfaultOrgToken').includes('Resource: !Ref MemfaultOrgToken'));

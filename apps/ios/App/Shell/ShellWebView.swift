@@ -1,6 +1,7 @@
 import CraniumKit
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 import WebKit
 
 /// The shell's web view (docs/mobile-apps.md, "The app shell"; apps/shared/bridge.json "navigation"). It
@@ -62,10 +63,11 @@ struct ShellWebView: UIViewRepresentable {
     }
 
     @MainActor
-    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
+    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, UIDocumentPickerDelegate {
         let model: ShellModel
         let schemes: BundleSchemeHandler
         weak var webView: WKWebView?
+        private var filePickerCompletion: (([URL]?) -> Void)?
 
         init(model: ShellModel) {
             self.model = model
@@ -108,6 +110,32 @@ struct ShellWebView: UIViewRepresentable {
                      decisionHandler: @escaping @MainActor (WKNavigationResponsePolicy) -> Void) {
             // A download or anything the web view cannot show is not kept.
             decisionHandler(response.canShowMIMEType ? .allow : .cancel)
+        }
+
+        /// The Firmware page's source image inputs. Only the app's own main frame may open a system file picker.
+        @available(iOS 18.4, *)
+        func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
+                     initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
+            guard frame.isMainFrame, let url = frame.request.url, ShellPolicy.isBundle(url),
+                  filePickerCompletion == nil, let presenter = UIApplication.shared.topViewController else {
+                completionHandler(nil)
+                return
+            }
+            let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.data], asCopy: true)
+            picker.allowsMultipleSelection = parameters.allowsMultipleSelection
+            picker.delegate = self
+            filePickerCompletion = completionHandler
+            presenter.present(picker, animated: true)
+        }
+
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            filePickerCompletion?(urls)
+            filePickerCompletion = nil
+        }
+
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+            filePickerCompletion?(nil)
+            filePickerCompletion = nil
         }
 
         func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {

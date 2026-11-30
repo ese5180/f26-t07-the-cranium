@@ -71,7 +71,7 @@ test('deploy.sh stores it through store_secret_file, from the JSON file first, a
   assert.ok(deploy.includes('WIFI_SECRETS_FILE="$HOME/.cranium/wifi_secrets.h"'));
   assert.ok(deploy.includes('WIFI_DEFAULTS_FILE="$HOME/.cranium/wifi_defaults.json"'));
   assert.ok(deploy.includes('store_secret_file "$made/wifi_defaults.json" WifiDefaultsArn'));
-  assert.ok(deploy.includes('  store_memfault_secrets\n  store_wifi_defaults\n'));
+  assert.ok(deploy.includes('  store_memfault_secrets\n  store_pi_os_signing_key\n  store_wifi_defaults\n'));
   assert.equal(/cat "\$from"|echo "\$\(|WifiDefaults=|set -x/.test(deploy), false);
   assert.ok(workflow.includes('WIFI_DEFAULTS_JSON: ${{ secrets.WIFI_DEFAULTS_JSON }}'));
   assert.ok(workflow.includes(`printf '%s' "$WIFI_DEFAULTS_JSON" > "$HOME/.cranium/wifi_defaults.json"`));

@@ -717,6 +717,11 @@ export function createFakeAws({
       };
     },
 
+    async startPiOsBuild({ version }) {
+      if (typeof version !== 'string' || version === '') throw invalid('RunTask', 'version');
+      return { ok: true };
+    },
+
     async headFirmwareObject(key) {
       const object = objects.get(key);
       return object === undefined || object.tags.revoked === 'true' ? null : { size: object.body.length };

@@ -114,6 +114,7 @@ check_tools() {
   [ "$major" -ge 22 ] || die "Node.js 22 or newer is needed (found $(node --version))"
   command -v openssl > /dev/null || die "openssl is not installed"
   command -v base64 > /dev/null || die "base64 is not installed"
+  command -v docker > /dev/null || die "Docker is needed to publish the on-demand Pi OS builder image"
 }
 
 # The full id of the commit that is checked out, or "unknown" outside a git checkout. A copy with no .git of
@@ -138,15 +139,15 @@ source_commit() {
 # --no-optional-locks: somebody else may be working in this checkout.
 source_changes() {
   git --no-optional-locks -C "$REPO_DIR" status --porcelain --ignored --untracked-files=all -- \
-    cloud/api/src cloud/web/src cloud/infra firmware/keys/fw_signing_pub.pem \
+    cloud/api/src cloud/web/src cloud/infra cloud/pi-os-builder firmware/keys/fw_signing_pub.pem \
     ':(exclude)cloud/web/src/site/assets/history.json' \
     ':(exclude)cloud/web/src/site/assets/versions.json' ':(exclude)cloud/api/src/versions.json' \
     ':(exclude)cloud/web/src/site/assets/release-notes.json' || return 1
   # Not --ignored here: the changelogs in node_modules/ match the pattern as well.
   git --no-optional-locks -C "$REPO_DIR" status --porcelain --untracked-files=all -- \
     cloud/VERSION firmware/keys/golden_promote_pub.pem "$CHANGELOGS" || return 1
-  hidden_files cloud/api/src cloud/web/src cloud/infra cloud/VERSION firmware/keys "$CHANGELOGS" || return 1
-  changed_bytes cloud/api/src cloud/web/src cloud/infra cloud/VERSION firmware/keys "$CHANGELOGS"
+  hidden_files cloud/api/src cloud/web/src cloud/infra cloud/pi-os-builder cloud/VERSION firmware/keys "$CHANGELOGS" || return 1
+  changed_bytes cloud/api/src cloud/web/src cloud/infra cloud/pi-os-builder cloud/VERSION firmware/keys "$CHANGELOGS"
 }
 
 # hidden_files PATH...: the files there that git was told not to look at, one per line. git status says
@@ -369,6 +370,62 @@ golden_public_key() {
   printf '%s\n' "$key"
 }
 
+# The Pi OS signing key is kept on the owner's computer and stored only in Secrets Manager. The public half is
+# a stack parameter, and is also committed in the Pi-side image when that work is merged.
+pi_os_public_key() {
+  local key
+  if [ -f "$PI_OS_KEY_FILE" ]; then
+    key="$(openssl pkey -in "$PI_OS_KEY_FILE" -pubout -outform DER | base64 | tr -d '\r\n')" ||
+      die "$PI_OS_KEY_FILE is not a usable Ed25519 private key"
+  else
+    key="$(stack_parameter "$STACK" PiOsSigningPublicKey 2> /dev/null || true)"
+    [ "$key" = None ] && key=""
+  fi
+  if [ -n "$key" ] && [[ ! "$key" =~ ^MCowBQYDK2VwAyEA[A-Za-z0-9+/]{43}=$ ]]; then
+    die "the Pi OS key is not an Ed25519 public key"
+  fi
+  printf '%s\n' "$key"
+}
+
+# Find the standard public subnets for Fargate. With no default VPC, builds stay disabled and the stack still
+# deploys; the owner can configure a VPC and its public subnet IDs in a later release.
+pi_os_builder_network() {
+  local vpc subnets
+  vpc="$(aws ec2 describe-vpcs --filters Name=isDefault,Values=true --query 'Vpcs[0].VpcId' --output text)" ||
+    die "the default VPC could not be read"
+  if [ "$vpc" = None ] || [ -z "$vpc" ]; then
+    printf '\n'
+    return 0
+  fi
+  subnets="$(aws ec2 describe-subnets --filters "Name=vpc-id,Values=$vpc" Name=default-for-az,Values=true \
+    --query 'Subnets[].SubnetId' --output text | tr '\t' ',')" || die "the default VPC subnets could not be read"
+  if [ -z "$subnets" ] || [ "$subnets" = None ]; then
+    printf '\n'
+    return 0
+  fi
+  printf '%s\n%s\n' "$vpc" "$subnets"
+}
+
+build_and_push_pi_os_builder() {
+  local repository uri registry
+  repository="${STACK}-pi-os-builder"
+  uri="$(stack_output "$STACK" PiOsBuilderRepositoryUri)"
+  case "$uri" in
+    ""|None) die "$STACK has no PiOsBuilderRepositoryUri output" ;;
+  esac
+  if aws ecr describe-images --repository-name "$repository" --image-ids "imageTag=$commit" \
+    --query 'imageDetails[0].imageDigest' --output text > /dev/null 2>&1; then
+    echo "The Pi OS builder image for this commit is already published."
+    return 0
+  fi
+  registry="${uri%%/*}"
+  aws ecr get-login-password --region "$AWS_REGION" | docker login --username AWS --password-stdin "$registry" > /dev/null ||
+    die "could not sign in to the private Pi OS builder image repository"
+  docker build --platform linux/amd64 --tag "$uri:$commit" "$CLOUD_DIR/pi-os-builder" > /dev/null ||
+    die "the Pi OS builder image did not build"
+  docker push "$uri:$commit" > /dev/null || die "the Pi OS builder image did not publish"
+}
+
 # key_fingerprint <base64 DER public key>: SHA-256 of the DER public key, which is what
 # the console shows as the key fingerprint.
 key_fingerprint() {
@@ -455,6 +512,7 @@ check_iot_logging_is_free() {
 
 # Memfault (docs/memfault.md): the files in ~/.cranium. The key is a secret, the slugs are not.
 MEMFAULT_KEY_FILE="$HOME/.cranium/memfault_project_key"
+PI_OS_KEY_FILE="$HOME/.cranium/pi_os_signing_key.pem"
 # The token for Memfault's REST API, for the console's Memfault pages: a secret too.
 MEMFAULT_TOKEN_FILE="$HOME/.cranium/memfault_org_token"
 MEMFAULT_SLUGS_FILE="$HOME/.cranium/memfault.json"
@@ -549,6 +607,11 @@ store_memfault_secrets() {
     "The boards' chunks are dropped and the boards keep them until one is stored: see docs/memfault.md."
   store_secret_file "$MEMFAULT_TOKEN_FILE" MemfaultOrgTokenArn "token" \
     "The console cannot show what Memfault knows until one is stored: see docs/memfault.md."
+}
+
+store_pi_os_signing_key() {
+  store_secret_file "$PI_OS_KEY_FILE" PiOsSigningKeyArn "Pi OS signing key" \
+    "Pi OS release builds remain unavailable until ~/.cranium/pi_os_signing_key.pem is stored."
 }
 
 # Board setup's Wi-Fi defaults (docs/new-board-setup.md, "The Wi-Fi defaults"): the network of
@@ -827,6 +890,15 @@ main() {
   signing_key="$(signing_public_key)"
   echo "SHA-256 fingerprint: $(key_fingerprint "$signing_key")"
   echo "The Firmware page of the console shows the same fingerprint."
+  local pi_os_key pi_builder_network pi_builder_vpc pi_builder_subnets
+  pi_os_key="$(pi_os_public_key)"
+  pi_builder_network="$(pi_os_builder_network)"
+  pi_builder_vpc="${pi_builder_network%%$'\n'*}"
+  pi_builder_subnets="${pi_builder_network#*$'\n'}"
+  [ "$pi_builder_subnets" = "$pi_builder_network" ] && pi_builder_subnets=""
+  if [ -z "$pi_builder_vpc" ] || [ -z "$pi_builder_subnets" ]; then
+    echo "No default VPC public subnets were found; Pi OS builds will stay disabled."
+  fi
 
   step "5/9 State of $STACK"
   local status
@@ -893,17 +965,21 @@ main() {
   local golden_key
   golden_key="$(golden_public_key)" || exit 1
   local overrides=("SigningPublicKey=$signing_key" "GoldenPublicKey=$golden_key"
+    "PiOsSigningPublicKey=$pi_os_key" "PiOsBuilderVpcId=$pi_builder_vpc" "PiOsBuilderSubnetIds=$pi_builder_subnets"
     "DeployedCommit=$commit" "DeployedTree=$tree"
     ${creation[@]+"${creation[@]}"} ${extra[@]+"${extra[@]}"})
   deploy_stack "$STACK" "$DEPLOY_DIR/packaged.yaml" \
     --s3-bucket "$artifacts_bucket" --s3-prefix "$STACK" \
     --capabilities CAPABILITY_IAM --parameter-overrides "${overrides[@]}"
+  DEPLOYED_SO_FAR="the console stack was updated; the Pi OS builder image is not yet published"
+  build_and_push_pi_os_builder
 
   step "7/9 Outputs"
   write_outputs
   echo "Wrote cloud/.deploy/outputs.json"
   bound_iot_log
   store_memfault_secrets
+  store_pi_os_signing_key
   store_wifi_defaults
 
   step "8/9 Deletion protection of the user pool and the tables"

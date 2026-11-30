@@ -16,8 +16,8 @@ options:
 settings:
   base:
     # The version people see. TestFlight builds get their build number from scripts/testflight.sh.
-    MARKETING_VERSION: "0.9.14"
-    CURRENT_PROJECT_VERSION: "53"
+    MARKETING_VERSION: "0.9.15"
+    CURRENT_PROJECT_VERSION: "54"
 
 packages:
   CraniumKit:

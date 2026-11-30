@@ -1548,11 +1548,30 @@ export function piOsProgressWords(row) {
 function readPiOsUpdate(raw) {
   const item = record(raw);
   if (!isPiOsVersion(item.version)) return null;
+  const variants = list(item.variants)
+    .map((rawVariant) => {
+      const variant = record(rawVariant);
+      if (variant.from !== null && !isPiOsVersion(variant.from)) return null;
+      if (!Number.isSafeInteger(variant.size) || variant.size < 1 || !/^[0-9a-f]{64}$/.test(variant.sha256 ?? ''))
+        return null;
+      return { from: variant.from, size: variant.size, sha256: variant.sha256 };
+    })
+    .filter((variant) => variant !== null);
   return {
     kind: 'pi_os',
     version: item.version,
     from: isPiOsVersion(item.from) ? item.from : null,
-    status: ['uploading', 'active', 'refused'].includes(item.status) ? item.status : 'refused',
+    status: ['uploading', 'building', 'active', 'failed', 'refused'].includes(item.status) ? item.status : 'refused',
+    variants,
+    buildProgress:
+      Number.isSafeInteger(item.buildProgress?.done) &&
+      Number.isSafeInteger(item.buildProgress?.total) &&
+      item.buildProgress.done >= 0 &&
+      item.buildProgress.total >= item.buildProgress.done
+        ? { done: item.buildProgress.done, total: item.buildProgress.total, from: text(item.buildProgress.from, 31) }
+        : null,
+    sourceBootSize: whole(item.sourceBootSize, 1, Number.MAX_SAFE_INTEGER),
+    sourceRootSize: whole(item.sourceRootSize, 1, Number.MAX_SAFE_INTEGER),
     size: whole(item.size, 1, Number.MAX_SAFE_INTEGER),
     sha256: /^[0-9a-f]{64}$/.test(item.sha256 ?? '') ? item.sha256 : '',
     signatureChecked: item.signatureChecked === true,
@@ -1561,6 +1580,7 @@ function readPiOsUpdate(raw) {
     uploadedAt: instant(item.uploadedAt),
     verifiedAt: instant(item.verifiedAt),
     refusedReason: text(item.refusedReason, 300),
+    failure: text(item.failure, 300),
   };
 }
 
@@ -1619,6 +1639,8 @@ function readPiOsUpdates(body) {
       .map(readPiOsDeployment)
       .filter((deployment) => deployment !== null),
     maxUpdateSize: whole(reply.maxUpdateSize, 1, Number.MAX_SAFE_INTEGER),
+    maxSourceSize: whole(reply.maxSourceSize, 1, Number.MAX_SAFE_INTEGER),
+    builderReady: reply.builderReady === true,
     signatureKey: reply.signatureKey === true,
   };
 }
@@ -3688,8 +3710,42 @@ export function createApi({
       const path = `/api/pi-deployments/${checked((value) => /^pi-[A-Za-z0-9_-]{1,60}$/.test(value), id)}/cancel`;
       return readPiDeployment(record(await post(path, { force: force === true })).deployment);
     },
-    // Raspberry Pi OS updates (cloud/api/src/handlers/pi-os.mjs). The file goes to S3 with sendPiPackage.
+    // Raspberry Pi OS updates (cloud/api/src/handlers/pi-os.mjs). Source images go straight to S3.
     piOs: async () => readPiOsUpdates(await get('/api/pi-os')),
+    async describePiOsSources({ version, bootSize, rootSize, notes = '' }) {
+      const reply = record(
+        await post('/api/pi-os/releases', {
+          version: checked(isPiOsVersion, version),
+          boot: { size: whole(bootSize, 1, Number.MAX_SAFE_INTEGER) },
+          root: { size: whole(rootSize, 1, Number.MAX_SAFE_INTEGER) },
+          notes,
+        })
+      );
+      const upload = (raw) => {
+        const value = record(raw);
+        const url = typeof value.url === 'string' && value.url.startsWith('https://') ? value.url : null;
+        if (url === null) throw new ApiError(0, 'bad_response', 'The server gave no address to send the image to.');
+        const headers = {};
+        for (const [name, header] of Object.entries(record(value.headers))) {
+          if (/^[a-z0-9-]{1,64}$/.test(name) && typeof header === 'string') headers[name] = header;
+        }
+        return {
+          url,
+          headers,
+          size: whole(value.size, 1, Number.MAX_SAFE_INTEGER),
+          expiresAt: instant(value.expiresAt),
+        };
+      };
+      const uploads = record(reply.uploads);
+      return {
+        update: readPiOsUpdate(reply.update),
+        uploads: { boot: upload(uploads.boot), root: upload(uploads.root) },
+      };
+    },
+    async startPiOsBuild(version) {
+      const path = `/api/pi-os/${checked(isPiOsVersion, version)}/build`;
+      return readPiOsUpdate(record(await post(path, {})).update);
+    },
     /** Describe an update file by its manifest and signature, its size and SHA-256: { update, upload }. */
     async describePiOs({ manifest, signature, size, sha256, notes = '' }) {
       const reply = record(await post('/api/pi-os', { manifest, signature, size, sha256, notes }));
@@ -3714,11 +3770,16 @@ export function createApi({
       const path = `/api/pi-os/${checked(isPiOsVersion, version)}/verify`;
       return readPiOsUpdate(record(await post(path, {})).update);
     },
-    /** A pi_os job to these boards. */
+    /** A pi_os job, or one job per running Pi OS version when a fleet needs different deltas. */
     async deployPiOs({ version, things, note = '' }) {
       const path = `/api/pi-os/${checked(isPiOsVersion, version)}/deploy`;
       const body = { things: things.map((thing) => checked(isThing, thing)), note };
-      return readPiOsDeployment(record(await post(path, body)).deployment);
+      const reply = record(await post(path, body));
+      const deployments = list(reply.deployments)
+        .map(readPiOsDeployment)
+        .filter((deployment) => deployment !== null);
+      if (deployments.length > 1) return deployments;
+      return deployments[0] ?? readPiOsDeployment(reply.deployment);
     },
     async cancelPiOsDeployment(id, force = false) {
       const path = `/api/pi-os-deployments/${checked((value) => /^pi-os-[0-9A-Za-z_-]{1,57}$/.test(value), id)}/cancel`;
@@ -5583,7 +5644,16 @@ export const REFUSAL_WORDS = {
   invalid_sha256: 'The update’s SHA-256 was not 64 hex digits',
   bad_update: 'That is not an update file the Pi takes',
   pi_os_too_large: 'The update is larger than the console takes: send a delta',
+  invalid_source_image: 'The Pi OS source image has an invalid size',
   unknown_pi_os_update: 'There is no such Raspberry Pi OS update',
+  pi_os_key_missing: 'The Pi OS signing key is not configured on this console',
+  pi_os_builder_unavailable: 'The Pi OS builder could not start',
+  pi_os_building: 'This Pi OS release is already building',
+  pi_os_build_failed: 'The Pi OS package build did not finish',
+  pi_os_build_invalid: 'The signed Pi OS packages failed validation',
+  pi_os_deploy_stopped: 'The Pi OS deployment could not start every version group; jobs already started were canceled',
+  pi_os_partial_deploy: 'Some Pi OS jobs could not be canceled after a partial deployment',
+  pi_source_not_uploaded: 'A source image has not arrived at its expected size',
   pi_os_refused: 'That Pi OS update was refused when its file was checked',
   pi_os_mismatch: 'What arrived in S3 was not the file that was described',
   pi_os_not_newer: 'A chosen board’s Pi runs that version or a newer one already',
