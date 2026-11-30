@@ -53,7 +53,7 @@ import Testing
     static let lines: [String] = {
         let w = CustomerWords.self
         var all = [
-            w.yourStudio, w.adminMode, w.signOut, w.signedIn, w.tryAgain,
+            w.yourStudio, w.signOut, w.signedIn, w.tryAgain,
             w.overviewEyebrow, w.overviewLede, w.yourBoards, w.whatTheyDid, w.onlineNow, w.boardsTile, w.firmwareTile,
             w.lastHeardFrom, w.reportsNote, w.onYourAccount, w.notSameNote, w.keptUpNote, w.noReportYet, w.dash,
             w.yourBoardsTitle, w.allDevices, w.noBoardsTitle, w.noBoardsText, w.lately, w.nothingThisWeek, w.heardFrom,
