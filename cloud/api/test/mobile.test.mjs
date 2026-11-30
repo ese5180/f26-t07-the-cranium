@@ -570,6 +570,12 @@ const ROUTES = [
   // The customer site's Customers page: the website's alone. This console has no customer pool,
   // so a release manager is told so (customers.test.mjs has them with one).
   { route: 'GET /api/customers', status: 200, phone: true },
+  {
+    route: 'POST /api/customers/self/boards/claim',
+    status: 409,
+    phone: false,
+    body: { boardId: THING.slice('cranium-'.length) },
+  },
   { route: 'POST /api/customers', status: 409, phone: false, body: { email: 'dee@example.invalid' } },
   {
     route: 'POST /api/customers/{id}/resend',
