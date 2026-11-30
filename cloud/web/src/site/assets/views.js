@@ -4616,6 +4616,34 @@ function signedWithOldKey(release, fingerprint) {
   return Boolean(fingerprint) && Boolean(release.keyHash) && release.keyHash !== fingerprint;
 }
 
+/**
+ * What is checked where, beside a kind's upload: the title, the three places of a signature as a chain, what
+ * that means in a few sentences, and at its foot whatever identifies the key. One frame for the board's firmware
+ * and for the Raspberry Pi's OS: each says what is so of its own.
+ */
+function trustFrame({ title, chain, text, foot = null }) {
+  return h(
+    'div',
+    { class: 'trust' },
+    h('h2', { class: 'trust-title' }, icon('shield'), title),
+    h(
+      'ol',
+      { class: 'chain', key: 'chain' },
+      chain.map(([iconName, name, words]) =>
+        h(
+          'li',
+          { key: name, class: 'chain-link' },
+          h('span', { class: 'chain-mark' }, icon(iconName)),
+          h('span', { class: 'chain-title' }, name),
+          h('span', { class: 'chain-text' }, words)
+        )
+      )
+    ),
+    text.map((paragraph) => h('p', null, paragraph)),
+    foot
+  );
+}
+
 function trustPanel(ctx) {
   const fingerprint = ctx.state.firmware.value?.fingerprint ?? '';
   // An image is stored only if it checks out against the key the server holds at that
@@ -4623,36 +4651,20 @@ function trustPanel(ctx) {
   const earlier = (ctx.state.firmware.value?.releases ?? []).filter((release) =>
     signedWithOldKey(release, fingerprint)
   ).length;
-  return h(
-    'div',
-    { class: 'trust' },
-    h('h2', { class: 'trust-title' }, icon('shield'), 'The server verifies every upload'),
-    h(
-      'ol',
-      { class: 'chain', key: 'chain' },
-      CHAIN.map(([iconName, title, text]) =>
-        h(
-          'li',
-          { key: title, class: 'chain-link' },
-          h('span', { class: 'chain-mark' }, icon(iconName)),
-          h('span', { class: 'chain-title' }, title),
-          h('span', { class: 'chain-text' }, text)
-        )
-      )
-    ),
-    h(
-      'p',
-      null,
-      'An image is stored only if its ECDSA P-256 signature checks out against this project’s ',
-      'signing key. The board’s bootloader checks the same signature again before it starts the image.'
-    ),
-    h(
-      'p',
-      null,
-      'The console holds only the public half of that key. It can check a signature; it can never ',
-      'make one, and neither can anyone who signs in here.'
-    ),
-    fingerprint
+  return trustFrame({
+    title: 'The server verifies every upload',
+    chain: CHAIN,
+    text: [
+      [
+        'An image is stored only if its ECDSA P-256 signature checks out against this project’s ',
+        'signing key. The board’s bootloader checks the same signature again before it starts the image.',
+      ],
+      [
+        'The console holds only the public half of that key. It can check a signature; it can never ',
+        'make one, and neither can anyone who signs in here.',
+      ],
+    ],
+    foot: fingerprint
       ? h(
           'div',
           { class: 'fingerprint' },
@@ -4672,23 +4684,51 @@ function trustPanel(ctx) {
               )
             : null
         )
-      : null
+      : null,
+  });
+}
+
+/**
+ * The place a file is dropped on or chosen at: the dashed zone with its arrow, what to drop, "or choose a file",
+ * and what is to be known of the file. One frame for every file the Firmware page takes; `small` is for a zone
+ * that stands beside another, and `held` for one that takes no file for the moment (its input is disabled). `input`
+ * is the file input it covers, and `handlers` are the zone's own for a file dragged over it and dropped.
+ */
+function dropFrame({
+  over = false,
+  small = false,
+  held = false,
+  handlers,
+  input,
+  title,
+  pick = 'choose a file',
+  notes = null,
+}) {
+  const look = `drop ${small ? 'is-small' : ''} ${held ? 'is-held' : ''} ${over && !held ? 'is-over' : ''}`;
+  return h(
+    'label',
+    { class: look.replace(/\s+/g, ' ').trim(), ...(held ? {} : handlers) },
+    input,
+    h('span', { class: 'drop-icon' }, icon('upload')),
+    h('span', { class: 'drop-title' }, title),
+    // A zone that is held offers nothing to do.
+    held ? null : h('span', { class: 'drop-or' }, 'or ', h('span', { class: 'drop-pick' }, pick)),
+    notes
   );
 }
 
 function dropZone(ctx) {
   const { upload } = ctx.state;
   const slot = ctx.state.firmware.value?.slotSize ?? null;
-  return h(
-    'label',
-    {
-      class: `drop ${upload.over ? 'is-over' : ''}`.trim(),
+  return dropFrame({
+    over: upload.over,
+    handlers: {
       onDragenter: ctx.actions.dragOver,
       onDragover: ctx.actions.dragOver,
       onDragleave: ctx.actions.dragLeave,
       onDrop: ctx.actions.dropFile,
     },
-    h('input', {
+    input: h('input', {
       type: 'file',
       class: 'drop-input',
       accept: '.bin,application/octet-stream',
@@ -4698,23 +4738,23 @@ function dropZone(ctx) {
         if (file) ctx.actions.chooseFile(file);
       },
     }),
-    h('span', { class: 'drop-icon' }, icon('upload')),
-    h('span', { class: 'drop-title' }, 'Drop ', mono('latest.signed.bin'), ' here'),
-    h('span', { class: 'drop-or' }, 'or ', h('span', { class: 'drop-pick' }, 'choose a file')),
-    h(
-      'span',
-      { class: 'drop-note' },
-      slot ? `A signed MCUboot image, up to ${fileSize(slot)}. ` : 'A signed MCUboot image. ',
-      'Nothing is sent until you have checked what the file contains.'
-    ),
-    h(
-      'span',
-      { class: 'drop-note drop-where' },
-      'Each build leaves its signed image in ',
-      mono('binaries/latest.signed.bin'),
-      ' in your checkout. Git does not track that folder.'
-    )
-  );
+    title: ['Drop ', mono('latest.signed.bin'), ' here'],
+    notes: [
+      h(
+        'span',
+        { class: 'drop-note' },
+        slot ? `A signed MCUboot image, up to ${fileSize(slot)}. ` : 'A signed MCUboot image. ',
+        'Nothing is sent until you have checked what the file contains.'
+      ),
+      h(
+        'span',
+        { class: 'drop-note drop-where' },
+        'Each build leaves its signed image in ',
+        mono('binaries/latest.signed.bin'),
+        ' in your checkout. Git does not track that folder.'
+      ),
+    ],
+  });
 }
 
 /** Enter in a field neither submits a dialog nor starts a new line in a one-line text. */
@@ -4814,12 +4854,19 @@ function uploadStages(ctx) {
   let deploy = finished ? { state: 'act', word: 'your turn' } : { state: 'ahead', word: 'not started' };
   if (finished && deployedAlready(ctx)) deploy = { state: 'done', word: 'started' };
 
-  const marks = { done: 'check', good: 'check', failed: 'x' };
-  const stages = [
+  return stageStrip([
     ['Choose a signed image', choose],
     ['The server verifies it', verify],
     ['Deploy it to boards', deploy],
-  ];
+  ]);
+}
+
+/**
+ * The strip itself: three stages from a file to the boards, each with its mark, its name and where it stands.
+ * One strip for the board's firmware and for the Raspberry Pi's OS; each says its own stages in it.
+ */
+function stageStrip(stages) {
+  const marks = { done: 'check', good: 'check', failed: 'x' };
   return h(
     'ol',
     { class: 'upload-stages', 'aria-label': 'From a file to the boards' },
@@ -4846,6 +4893,30 @@ function uploadStages(ctx) {
         )
       )
     )
+  );
+}
+
+/**
+ * The frame of a kind's upload on the Firmware page, the same for the board's firmware and for the Raspberry Pi's
+ * OS. A release manager has the ink panel: what they are here to do, from a file to the boards, under the same
+ * heading, with the strip of its stages and what is in hand, and beside it what is checked where (`side`). A viewer
+ * has that last part alone, to read. `summary` is what the panel has to say to a screen reader, through a line that
+ * is always there.
+ */
+function uploadFrame(ctx, { key, summary = '', stages = null, body = null, side }) {
+  if (!ctx.state.me.canWrite) return h('section', { class: 'ui-card card upload is-readonly', key }, side);
+  return h(
+    'section',
+    { class: 'upload panel on-ink', key },
+    h(
+      'div',
+      { class: 'upload-main', tabindex: '-1', 'data-focus-home': '' },
+      h('h2', { class: 'eyebrow' }, 'Upload, verify, deploy'),
+      h('p', { class: 'sr-only', role: 'status' }, summary),
+      stages,
+      body
+    ),
+    side
   );
 }
 
@@ -5756,116 +5827,248 @@ const PI_OS_FILE_STEPS = Object.freeze({
 });
 
 /**
+ * A drop zone of the Raspberry Pi OS upload, in the frame of the board firmware's (dropFrame). `zone` says which
+ * ('file', 'boot' or 'root'): for the mark of a file held over it (state.piOsOver) and for where a dropped file goes
+ * (app.js piOsDropFile), which is where the input's own choice goes.
+ */
+function piOsDrop(ctx, zone, { small = false, held = false, input, title, pick, notes }) {
+  const { actions, state } = ctx;
+  return dropFrame({
+    over: state.piOsOver === zone,
+    small,
+    held,
+    handlers: {
+      onDragenter: (event) => actions.piOsDragOver(zone, event),
+      onDragover: (event) => actions.piOsDragOver(zone, event),
+      onDragleave: (event) => actions.piOsDragLeave(zone, event),
+      onDrop: (event) => actions.piOsDropFile(zone, event),
+    },
+    input,
+    title,
+    pick,
+    notes,
+  });
+}
+
+/** How far an upload of the Raspberry Pi OS's is, in the place the board firmware's upload says it. */
+function piOsProgress(words, stage, sent) {
+  const percent = Math.floor((sent ?? 0) * 100);
+  return h(
+    'div',
+    { class: 'upload-progress', key: 'progress' },
+    // The figure is for the eye. The bar carries it for a screen reader, and the panel's own line says what is
+    // going on once (piOsUploadSummary).
+    h('p', null, words, stage === 'sending' ? h('span', { 'aria-hidden': 'true' }, ` (${percent} %)`) : '…'),
+    stage === 'sending'
+      ? meter(percent, 'Sent to S3')
+      : h('div', { class: 'ui-meter meter is-busy' }, h('span', { class: 'ui-meter-fill meter-fill' }))
+  );
+}
+
+/**
  * A ready-made update file (pi/cranium_ota.py make): a delta of a few kilobytes, or a full image, signed with the
- * Pi OS key. Read here first, then described, sent straight to S3 and checked (app.js, uploadPiOsFile()).
+ * Pi OS key. Read here first, then described, sent straight to S3 and checked (app.js, uploadPiOsFile()). Drawn in
+ * the upload panel as a firmware image is: a drop zone, then the file in hand with what was read of it.
  */
 function piOsFilePanel(ctx) {
   const { state, actions } = ctx;
-  // The images panel below says where to send from in an app whose policy cannot reach the bucket.
-  if (!state.me.canWrite || (state.app && !state.app.piUpload)) return null;
   const upload = state.piOsFile ?? PI_OS_FILE_IDLE;
   const busy = Object.hasOwn(PI_OS_FILE_STEPS, upload.stage);
   const head = upload.head;
-  return card(
-    { key: 'pi-os-file', title: 'Upload an update file', className: 'pi-upload' },
-    h(
+  const onSubmit = (event) => {
+    event.preventDefault();
+    if (!busy && head) actions.uploadPiOsFile();
+  };
+  if (!upload.file || !head) {
+    // Nothing in hand: the place to choose a file, or the one line while a chosen one is read. A file that could
+    // not be used says why under the zone, which takes the next one.
+    const most = state.piOs.value?.maxUpdateSize ?? null;
+    return h(
       'form',
-      {
-        class: 'pi-upload-form',
-        onSubmit: (event) => {
-          event.preventDefault();
-          if (!busy && head) actions.uploadPiOsFile();
-        },
-      },
-      h(
-        'label',
-        { class: 'field' },
-        h('span', { class: 'field-label' }, 'Pi OS update file (.update, from pi/cranium_ota.py make)'),
-        h('input', {
-          id: 'pi-os-file',
-          type: 'file',
-          class: 'input',
-          accept: '.update,application/x-tar,application/octet-stream',
-          disabled: busy,
-          onChange: (event) => actions.choosePiOsFile(event.target.files?.[0] ?? null),
-        })
-      ),
-      head && upload.file
-        ? h(
-            'p',
-            { class: 'row-note dotted', key: 'pi-os-file-head' },
-            h('span', null, 'Pi OS ', mono(head.version)),
-            h('span', null, head.from ? ['Delta from ', mono(head.from)] : 'Full image'),
-            h('span', null, fileSize(upload.file.size))
-          )
-        : null,
-      h(
-        'label',
-        { class: 'field' },
-        h('span', { class: 'field-label' }, 'Note (optional)'),
-        h('input', {
-          id: 'pi-os-file-note',
-          type: 'text',
-          class: 'input',
-          maxlength: '500',
-          value: upload.notes,
-          disabled: busy,
-          onInput: (event) => actions.setPiOsFileNotes(event.target.value),
-        })
-      ),
-      busy
+      { class: 'pi-upload-form', key: 'pi-os-file', onSubmit },
+      upload.stage === 'reading'
         ? h(
             'div',
-            { class: 'pi-upload-progress', role: 'status' },
-            h(
-              'p',
-              null,
-              PI_OS_FILE_STEPS[upload.stage],
-              upload.stage === 'sending' ? ` (${Math.floor(upload.sent * 100)} %)` : '…'
-            ),
-            upload.stage === 'sending' ? meter(Math.floor(upload.sent * 100), 'Sent to S3') : null
+            { class: 'upload-state', key: 'reading' },
+            h('p', { class: 'quiet' }, `${PI_OS_FILE_STEPS.reading}…`)
           )
-        : null,
-      upload.stage === 'done' && upload.update
-        ? h(
-            'p',
-            { class: 'row-note', role: 'status' },
-            icon('check-circle', 'is-small'),
-            ' Pi OS ',
-            mono(upload.update.version),
-            ' is checked and listed below. Deploy it from there.'
-          )
-        : null,
-      upload.error ? failure('The update was not taken.', upload.error, null, actions.signIn) : null,
+        : piOsDrop(ctx, 'file', {
+            input: h('input', {
+              id: 'pi-os-file',
+              type: 'file',
+              class: 'drop-input',
+              accept: '.update,application/x-tar,application/octet-stream',
+              disabled: busy,
+              onChange: (event) => actions.choosePiOsFile(event.target.files?.[0] ?? null),
+            }),
+            title: ['Drop a ', mono('.update'), ' file here'],
+            notes: [
+              h(
+                'span',
+                { class: 'drop-note' },
+                'A Pi OS update file (.update, from pi/cranium_ota.py make)',
+                most ? `, up to ${fileSize(most)}` : null,
+                ': a delta of a few kilobytes, or a full image. Nothing is sent until you press Upload and check.'
+              ),
+              h(
+                'span',
+                { class: 'drop-note drop-where' },
+                'It is read here first: its version, what it starts from, and its SHA-256.'
+              ),
+            ],
+          }),
+      upload.error ? failure('The update was not taken.', upload.error, null, actions.signIn) : null
+    );
+  }
+
+  const done = upload.stage === 'done' && upload.update ? upload.update : null;
+  const name = typeof upload.file.name === 'string' && upload.file.name !== '' ? upload.file.name : 'update file';
+  const holds = head.from ? ['A delta from ', mono(head.from)] : 'A full image';
+  if (done) {
+    // What the list has of it now, which is what Deploy takes: read again after the upload.
+    const listed = (state.piOs.value?.updates ?? []).find((item) => item.key === done.key) ?? done;
+    const deployable = listed.status === 'active' && typeof actions.openPiOsDeploy === 'function';
+    return h(
+      'form',
+      { class: 'pi-upload-form', key: 'pi-os-file', onSubmit },
       h(
-        'button',
-        { type: 'submit', class: 'ui-btn btn is-primary', disabled: busy || !head },
-        icon('upload'),
-        busy ? 'Working…' : 'Upload and check'
+        'div',
+        { class: 'upload-state is-verified' },
+        h('p', { class: 'verified-title' }, icon('shield'), 'Checked by the server'),
+        h('p', { class: 'upload-title is-good' }, icon('check-circle'), 'Listed as Pi OS ', mono(done.version)),
+        h(
+          'p',
+          { class: 'verified-text' },
+          'Pi OS ',
+          mono(done.version),
+          ' is checked and listed below. ',
+          done.signatureChecked
+            ? 'Its signature holds with the Pi OS key, and what arrived is the file that was described.'
+            : 'What arrived is the file that was described. Its signature was not checked here, as this console ' +
+                'has no Pi OS key: the Pi checks it.'
+        ),
+        h(
+          'div',
+          { class: 'ui-button-row button-row' },
+          deployable
+            ? button('is-primary is-large', () => actions.openPiOsDeploy(listed), icon('send'), 'Deploy this release')
+            : null,
+          button('', () => actions.choosePiOsFile(null), 'Upload another')
+        ),
+        facts([
+          [
+            'Signature',
+            done.signatureChecked
+              ? h('span', { class: 'status is-good' }, icon('check-circle'), h('span', null, 'Ed25519, valid'))
+              : h('span', { class: 'status is-warn' }, icon('alert'), h('span', null, 'Not checked by this console')),
+            factNote('Of the manifest. The Pi checks it before it writes its spare slot.'),
+          ],
+          ['Version', mono(done.version, 'fact-strong'), factNote('Read from the signed manifest.')],
+          ['Holds', holds],
+          ['Size', sizeWords(upload.file.size)],
+          upload.sha256 ? ['SHA-256', mono(upload.sha256, 'digest')] : null,
+        ])
       )
+    );
+  }
+
+  return h(
+    'form',
+    { class: 'pi-upload-form', key: 'pi-os-file', onSubmit },
+    h(
+      'div',
+      { class: 'upload-state' },
+      h(
+        'div',
+        { class: 'upload-file' },
+        h('p', { class: 'upload-title' }, icon('file'), mono(name)),
+        busy ? null : button('is-small', () => actions.choosePiOsFile(null), 'Choose another file')
+      ),
+      facts([
+        ['Version', mono(head.version, 'fact-strong')],
+        ['Holds', holds],
+        ['Size', sizeWords(upload.file.size)],
+        upload.sha256 ? ['SHA-256', mono(upload.sha256, 'digest')] : null,
+      ]),
+      upload.error ? failure('The update was not taken.', upload.error, null, actions.signIn) : null,
+      busy
+        ? piOsProgress(PI_OS_FILE_STEPS[upload.stage], upload.stage, upload.sent)
+        : [
+            h(
+              'label',
+              { class: 'field', key: 'notes' },
+              h('span', { class: 'field-label' }, 'Note ', h('span', { class: 'quiet' }, '(optional)')),
+              h('input', {
+                id: 'pi-os-file-note',
+                type: 'text',
+                class: 'input',
+                maxlength: '500',
+                value: upload.notes,
+                disabled: busy,
+                onInput: (event) => actions.setPiOsFileNotes(event.target.value),
+              }),
+              h('span', { class: 'field-hint' }, 'What changed in this release. Shown next to it.')
+            ),
+            h(
+              'div',
+              { class: 'ui-button-row button-row', key: 'send' },
+              h(
+                'button',
+                { type: 'submit', class: 'ui-btn btn is-primary', disabled: busy || !head },
+                icon('upload'),
+                'Upload and check'
+              )
+            ),
+          ]
     )
   );
 }
 
+/**
+ * A release from its own boot and root images, which the console's builder makes the signed packages from: the
+ * second way into the upload panel, under the update file. Each image has a drop zone of its own.
+ */
 function piOsUploadPanel(ctx) {
   const { state, actions } = ctx;
-  if (!state.me.canWrite) return null;
-  // The same bucket origin as the Pi package upload: an app without it in its policy cannot send the images.
-  if (state.app && !state.app.piUpload) {
-    return h(
-      'p',
-      { class: 'row-note pi-upload is-app', key: 'pi-os-upload' },
-      'Pi OS images are sent from the console’s website. ',
-      onTheWebsite(ctx, 'firmware', 'Upload on the website')
-    );
-  }
   const upload = state.piOsUpload;
   const busy = Object.hasOwn(PI_OS_UPLOAD_STEPS, upload.stage);
   const sourceMax = state.piOs.value?.maxSourceSize ?? PI_OS_SOURCE_DEFAULT_MAX;
   const builderReady = state.piOs.value?.builderReady === true;
   const ready = builderReady && /^\d+(\.\d+)*$/.test(upload.version) && upload.boot && upload.root;
-  return card(
-    { key: 'pi-os-upload', title: 'Build a release from images', className: 'pi-upload' },
+  // Each image under its name and the most it may be, in a drop zone of its own: the file chosen takes the zone's
+  // title, and the zone still takes another.
+  const source = (zone, label) => {
+    const chosen = upload[zone];
+    return h(
+      'div',
+      { class: 'field', key: zone },
+      h('span', { class: 'field-label' }, `${label} (up to ${fileSize(sourceMax)})`),
+      piOsDrop(ctx, zone, {
+        small: true,
+        held: busy,
+        input: h('input', {
+          type: 'file',
+          class: 'drop-input',
+          accept: '.img,.bin,application/octet-stream',
+          'aria-label': label,
+          disabled: busy,
+          onChange: (event) => actions.choosePiOsSource(zone, event.target.files?.[0] ?? null),
+        }),
+        title: chosen ? mono(chosen.name) : 'Drop the image here',
+        pick: chosen ? 'choose another' : 'choose a file',
+        notes: chosen ? h('span', { class: 'drop-note' }, fileSize(chosen.size)) : null,
+      })
+    );
+  };
+  return h(
+    'div',
+    { class: 'upload-way', key: 'pi-os-upload' },
+    h('h3', { class: 'upload-way-title' }, 'Or build a release from its images'),
+    h(
+      'p',
+      { class: 'upload-way-text' },
+      'From a release’s boot and root images the console’s builder makes the signed full package and version deltas.'
+    ),
     h(
       'form',
       {
@@ -5890,53 +6093,14 @@ function piOsUploadPanel(ctx) {
           onInput: (event) => actions.setPiOsVersion(event.target.value),
         })
       ),
-      h(
-        'label',
-        { class: 'field' },
-        h('span', { class: 'field-label' }, `Boot image (up to ${fileSize(sourceMax)})`),
-        h('input', {
-          type: 'file',
-          class: 'input',
-          accept: '.img,.bin,application/octet-stream',
-          disabled: busy,
-          onChange: (event) => actions.choosePiOsSource('boot', event.target.files?.[0] ?? null),
-        })
-      ),
-      upload.boot
-        ? h(
-            'p',
-            { class: 'row-note dotted' },
-            h('span', null, upload.boot.name),
-            h('span', null, fileSize(upload.boot.size))
-          )
-        : null,
-      h(
-        'label',
-        { class: 'field' },
-        h('span', { class: 'field-label' }, `Root image (up to ${fileSize(sourceMax)})`),
-        h('input', {
-          type: 'file',
-          class: 'input',
-          accept: '.img,.bin,application/octet-stream',
-          disabled: busy,
-          onChange: (event) => actions.choosePiOsSource('root', event.target.files?.[0] ?? null),
-        })
-      ),
-      upload.root
-        ? h(
-            'p',
-            { class: 'row-note dotted' },
-            h('span', null, upload.root.name),
-            h('span', null, fileSize(upload.root.size))
-          )
-        : null,
+      h('div', { class: 'drop-pair' }, source('boot', 'Boot image'), source('root', 'Root image')),
       !builderReady
-        ? h('p', { class: 'row-note', role: 'status' }, 'Signed Pi OS builds are not configured on this console yet.')
+        ? h('p', { class: 'row-note' }, 'Signed Pi OS builds are not configured on this console yet.')
         : null,
       h(
         'label',
         { class: 'field' },
-        h('span', { class: 'field-label' }, 'Note (optional)'),
+        h('span', { class: 'field-label' }, 'Note ', h('span', { class: 'quiet' }, '(optional)')),
         h('input', {
           type: 'text',
           class: 'input',
@@ -5946,23 +6110,11 @@ function piOsUploadPanel(ctx) {
           onInput: (event) => actions.setPiOsNotes(event.target.value),
         })
       ),
-      busy
-        ? h(
-            'div',
-            { class: 'pi-upload-progress', role: 'status' },
-            h(
-              'p',
-              null,
-              PI_OS_UPLOAD_STEPS[upload.stage],
-              upload.stage === 'sending' ? ` (${Math.floor(upload.sent * 100)} %)` : '…'
-            ),
-            upload.stage === 'sending' ? meter(Math.floor(upload.sent * 100), 'Sent to S3') : null
-          )
-        : null,
+      busy ? piOsProgress(PI_OS_UPLOAD_STEPS[upload.stage], upload.stage, upload.sent) : null,
       upload.stage === 'done' && upload.update
         ? h(
             'p',
-            { class: 'row-note', role: 'status' },
+            { class: 'row-note' },
             icon('check-circle', 'is-small'),
             ' ',
             mono(upload.update.version),
@@ -5971,17 +6123,199 @@ function piOsUploadPanel(ctx) {
         : null,
       upload.error ? failure('The update was not taken.', upload.error, null, actions.signIn) : null,
       h(
-        'button',
-        {
-          type: 'submit',
-          class: 'ui-btn btn is-primary',
-          disabled: busy || !ready || !piOsSourcesFit(upload, sourceMax),
-        },
-        icon('upload'),
-        busy ? 'Working…' : 'Upload images and build packages'
+        'div',
+        { class: 'ui-button-row button-row' },
+        h(
+          'button',
+          {
+            type: 'submit',
+            class: 'ui-btn btn is-primary',
+            disabled: busy || !ready || !piOsSourcesFit(upload, sourceMax),
+          },
+          icon('upload'),
+          busy ? 'Working…' : 'Upload images and build packages'
+        )
       )
     )
   );
+}
+
+/** The Pi OS release that came of an upload, as the list has it now; else as the upload's answer had it. */
+function piOsListed(ctx, update) {
+  return (ctx.state.piOs.value?.updates ?? []).find((item) => item.key === update.key) ?? update;
+}
+
+/**
+ * Where a Pi OS release that is being brought in stands on its way to the boards: the strip of the board firmware's
+ * upload (stageStrip), with the Pi OS upload's own stages. It follows the update file once that has been sent, and
+ * the images while they are at work or when they alone have been sent. An update file is checked by the server;
+ * images are built into packages by its builder, which goes on by itself, so the list of releases says how far
+ * that is.
+ */
+function piOsUploadStages(ctx) {
+  const { state } = ctx;
+  const file = state.piOsFile ?? PI_OS_FILE_IDLE;
+  const images = state.piOsUpload;
+  const sentOff = (stage) => ['describing', 'sending', 'verifying', 'building', 'done'].includes(stage);
+  let choose = { state: 'act', word: 'your turn' };
+  let check = { state: 'ahead', word: 'not started' };
+  let release = null;
+  const ended = (error) => ({ state: 'failed', word: error && isRefusal(error) ? 'refused' : 'not finished' });
+
+  // The update file: at work, or sent with nothing of the images since.
+  const fileSent = sentOff(file.stage) || (file.stage === 'failed' && Boolean(file.file));
+  const imagesSent = sentOff(images.stage) || images.stage === 'failed';
+  const imagesAtWork = Object.hasOwn(PI_OS_UPLOAD_STEPS, images.stage);
+  if (fileSent && !imagesAtWork) {
+    choose = { state: 'done', word: 'done' };
+    if (file.stage === 'describing') check = { state: 'live', word: 'the server is checking its manifest' };
+    else if (file.stage === 'sending') check = { state: 'live', word: 'uploading' };
+    else if (file.stage === 'verifying') check = { state: 'live', word: 'the server is checking what arrived' };
+    else if (file.stage === 'done' && file.update) release = piOsListed(ctx, file.update);
+    else check = ended(file.error);
+    if (release) check = { state: 'good', word: release.signatureChecked ? 'signature valid' : 'checked' };
+  } else if (imagesSent) {
+    choose = { state: 'done', word: 'done' };
+    if (images.stage === 'describing') check = { state: 'live', word: 'preparing the release' };
+    else if (images.stage === 'sending') check = { state: 'live', word: 'uploading the images' };
+    else if (images.stage === 'building') check = { state: 'live', word: 'starting the build' };
+    else if (images.stage === 'done' && images.update) {
+      const listed = piOsListed(ctx, images.update);
+      if (listed.status === 'active') {
+        release = listed;
+        check = { state: 'good', word: 'built and signed' };
+      } else if (listed.status === 'failed' || listed.status === 'refused') {
+        check = { state: 'failed', word: 'build failed' };
+      } else {
+        const progress = listed.buildProgress;
+        check = { state: 'live', word: progress ? `building ${progress.done}/${progress.total}` : 'building' };
+      }
+    } else check = ended(images.error);
+  } else if (file.stage === 'failed') {
+    // A file that could not be read here: nothing was sent.
+    choose = { state: 'failed', word: 'cannot be used' };
+  }
+
+  // A release that came of it and can be deployed: the next step is the reader's, until a deployment of it is there.
+  let deploy = { state: 'ahead', word: 'not started' };
+  if (release && release.status === 'active') {
+    const started = (state.piOs.value?.deployments ?? []).some((item) => item.version === release.version);
+    deploy = started ? { state: 'done', word: 'started' } : { state: 'act', word: 'your turn' };
+  }
+  return stageStrip([
+    ['Choose a file or images', choose],
+    ['The server checks or builds it', check],
+    ['Deploy it to boards', deploy],
+  ]);
+}
+
+/** What the Pi OS upload has to say to a screen reader, through the panel's line that is always there. */
+function piOsUploadSummary(ctx) {
+  const file = ctx.state.piOsFile ?? PI_OS_FILE_IDLE;
+  const images = ctx.state.piOsUpload;
+  if (Object.hasOwn(PI_OS_FILE_STEPS, file.stage)) return `${PI_OS_FILE_STEPS[file.stage]}.`;
+  if (Object.hasOwn(PI_OS_UPLOAD_STEPS, images.stage)) return `${PI_OS_UPLOAD_STEPS[images.stage]}.`;
+  if (file.stage === 'done' && file.update) return `Pi OS ${file.update.version} is checked and listed below.`;
+  if (images.stage === 'done' && images.update) {
+    return `The images of Pi OS ${images.update.version} were accepted. Its packages are building.`;
+  }
+  if (file.file && file.head && file.stage === 'idle') {
+    const holds = file.head.from ? `a delta from ${file.head.from}` : 'a full image';
+    return `Pi OS ${file.head.version}, ${holds}. Not sent yet.`;
+  }
+  return '';
+}
+
+/**
+ * What is checked where on a Pi OS update's way, beside its upload: the board firmware's panel (trustFrame), saying
+ * what is so of the Raspberry Pi's OS. An update is signed with the project's Pi OS key when it is made
+ * (pi/cranium_ota.py make, or the console's builder for a release built from images). This server checks every
+ * update file, and its signature where the console has the public half of that key (GET /api/pi-os says whether);
+ * a built release's packages are checked against it before a deployment. And the Pi checks the signature again,
+ * with the key it carries, before it writes its spare slot (pi/cranium_ota.py apply).
+ */
+function piOsTrustPanel(ctx) {
+  const os = ctx.state.piOs?.value ?? null;
+  // Whether this console can check a signature: known once its list has been read.
+  const key = os === null ? null : os.signatureKey === true;
+  const arrived =
+    'what arrived is the file that was described: its size, its SHA-256, and the manifest and signature it starts with';
+  let title = 'The Pi verifies every update';
+  let onUpload = 'By this server';
+  let server = [
+    'An update file can be deployed only once this server has checked it: that its manifest is an update’s, that ',
+    `${arrived}, and, where the console has this project’s Pi OS key, that the Ed25519 signature of the manifest `,
+    'holds with it. The Pi checks the signature before it writes its spare slot.',
+  ];
+  if (key === true) {
+    title = 'Every update is verified here, and again by the Pi';
+    onUpload = 'By this server, with the public key';
+    server = [
+      'An update file can be deployed only once the Ed25519 signature of its manifest has checked out against this ',
+      `project’s Pi OS key, and ${arrived}. `,
+      'The Pi checks the same signature again before it writes its spare slot.',
+    ];
+  } else if (key === false) {
+    onUpload = 'By this server: the file, not its signature';
+    server = [
+      'This console has no Pi OS key, so it checks no signature. An update file can be deployed once its manifest ',
+      `is an update’s and ${arrived}. `,
+      'The Pi checks the signature before it writes its spare slot.',
+    ];
+  }
+  return trustFrame({
+    title,
+    chain: [
+      ['key', 'Signed when made', 'With the project’s Pi OS key'],
+      ['shield', 'Checked on upload', onUpload],
+      ['chip', 'Checked by the Pi', 'Before it writes its spare slot'],
+    ],
+    text: [
+      server,
+      [
+        'An update file is signed where the Pi OS key is kept, when pi/cranium_ota.py make writes it',
+        os?.builderReady === true
+          ? '; a release built here from its images is signed by the console’s builder, and its packages are ' +
+            'checked against the same key before they are deployed. '
+          : '. ',
+        'A Pi takes only a release newer than the one it runs, or one signed as a way back from it; it starts its ',
+        'new slot once on trial and keeps it only if it is healthy.',
+      ],
+    ],
+  });
+}
+
+/**
+ * The upload of the Raspberry Pi's part of the Firmware page, in the frame of the board firmware's (uploadFrame):
+ * the same panel and heading, the strip of the Pi OS upload's own stages, the update file in a drop zone, the
+ * release built from images as the second way, and beside them what is checked where. A viewer has that last part
+ * to read, as in the board's part.
+ */
+function piOsUpload(ctx) {
+  const { state } = ctx;
+  const key = 'pi-os-upload-area';
+  if (!state.me.canWrite) return uploadFrame(ctx, { key, side: piOsTrustPanel(ctx) });
+  // The same bucket origin as the Pi package upload: an app without it in its policy cannot send a file or an
+  // image from here, and says where to.
+  if (state.app && !state.app.piUpload) {
+    return uploadFrame(ctx, {
+      key,
+      body: h(
+        'p',
+        { class: 'row-note pi-upload is-app', key: 'pi-os-upload' },
+        'Pi OS images are sent from the console’s website. ',
+        onTheWebsite(ctx, 'firmware', 'Upload on the website')
+      ),
+      side: piOsTrustPanel(ctx),
+    });
+  }
+  return uploadFrame(ctx, {
+    key,
+    summary: piOsUploadSummary(ctx),
+    stages: piOsUploadStages(ctx),
+    body: [piOsFilePanel(ctx), piOsUploadPanel(ctx)],
+    side: piOsTrustPanel(ctx),
+  });
 }
 
 /** The newest Pi OS release that can be deployed: the highest version among the active ones; a way back is none. */
@@ -6422,7 +6756,6 @@ export function piOsSection(ctx) {
   const { state } = ctx;
   const os = state.piOs.value;
   const devices = state.devices.value?.devices ?? [];
-  const uploads = [piOsFilePanel(ctx), piOsUploadPanel(ctx)].filter(Boolean);
   // The timeline has a station for each version that can be deployed, the newest version last: a release
   // uploaded as several files is one version, and a way back is none.
   const versions = [];
@@ -6433,7 +6766,7 @@ export function piOsSection(ctx) {
   versions.sort((a, b) => (piOsNewer(a.version, b.version) ? -1 : 1));
   return [
     loadProblem(state.piOs, 'the Pi OS updates', ctx),
-    uploads.length > 0 ? h('div', { class: 'upload-pair', key: 'pi-os-uploads' }, uploads) : null,
+    piOsUpload(ctx),
     versionsAndReleases(ctx, {
       id: PI_PART,
       resource: state.piOs,
@@ -6784,24 +7117,20 @@ export function firmwareView(ctx) {
           'What the board itself runs, the nRF7002 DK: one signed image a release, which a deployment sends to boards.'
         )
       : null,
-    // The one ink panel of the page holds what the reader is here to do: a release manager
-    // takes a file from the desk to the boards. A viewer has the releases to read.
-    canWrite
-      ? h(
-          'section',
-          { class: 'upload panel on-ink', key: 'upload' },
-          h(
-            'div',
-            { class: 'upload-main', tabindex: '-1', 'data-focus-home': '' },
-            h('h2', { class: 'eyebrow' }, 'Upload, verify, deploy'),
-            h('p', { class: 'sr-only', role: 'status' }, uploadSummary(ctx)),
-            uploadStages(ctx),
-            uploadPanel(ctx)
-          ),
-          state.upload.stage === 'done' && stillRegistered(ctx) ? verifiedProof(ctx) : trustPanel(ctx)
-        )
-      : null,
-    canWrite ? null : h('section', { class: 'ui-card card upload is-readonly', key: 'upload' }, trustPanel(ctx)),
+    // The ink panel of a part holds what the reader is here to do: a release manager takes a file from the desk to
+    // the boards. A viewer has what is checked where, and the releases to read.
+    uploadFrame(
+      ctx,
+      canWrite
+        ? {
+            key: 'upload',
+            summary: uploadSummary(ctx),
+            stages: uploadStages(ctx),
+            body: uploadPanel(ctx),
+            side: state.upload.stage === 'done' && stillRegistered(ctx) ? verifiedProof(ctx) : trustPanel(ctx),
+          }
+        : { key: 'upload', side: trustPanel(ctx) }
+    ),
     history,
     // Its newest deployments, as the Raspberry Pi's part has its own: on a console that has both kinds.
     parts

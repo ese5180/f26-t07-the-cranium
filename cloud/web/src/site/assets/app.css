@@ -13813,13 +13813,72 @@ button.back {
   white-space: nowrap;
 }
 
-/* Two ways to bring in a Pi OS release, side by side where there is room for both. */
-.upload-pair {
+/* A second way into an upload panel, under the first: the Raspberry Pi OS release built from its images. */
+.upload-way {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
-  align-items: start;
-  gap: var(--space-4);
-  margin-top: var(--space-4);
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line);
+}
+
+.upload-way-title {
+  font-size: var(--type-body);
+  font-weight: 700;
+  letter-spacing: -0.012em;
+}
+
+.upload-way-text {
+  max-width: var(--measure);
+  color: var(--ink-2);
+  font-size: var(--type-table);
+}
+
+/* Two files of one release, each with a drop zone of its own: side by side where there is room for both. */
+.drop-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: var(--space-3);
+}
+
+.drop.is-small {
+  min-height: 0;
+  padding: var(--space-4) var(--space-3);
+}
+
+.drop.is-small .drop-icon {
+  width: 34px;
+  height: 34px;
+  margin-bottom: var(--space-1);
+}
+
+.drop.is-small .drop-icon .icon {
+  width: 16px;
+  height: 16px;
+}
+
+.drop.is-small .drop-title {
+  font-size: var(--type-body);
+  letter-spacing: -0.012em;
+}
+
+.drop.is-small .drop-note {
+  margin-top: var(--space-1);
+}
+
+/* A zone that takes no file for the moment, while what it holds is being sent. */
+.drop.is-held {
+  cursor: default;
+  color: var(--ink-3);
+}
+
+.drop.is-held:hover {
+  border-color: var(--line-field);
+  background: none;
+}
+
+.drop.is-held:hover .drop-icon {
+  transform: none;
 }
 
 /* Raspberry Pi images (console 2.30.0): the Firmware page's part for boards wired to a Pi, and the mark of such a

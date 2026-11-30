@@ -382,7 +382,7 @@ test('the Firmware page has a part for each kind of update, in the same order, w
   const heading = (el) => {
     if (el.localName === 'details') return textOf(el.children[0]).replace(/ \(\d+\)$/, '');
     if (el.localName === 'h2' && /section-title/.test(el.className)) return textOf(el);
-    if (el.className.split(' ').some((name) => name === 'upload' || name === 'upload-pair')) return 'upload';
+    if (el.className.split(' ').some((name) => name === 'upload')) return 'upload';
     return null;
   };
   const parts = [[], []];
@@ -2106,6 +2106,586 @@ test('a board in a Pi OS deployment and a board in a firmware deployment are the
   assert.match(textOf(one(piCard, 'section.moments')), /\d{1,2}:\d{2} [AP]M · 5 s agoTimes out in 10 min/);
 });
 
+// --- the upload: the board firmware's panel -------------------------------------------------------------------
+
+/** A shape without what only sets a word in the fixed-width face: which words those are is each kind's own. */
+const plain = (parts) => (Array.isArray(parts) ? parts.filter((part) => part?.[0] !== 'span.mono').map(plain) : parts);
+
+/** The two upload areas of the Firmware page: the board firmware's, then the Raspberry Pi OS's. */
+const uploads = (options = {}) => {
+  const drawn = page({ firmwareReleases: [release('1.20.0+0')], ...options });
+  const [boardPanel, piPanel] = all(drawn.box, 'section.upload');
+  return { ...drawn, boardPanel, piPanel };
+};
+
+const strip = (panel) =>
+  all(one(panel, 'ol.upload-stages'), 'li.upload-stage').map((stage) => [
+    stage.className.replace('upload-stage ', ''),
+    textOf(one(stage, 'span.upload-stage-label')),
+    textOf(one(stage, 'span.upload-stage-word')),
+  ]);
+
+test('the Pi OS upload is the board firmware’s panel: the same frame, heading, strip, drop zone and trust panel', () => {
+  const { boardPanel, piPanel } = uploads();
+  const outline = (el) => el.children.map((child) => `${child.localName}.${child.className}`);
+  // The frame: the ink panel, with what there is to do and, beside it, what is checked where.
+  assert.deepEqual([boardPanel.className, piPanel.className], ['upload panel on-ink', 'upload panel on-ink']);
+  assert.deepEqual(outline(boardPanel), ['div.upload-main', 'div.trust']);
+  assert.deepEqual(outline(piPanel), outline(boardPanel));
+  const [boardMain, piMain] = [boardPanel, piPanel].map((panel) => one(panel, 'div.upload-main'));
+  for (const main of [boardMain, piMain]) {
+    assert.equal(main.getAttribute('tabindex'), '-1');
+    assert.equal(main.hasAttribute('data-focus-home'), true);
+  }
+  // The same heading, the line a screen reader hears, then the strip: before whatever is in hand.
+  assert.deepEqual(outline(boardMain).slice(0, 3), ['h2.eyebrow', 'p.sr-only', 'ol.upload-stages']);
+  assert.deepEqual(outline(piMain).slice(0, 3), outline(boardMain).slice(0, 3));
+  assert.deepEqual(
+    [boardMain, piMain].map((main) => [textOf(main.children[0]), main.children[1].getAttribute('role')]),
+    [
+      ['Upload, verify, deploy', 'status'],
+      ['Upload, verify, deploy', 'status'],
+    ]
+  );
+  // The strip: the same three stages in the same form, each kind's with its own names.
+  const strips = [boardPanel, piPanel].map((panel) => one(panel, 'ol.upload-stages'));
+  assert.deepEqual(shape(strips[1]), shape(strips[0]));
+  assert.equal(strips[1].getAttribute('aria-label'), strips[0].getAttribute('aria-label'));
+  assert.deepEqual(strip(boardPanel), [
+    ['is-act', 'Choose a signed image', 'your turn'],
+    ['is-ahead', 'The server verifies it', 'not started'],
+    ['is-ahead', 'Deploy it to boards', 'not started'],
+  ]);
+  assert.deepEqual(strip(piPanel), [
+    ['is-act', 'Choose a file or images', 'your turn'],
+    ['is-ahead', 'The server checks or builds it', 'not started'],
+    ['is-ahead', 'Deploy it to boards', 'not started'],
+  ]);
+  // The drop zone: the same zone, element for element, with the update file's own words.
+  const zones = [one(boardPanel, 'label.drop'), all(piPanel, 'label.drop')[0]];
+  assert.deepEqual(plain(shape(zones[0])), [
+    'label.drop',
+    ['input.drop-input'],
+    ['span.drop-icon', ['svg.icon']],
+    ['span.drop-title'],
+    ['span.drop-or', ['span.drop-pick']],
+    ['span.drop-note'],
+    ['span.drop-note.drop-where'],
+  ]);
+  assert.deepEqual(plain(shape(zones[1])), plain(shape(zones[0])));
+  assert.deepEqual(
+    zones.map((zone) => [textOf(one(zone, 'span.drop-title')), textOf(one(zone, 'span.drop-or'))]),
+    [
+      ['Drop latest.signed.bin here', 'or choose a file'],
+      ['Drop a .update file here', 'or choose a file'],
+    ]
+  );
+  assert.match(
+    textOf(zones[1]),
+    /A Pi OS update file \(\.update, from pi\/cranium_ota\.py make\), up to 256\.00 MiB: a delta of a few kilobytes, or a full image\. Nothing is sent until you press Upload and check\./
+  );
+  assert.deepEqual(
+    zones.map((zone) => [...zone.listeners.keys()].sort()),
+    [
+      ['dragenter', 'dragleave', 'dragover', 'drop'],
+      ['dragenter', 'dragleave', 'dragover', 'drop'],
+    ]
+  );
+  // The trust panel: the title, the chain of three, and what it means; the board's also has its key's fingerprint.
+  const trusts = [boardPanel, piPanel].map((panel) => one(panel, 'div.trust'));
+  assert.deepEqual(outline(trusts[0]), ['h2.trust-title', 'ol.chain', 'p.', 'p.', 'div.fingerprint']);
+  assert.deepEqual(outline(trusts[1]), ['h2.trust-title', 'ol.chain', 'p.', 'p.']);
+  assert.deepEqual(shape(trusts[1]).slice(0, 3), shape(trusts[0]).slice(0, 3));
+  const chain = (trust) =>
+    all(trust, 'li.chain-link').map((link) => [
+      textOf(one(link, 'span.chain-title')),
+      textOf(one(link, 'span.chain-text')),
+    ]);
+  assert.deepEqual(chain(trusts[0]), [
+    ['Signed at build', 'With the project’s private key'],
+    ['Checked on upload', 'By this server, with the public key'],
+    ['Checked at boot', 'By the board’s bootloader'],
+  ]);
+  assert.deepEqual(chain(trusts[1]), [
+    ['Signed when made', 'With the project’s Pi OS key'],
+    ['Checked on upload', 'By this server, with the public key'],
+    ['Checked by the Pi', 'Before it writes its spare slot'],
+  ]);
+  assert.deepEqual(
+    trusts.map((trust) => textOf(one(trust, 'h2.trust-title'))),
+    ['The server verifies every upload', 'Every update is verified here, and again by the Pi']
+  );
+  const [server, pi] = all(trusts[1], 'p').map((el) => textOf(el));
+  assert.equal(
+    server,
+    'An update file can be deployed only once the Ed25519 signature of its manifest has checked out against this ' +
+      'project’s Pi OS key, and what arrived is the file that was described: its size, its SHA-256, and the manifest ' +
+      'and signature it starts with. The Pi checks the same signature again before it writes its spare slot.'
+  );
+  assert.equal(
+    pi,
+    'An update file is signed where the Pi OS key is kept, when pi/cranium_ota.py make writes it. A Pi takes only a ' +
+      'release newer than the one it runs, or one signed as a way back from it; it starts its new slot once on trial ' +
+      'and keeps it only if it is healthy.'
+  );
+});
+
+test('the Pi OS trust panel says what this console can check, and no more', () => {
+  const told = (os) => {
+    const { piPanel } = uploads({ overrides: { piOs: os } });
+    const trust = one(piPanel, 'div.trust');
+    return {
+      title: textOf(one(trust, 'h2.trust-title')),
+      upload: textOf(all(trust, 'span.chain-text')[1]),
+      text: all(trust, 'p').map((el) => textOf(el)),
+    };
+  };
+  const list = (changes) => loaded({ updates: [], deployments: [], maxUpdateSize: 1, signatureKey: true, ...changes });
+  // A console with the public half of the Pi OS key checks a signature; one whose builder is set up also signs.
+  const building = told(list({ builderReady: true }));
+  assert.equal(building.title, 'Every update is verified here, and again by the Pi');
+  assert.match(
+    building.text[1],
+    /when pi\/cranium_ota\.py make writes it; a release built here from its images is signed by the console’s builder, and its packages are checked against the same key before they are deployed\. A Pi takes only/
+  );
+  // Without the key it checks the file and no signature, and says that the Pi does.
+  const keyless = told(list({ signatureKey: false }));
+  assert.equal(keyless.title, 'The Pi verifies every update');
+  assert.equal(keyless.upload, 'By this server: the file, not its signature');
+  assert.equal(
+    keyless.text[0],
+    'This console has no Pi OS key, so it checks no signature. An update file can be deployed once its manifest is ' +
+      'an update’s and what arrived is the file that was described: its size, its SHA-256, and the manifest and ' +
+      'signature it starts with. The Pi checks the signature before it writes its spare slot.'
+  );
+  assert.doesNotMatch(keyless.text.join(' '), /builder|same signature again|verified here/);
+  // Until the list has been read it is not known which: nothing is claimed of this console.
+  const unread = told({ value: null, error: null, loadedAt: 0, loading: true });
+  assert.equal(unread.title, 'The Pi verifies every update');
+  assert.equal(unread.upload, 'By this server');
+  assert.match(unread.text[0], /and, where the console has this project’s Pi OS key, that the Ed25519 signature/);
+  assert.doesNotMatch(unread.text.join(' '), /builder|This console has no Pi OS key/);
+  // Whatever the console can check, the Pi's part is the same.
+  for (const { text } of [building, keyless, unread]) {
+    assert.match(text[0], /The Pi checks the (same )?signature (again )?before it writes its spare slot\.$/);
+    assert.match(text[1], /keeps it only if it is healthy\.$/);
+  }
+});
+
+test('a viewer has, of each kind, what is checked where, and nothing to upload', () => {
+  const { box, boardPanel, piPanel } = uploads({ canWrite: false });
+  assert.deepEqual(
+    [boardPanel.className, piPanel.className],
+    ['ui-card card upload is-readonly', 'ui-card card upload is-readonly']
+  );
+  for (const panel of [boardPanel, piPanel]) {
+    assert.deepEqual(
+      panel.children.map((child) => `${child.localName}.${child.className}`),
+      ['div.trust']
+    );
+  }
+  assert.equal(textOf(one(piPanel, 'h2.trust-title')), 'Every update is verified here, and again by the Pi');
+  assert.equal(all(box, 'label.drop').length, 0);
+  assert.equal(all(box, 'input').filter((el) => el.getAttribute('type') === 'file').length, 0);
+  assert.equal(all(box, 'ol.upload-stages').length, 0);
+  assert.equal(all(box, 'div.upload-way').length, 0);
+});
+
+const UPDATE_FILE = { name: 'cranium-os-1.3.0-from-1.2.1.update', size: 10240 };
+const inHand = (changes = {}) => ({
+  stage: 'idle',
+  file: UPDATE_FILE,
+  head: { version: '1.3.0', from: '1.2.1', manifest: '{}', signature: 'ab'.repeat(64) },
+  sha256: 'e'.repeat(64),
+  notes: '',
+  sent: 0,
+  error: null,
+  update: null,
+  ...changes,
+});
+
+test('an update file in the panel: dropped or chosen, in hand, on its way, checked, as a firmware image is', () => {
+  const told = (calls) => calls.map(([name, ...args]) => [name, ...args.filter((value) => !value?.currentTarget)]);
+  // Nothing in hand: the zone. A file dragged over it marks it, and a file dropped goes where a chosen one goes.
+  const idle = uploads();
+  const [zone, bootZone] = all(idle.piPanel, 'label.drop');
+  assert.equal(zone.className, 'drop');
+  zone.dispatchEvent({ type: 'dragenter' });
+  zone.dispatchEvent({ type: 'dragover' });
+  zone.dispatchEvent({ type: 'dragleave' });
+  zone.dispatchEvent({ type: 'drop' });
+  bootZone.dispatchEvent({ type: 'drop' });
+  assert.deepEqual(told(idle.calls), [
+    ['piOsDragOver', 'file'],
+    ['piOsDragOver', 'file'],
+    ['piOsDragLeave', 'file'],
+    ['piOsDropFile', 'file'],
+    ['piOsDropFile', 'boot'],
+  ]);
+  const over = uploads({ overrides: { piOsOver: 'file' } });
+  assert.deepEqual(
+    all(over.piPanel, 'label.drop').map((el) => el.className),
+    ['drop is-over', 'drop is-small', 'drop is-small']
+  );
+  assert.equal(one(over.boardPanel, 'label.drop').className, 'drop', 'the board firmware’s zone is its own');
+
+  // Being read: one line, as for a firmware image.
+  const reading = uploads({ overrides: { piOsFile: inHand({ stage: 'reading', file: null, head: null }) } });
+  assert.equal(textOf(one(reading.piPanel, 'div.upload-state')), 'Reading the file…');
+  assert.equal(all(reading.piPanel, 'input').filter((el) => el.getAttribute('id') === 'pi-os-file').length, 0);
+  assert.equal(textOf(one(reading.piPanel, 'p.sr-only')), 'Reading the file.');
+  // A file that is no update: the zone again, with why, and the strip says that it cannot be used.
+  const unusable = uploads({
+    overrides: {
+      piOsFile: inHand({
+        stage: 'failed',
+        file: null,
+        head: null,
+        error: new core.ApiError(400, 'bad_file', 'This is not an update file: it does not start with manifest.json.'),
+      }),
+    },
+  });
+  assert.equal(all(unusable.piPanel, 'label.drop').length, 3);
+  assert.match(
+    textOf(one(unusable.piPanel, 'div.notice')),
+    /The update was not taken\. This is not an update file: it does not start with manifest\.json\./
+  );
+  assert.deepEqual(strip(unusable.piPanel)[0], ['is-failed', 'Choose a file or images', 'cannot be used']);
+
+  // In hand: its name, what was read of it, the note, and the button that sends it. The inputs and what they
+  // call are the ones the form had.
+  const ready = uploads({ overrides: { piOsFile: inHand() } });
+  const state = one(ready.piPanel, 'div.upload-state');
+  assert.equal(textOf(one(state, 'p.upload-title')), UPDATE_FILE.name);
+  assert.deepEqual(
+    all(state, 'div.fact').map((fact) => [textOf(one(fact, 'dt')), textOf(one(fact, 'dd'))]),
+    [
+      ['Version', '1.3.0'],
+      ['Holds', 'A delta from 1.2.1'],
+      ['Size', '10,240 bytes (10 KiB)'],
+      ['SHA-256', 'e'.repeat(64)],
+    ]
+  );
+  assert.deepEqual(
+    strip(ready.piPanel).map(([look, , word]) => [look, word]),
+    [
+      ['is-act', 'your turn'],
+      ['is-ahead', 'not started'],
+      ['is-ahead', 'not started'],
+    ]
+  );
+  assert.equal(textOf(one(ready.piPanel, 'p.sr-only')), 'Pi OS 1.3.0, a delta from 1.2.1. Not sent yet.');
+  const note = all(state, 'input').find((el) => el.getAttribute('id') === 'pi-os-file-note');
+  assert.deepEqual(
+    [textOf(one(note.parentNode, 'span.field-label')), textOf(one(note.parentNode, 'span.field-hint'))],
+    ['Note (optional)', 'What changed in this release. Shown next to it.']
+  );
+  note.dispatchEvent({ type: 'input', target: { value: 'tryboot demo' } });
+  const send = one(state, 'button', 'Upload and check');
+  assert.equal(send.getAttribute('type'), 'submit');
+  assert.equal(send.disabled, false);
+  one(ready.piPanel, 'form.pi-upload-form', UPDATE_FILE.name).dispatchEvent({ type: 'submit' });
+  one(state, 'button', 'Choose another file').dispatchEvent({ type: 'click' });
+  assert.deepEqual(told(ready.calls), [
+    ['setPiOsFileNotes', 'tryboot demo'],
+    ['uploadPiOsFile'],
+    ['choosePiOsFile', null],
+  ]);
+  const full = uploads({ overrides: { piOsFile: inHand({ head: { version: '1.3.0', from: null } }) } });
+  assert.match(textOf(one(full.piPanel, 'div.upload-state')), /Holds A full image/);
+
+  // On its way: each step in the strip and in the panel, with the bar while the file goes; nothing to press.
+  for (const [stage, words, word] of [
+    ['describing', 'Checking the manifest…', 'the server is checking its manifest'],
+    ['sending', 'Sending the file to S3 (40 %)', 'uploading'],
+    ['verifying', 'Checking what arrived…', 'the server is checking what arrived'],
+  ]) {
+    const { piPanel } = uploads({ overrides: { piOsFile: inHand({ stage, sent: 0.4 }) } });
+    const progress = one(piPanel, 'div.upload-progress');
+    assert.equal(textOf(one(progress, 'p')), words, stage);
+    assert.deepEqual(
+      strip(piPanel).map(([look, , said]) => [look, said]),
+      [
+        ['is-done', 'done'],
+        ['is-live', word],
+        ['is-ahead', 'not started'],
+      ]
+    );
+    assert.equal(textOf(one(piPanel, 'p.sr-only')), `${words.replace(/( \(40 %\)|…)$/, '')}.`, stage);
+    assert.equal(
+      all(one(piPanel, 'div.upload-state'), 'button').length,
+      0,
+      'neither another file nor a second sending while it goes'
+    );
+    assert.equal(all(one(piPanel, 'div.upload-state'), 'input').length, 0);
+    const bar = one(progress, 'div.meter');
+    assert.equal(bar.getAttribute('aria-valuenow'), stage === 'sending' ? '40' : null, stage);
+    assert.equal(/is-busy/.test(bar.className), stage !== 'sending', stage);
+  }
+
+  // Refused by the server: its words, and the strip says so; a request that failed is not finished. Either way the
+  // file is still in hand, to be sent again or put down.
+  for (const [error, word] of [
+    [
+      new core.ApiError(422, 'bad_signature', 'The manifest’s signature does not hold with the Pi OS signing key.'),
+      'refused',
+    ],
+    [new core.ApiError(503, 'gateway', 'Unavailable.'), 'not finished'],
+  ]) {
+    const { piPanel } = uploads({ overrides: { piOsFile: inHand({ stage: 'failed', error }) } });
+    assert.deepEqual(
+      strip(piPanel).map(([look, , said]) => [look, said]),
+      [
+        ['is-done', 'done'],
+        ['is-failed', word],
+        ['is-ahead', 'not started'],
+      ]
+    );
+    assert.match(
+      textOf(one(piPanel, 'div.notice')),
+      new RegExp(error.status === 422 ? 'signature does not hold' : 'Unavailable')
+    );
+    assert.equal(all(piPanel, 'button').filter((el) => textOf(el) === 'Upload and check').length, 1);
+    assert.equal(all(piPanel, 'button').filter((el) => textOf(el) === 'Choose another file').length, 1);
+  }
+
+  // Checked: the server's answer, the next step in the reader's hands, and the release as the list has it now.
+  const listed = update({ key: '1.3.0', notes: 'as the list has it' });
+  const done = uploads({
+    updates: [listed],
+    overrides: { piOsFile: inHand({ stage: 'done', sent: 1, update: update({ key: '1.3.0' }) }) },
+  });
+  const verified = one(done.piPanel, 'div.upload-state');
+  assert.equal(verified.className, 'upload-state is-verified');
+  assert.equal(textOf(one(verified, 'p.verified-title')), 'Checked by the server');
+  assert.equal(textOf(one(verified, 'p.upload-title')), 'Listed as Pi OS 1.3.0');
+  assert.equal(
+    textOf(one(verified, 'p.verified-text')),
+    'Pi OS 1.3.0 is checked and listed below. Its signature holds with the Pi OS key, and what arrived is the file that was described.'
+  );
+  assert.match(textOf(one(verified, 'div.fact', 'Signature')), /^Signature Ed25519, valid Of the manifest\./);
+  assert.deepEqual(
+    strip(done.piPanel).map(([look, , said]) => [look, said]),
+    [
+      ['is-done', 'done'],
+      ['is-good', 'signature valid'],
+      ['is-act', 'your turn'],
+    ]
+  );
+  assert.equal(textOf(one(done.piPanel, 'p.sr-only')), 'Pi OS 1.3.0 is checked and listed below.');
+  const deploy = one(verified, 'button', 'Deploy this release');
+  assert.equal(deploy.className, 'ui-btn btn is-primary is-large');
+  deploy.dispatchEvent({ type: 'click' });
+  one(verified, 'button', 'Upload another').dispatchEvent({ type: 'click' });
+  assert.deepEqual(told(done.calls), [
+    ['openPiOsDeploy', listed],
+    ['choosePiOsFile', null],
+  ]);
+  // Once a deployment of it is there, that step is done.
+  const started = uploads({
+    updates: [listed],
+    deployments: [piJob(0, { version: '1.3.0' })],
+    overrides: { piOsFile: inHand({ stage: 'done', sent: 1, update: update({ key: '1.3.0' }) }) },
+  });
+  assert.deepEqual(strip(started.piPanel)[2], ['is-done', 'Deploy it to boards', 'started']);
+  // A console with no Pi OS key says that the signature was not checked here.
+  const unchecked = update({ key: '1.3.0', signatureChecked: false });
+  const keyless = uploads({
+    updates: [unchecked],
+    overrides: { piOsFile: inHand({ stage: 'done', sent: 1, update: unchecked }) },
+  });
+  assert.match(
+    textOf(one(keyless.piPanel, 'p.verified-text')),
+    /What arrived is the file that was described\. Its signature was not checked here, as this console has no Pi OS key: the Pi checks it\.$/
+  );
+  assert.match(textOf(one(keyless.piPanel, 'div.fact', 'Signature')), /Not checked by this console/);
+  assert.equal(strip(keyless.piPanel)[1][2], 'checked');
+});
+
+test('a release built from its images is the second way into the panel, and the strip follows its build', () => {
+  const told = (calls) => calls.map(([name, ...args]) => [name, ...args.filter((value) => !value?.currentTarget)]);
+  const images = (changes = {}) => ({
+    stage: 'idle',
+    version: '',
+    boot: null,
+    root: null,
+    notes: '',
+    sent: 0,
+    error: null,
+    update: null,
+    ...changes,
+  });
+  const list = (updates = [], changes = {}) =>
+    loaded({
+      updates,
+      deployments: [],
+      maxUpdateSize: 256 * 1024 ** 2,
+      maxSourceSize: 5 * 1024 ** 3,
+      signatureKey: true,
+      builderReady: true,
+      ...changes,
+    });
+  const drawn = (upload, os = list()) => uploads({ overrides: { piOsUpload: images(upload), piOs: os } });
+
+  // Under the update file, inside the same panel: its heading, what it does, and the form the page had.
+  const idle = drawn();
+  const main = one(idle.piPanel, 'div.upload-main');
+  assert.deepEqual(
+    main.children.slice(3).map((el) => `${el.localName}.${el.className}`),
+    ['form.pi-upload-form', 'div.upload-way']
+  );
+  const way = one(idle.piPanel, 'div.upload-way');
+  assert.equal(textOf(one(way, 'h3.upload-way-title')), 'Or build a release from its images');
+  assert.equal(
+    textOf(one(way, 'p.upload-way-text')),
+    'From a release’s boot and root images the console’s builder makes the signed full package and version deltas.'
+  );
+  // Each image in a drop zone of its own, the small form of the update file's, under its name and its limit.
+  const zones = all(way, 'label.drop');
+  const words = (zone) =>
+    all(zone, 'span')
+      .filter((el) => /^drop-(title|or|note)/.test(el.className))
+      .map(textOf);
+  assert.deepEqual(
+    zones.map((zone) => [zone.className, textOf(zone.parentNode.children[0]), ...words(zone)]),
+    [
+      ['drop is-small', 'Boot image (up to 5120.00 MiB)', 'Drop the image here', 'or choose a file'],
+      ['drop is-small', 'Root image (up to 5120.00 MiB)', 'Drop the image here', 'or choose a file'],
+    ]
+  );
+  const big = all(idle.piPanel, 'label.drop')[0];
+  assert.deepEqual(plain(shape(zones[0], ['is-small'])), plain(shape(big)).slice(0, 5));
+  const inputs = zones.map((zone) => one(zone, 'input.drop-input'));
+  assert.deepEqual(
+    inputs.map((input) => [input.getAttribute('type'), input.getAttribute('accept'), input.getAttribute('aria-label')]),
+    [
+      ['file', '.img,.bin,application/octet-stream', 'Boot image'],
+      ['file', '.img,.bin,application/octet-stream', 'Root image'],
+    ]
+  );
+  // What is typed and chosen goes where it went.
+  const [version, note] = all(way, 'input').filter((el) => el.getAttribute('type') === 'text');
+  version.dispatchEvent({ type: 'input', target: { value: '1.5.0' } });
+  inputs[0].dispatchEvent({ type: 'change', target: { files: ['boot.img'] } });
+  inputs[1].dispatchEvent({ type: 'change', target: { files: ['root.img'] } });
+  note.dispatchEvent({ type: 'input', target: { value: 'From the bench Pi.' } });
+  assert.deepEqual(told(idle.calls), [
+    ['setPiOsVersion', '1.5.0'],
+    ['choosePiOsSource', 'boot', 'boot.img'],
+    ['choosePiOsSource', 'root', 'root.img'],
+    ['setPiOsNotes', 'From the bench Pi.'],
+  ]);
+  const button = (panel) => one(one(panel, 'div.upload-way'), 'button');
+  assert.deepEqual(
+    [textOf(button(idle.piPanel)), button(idle.piPanel).disabled],
+    ['Upload images and build packages', true]
+  );
+
+  // Both images and a version: each zone names its file, and the release can be sent.
+  const chosen = {
+    version: '1.5.0',
+    boot: { name: 'boot.img', size: 256 * 1024 ** 2 },
+    root: { name: 'root.img', size: 4 * 1024 ** 3 },
+  };
+  const ready = drawn(chosen);
+  assert.deepEqual(
+    all(one(ready.piPanel, 'div.upload-way'), 'label.drop').map((zone) => words(zone)),
+    [
+      ['boot.img', 'or choose another', '256.00 MiB'],
+      ['root.img', 'or choose another', '4096.00 MiB'],
+    ]
+  );
+  assert.equal(button(ready.piPanel).disabled, false);
+  one(one(ready.piPanel, 'div.upload-way'), 'form').dispatchEvent({ type: 'submit' });
+  assert.deepEqual(told(ready.calls), [['uploadPiOs']]);
+  // An image over the limit, or a console whose builder is not set up, cannot be sent.
+  assert.equal(button(drawn({ ...chosen, root: { name: 'root.img', size: 6 * 1024 ** 3 } }).piPanel).disabled, true);
+  const unbuilt = drawn(chosen, list([], { builderReady: false }));
+  assert.equal(button(unbuilt.piPanel).disabled, true);
+  assert.match(textOf(unbuilt.piPanel), /Signed Pi OS builds are not configured on this console yet\./);
+
+  // On their way: the strip follows the images, the zones take nothing meanwhile, and the bar says how far.
+  for (const [stage, words, word] of [
+    ['describing', 'Preparing the release…', 'preparing the release'],
+    ['sending', 'Sending the images to S3 (30 %)', 'uploading the images'],
+    ['building', 'Starting the signed package build…', 'starting the build'],
+  ]) {
+    const { piPanel } = drawn({ ...chosen, stage, sent: 0.3 });
+    assert.deepEqual(
+      strip(piPanel).map(([look, , said]) => [look, said]),
+      [
+        ['is-done', 'done'],
+        ['is-live', word],
+        ['is-ahead', 'not started'],
+      ]
+    );
+    const held = all(one(piPanel, 'div.upload-way'), 'label.drop');
+    assert.deepEqual(
+      held.map((zone) => [zone.className, one(zone, 'input').disabled, all(zone, 'span.drop-or').length]),
+      [
+        ['drop is-small is-held', true, 0],
+        ['drop is-small is-held', true, 0],
+      ]
+    );
+    assert.deepEqual(
+      held.map((zone) => zone.listeners.size),
+      [0, 0],
+      'nothing dropped on a zone that is held'
+    );
+    assert.equal(textOf(one(one(piPanel, 'div.upload-progress'), 'p')), words, stage);
+    assert.deepEqual([textOf(button(piPanel)), button(piPanel).disabled], ['Working…', true]);
+    assert.equal(textOf(one(piPanel, 'p.sr-only')), `${words.replace(/( \(30 %\)|…)$/, '')}.`);
+  }
+
+  // Accepted: the builder goes on by itself, and the list of releases says how far it is.
+  const accepted = { ...chosen, stage: 'done', sent: 1, update: built('1.5.0', { status: 'building' }) };
+  const second = (upload, os) => strip(drawn(upload, os).piPanel).map(([look, , said]) => [look, said]);
+  assert.deepEqual(second(accepted, list([built('1.5.0', { status: 'building' })])), [
+    ['is-done', 'done'],
+    ['is-live', 'building'],
+    ['is-ahead', 'not started'],
+  ]);
+  assert.deepEqual(
+    second(accepted, list([built('1.5.0', { status: 'building', buildProgress: { done: 1, total: 3 } })]))[1],
+    ['is-live', 'building 1/3']
+  );
+  assert.deepEqual(second(accepted, list([built('1.5.0', { status: 'failed', failure: 'No disk.' })]))[1], [
+    'is-failed',
+    'build failed',
+  ]);
+  assert.deepEqual(second(accepted, list([built('1.5.0', { signatureChecked: true })])), [
+    ['is-done', 'done'],
+    ['is-good', 'built and signed'],
+    ['is-act', 'your turn'],
+  ]);
+  const said = drawn(accepted, list([built('1.5.0', { status: 'building' })])).piPanel;
+  assert.match(
+    textOf(one(said, 'div.upload-way')),
+    /1\.5\.0 images were accepted\. The signed full package and version deltas are building; deployment appears here when ready\./
+  );
+  assert.equal(textOf(one(said, 'p.sr-only')), 'The images of Pi OS 1.5.0 were accepted. Its packages are building.');
+  // Refused: the strip says so, and the server's words stand in the form.
+  const refused = drawn({ ...chosen, stage: 'failed', error: new core.ApiError(409, 'version_exists', 'Used.') });
+  assert.deepEqual(strip(refused.piPanel)[1], ['is-failed', 'The server checks or builds it', 'refused']);
+  assert.match(textOf(one(refused.piPanel, 'div.notice')), /The update was not taken\. Used\./);
+
+  // An update file that was sent keeps the strip, unless the images are at work.
+  const both = (upload) =>
+    strip(
+      uploads({
+        overrides: {
+          piOsFile: inHand({ stage: 'done', update: update({ key: '1.3.0' }) }),
+          piOsUpload: images(upload),
+        },
+      }).piPanel
+    )[1][2];
+  assert.equal(
+    both({ ...chosen, stage: 'failed', error: new core.ApiError(409, 'version_exists', 'Used.') }),
+    'signature valid'
+  );
+  assert.equal(both({ ...chosen, stage: 'sending', sent: 0.3 }), 'uploading the images');
+});
+
 test('a ready-made .update file can be chosen and uploaded on the Firmware page', () => {
   const { box, calls } = page();
   const byId = (root, id) => all(root, 'input').filter((el) => el.getAttribute('id') === id);
@@ -2118,6 +2698,10 @@ test('a ready-made .update file can be chosen and uploaded on the Firmware page'
     calls.filter(([name]) => name === 'choosePiOsFile'),
     [['choosePiOsFile', 'the-file']]
   );
+  // It is the hidden input of the drop zone, as the firmware image's is.
+  assert.equal(input.className, 'drop-input');
+  assert.equal(input.parentNode.className, 'drop');
+  assert.equal(input.getAttribute('accept'), '.update,application/x-tar,application/octet-stream');
   // A viewer gets no upload form.
   assert.equal(byId(page({ canWrite: false }).box, 'pi-os-file').length, 0);
 });
