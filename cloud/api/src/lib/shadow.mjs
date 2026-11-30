@@ -22,12 +22,13 @@
  * From firmware 1.20.4 a board also sends a light heartbeat between its reports: an update that holds its
  * uptime and nothing else, every few seconds, and its report says the pace ("beat": 5, in seconds). Such a
  * board is online if AWS IoT received its uptime less than two paces and 3 s ago (13 s for 5), so the console
- * knows within about a quarter of a minute that it is gone. The pace counts only if it came with the board's
+ * knows within about a quarter of a minute that it is gone. A pace under 5 s counts as 5: no board's time is
+ * under 13 s, whatever it says. The pace counts only if it came with the board's
  * last report: AWS IoT stamps each member with the time of the update that carried it, and a pace older than
  * the version beside it is from firmware the board no longer runs (the golden image, an older image after a
  * way back), which sends no light heartbeat and keeps 90 s. A board that is downloading or checking an
- * update, or whose Pi's card or update file is being written, keeps 90 s too: a heartbeat can be late then,
- * and late is not gone.
+ * update, that has its Bluetooth window open, or whose Pi's card or update file is being written, keeps 90 s
+ * too: a heartbeat can be late then, and late is not gone.
  *
  * A board that last said `rebooting` gets 240 s. That is the one state in which it goes quiet on
  * purpose, and a real restart takes longer than 90 s: from the report, 20 s of settling and a reply
@@ -45,8 +46,10 @@ import { BLUETOOTH_NAME, parseJobId, strictVersion } from './validate.mjs';
 export const ONLINE_WINDOW_MS = 90_000;
 export const RESTART_WINDOW_MS = 240_000;
 // The light heartbeat (firmware 1.20.4): the paces a board may promise, in seconds, and what is allowed on
-// top of two of them for the way to AWS IoT.
-export const BEAT_SECONDS = Object.freeze({ min: 1, max: 60 });
+// top of two of them for the way to AWS IoT. A pace under `floor`, the firmware's own, shortens a board's
+// time no further: every page that shows a board reads again when its time is up, so the shortest time is
+// also the most that one board can ask of them all.
+export const BEAT_SECONDS = Object.freeze({ min: 1, max: 60, floor: 5 });
 export const BEAT_SLACK_MS = 3_000;
 
 // `bluetooth`: a person opened the board's Bluetooth window, for an update from a phone. Cloud
@@ -321,6 +324,10 @@ export function unknownDevice(thing) {
 /**
  * How long a board may stay silent before it counts as offline, in ms: 240 s after it said it restarts; two
  * paces and 3 s if it sends the light heartbeat and nothing it is doing can hold one up; 90 s otherwise.
+ *
+ * What can hold one up is what the main loop stops for: the check of a downloaded image and the erase of the
+ * slot it was in, which the last report before them calls `downloading`, `verifying` or, after an upload
+ * from a phone, `bluetooth` (the window's close erases the slot before the board says it has left it).
  */
 export function onlineWindowMs(device) {
   const state = device.ota?.state ?? null;
@@ -329,10 +336,11 @@ export function onlineWindowMs(device) {
   const busy =
     state === 'downloading' ||
     state === 'verifying' ||
+    state === 'bluetooth' ||
     (pi !== null &&
       (pi.card === 'updating' || (pi.step !== 'idle' && pi.step !== 'done') || pi.os?.file === 'downloading'));
   if (device.beat === null || device.beat === undefined || busy) return ONLINE_WINDOW_MS;
-  return Math.min(ONLINE_WINDOW_MS, device.beat * 2000 + BEAT_SLACK_MS);
+  return Math.min(ONLINE_WINDOW_MS, Math.max(device.beat, BEAT_SECONDS.floor) * 2000 + BEAT_SLACK_MS);
 }
 
 /**

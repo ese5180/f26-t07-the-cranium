@@ -9,7 +9,8 @@
  * The boards of this project are the members of one thing group. What a board says
  * about itself comes from its shadow and is display data only (lib/shadow.mjs).
  * Shadows are cached for a few seconds in this module's memory, because several views
- * and every poll of a running deployment read the same ones.
+ * and every poll of a running deployment read the same ones. A shadow is not served from
+ * there past the moment its board would turn offline by it: it is read again first.
  *
  * A board's own page also says whether its Memfault data reaches Memfault (lib/memfault.mjs):
  * `memfault` beside `device`. Whether a project key is stored is asked of AWS at most every
@@ -28,6 +29,8 @@ import { isThing, parseJobId, requireThing } from '../lib/validate.mjs';
 // shadow read 5 s ago would take most of what that leaves for a heartbeat that is late.
 const SHADOW_CACHE_MS = 2000;
 const MAX_CACHED_SHADOWS = 512;
+// The names given in the console change when a person changes one, and rename() drops them then.
+const NAMES_CACHE_MS = 5000;
 // AWS has been asked for all of a board's executions by the time this applies, so it only
 // limits the size of the reply. The reply says how many were left out (olderExecutions).
 const MAX_HISTORY = 50;
@@ -79,7 +82,7 @@ export function createDeviceHandlers({ aws, config, now, log }) {
 
   /** Every board's name given in the console. A partition that cannot be read names nobody; it never fails a list. */
   async function readLabels() {
-    if (names !== null && now() - names.at < SHADOW_CACHE_MS) return names.labels;
+    if (names !== null && now() - names.at < NAMES_CACHE_MS) return names.labels;
     const labels = new Map();
     try {
       for (const item of await aws.listFleetItems(NAMES_PK)) {
@@ -114,12 +117,21 @@ export function createDeviceHandlers({ aws, config, now, log }) {
     return memfaultKey.stored;
   }
 
+  /**
+   * A board's shadow, from the cache if it was read less than `maxAgeMs` ago. The cache never makes a board
+   * offline: a shadow by which its board was online when it was read is kept only until that board's time
+   * would run out (`turnsAt`), and is then read again, since the board may have reported in between. That
+   * costs one read for a board at the edge, and the time it is allowed is not shortened by the cache's own.
+   */
   async function readShadow(thing, maxAgeMs) {
     const cached = shadows.get(thing);
-    if (cached !== undefined && now() - cached.at < maxAgeMs) return cached.shadow;
+    if (cached !== undefined && now() - cached.at < maxAgeMs && now() < cached.turnsAt) return cached.shadow;
     const shadow = await aws.getShadow(thing);
+    const at = now();
+    const device = deviceFromShadow(thing, shadow, at);
+    const turnsAt = device.online ? Date.parse(device.lastSeen) + device.window * 1000 : Infinity;
     if (shadows.size >= MAX_CACHED_SHADOWS) shadows.clear();
-    shadows.set(thing, { shadow, at: now() });
+    shadows.set(thing, { shadow, at, turnsAt });
     return shadow;
   }
 

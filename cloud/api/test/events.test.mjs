@@ -740,8 +740,7 @@ test('a light heartbeat is not a report: nothing of it is kept, and it is no sam
   assert.equal(isBeat(diagnostics), false);
   assert.equal(recordsFromDocument(diagnostics, options).beat, undefined);
 
-  // A restart is told by the report that follows it, never by a heartbeat: but even an uptime that went
-  // down is nothing to skip if anything else came with it.
+  // The first update of a boot is a report, and tells the restart.
   const restarted = stampedDocument(
     heartbeat({ uptime: 9000 }),
     heartbeat({ uptime: 4 }),
@@ -750,6 +749,65 @@ test('a light heartbeat is not a report: nothing of it is kept, and it is no sam
   );
   assert.equal(isBeat(restarted), false);
   assert.equal(recordsFromDocument(restarted, options).items[0].kind, 'restart');
+  // And if a heartbeat were the first to carry the new uptime, it would be the only document that tells it:
+  // an uptime that went down is never skipped.
+  const restartedAlone = stampedDocument(
+    heartbeat({ uptime: 9000 }),
+    heartbeat({ uptime: 4 }),
+    stampsOf(STAMP - 40, STAMP - 60),
+    stampsOf(STAMP, STAMP - 60)
+  );
+  assert.equal(isBeat(restartedAlone), false);
+  assert.equal(recordsFromDocument(restartedAlone, options).items[0].kind, 'restart');
+  // The uptime staying where it was is no restart, and nothing else: a heartbeat.
+  assert.equal(
+    isBeat(stampedDocument(heartbeat(), heartbeat(), stampsOf(STAMP - 5, STAMP - 5), stampsOf(STAMP, STAMP - 5))),
+    true
+  );
+
+  // A stamp is a whole second. A board that sends what it is about to change as it is, and in the same
+  // second the change together with its uptime, leaves every stamp but the uptime's where it was: the change
+  // is still told, because what the board says is compared too.
+  const sameSecond = stampedDocument(
+    heartbeat(),
+    heartbeat({ uptime: 605, ota: { ...heartbeat().ota, state: 'downloading' } }),
+    stampsOf(STAMP - 5, STAMP),
+    stampsOf(STAMP, STAMP)
+  );
+  assert.equal(isBeat(sameSecond), false);
+  const told = recordsFromDocument(sameSecond, options);
+  assert.equal(told.beat, undefined);
+  assert.equal(told.items[0].kind, 'update');
+  // So is a member that came, or went, under the same stamps.
+  for (const [before, after] of [
+    [heartbeat(), heartbeat({ uptime: 605, beat: 5 })],
+    [heartbeat({ beat: 5 }), heartbeat({ uptime: 605 })],
+    [heartbeat(), heartbeat({ uptime: 605, wifi: { rssi: -90 } })],
+  ]) {
+    assert.equal(isBeat(stampedDocument(before, after, stampsOf(STAMP - 5, STAMP), stampsOf(STAMP, STAMP))), false);
+  }
+  // An uptime that is no number on either side is no heartbeat's.
+  for (const [before, after] of [
+    [heartbeat({ uptime: '600' }), heartbeat({ uptime: 605 })],
+    [heartbeat(), heartbeat({ uptime: null })],
+    [heartbeat({ uptime: undefined }), heartbeat({ uptime: 605 })],
+  ]) {
+    assert.equal(
+      isBeat(stampedDocument(before, after, stampsOf(STAMP - 5, STAMP - 5), stampsOf(STAMP, STAMP - 5))),
+      false
+    );
+  }
+
+  // Every stamp counts, not the version's alone: an update that carried the uptime and anything else, such
+  // as the diagnostics, is a report.
+  const withMore = stampedDocument(
+    heartbeat({ diag: diag() }),
+    heartbeat({ uptime: 605, diag: diag() }),
+    stampsOf(STAMP - 5, STAMP - 5, { diag: { channel: { timestamp: STAMP - 5 } } }),
+    stampsOf(STAMP, STAMP - 5, { diag: { channel: { timestamp: STAMP } } })
+  );
+  assert.equal(isBeat(withMore), false);
+  assert.equal(recordsFromDocument(withMore, options).beat, undefined);
 
   // Without the stamps of both sides nothing is taken for one: the first document of a board, and a message
   // that is not AWS IoT's.
@@ -763,6 +821,21 @@ test('a light heartbeat is not a report: nothing of it is kept, and it is no sam
     false
   );
   for (const junk of [null, undefined, 'beat', 7, [], {}]) assert.equal(isBeat(junk), false);
+  // Nor from stamps or a state that are not what AWS IoT sends: nothing here throws.
+  for (const junk of [null, 'stamps', 7, [], [{ uptime: { timestamp: STAMP } }]]) {
+    const good = stampedDocument(
+      heartbeat(),
+      heartbeat({ uptime: 605 }),
+      stampsOf(STAMP - 5, STAMP - 5),
+      stampsOf(STAMP, STAMP - 5)
+    );
+    for (const side of ['previous', 'current']) {
+      for (const name of ['metadata', 'state']) {
+        const broken = { ...good, [side]: { ...good[side], [name]: { reported: junk } } };
+        assert.equal(isBeat(broken), false, `${side} ${name} ${JSON.stringify(junk)}`);
+      }
+    }
+  }
 });
 
 test('the recorder keeps nothing of a light heartbeat, says nothing of it and tells no one', async () => {

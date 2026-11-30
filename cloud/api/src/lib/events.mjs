@@ -530,15 +530,28 @@ function draw(randomHex) {
  * Whether a document is a board's light heartbeat (firmware 1.20.4): an update that carried its uptime and
  * nothing else. AWS IoT stamps each member with the time of the update that carried it, so this is the
  * document whose stamps are those of the one before it, but for the uptime's.
+ *
+ * A stamp is a whole second, so what a second update in the same second changed keeps the stamp it had: the
+ * stamps alone would let a board change its state under a heartbeat's cover, and keep the change out of its
+ * log. So what the board says has to be what it said before as well, but for an uptime that did not go
+ * down. One that did is a restart, and a restart is a report whatever came with it.
  */
 export function isBeat(document) {
-  const stamps = (side) => own(own(own(document, side), 'metadata'), 'reported');
-  const before = stamps('previous');
-  const now = stamps('current');
-  if (before === undefined || now === undefined) return false;
-  const { uptime: was, ...rest } = before;
-  const { uptime: is, ...others } = now;
-  return own(is, 'timestamp') !== own(was, 'timestamp') && isDeepStrictEqual(rest, others);
+  const plain = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+  const part = (side, name) => own(own(own(document, side), name), 'reported');
+  const stampsBefore = part('previous', 'metadata');
+  const stampsNow = part('current', 'metadata');
+  const saidBefore = part('previous', 'state');
+  const saidNow = part('current', 'state');
+  if (![stampsBefore, stampsNow, saidBefore, saidNow].every(plain)) return false;
+  const { uptime: stampWas, ...stampsRest } = stampsBefore;
+  const { uptime: stampIs, ...stampsOthers } = stampsNow;
+  if (own(stampIs, 'timestamp') === own(stampWas, 'timestamp')) return false;
+  if (!isDeepStrictEqual(stampsRest, stampsOthers)) return false;
+  const { uptime: upBefore, ...restBefore } = saidBefore;
+  const { uptime: upNow, ...restNow } = saidNow;
+  if (!Number.isFinite(upBefore) || !Number.isFinite(upNow) || upNow < upBefore) return false;
+  return isDeepStrictEqual(restBefore, restNow);
 }
 
 /**
