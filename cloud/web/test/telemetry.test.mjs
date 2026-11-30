@@ -245,6 +245,32 @@ test('online bands follow connections, and the heartbeat where no connection say
     }),
     [[10, 31.5, false]]
   );
+  // A board that says its own time ends its band then: 13 s with the light heartbeat of firmware 1.20.4,
+  // 240 s after it said it restarts. One that says none, as from an older API, keeps the 90 s.
+  const quiet = (window) =>
+    bands([presence(50 * MINUTE, 'connected')], {
+      live: true,
+      device: board(A, { online: false, lastSeen: at(30 * MINUTE), window }),
+    });
+  assert.deepEqual(quiet(13), [[10, (30 * MINUTE + 13_000) / MINUTE, false]]);
+  assert.deepEqual(quiet(240), [[10, 34, false]]);
+  assert.deepEqual(quiet(90), [[10, 31.5, false]]);
+  for (const none of [null, undefined, 0, -13]) assert.deepEqual(quiet(none), [[10, 31.5, false]], String(none));
+  // Never past the end of the range, and only for a range that ends now.
+  assert.deepEqual(
+    bands([presence(50 * MINUTE, 'connected')], {
+      live: true,
+      device: board(A, { online: false, lastSeen: at(60_000), window: 240 }),
+    }),
+    [[10, 60, false]]
+  );
+  assert.deepEqual(
+    bands([presence(50 * MINUTE, 'connected')], {
+      live: false,
+      device: board(A, { online: false, lastSeen: at(30 * MINUTE), window: 13 }),
+    }),
+    [[10, 60, false]]
+  );
   // Disconnected, and online now: since then, as far as is known.
   assert.deepEqual(bands([presence(50 * MINUTE, 'disconnected')], { live: true, device: board(A) }), [
     [0, 10, false],

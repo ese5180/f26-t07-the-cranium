@@ -105,7 +105,7 @@ import { footView } from './views.js';
 // The map, commands and alerts (docs/fleet.md).
 import { COMMAND_ANSWER_MS, IDENTIFY_SECONDS, commandAnswer } from './core.js';
 // A board's own time, and the read after a live message (docs/aws-iot.md, "The heartbeat").
-import { LIVE_SETTLE_MS, boardsCheckIn } from './core.js';
+import { LIVE_SETTLE_MS, createBoardsWatch, nextRead } from './core.js';
 
 // Board lists, and the lists that another person can change at any time, are also
 // refreshed when nothing is being installed, so that they do not go stale. Deployments
@@ -1469,12 +1469,18 @@ async function pageScript(fetching) {
 
 let timer = 0;
 let turn = 0;
+// When the page is next read by its own pace. A read of the boards alone, made before that on a board's
+// account, leaves it where it is.
+let ownAt = 0;
 // Until when a live message about a board is still to be followed by one more read (LIVE_SETTLE_MS).
 let settleAt = 0;
 // Refreshes reading their page's own lists, which go on to what fleet.js shows when they are done.
 let pageReading = 0;
+// The reads made on the boards' account, one for each answer (core.js).
+const boardsWatch = createBoardsWatch();
 
-function arm() {
+/** Set the timer. `keep` after a read of the boards alone: the page's own read stays due when it was. */
+function arm(keep = false) {
   clearTimeout(timer);
   if (state.gate) return;
   const page = pages[state.route.view];
@@ -1484,30 +1490,86 @@ function arm() {
     visible: document.visibilityState === 'visible',
   });
   state.interval = plan.every;
-  const wait = plan.wait > 0 ? Math.min(plan.wait, boardsWait(page) || plan.wait, settleWait() || plan.wait) : 0;
-  if (wait > 0) timer = setTimeout(() => (page.holdStill?.() ? arm() : refreshNow(false)), wait);
+  if (plan.wait > 0) {
+    const now = clock.now();
+    ownAt = keep ? Math.min(ownAt, now + plan.wait) : now + plan.wait;
+    const next = nextRead({ own: ownAt - now, boards: boardsWait(page, now), settle: settleWait(now) });
+    timer = setTimeout(() => timeUp(page, next.boardsOnly), next.wait);
+  }
   draw();
 }
 
-/** The sooner read that the boards on a page call for (core.js boardsCheckIn), in ms, or 0. */
-function boardsWait(page) {
-  let soonest = 0;
+/**
+ * The lists of boards a page shows that say each board's time: the list of them all, and on a board's own
+ * page that board. Each with its boards, null until it has been read, and with how it is read again.
+ */
+function boardLists(page) {
+  const { view, thing } = state.route;
+  const own = view === 'device' ? entry(state.deviceDetails, thing) : null;
+  const lists = [];
   for (const item of page.resources()) {
-    const value = item?.value ?? null;
-    const devices = Array.isArray(value?.devices) ? value.devices : value?.device ? [value.device] : null;
-    if (devices === null) continue;
-    const wait = boardsCheckIn(devices, clock.now() - item.loadedAt);
+    if (item === state.devices) lists.push({ item, devices: item.value?.devices ?? null, read: api.devices });
+    else if (own !== null && item === own) {
+      lists.push({ item, devices: item.value ? [item.value.device] : null, read: () => api.device(thing) });
+    }
+  }
+  return lists;
+}
+
+/** The sooner read that the boards on a page call for (core.js createBoardsWatch), in ms, or 0. */
+function boardsWait(page, now) {
+  let soonest = 0;
+  for (const { item, devices } of boardLists(page)) {
+    const wait = boardsWatch.due(item, devices, now);
     if (wait > 0 && (soonest === 0 || wait < soonest)) soonest = wait;
   }
   return soonest;
 }
 
 /** What is left of the wait after a live message about a board, in ms, or 0. */
-function settleWait() {
-  const left = settleAt - clock.now();
+function settleWait(now) {
+  const left = settleAt - now;
   if (left > 0) return left;
   settleAt = 0;
   return 0;
+}
+
+/**
+ * The timer went off: for the page's own read of all that it shows, or sooner on a board's account, and then
+ * for the boards alone (a page with no list of boards of its own is read as it is). Neither while a read
+ * would be in the way. One read for each answer, made or held back: a list is not asked for again on account
+ * of the answer it holds, so a page that is held, or whose boards cannot be read, keeps to its own pace.
+ */
+function timeUp(page, boardsOnly) {
+  const lists = boardsOnly ? boardLists(page) : [];
+  for (const { item } of lists) boardsWatch.asked(item);
+  if (page.holdStill?.()) arm(boardsOnly);
+  else if (lists.length > 0) readBoards(lists);
+  else refreshNow(false);
+}
+
+/**
+ * A read on a board's account: the boards alone, and the page's own read stays due when it was. After one
+ * that failed the page waits as after any read that failed (core.js refreshPlan), from now.
+ */
+async function readBoards(lists) {
+  turn += 1;
+  const mine = turn;
+  clearTimeout(timer);
+  pageReading += 1;
+  try {
+    await Promise.all(lists.map(({ item, read }) => load(item, read)));
+  } finally {
+    pageReading -= 1;
+  }
+  if (mine !== turn) return;
+  // A change was told while this was reading: the page is read, now.
+  if (liveQueued) {
+    liveQueued = false;
+    await refreshNow(false);
+    return;
+  }
+  arm(!lists.some(({ item }) => item.error));
 }
 
 async function refreshNow(full) {

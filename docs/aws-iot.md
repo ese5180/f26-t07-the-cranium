@@ -143,11 +143,16 @@ This report is the heartbeat. There is no second message, and no last will: the 
 publish to its own shadow, jobs and board-log topics only, and a connection that announces any other topic is refused. AWS IoT
 stamps the time at which it received `uptime`, and a board is online when that is less than 90 seconds ago
 (`ONLINE_WINDOW_MS` in `cloud/api/src/lib/shadow.mjs`). A board that dies counts as offline in the API after 90
-seconds, and a page that is open shows it a second or two later (console 2.31.26): each board says how many seconds it
+seconds, and a page that is open shows it a second or two later (console 2.31.25): each board says how many seconds it
 may stay silent (`window`) and how many it had been when the API answered (`silent`), and the page reads its boards
-again a moment after the first of them would turn offline (`boardsCheckIn`, in the console's `core.js` and the
-customer site's `customer-core.js`), by its own clock from when the answer came. Before that it could take about 125
-seconds: the API kept a shadow for 5 seconds (now 2), and a page with nothing under way asks every 30 seconds. (What a board says it is doing, such as connecting, restarting or an
+again a moment after the first of them would turn offline (`boardsCheckIn` in `core.js`, which the console and the
+customer site both go by), by its own clock from when the answer came. That read is of the boards alone, not of all
+that the page shows, and there is one for each answer: a list that it brings no newer copy of, because the read
+failed or the page was held, is not asked for again on that account, and the page keeps to its own pace
+(`createBoardsWatch`, `nextRead`). Before that it could take about 125
+seconds: the API kept a shadow for 5 seconds, and a page with nothing under way asks every 30 seconds. The API now
+keeps a shadow for 2 seconds, and never past the moment its board would turn offline by it: at that edge it is read
+again, so the cache takes nothing from a board's time. (What a board says it is doing, such as connecting, restarting or an
 update's steps, reaches an open page within about a second from console 2.4.0: [live updates](live.md). A board that
 just stops says nothing: it turns offline when its heartbeat is late, which no table records, and AWS IoT's word that
 it disconnected, when that comes, is told like any event.) A board on the golden image, which reports every 60 seconds, stays online
@@ -168,25 +173,48 @@ Between its reports a board sends an update that holds its uptime and nothing el
 (`CONFIG_APP_BEAT_INTERVAL_SECONDS`; 0 turns it off), and its report says the pace (`"beat": 5`). Such a board is
 online while the stamp of its uptime is less than two paces and 3 seconds old: 13 seconds for a pace of 5, so one
 heartbeat may be lost on the way, and the console shows a board that died within about 15 seconds instead of 90 to
-125. What keeps that from calling a board offline that is not:
+125. A stamp is a whole second, so of the 3 seconds between 2 and 3 are left for the heartbeat after the one that
+was lost; a heartbeat with none lost before it may be 7 to 8 seconds late. A pace under 5 seconds counts as 5: no
+board's time is under 13 seconds, whatever it says, so that one board cannot set the pace of every page that
+shows it. What keeps the 13 seconds from calling a board offline that is not:
 
 - **The pace counts only with the board's last report.** AWS IoT stamps each member of the shadow with the time of the
   update that carried it, and only a report carries the version and the pace. A pace with another stamp than the
   version's is what firmware the board no longer runs left there (an older image after a way back, the golden image):
   that board sends no light heartbeat, and keeps 90 seconds.
-- **A busy board keeps 90 seconds.** While it downloads or checks an update, or its Pi's card or update file is being
-  written, a heartbeat can be late, and late is not gone. On 2026-11-30 the four boards' reports came every 30.0
+- **A busy board keeps 90 seconds.** While it downloads or checks an update, has its Bluetooth window open, or its
+  Pi's card or update file is being written, a heartbeat can be late, and late is not gone: the check of an image and
+  the erase of its slot hold the main loop, and the erase also follows a Bluetooth window that closes after an
+  upload, while the board's last report still says `bluetooth`. On 2026-11-30 the four boards' reports came every 30.0
   seconds over six hours (31 at the 99th percentile), and one board once went 126 seconds without one during an update.
-- **A board that just turned offline is looked at again.** The page reads every 5 seconds for two minutes after a
-  board with the light heartbeat was last heard, so one late heartbeat does not leave it offline on the page for half
-  a minute.
+- **A board that just turned offline is looked at again.** The page reads its boards every 5 seconds for two minutes
+  after a board with the light heartbeat was last heard, so one late heartbeat does not leave it offline on the page
+  for half a minute.
 - **The recorder keeps nothing of it.** A light heartbeat is the document whose stamps are those of the one before it
-  but for the uptime's (`isBeat` in `cloud/api/src/lib/events.mjs`): no event, no reading, no line in the recorder's
-  log. A board's readings stay one every 30 seconds.
+  but for the uptime's, and in which the board says what it said before, but for an uptime that did not go down
+  (`isBeat` in `cloud/api/src/lib/events.mjs`): no event, no reading, no line in the recorder's log. The second half
+  is there because a stamp is a whole second: a change sent in the second of an update before it keeps the stamp it
+  had, and is still told; and an uptime that went down is a restart, whatever came with it. A board's readings stay
+  one every 30 seconds.
+
+How soon an open page shows that a board stopped, counted from when it stops:
+
+| The board runs | Its time | Shows as offline after |
+| --- | --- | --- |
+| firmware 1.20.4, at rest | 13 s | 8 to 15 s |
+| firmware 1.20.4, busy with an update | 90 s | about 85 to 92 s (its heartbeat goes on while it downloads) |
+| older firmware, a report every 30 s | 90 s | 60 to 92 s |
+| the golden image, a report every 60 s | 90 s | 30 to 92 s |
+
+A board that comes back shows as online about 3 seconds after it connects where the page has the
+[live API](live.md): the message makes it read at once, and once more 3 seconds later. Without it, a board with the
+light heartbeat is found within about 5 seconds for two minutes after it was last heard, and any other board at the
+page's next read.
 
 The light heartbeat costs 17,280 shadow updates a day per board at a pace of 5 seconds, six times the heartbeat alone.
 AWS IoT meters a shadow update by the size of the shadow, about 2.2 KB here. A pace of 10 seconds halves it, and the
-console then needs about 25 seconds.
+console then needs about 25 seconds. An open page that shows such a board reads its boards about every 10 seconds
+instead of every 30, one request each time, and all else that it shows at the pace it had.
 
 Nothing else goes out with it, and nothing comes back: the board subscribes to its jobs topics only, so it gets no
 `update/accepted` for it. It goes out from the main loop on the MQTT connection, which a download does not use: a
@@ -573,7 +601,11 @@ console's own reads. The recorder's log names the board and the kinds it recorde
 **Cost.** A board on 1.10.0 sends about 3,200 shadow reports a day (the heartbeat every 30 s, diagnostics every
 5 minutes, and the rest), so each rule, each invocation of the recorder and each sample written comes to about
 100,000 a month per board. At the prices AWS publishes for rules, Lambda and on-demand DynamoDB that is of the order of
-10 to 20 US cents a month per board, and the table holds a few megabytes. The Events page asks every 15 seconds while
+10 to 20 US cents a month per board, and the table holds a few megabytes. With the
+[light heartbeat](#the-light-heartbeat-firmware-1204) of firmware 1.20.4 a board sends about 17,600 updates a day, and
+the rule and the recorder run for every one of them: about 530,000 a month per board, five times as many. The samples
+written stay at about 100,000, because the recorder keeps nothing of a light heartbeat; it is still started for it.
+What that comes to has not been checked against a bill. The Events page asks every 15 seconds while
 its range ends now, one query per board; the Diagnostics page asks for each board's last day of samples once a minute
 while it is open. Check the bill once boards report through the rules.
 

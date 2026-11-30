@@ -22,22 +22,23 @@
 
 import {
   CODE_LENGTH,
+  LIVE_SETTLE_MS,
   SESSION_CHANNEL,
   SIGNED_OUT_SIGNAL,
   codeComplete,
   createAuth,
+  createBoardsWatch,
   enterCode,
   keyInCode,
+  nextRead,
 } from './core.js';
 import { h, render, toastView } from './views.js';
 import {
   CUSTOMER_CHANNEL,
   CUSTOMER_PREFIX,
-  LIVE_SETTLE_MS,
   PUBLIC_VIEWS,
   authConfig,
   boardIdFromLabel,
-  boardsCheckIn,
   createAccount,
   createCustomerApi,
   labelProblem,
@@ -380,16 +381,27 @@ async function readProfile() {
 }
 
 let timer = 0;
+// When the page next reads all that it shows. A read of the boards alone, made before that on a board's
+// account, leaves it where it is.
+let wholeAt = 0;
+// Until when a live message about a board is still to be followed by one more read (LIVE_SETTLE_MS).
+let settleAt = 0;
+// The reads made on the boards' account, one for each answer (core.js, as on the console).
+const boardsWatch = createBoardsWatch();
 
-async function refresh(full) {
+/**
+ * Read what the page shows. `boardsOnly` for a read on a board's account, when its time is about to run out
+ * or a live message has just spoken of it: the boards alone, and what else the page shows keeps its pace.
+ */
+async function refresh(full, boardsOnly = false) {
   clearTimeout(timer);
   const { view } = state.route;
   const jobs = [];
   if (state.customer) {
     if (state.me.value === null) jobs.push(load(state.me, () => api.me()));
     if (view === 'overview' || view === 'devices') jobs.push(load(state.boards, () => api.boards()));
-    if (view === 'overview') jobs.push(load(state.activity, () => api.activity()));
-    if (['overview', 'mixes', 'session'].includes(view)) jobs.push(load(state.sessions, readSessions));
+    if (view === 'overview' && !boardsOnly) jobs.push(load(state.activity, () => api.activity()));
+    if (['overview', 'mixes', 'session'].includes(view) && !boardsOnly) jobs.push(load(state.sessions, readSessions));
     if (view === 'device') {
       const { id } = state.route;
       jobs.push(load(detailOf(id), () => api.board(id)));
@@ -417,24 +429,23 @@ async function refresh(full) {
     return;
   }
   if (['overview', 'devices', 'device'].includes(view) && document.visibilityState !== 'hidden') {
-    timer = setTimeout(() => refresh(false), nextRead(view, state.route.id));
+    // What the page holds of its boards: the list, or on a board's page that board.
+    const held = view === 'device' ? detailOf(state.route.id) : state.boards;
+    const boards = view === 'device' ? (held.value?.board ? [held.value.board] : []) : held.value;
+    const now = Date.now();
+    // The page's usual pace counts from its last read of everything, and after a read that failed from that.
+    if (!boardsOnly || held.error) wholeAt = now + REFRESH_MS;
+    if (settleAt <= now) settleAt = 0;
+    const next = nextRead({
+      own: wholeAt - now,
+      boards: boardsWatch.due(held, boards, now),
+      settle: settleAt > 0 ? settleAt - now : 0,
+    });
+    timer = setTimeout(() => {
+      if (next.boardsOnly) boardsWatch.asked(held);
+      refresh(false, next.boardsOnly);
+    }, next.wait);
   }
-}
-
-// Until when a live message about a board is still to be followed by one more read (LIVE_SETTLE_MS).
-let settleAt = 0;
-
-/**
- * How long until the page reads again, in ms: its usual pace, or sooner for a board whose time is about to run
- * out (customer-core.js boardsCheckIn) or that a live message has just spoken of.
- */
-function nextRead(view, id) {
-  const held = view === 'device' ? detailOf(id) : state.boards;
-  const boards = view === 'device' ? (held.value?.board ? [held.value.board] : []) : held.value;
-  const check = held.loadedAt > 0 ? boardsCheckIn(boards, Date.now() - held.loadedAt) : 0;
-  const settle = settleAt - Date.now();
-  if (settle <= 0) settleAt = 0;
-  return Math.min(REFRESH_MS, check || REFRESH_MS, settle > 0 ? settle : REFRESH_MS);
 }
 
 /**

@@ -174,8 +174,8 @@
       "sources": ["docs/aws-iot.md", "firmware/README.md", "cloud/web/src/site/assets/core.js", "cloud/web/src/site/assets/views.js"],
       "blocks": [
         { "rows": [
-          ["Online", "It reported in the last 90 s. A board reports every 30 s, and one that said it is restarting stays online for 240 s."],
-          ["Offline", "No report for 90 s. The app shows what it last reported."],
+          ["Online", "It was heard from in time: within 13 s from firmware 1.20.4 on, which sends a light heartbeat every 5 s, and within 90 s on older firmware or while busy with an update. One that said it is restarting stays online for 240 s."],
+          ["Offline", "Not heard from in that time. The app shows what it last reported."],
           ["Never connected", "Has not reported to the console yet."],
           ["Confirmed", "The firmware it runs has proved itself, and is kept."],
           ["On trial", "New firmware is running and has not confirmed yet. If the board restarts first, it goes back to the firmware it had."],
@@ -271,7 +271,7 @@
         { "text": "What the boards last reported, and what is being updated right now. It refreshes by itself." },
         { "rows": [
           ["Updates in progress", "One line per board that is updating, with its step."],
-          ["Boards online", "How many boards reported in the last 90 s."],
+          ["Boards online", "How many boards are online now."],
           ["Newest release", "The newest release that can be deployed."],
           ["Recent", "The newest entries of the activity log."]
         ] }
@@ -389,12 +389,12 @@
     {
       "id": "trouble-offline",
       "title": "A board is offline",
-      "summary": "No report for 90 s: what to check.",
+      "summary": "Not heard from in time: what to check.",
       "keywords": ["offline", "not online", "never connected", "no heartbeat", "wifi", "hotspot", "provision", "certificate"],
       "sources": ["docs/aws-iot.md", "docs/new-board-setup.md", "cloud/README.md", "firmware/README.md"],
       "blocks": [
         { "list": [
-          "A board counts as offline 90 s after its last report. An open page can take about two minutes to show it.",
+          "A board counts as offline 90 s after its last report, or from firmware 1.20.4 on 13 s after its last heartbeat. An open page shows it at its next refresh, within half a minute.",
           "Usually it is the Wi-Fi: the hotspot is off, or its name differs by a character. Give it a few minutes.",
           "Never connected: power it up and check that it was provisioned.",
           "To send it the Wi-Fi network again, connect it by USB: see Sending the Wi-Fi network again, under Developer.",

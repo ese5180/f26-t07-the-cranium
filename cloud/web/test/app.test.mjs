@@ -411,6 +411,12 @@ async function openTab(t, options = {}) {
 }
 
 const sentTo = (tab, url) => tab.requests.filter((request) => request.url === url);
+/** How often a path was read since the mark. */
+const readsOf = (tab, mark, path) => tab.since(mark).filter((line) => line === `GET ${path}`).length;
+/** Let time pass on the tab's clock a second at a time, each with what it set off: as a tab's clock goes. */
+async function passing(tab, seconds) {
+  for (let second = 0; second < seconds; second += 1) await tab.wait(1000);
+}
 
 // The phone app's side (bridge.js, apps/shared/bridge.json): an iPhone app with everything, signed in as the
 // release manager of the world, with the console's API at its own address.
@@ -761,7 +767,7 @@ test('a page is read again while boards are busy, and not while the tab is hidde
   assert.equal(tab.since(mark).includes('GET /api/devices'), true, 'and the schedule goes on');
 });
 
-test('the boards are read again the moment one would turn offline, not at the next 30 s', async (t) => {
+test('the boards are read again the moment one would turn offline, not at the next 30 s: the boards alone', async (t) => {
   // A board with the light heartbeat: it may stay silent for 13 s, and had been for 5 when the API answered.
   const beating = device('cranium-00000000000000dd', { window: 13, silent: 5 });
   const calm = { ...WORLD, devices: [beating], deployments: [WORLD.deployments[2]] };
@@ -770,17 +776,174 @@ test('the boards are read again the moment one would turn offline, not at the ne
   await tab.wait(8000);
   assert.deepEqual(tab.since(mark), [], 'not before its time is up');
   await tab.wait(1000);
-  assert.equal(tab.since(mark).includes('GET /api/devices'), true, 'a second after it would be');
+  assert.deepEqual(tab.since(mark), ['GET /api/devices'], 'a second after it would be, and the boards alone');
   // The page still says that it is read every 30 s: that is its pace, and this read is the board's.
   assert.equal(all(tab.main, 'span.freshness-live').length, 0);
+  // Each answer has one read of its own, 9 s after it came. All that the page shows is read every 30 s as it
+  // was, counted from its own last read and not from the reads of the boards in between.
+  await passing(tab, 20);
+  assert.deepEqual(tab.since(mark), ['GET /api/devices', 'GET /api/devices', 'GET /api/devices']);
+  await passing(tab, 1);
+  assert.deepEqual(
+    [readsOf(tab, mark, '/api/devices'), readsOf(tab, mark, '/api/deployments')],
+    [4, 1],
+    "the page's own read, 30 s after its last"
+  );
+  mark = tab.requests.length;
+  await passing(tab, 30);
+  assert.deepEqual([readsOf(tab, mark, '/api/devices'), readsOf(tab, mark, '/api/deployments')], [4, 1]);
 
-  // On the board's own page too.
+  // On the board's own page too: that board, and not what else its page shows.
   await tab.goto('#/devices/cranium-00000000000000dd');
   mark = tab.requests.length;
   await tab.wait(8000);
-  assert.equal(tab.since(mark).includes('GET /api/devices/cranium-00000000000000dd'), false);
-  await tab.wait(1500);
-  assert.equal(tab.since(mark).includes('GET /api/devices/cranium-00000000000000dd'), true);
+  assert.deepEqual(tab.since(mark), []);
+  await tab.wait(1000);
+  assert.deepEqual(tab.since(mark), ['GET /api/devices/cranium-00000000000000dd']);
+});
+
+test('the Customers page keeps its 30 s for five minutes, and reads the boards alone when the time of one is up', async (t) => {
+  // A board of today's firmware: 90 s, of which 20 were gone. The page reads its boards when it is opened,
+  // and its own refresh does not read them again.
+  const old = device('cranium-00000000000000dd', { window: 90, silent: 20 });
+  const tab = await openTab(t, {
+    world: { ...WORLD, devices: [old], deployments: [WORLD.deployments[2]] },
+    hash: '#/customers',
+    answer: (method, url) =>
+      url === '/api/customers' ? Response.json({ configured: true, customers: [], siteUrl: '' }) : null,
+  });
+  await until(() => !textOf(tab.main).includes('Loading the page'), 'the Customers page');
+  await settle();
+  const mark = tab.requests.length;
+  await passing(tab, 70);
+  assert.deepEqual([readsOf(tab, mark, '/api/customers'), readsOf(tab, mark, '/api/devices')], [2, 0]);
+  await passing(tab, 1);
+  assert.equal(readsOf(tab, mark, '/api/devices'), 1, "when the board's 70 s are up, and a second");
+  await passing(tab, 229);
+  assert.deepEqual(
+    [readsOf(tab, mark, '/api/customers'), readsOf(tab, mark, '/api/devices')],
+    [10, 4],
+    'ten reads of the page in five minutes, and one of the boards for each answer'
+  );
+});
+
+test('the Events page keeps its 15 s with a board on the light heartbeat, and reads the boards at their time', async (t) => {
+  const beating = device('cranium-00000000000000dd', { window: 13, silent: 2 });
+  const tab = await openTab(t, {
+    world: { ...WORLD, devices: [beating], deployments: [WORLD.deployments[2]] },
+    hash: '#/events',
+    answer(method, url) {
+      if (method !== 'GET') return null;
+      if (url.startsWith('/api/events/log?'))
+        return Response.json({ lines: [], cursor: null, from: ago(60), to: ago(0) });
+      if (url.startsWith('/api/events?')) return Response.json({ events: [], cursor: null });
+      if (url.startsWith('/api/audit?')) return Response.json({ entries: [], next: null });
+      return null;
+    },
+  });
+  await until(() => !textOf(tab.main).includes('Loading the page'), 'the Events page');
+  await settle();
+  const mark = tab.requests.length;
+  const events = () => tab.since(mark).filter((line) => line.startsWith('GET /api/events?')).length;
+  // The board's time is up 12 s after each answer: the boards are read then, and nothing else.
+  await passing(tab, 11);
+  assert.deepEqual(tab.since(mark), []);
+  await passing(tab, 1);
+  assert.deepEqual(tab.since(mark), ['GET /api/devices']);
+  // The events at the page's own pace, which the reads of the boards do not move.
+  await passing(tab, 13);
+  assert.deepEqual([events(), readsOf(tab, mark, '/api/devices')], [1, 2], 'in 25 s: the events once, at 15 s');
+  // A read of the events that falls on a board's time comes first, and the boards a second after it.
+  await passing(tab, 35);
+  assert.deepEqual([events(), readsOf(tab, mark, '/api/devices')], [4, 4], 'in a minute');
+  await passing(tab, 1);
+  assert.deepEqual([events(), readsOf(tab, mark, '/api/devices')], [4, 5]);
+});
+
+test('a list of boards that cannot be read is tried again at the pace after a failure, not every second', async (t) => {
+  let failing = false;
+  const beating = device('cranium-00000000000000dd', { window: 13, silent: 5 });
+  const tab = await openTab(t, {
+    world: { ...WORLD, devices: [beating], deployments: [WORLD.deployments[2]] },
+    hash: '#/devices',
+    answer: (method, url) => (failing && url === '/api/devices' ? refusal(503, 'unavailable', 'Try again.') : null),
+  });
+  // The API stops answering for the boards. The board's time comes up after 9 s: that read is made, three
+  // tries of it as of any read, and fails.
+  failing = true;
+  let mark = tab.requests.length;
+  await passing(tab, 13);
+  assert.deepEqual(tab.since(mark), ['GET /api/devices', 'GET /api/devices', 'GET /api/devices']);
+  // The page still holds the old answer, whose time ran out long ago. It is not asked for on that account
+  // again: the next read is the page's own, no sooner than 30 s after the one that failed.
+  await passing(tab, 26);
+  assert.equal(readsOf(tab, mark, '/api/devices'), 3, 'not once a second');
+  assert.equal(readsOf(tab, mark, '/api/deployments'), 0);
+  await passing(tab, 6);
+  assert.deepEqual([readsOf(tab, mark, '/api/devices'), readsOf(tab, mark, '/api/deployments')], [6, 1]);
+  mark = tab.requests.length;
+  await passing(tab, 300);
+  const tries = readsOf(tab, mark, '/api/devices');
+  assert.ok(tries >= 24 && tries <= 30, `${tries} requests in five minutes: a read every 30 s or so, three tries each`);
+  // Each of them with the page's own read, which reads the deployments beside the boards: none between.
+  assert.equal(Math.ceil(tries / 3), readsOf(tab, mark, '/api/deployments'));
+
+  // It answers again: with the page's next read the boards are back, and from that answer their time counts.
+  failing = false;
+  mark = tab.requests.length;
+  for (let second = 0; second < 35 && readsOf(tab, mark, '/api/deployments') === 0; second += 1) await passing(tab, 1);
+  assert.deepEqual([readsOf(tab, mark, '/api/devices'), readsOf(tab, mark, '/api/deployments')], [1, 1]);
+  mark = tab.requests.length;
+  await passing(tab, 8);
+  assert.deepEqual(tab.since(mark), []);
+  await passing(tab, 1);
+  assert.deepEqual(tab.since(mark), ['GET /api/devices']);
+});
+
+test("a page's own read of its boards that fails is not followed by one on the boards' account", async (t) => {
+  // A board of today's firmware: 90 s, of which 20 were gone, so its time is up 71 s after the page opened.
+  const old = device('cranium-00000000000000dd', { window: 90, silent: 20 });
+  let failing = false;
+  const tab = await openTab(t, {
+    world: { ...WORLD, devices: [old], deployments: [WORLD.deployments[2]] },
+    hash: '#/devices',
+    answer: (method, url) => (failing && url === '/api/devices' ? refusal(503, 'unavailable', 'Try again.') : null),
+  });
+  failing = true;
+  const mark = tab.requests.length;
+  // The page's own reads at 30 s and a little over 60 s fail, three tries each. The answer it still holds
+  // runs out at 71 s: no read is made for that, since the list could not be read a moment ago.
+  await passing(tab, 85);
+  assert.equal(readsOf(tab, mark, '/api/devices'), 6);
+  assert.equal(readsOf(tab, mark, '/api/deployments'), 2);
+});
+
+test('a page that is held is not asked for its boards on account of the answer it holds', async (t) => {
+  const beating = device('cranium-00000000000000dd', { window: 13, silent: 5 });
+  const tab = await openTab(t, {
+    world: { ...WORLD, devices: [beating], deployments: [WORLD.deployments[2]] },
+    hash: '#/customers',
+    answer: (method, url) =>
+      url === '/api/customers'
+        ? Response.json({ configured: true, customers: [], siteUrl: 'https://cranium.example/' })
+        : null,
+  });
+  await until(() => tab.document.getElementById('customer-email') !== null, 'the Customers page');
+  await settle();
+  // An address half typed holds the page (customers.js holdStill): nothing is read while it does.
+  await tab.type(tab.document.getElementById('customer-email'), 'ada@');
+  const mark = tab.requests.length;
+  await passing(tab, 12);
+  assert.deepEqual(tab.since(mark), [], "the board's time came up at 9 s, with the page held");
+  // Typed away again. That answer has had its turn: the page is not asked every second while it is held,
+  // nor the moment it is let go, and its own pace goes on.
+  await tab.type(tab.document.getElementById('customer-email'), '');
+  await passing(tab, 17);
+  assert.deepEqual(tab.since(mark), []);
+  await passing(tab, 1);
+  assert.equal(readsOf(tab, mark, '/api/customers'), 1, "the page's own read, at its 30 s");
+  await passing(tab, 30);
+  assert.deepEqual([readsOf(tab, mark, '/api/customers'), readsOf(tab, mark, '/api/devices')], [2, 0]);
 });
 
 test('a board that says no time of its own, as from an older API, leaves the 30 s as they were', async (t) => {
@@ -2757,18 +2920,27 @@ test('a live message about a board is followed by one more read, 3 s later', asy
   const tell = (what) => sockets[0].onmessage({ data: JSON.stringify({ type: 'changed', things: [], what, at: 'x' }) });
 
   // The message comes the moment AWS IoT says the board connected, a second or so before the report that
-  // makes it online: the page reads at once, and once more.
+  // makes it online: the page reads at once, all that it shows, and once more, the boards alone.
   let mark = tab.requests.length;
   tell(['board']);
   await tab.wait(300);
   await until(() => reads(mark) === 1, 'the boards read again');
+  await settle();
+  assert.equal(readsOf(tab, mark, '/api/deployments'), 1);
   await tab.wait(2500);
   assert.equal(reads(mark), 1, 'not before 3 s');
   await tab.wait(500);
   await until(() => reads(mark) === 2, 'the read after it');
   await settle();
-  await tab.wait(20000);
+  assert.equal(readsOf(tab, mark, '/api/deployments'), 1, 'the boards alone');
+  await passing(tab, 20);
   assert.equal(reads(mark), 2, 'and then the usual pace');
+  await passing(tab, 10);
+  assert.deepEqual(
+    [reads(mark), readsOf(tab, mark, '/api/deployments')],
+    [3, 2],
+    "the page's own read 30 s after the one the message set off, not after the one that followed it"
+  );
 
   // What is not about a board has no read after it.
   mark = tab.requests.length;
@@ -2778,6 +2950,60 @@ test('a live message about a board is followed by one more read, 3 s later', asy
   const once = reads(mark);
   await tab.wait(6000);
   assert.equal(reads(mark), once);
+
+  // A page with no list of boards of its own is read as it is, both times.
+  await tab.goto('#/firmware');
+  mark = tab.requests.length;
+  tell(['board']);
+  await tab.wait(300);
+  await until(() => readsOf(tab, mark, '/api/firmware') === 1, 'the releases read again');
+  await settle();
+  await tab.wait(2500);
+  assert.equal(readsOf(tab, mark, '/api/firmware'), 1);
+  await tab.wait(500);
+  await until(() => readsOf(tab, mark, '/api/firmware') === 2, 'the read after it');
+});
+
+test('a change told while the boards alone are being read is followed by a read of the page, at once', async (t) => {
+  const sockets = [];
+  class FakeSocket {
+    constructor(url, protocols) {
+      Object.assign(this, { url, protocols, sent: [] });
+      sockets.push(this);
+    }
+    send(text) {
+      this.sent.push(text);
+    }
+    close() {}
+  }
+  let slow = null;
+  let answerNow;
+  const beating = device('cranium-00000000000000dd', { window: 13, silent: 5 });
+  const tab = await openTab(t, {
+    world: { ...WORLD, devices: [beating], deployments: [WORLD.deployments[2]] },
+    hash: '#/devices',
+    liveUrl: 'wss://live.example/live',
+    WebSocket: FakeSocket,
+    answer: (method, url) => (url === '/api/devices' && slow ? slow : null),
+  });
+  await until(() => sockets.length === 1, 'the WebSocket');
+  sockets[0].onopen({});
+  await settle();
+  // The board's time comes up, and the read of the boards alone gets no answer yet.
+  slow = new Promise((resolve) => {
+    answerNow = () => resolve(Response.json(tab.replies.get('/api/devices')));
+  });
+  const mark = tab.requests.length;
+  await passing(tab, 9);
+  assert.deepEqual(tab.since(mark), ['GET /api/devices']);
+  // A release changes meanwhile. The page is not read into a read that is under way, and not forgotten.
+  sockets[0].onmessage({ data: JSON.stringify({ type: 'changed', things: [], what: ['releases'], at: 'x' }) });
+  await tab.wait(300);
+  assert.deepEqual(tab.since(mark), ['GET /api/devices']);
+  slow = null;
+  answerNow();
+  await until(() => readsOf(tab, mark, '/api/deployments') === 1, 'the page read once the boards had answered');
+  assert.equal(readsOf(tab, mark, '/api/devices'), 2);
 });
 
 test('without the live API in its settings, the console opens no WebSocket', async (t) => {
