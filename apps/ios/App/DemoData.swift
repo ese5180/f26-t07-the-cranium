@@ -1,4 +1,4 @@
-620591 #if DEBUG
+#if DEBUG
 import CraniumKit
 import Foundation
 #if canImport(UIKit)
