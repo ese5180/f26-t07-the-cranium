@@ -260,6 +260,15 @@ export function readAppConfig(value) {
   if (typeof region !== 'string' || !REGION.test(region)) return null;
   if (typeof userPoolId !== 'string' || POOL.exec(userPoolId)?.[1] !== region) return null;
   if (typeof mobileClientId !== 'string' || !CLIENT.test(mobileClientId)) return null;
+  let piUploadOrigin = null;
+  if (value.piUploadOrigin !== undefined && value.piUploadOrigin !== null) {
+    const bucketOrigin =
+      /^https:\/\/([a-z0-9](?:[a-z0-9.-]{1,61}[a-z0-9])?)\.s3\.([a-z]{2}(?:-[a-z]+)+-[0-9]{1,2})\.amazonaws\.com$/.exec(
+        value.piUploadOrigin
+      );
+    if (!bucketOrigin || bucketOrigin[2] !== region) return null;
+    piUploadOrigin = value.piUploadOrigin;
+  }
   let customer = null;
   const { customerApiUrl, customerRegion, customerUserPoolId, customerClientId } = value;
   if (
@@ -282,6 +291,7 @@ export function readAppConfig(value) {
     region,
     userPoolId,
     mobileClientId,
+    piUploadOrigin,
     customer,
     example: value.example === true,
     // The live API's WebSocket (docs/live.md), from a shell that gives it; without it the pages poll.

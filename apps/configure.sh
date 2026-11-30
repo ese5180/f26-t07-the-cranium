@@ -20,7 +20,7 @@ CONFIG="$REPO_DIR/apps/config/cranium.json"
 [ -f "$OUTPUTS" ] || { echo "error: $OUTPUTS not found: run cloud/deploy.sh, or copy it from whoever deployed" >&2; exit 1; }
 
 python3 -I - "$OUTPUTS" "$CONFIG" <<'PY'
-import json, os, sys
+import json, os, re, sys
 outputs = json.load(open(sys.argv[1]))
 missing = [k for k in ("ConsoleUrl", "LoginDomain", "MobileClientId", "Region", "UserPoolId") if not outputs.get(k)]
 if missing:
@@ -31,6 +31,13 @@ if not outputs["UserPoolId"].startswith(outputs["Region"] + "_"):
     sys.exit("error: the user pool " + outputs["UserPoolId"] + " is not in " + outputs["Region"])
 console = outputs["ConsoleUrl"].rstrip("/")
 config = {"consoleUrl": console}
+# Pi image packages are PUT directly to the firmware bucket. Carry its exact host into the apps so
+# their page policy can allow that upload without opening access to other S3 buckets.
+bucket = outputs.get("FirmwareBucketName")
+if bucket and re.fullmatch(r"[a-z0-9](?:[a-z0-9.-]{1,61}[a-z0-9])?", bucket):
+    config["piUploadOrigin"] = "https://" + bucket + ".s3." + outputs["Region"] + ".amazonaws.com"
+else:
+    print("note: the stack has no usable FirmwareBucketName output: Pi image uploads stay on the website.", file=sys.stderr)
 # The customer pool is in the stack's Region too. Its API is the console's API under /api/c/, on the
 # customer site's name once that is set, else on the console's.
 customer = [k for k in ("CustomerUserPoolId", "CustomerMobileClientId") if outputs.get(k)]

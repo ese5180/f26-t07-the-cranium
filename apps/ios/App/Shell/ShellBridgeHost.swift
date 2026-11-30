@@ -97,6 +97,7 @@ final class ShellBridgeHost {
                 "customerClientId": .string(customer?.clientId),
                 // The live API's WebSocket (docs/live.md); null for a build whose configuration has none.
                 "liveUrl": .string(config.liveURL?.absoluteString),
+                "piUploadOrigin": .string(config.piUploadOrigin?.absoluteString),
                 "example": .bool(loaded.source == .example),
             ]
         }

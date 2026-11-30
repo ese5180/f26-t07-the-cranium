@@ -86,7 +86,9 @@ export function contentSecurityPolicy(templates, policy, config) {
     .replaceAll('{console}', console)
     .replaceAll('{customer}', customer && customer !== console ? customer : '')
     .replaceAll('{idp}', idpOrigins(config).join(' '))
-    .replaceAll('{live}', live ?? '');
+    .replaceAll('{live}', live ?? '')
+    // The desktop app does not expose Pi package upload; it must still consume the shared template.
+    .replaceAll('{upload}', '');
   // A value left out leaves two spaces, and a directive must not end in one.
   return text
     .split(';')

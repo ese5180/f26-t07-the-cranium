@@ -5404,8 +5404,8 @@ const PI_UPLOAD_STEPS = Object.freeze({
 function piUploadPanel(ctx) {
   const { state, actions } = ctx;
   if (!state.me.canWrite) return null;
-  // The apps' pages may talk to the console only: the package goes to S3 from the website.
-  if (state.app) {
+  // Older app builds have no configured firmware bucket origin in their page policy.
+  if (state.app && !state.app.piUpload) {
     return h(
       'p',
       { class: 'row-note pi-upload is-app', key: 'pi-upload' },
