@@ -1011,7 +1011,7 @@ static bool prepare_advertised_name(void)
 			return false;
 		}
 		len = snprintk(name, sizeof(name), "%s-%04X", CONFIG_BT_DEVICE_NAME, tag);
-		if (len < 0 || len >= sizeof(name)) {
+		if (len < 0 || len >= (int)sizeof(name)) {
 			name[0] = '\0';
 			return false;
 		}
@@ -1036,7 +1036,7 @@ static void report_pairing_window(void)
 
 	len = snprintk(json, sizeof(json),
 		       "{\"btpair\":{\"name\":\"%s\",\"passkey\":null,\"window\":true}}", name);
-	if (len >= 0 && len < sizeof(json) && cloud_shadow_report(json) == 0) {
+	if (len >= 0 && len < (int)sizeof(json) && cloud_shadow_report(json) == 0) {
 		pairing_reported = true;
 	}
 }
