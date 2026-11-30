@@ -1034,10 +1034,7 @@ static void report_pairing_window(void)
 		return;
 	}
 	if (pairing_reported && name[0] == '\0') {
-		unreport_pairing();
-		if (pairing_reported) {
-			return;
-		}
+		return;
 	}
 	if (!prepare_advertised_name()) {
 		return;
