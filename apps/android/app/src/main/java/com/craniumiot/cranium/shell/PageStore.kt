@@ -6,7 +6,7 @@ import java.security.MessageDigest
 
 /**
  * What the pages keep on the phone through the bridge (apps/shared/bridge.json, storage.*), such as the
- * customer site's journal of sessions and its choices (Explore demo or My journal, the date range).
+ * customer site's journal of sessions and its choices (the date range).
  *
  * The same in both apps: the iPhone's web view keeps nothing on disk, so the pages keep what they mean to
  * keep through the app, and they do so here too, where the WebView's own storage would last. One file per

@@ -375,7 +375,7 @@ public enum CustomerWords {
             ("Who can see my boards?", "You, and the people at Cranium who look after the boards. No other customer can."),
         ]),
         ("Your mixes", [
-            ("Where are my sessions and tracks?", "Your board sends its sessions once its firmware supports it (firmware 1.18.0, not yet released). Until then the site shows the demo, made-up sessions marked as such, or the journal you import, kept on this device only."),
+            ("Where are my sessions and tracks?", "Your board sends its sessions from firmware 1.20.1. Until it has sent any, Mixes is empty unless you import your own journal, which is kept on this device only. Nothing is made up."),
         ]),
     ]
     public static let stillStuck = "Still stuck?"

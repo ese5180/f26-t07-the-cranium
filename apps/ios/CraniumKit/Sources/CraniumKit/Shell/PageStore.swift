@@ -2,7 +2,7 @@ import CryptoKit
 import Foundation
 
 /// What the pages keep on the phone through the bridge (apps/shared/bridge.json, storage.*), such as the
-/// customer site's journal of sessions and its choices (Explore demo or My journal, the date range).
+/// customer site's journal of sessions and its choices (the date range).
 ///
 /// The shell's web view keeps nothing on disk between runs (`WKWebsiteDataStore.nonPersistent()`), so a page's
 /// own localStorage is gone at the next start of the app. What a page means to keep comes here instead: one

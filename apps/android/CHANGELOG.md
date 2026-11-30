@@ -4,6 +4,12 @@ One entry per version, newest first. The version is `craniumVersionName` in `app
 `craniumVersionCode` counts the versions); each is tagged `android-v<version>` on its commit. The two phone apps keep the
 same numbers for the same features. The first paragraph of an entry is what the console's Apps page shows.
 
+## 0.9.19
+
+Nothing made up is left in customer mode: Mixes shows only the sessions your board sent or the ones you imported into your own journal, and says it is empty with neither. Explore demo, the Demo tags and Download a sample are gone, as on the website, and the Help answer about sessions and tracks says that a board sends its sessions from firmware 1.20.1 and that nothing is made up. (versionCode 56)
+
+The classic screens' Help answer is the customer site's new one (`CustomerText.HELP_SECTIONS`, held to it by `CustomerWordsTest`).
+
 ## 0.9.18
 
 Customers tap Pair on Devices and scan the QR code on the printed board label; the app matches the selected board over Bluetooth and checks its passkey-protected identity against the signed-in account. (versionCode 55)

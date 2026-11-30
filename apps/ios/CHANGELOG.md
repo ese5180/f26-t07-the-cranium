@@ -4,6 +4,12 @@ One entry per version, newest first. The version is `MARKETING_VERSION` in `apps
 `CURRENT_PROJECT_VERSION` counts the versions); each is tagged `ios-v<version>` on its commit. The two phone apps keep the
 same numbers for the same features. The first paragraph of an entry is what the console's Apps page shows.
 
+## 0.9.20
+
+Nothing made up is left in customer mode: Mixes shows only the sessions your board sent or the ones you imported into your own journal, and says it is empty with neither. Explore demo, the Demo tags and Download a sample are gone, as on the website, and the Help answer about sessions and tracks says that a board sends its sessions from firmware 1.20.1 and that nothing is made up. (build 59)
+
+The classic screens' Help answer is the customer site's new one (`CustomerWords.help`, held to it by `CustomerWordsTests`). The made-up boards of a Debug build started with `-CraniumDemo` (`App/DemoData.swift`, for screenshots in the Simulator) stay: a Release build has none of them.
+
 ## 0.9.19
 
 Sign out is available directly from More, without first opening Account. (build 58)
