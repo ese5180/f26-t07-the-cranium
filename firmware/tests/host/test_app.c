@@ -3259,8 +3259,8 @@ static void board_on_the_cloud(void)
  * Ten minutes on the cloud, second by second. The full reports go every interval, as with no light
  * heartbeat at all, and each says the pace. A light heartbeat goes at every pace after the last
  * report, and never in a report's own second: so at 1 s there is one at every tick but a report's,
- * and at or above the full report's interval there is none at all, while the report says the pace
- * all the same.
+ * and at or above the full report's interval, with every tick on time, there is none at all, while
+ * the report says the pace all the same.
  */
 static void test_the_light_heartbeat_keeps_the_pace_of_its_build(void)
 {
@@ -3290,6 +3290,42 @@ static void test_the_light_heartbeat_keeps_the_pace_of_its_build(void)
 	      MIN(BEAT, CONFIG_APP_SHADOW_INTERVAL_SECONDS) * MSEC_PER_SEC);
 	CHECK(board.acked_reports == 0 && board.reboots == 0);
 }
+
+#if BEAT >= CONFIG_APP_SHADOW_INTERVAL_SECONDS
+/*
+ * At or above the full report's interval no light heartbeat is due before the report starts the
+ * count again. Unless the report is late: it goes by a count of ticks, and a main loop that was held
+ * up has lost some, where the heartbeat goes by the uptime. Then the heartbeat is what keeps the
+ * pace, and the report follows when its ticks are counted.
+ */
+static void test_a_pace_not_below_the_report_s_sends_when_the_report_is_late(void)
+{
+	const int held_up = BEAT - CONFIG_APP_SHADOW_INTERVAL_SECONDS + 5;
+	int64_t connected_at;
+
+	board_on_the_cloud();
+	connected_at = uptime_ms / MSEC_PER_SEC;
+	ticks(1);
+	uptime_ms += held_up * MSEC_PER_SEC;
+
+	/* A second before the pace, by the uptime: nothing, and the report has six ticks to go. */
+	ticks(CONFIG_APP_SHADOW_INTERVAL_SECONDS - 7);
+	CHECK(uptime_ms / MSEC_PER_SEC == connected_at + BEAT - 1);
+	CHECK(board.beats == 0 && board.shadow_reports == 1);
+
+	/* At the pace: the uptime, alone. */
+	ticks(1);
+	CHECK(board.beats == 1 && board.shadow_reports == 1);
+	CHECK(beat_says(connected_at + BEAT));
+
+	/* The report goes when its ticks are counted, as late as the main loop was held up. */
+	ticks(4);
+	CHECK(board.beats == 1 && board.shadow_reports == 1);
+	ticks(1);
+	CHECK(board.beats == 1 && board.shadow_reports == 2);
+	CHECK(report_says_the_pace_and(connected_at + CONFIG_APP_SHADOW_INTERVAL_SECONDS + held_up));
+}
+#endif
 
 #if BEAT == 5
 /* From here the tests are written for the pace a board has, 5 s: their seconds are counted out. */
@@ -4150,6 +4186,9 @@ int main(void)
 	test_a_change_is_reported_at_once_and_not_too_often();
 #if CONFIG_APP_BEAT_INTERVAL_SECONDS > 0
 	test_the_light_heartbeat_keeps_the_pace_of_its_build();
+#if CONFIG_APP_BEAT_INTERVAL_SECONDS >= CONFIG_APP_SHADOW_INTERVAL_SECONDS
+	test_a_pace_not_below_the_report_s_sends_when_the_report_is_late();
+#endif
 #if CONFIG_APP_BEAT_INTERVAL_SECONDS == 5
 	test_the_light_heartbeat_goes_between_the_full_reports();
 	test_a_full_report_starts_the_light_heartbeat_s_count_again();
