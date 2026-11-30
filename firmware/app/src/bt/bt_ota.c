@@ -1332,7 +1332,12 @@ static void open_window(bool proof_only)
 		atomic_set(&gate, GATE_OPEN);
 	} else {
 		ota_bt_enter();
+#if defined(CONFIG_APP_PI_DELTA)
+		/* Leave RAM for Pi updates: this window authenticates the nearby board but accepts no image. */
+		atomic_set(&gate, GATE_OPEN);
+#else
 		atomic_set(&gate, GATE_OPEN | GATE_UPLOADS);
+#endif
 	}
 	report_pairing_window();
 
