@@ -47,6 +47,8 @@ export function customerBoard(device, ownership, health = null) {
     status: boardStatus(device),
     online: device.online === true,
     lastSeen: device.lastSeen,
+    // How many seconds it may stay silent before it counts as offline, for the page to read again then.
+    window: device.window ?? null,
     firmware: device.fw === null ? null : { version: device.fw.version, confirmed: device.fw.confirmed },
     update:
       device.ota === null ? null : { state: device.ota.state, progress: device.ota.progress, last: device.ota.last },

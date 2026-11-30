@@ -19,6 +19,16 @@
  * counts as offline from 90 s until its next report. That time is set by AWS
  * (metadata.reported.uptime.timestamp, in epoch seconds), not by the board.
  *
+ * From firmware 1.20.4 a board also sends a light heartbeat between its reports: an update that holds its
+ * uptime and nothing else, every few seconds, and its report says the pace ("beat": 5, in seconds). Such a
+ * board is online if AWS IoT received its uptime less than two paces and 3 s ago (13 s for 5), so the console
+ * knows within about a quarter of a minute that it is gone. The pace counts only if it came with the board's
+ * last report: AWS IoT stamps each member with the time of the update that carried it, and a pace older than
+ * the version beside it is from firmware the board no longer runs (the golden image, an older image after a
+ * way back), which sends no light heartbeat and keeps 90 s. A board that is downloading or checking an
+ * update, or whose Pi's card or update file is being written, keeps 90 s too: a heartbeat can be late then,
+ * and late is not gone.
+ *
  * A board that last said `rebooting` gets 240 s. That is the one state in which it goes quiet on
  * purpose, and a real restart takes longer than 90 s: from the report, 20 s of settling and a reply
  * make about 21 s to the reset, the swap takes 81 s, and the first report of the image comes about
@@ -34,6 +44,10 @@ import { BLUETOOTH_NAME, parseJobId, strictVersion } from './validate.mjs';
 
 export const ONLINE_WINDOW_MS = 90_000;
 export const RESTART_WINDOW_MS = 240_000;
+// The light heartbeat (firmware 1.20.4): the paces a board may promise, in seconds, and what is allowed on
+// top of two of them for the way to AWS IoT.
+export const BEAT_SECONDS = Object.freeze({ min: 1, max: 60 });
+export const BEAT_SLACK_MS = 3_000;
 
 // `bluetooth`: a person opened the board's Bluetooth window, for an update from a phone. Cloud
 // updates wait until it closes.
@@ -208,6 +222,19 @@ function readBt(reported) {
 }
 
 /**
+ * The pace of a board's light heartbeat in seconds, or null: when its report promises none, when the pace is
+ * not what the contract allows, and when it did not come with the board's last report. Only a report carries
+ * the version and the pace, and both then have that report's stamp.
+ */
+function readBeat(reported, metadata) {
+  const beat = integerIn(own(reported, 'beat'), BEAT_SECONDS.min, BEAT_SECONDS.max);
+  if (beat === null) return null;
+  const said = own(own(metadata, 'beat'), 'timestamp');
+  const report = own(own(own(metadata, 'fw'), 'version'), 'timestamp');
+  return Number.isInteger(said) && said === report ? beat : null;
+}
+
+/**
  * What a board says about itself under state.reported, each part checked on its own: its
  * name, the version it runs, its update, its signal and uptime, and the reports beside the
  * heartbeat. `pairing` (btpair) is never read here. `metadata` is metadata.reported, if there is one.
@@ -219,6 +246,7 @@ export function readReported(reported, metadata) {
     ota: null,
     rssi: null,
     uptime: null,
+    beat: null,
     stuck: null,
     diag: null,
     diary: null,
@@ -247,6 +275,7 @@ export function readReported(reported, metadata) {
 
   result.rssi = integerIn(own(own(reported, 'wifi'), 'rssi'), -127, 0);
   result.uptime = integerIn(own(reported, 'uptime'), 0, 2 ** 32);
+  result.beat = readBeat(reported, metadata);
   result.stuck = readStuck(reported);
   result.name = readName(reported);
   result.diag = readDiag(reported, metadata);
@@ -272,15 +301,35 @@ export function unknownDevice(thing) {
     name: null,
     online: false,
     lastSeen: null,
+    // How many seconds it may stay silent before it counts as offline (onlineWindowMs), once it has reported.
+    window: null,
     fw: null,
     ota: null,
     rssi: null,
     uptime: null,
+    beat: null,
     stuck: null,
     diag: null,
     diary: null,
     bt: null,
   };
+}
+
+/**
+ * How long a board may stay silent before it counts as offline, in ms: 240 s after it said it restarts; two
+ * paces and 3 s if it sends the light heartbeat and nothing it is doing can hold one up; 90 s otherwise.
+ */
+export function onlineWindowMs(device) {
+  const state = device.ota?.state ?? null;
+  if (state === 'rebooting') return RESTART_WINDOW_MS;
+  const pi = device.pi ?? null;
+  const busy =
+    state === 'downloading' ||
+    state === 'verifying' ||
+    (pi !== null &&
+      (pi.card === 'updating' || (pi.step !== 'idle' && pi.step !== 'done') || pi.os?.file === 'downloading'));
+  if (device.beat === null || device.beat === undefined || busy) return ONLINE_WINDOW_MS;
+  return Math.min(ONLINE_WINDOW_MS, device.beat * 2000 + BEAT_SLACK_MS);
 }
 
 /**
@@ -301,7 +350,10 @@ export function deviceFromShadow(thing, shadow, nowMs) {
   if (Number.isInteger(seenSec) && seenSec > 0 && seenSec <= MAX_EPOCH_SEC) {
     const seenMs = seenSec * 1000;
     device.lastSeen = new Date(seenMs).toISOString();
-    device.online = nowMs - seenMs < (device.ota?.state === 'rebooting' ? RESTART_WINDOW_MS : ONLINE_WINDOW_MS);
+    // In seconds, for a page to read the list again the moment this board would turn offline.
+    const windowMs = onlineWindowMs(device);
+    device.window = windowMs / 1000;
+    device.online = nowMs - seenMs < windowMs;
   }
   return device;
 }

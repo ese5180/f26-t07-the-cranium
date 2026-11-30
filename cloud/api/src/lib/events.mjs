@@ -43,6 +43,8 @@
  * No AWS here, and no clock: the caller passes the time and the random digits.
  */
 
+import { isDeepStrictEqual } from 'node:util';
+
 import { BOARD_NAME, readReported } from './shadow.mjs';
 import { isThing, parseJobId, strictVersion } from './validate.mjs';
 
@@ -525,7 +527,23 @@ function draw(randomHex) {
 }
 
 /**
- * What one shadow document from the rule becomes: { thing, items } or { ignored: why }.
+ * Whether a document is a board's light heartbeat (firmware 1.20.4): an update that carried its uptime and
+ * nothing else. AWS IoT stamps each member with the time of the update that carried it, so this is the
+ * document whose stamps are those of the one before it, but for the uptime's.
+ */
+export function isBeat(document) {
+  const stamps = (side) => own(own(own(document, side), 'metadata'), 'reported');
+  const before = stamps('previous');
+  const now = stamps('current');
+  if (before === undefined || now === undefined) return false;
+  const { uptime: was, ...rest } = before;
+  const { uptime: is, ...others } = now;
+  return own(is, 'timestamp') !== own(was, 'timestamp') && isDeepStrictEqual(rest, others);
+}
+
+/**
+ * What one shadow document from the rule becomes: { thing, items } or { ignored: why }; a light heartbeat
+ * is { thing, items: [], beat: true }: it changes nothing a board's log keeps, and is no sample.
  *
  * @param {object} document   { previous, current, timestamp, thing } as the rule selects it
  * @param {object} options
@@ -537,6 +555,7 @@ export function recordsFromDocument(document, { nowMs, randomHex }) {
   if (!isThing(thing)) return { ignored: 'not_a_board' };
   const current = own(own(own(document, 'current'), 'state'), 'reported');
   if (current === undefined) return { ignored: 'no_report' };
+  if (isBeat(document)) return { thing, items: [], beat: true };
   const previous = own(own(own(document, 'previous'), 'state'), 'reported');
   const stamp = own(document, 'timestamp');
   const version = own(own(document, 'current'), 'version');

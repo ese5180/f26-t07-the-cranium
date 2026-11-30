@@ -14,6 +14,7 @@ import {
   encodeEventCursor,
   eventFromItem,
   eventKey,
+  isBeat,
   recordsFromDocument,
   recordsFromPresence,
   recordsOf,
@@ -685,6 +686,107 @@ test('samples are thinned to buckets: the mean signal, the last uptime, the lowe
   // A bucket where only some samples have a heap reading takes the lowest of those.
   const mixed = many.map((sample, index) => (index % 3 ? { ...sample, heapFree: null, heapLeast: null } : sample));
   assert.equal(thinSamples(mixed, { fromMs, toMs: NOW, max: 10 }).samples[0].heapFree, 19991);
+});
+
+// The light heartbeat (firmware 1.20.4).
+
+/** The stamps AWS IoT keeps beside a shadow: the uptime's, those of what only a report carries, and more. */
+const stampsOf = (uptime, report, more = {}) => ({
+  reported: {
+    fw: { version: { timestamp: report }, confirmed: { timestamp: report } },
+    wifi: { rssi: { timestamp: report } },
+    uptime: { timestamp: uptime },
+    ...more,
+  },
+});
+const stampedDocument = (before, after, beforeStamps, afterStamps) => ({
+  previous: { state: { reported: before }, metadata: beforeStamps, version: 7 },
+  current: { state: { reported: after }, metadata: afterStamps, version: 8 },
+  timestamp: STAMP,
+  thing: THING,
+});
+
+test('a light heartbeat is not a report: nothing of it is kept, and it is no sample', () => {
+  const beat = stampedDocument(
+    heartbeat(),
+    heartbeat({ uptime: 605 }),
+    stampsOf(STAMP - 5, STAMP - 5),
+    stampsOf(STAMP, STAMP - 5)
+  );
+  assert.equal(isBeat(beat), true);
+  assert.deepEqual(recordsFromDocument(beat, options), { thing: THING, items: [], beat: true });
+
+  // A report moves every stamp, and is a sample as before, even when nothing it says has changed.
+  const report = stampedDocument(
+    heartbeat({ uptime: 625 }),
+    heartbeat({ uptime: 630 }),
+    stampsOf(STAMP - 5, STAMP - 30),
+    stampsOf(STAMP, STAMP)
+  );
+  assert.equal(isBeat(report), false);
+  assert.deepEqual(
+    recordsFromDocument(report, options).items.map((item) => item.sk.slice(0, 2)),
+    ['S#']
+  );
+
+  // The diagnostics report after a heartbeat carries no uptime: the uptime's stamp is the newer one there
+  // too, and it is still a report of its own.
+  const diagnostics = stampedDocument(
+    heartbeat(),
+    heartbeat({ diag: diag() }),
+    stampsOf(STAMP - 2, STAMP - 20),
+    stampsOf(STAMP - 2, STAMP - 20, { diag: { channel: { timestamp: STAMP } } })
+  );
+  assert.equal(isBeat(diagnostics), false);
+  assert.equal(recordsFromDocument(diagnostics, options).beat, undefined);
+
+  // A restart is told by the report that follows it, never by a heartbeat: but even an uptime that went
+  // down is nothing to skip if anything else came with it.
+  const restarted = stampedDocument(
+    heartbeat({ uptime: 9000 }),
+    heartbeat({ uptime: 4 }),
+    stampsOf(STAMP - 40, STAMP - 60),
+    stampsOf(STAMP, STAMP)
+  );
+  assert.equal(isBeat(restarted), false);
+  assert.equal(recordsFromDocument(restarted, options).items[0].kind, 'restart');
+
+  // Without the stamps of both sides nothing is taken for one: the first document of a board, and a message
+  // that is not AWS IoT's.
+  assert.equal(isBeat(documentOf(heartbeat(), heartbeat({ uptime: 605 }))), false);
+  assert.equal(
+    isBeat({ thing: THING, current: { state: { reported: heartbeat() }, metadata: stampsOf(STAMP, 1) } }),
+    false
+  );
+  assert.equal(
+    isBeat(stampedDocument(heartbeat(), heartbeat(), stampsOf(STAMP, STAMP), stampsOf(STAMP, STAMP))),
+    false
+  );
+  for (const junk of [null, undefined, 'beat', 7, [], {}]) assert.equal(isBeat(junk), false);
+});
+
+test('the recorder keeps nothing of a light heartbeat, says nothing of it and tells no one', async () => {
+  const fake = createFakeAws({ now: () => NOW });
+  const logs = [];
+  const told = [];
+  const recorder = createRecorder({
+    store: fake.eventStore(),
+    now: () => NOW,
+    randomHex,
+    log: (line) => logs.push(line),
+    alerts: { afterRecord: async (...args) => told.push(args), check: async () => 0 },
+  });
+  const beat = stampedDocument(
+    heartbeat(),
+    heartbeat({ uptime: 605 }),
+    stampsOf(STAMP - 5, STAMP - 5),
+    stampsOf(STAMP, STAMP - 5)
+  );
+  assert.deepEqual(await recorder(beat), { recorded: 0 });
+  assert.deepEqual(fake.eventItems(THING), []);
+  assert.deepEqual(fake.methodsCalled(), []);
+  assert.deepEqual(logs, []);
+  assert.deepEqual(told, []);
 });
 
 // The recorder.

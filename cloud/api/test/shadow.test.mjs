@@ -5,7 +5,14 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
-import { ONLINE_WINDOW_MS, RESTART_WINDOW_MS, deviceFromShadow, unknownDevice } from '../src/lib/shadow.mjs';
+import {
+  BEAT_SLACK_MS,
+  ONLINE_WINDOW_MS,
+  RESTART_WINDOW_MS,
+  deviceFromShadow,
+  onlineWindowMs,
+  unknownDevice,
+} from '../src/lib/shadow.mjs';
 
 const THING = 'cranium-fe5b26c0c5b1dcd7';
 const JOB = 'cranium-1-1-0-b7-20261010T221500Z-9f3a';
@@ -41,10 +48,12 @@ test('a well-formed shadow becomes a Device', () => {
     name: null,
     online: true,
     lastSeen: new Date(SEEN * 1000).toISOString(),
+    window: 90,
     fw: { version: '1.0.0+3', confirmed: true },
     ota: { state: 'idle', job: null, progress: 0, last: 'none', error: '' },
     rssi: -52,
     uptime: 1234,
+    beat: null,
     stuck: null,
     diag: null,
     diary: null,
@@ -66,10 +75,12 @@ test('a thing without a shadow has never reported', () => {
     name: null,
     online: false,
     lastSeen: null,
+    window: null,
     fw: null,
     ota: null,
     rssi: null,
     uptime: null,
+    beat: null,
     stuck: null,
     diag: null,
     diary: null,
@@ -166,6 +177,101 @@ test('online means AWS received the uptime less than 90 seconds ago', () => {
   );
   assert.equal(forged.online, false);
   assert.equal(forged.lastSeen, null);
+});
+
+/**
+ * A shadow as a board with the light heartbeat leaves it (firmware 1.20.4): its uptime stamped `seen`, its
+ * version stamped with its last report, and its pace stamped `said`, which is that report's unless a test
+ * says otherwise.
+ */
+function beating(reported, { seen, report = seen - 20, said = report, unstamped = false }) {
+  const stamps = { uptime: { timestamp: seen }, fw: { version: { timestamp: report } } };
+  if (!unstamped) stamps.beat = { timestamp: said };
+  return { state: { reported }, metadata: { reported: stamps }, version: 3, timestamp: seen };
+}
+
+test('a board with the light heartbeat is offline two paces and 3 s after its last one', () => {
+  const sec = Math.floor(NOW / 1000);
+  const at = (secondsAgo, changes = {}, stamps = {}) =>
+    deviceFromShadow(THING, beating({ ...healthy(), beat: 5, ...changes }, { seen: sec - secondsAgo, ...stamps }), NOW);
+  assert.equal(BEAT_SLACK_MS, 3000);
+  assert.equal(at(0).beat, 5);
+  assert.equal(at(0).window, 13);
+  // One heartbeat lost on the way is not offline; the second one missing is.
+  for (const seconds of [0, 5, 10, 12]) assert.equal(at(seconds).online, true, `${seconds} s`);
+  for (const seconds of [13, 14, 30, 89, 90, 86400]) assert.equal(at(seconds).online, false, `${seconds} s`);
+  assert.equal(at(13).lastSeen, new Date(NOW - 13_000).toISOString());
+
+  // Other paces, and never more than a board without one has.
+  assert.equal(at(0, { beat: 1 }).window, 5);
+  assert.equal(at(0, { beat: 10 }).window, 23);
+  assert.equal(at(22, { beat: 10 }).online, true);
+  assert.equal(at(23, { beat: 10 }).online, false);
+  assert.equal(at(0, { beat: 60 }).window, 90);
+
+  // A pace that is not in the contract is none: 90 s, as before.
+  for (const beat of [0, -5, 61, 5.5, '5', null, true, {}, [5], NaN]) {
+    assert.equal(at(0, { beat }).beat, null, String(beat));
+    assert.equal(at(0, { beat }).window, 90, String(beat));
+    assert.equal(at(89, { beat }).online, true, String(beat));
+  }
+});
+
+test('a pace that did not come with the last report shortens nothing', () => {
+  const sec = Math.floor(NOW / 1000);
+  const at = (secondsAgo, stamps) =>
+    deviceFromShadow(THING, beating({ ...healthy(), beat: 5 }, { seen: sec - secondsAgo, ...stamps }), NOW);
+  // An older image after a way back, or the golden image: its reports carry the version and no pace, so the
+  // pace in the shadow is what the firmware before it left there.
+  for (const stamp of [
+    { said: sec - 86400 },
+    { said: sec - 41 },
+    { said: sec + 5 },
+    { said: null },
+    { said: 'now' },
+    { said: 12.5 },
+    { unstamped: true },
+  ]) {
+    const device = at(40, { report: sec - 40, ...stamp });
+    assert.equal(device.beat, null, JSON.stringify(stamp));
+    assert.equal(device.window, 90, JSON.stringify(stamp));
+    assert.equal(device.online, true, JSON.stringify(stamp));
+    assert.equal(at(90, { report: sec - 90, ...stamp }).online, false, JSON.stringify(stamp));
+  }
+  // The same board once its new firmware has reported: the pace has that report's stamp again.
+  assert.equal(at(3, { report: sec - 3, said: sec - 3 }).window, 13);
+  // A shadow with no stamps at all (never the case with AWS) promises nothing.
+  assert.equal(deviceFromShadow(THING, { state: { reported: { ...healthy(), beat: 5 } } }, NOW).beat, null);
+});
+
+test('a board that is busy keeps 90 s, and one that restarts its 240 s, whatever its pace', () => {
+  const sec = Math.floor(NOW / 1000);
+  const windowOf = (changes) =>
+    deviceFromShadow(THING, beating({ ...healthy(), beat: 5, ...changes }, { seen: sec - 1 }), NOW).window;
+  const update = (state) => ({ ota: { ...healthy().ota, state } });
+  // An update on its way or being checked can hold a heartbeat up: late is not gone.
+  for (const state of ['downloading', 'verifying']) assert.equal(windowOf(update(state)), 90, state);
+  for (const state of ['idle', 'awaiting_user', 'testing', 'bluetooth'])
+    assert.equal(windowOf(update(state)), 13, state);
+  assert.equal(windowOf(update('rebooting')), 240);
+  // So can the Pi's card being written, and its update file on the way.
+  assert.equal(windowOf({ pi: { card: 'updating', step: 'blocks' } }), 90);
+  assert.equal(windowOf({ pi: { card: 'ready', step: 'compare' } }), 90);
+  assert.equal(windowOf({ pi: { card: 'ready', step: 'idle', os: { file: 'downloading' } } }), 90);
+  for (const pi of [
+    { card: 'ready', step: 'idle' },
+    { card: 'ready', step: 'done' },
+    { card: 'empty' },
+    { card: 'ready', step: 'idle', os: { file: 'ready' } },
+    { card: 'ready', step: 'idle', os: { file: 'held' } },
+  ]) {
+    assert.equal(windowOf({ pi }), 13, JSON.stringify(pi));
+  }
+  // The rule on its own, for a Device from anywhere.
+  assert.equal(onlineWindowMs({ beat: null, ota: null }), 90_000);
+  assert.equal(onlineWindowMs({ ota: { state: 'idle' } }), 90_000);
+  assert.equal(onlineWindowMs({ beat: 5, ota: null }), 13_000);
+  assert.equal(onlineWindowMs({ beat: 5, ota: { state: 'rebooting' } }), 240_000);
 });
 
 test('a firmware version must be exact or it is not shown', () => {
@@ -322,10 +428,12 @@ test('nothing a board adds to its shadow reaches the output', () => {
     name: null,
     online: true,
     lastSeen: new Date(SEEN * 1000).toISOString(),
+    window: 90,
     fw: { version: '1.0.0+3', confirmed: true },
     ota: { state: 'idle', job: null, progress: 0, last: 'none', error: '' },
     rssi: -40,
     uptime: 9,
+    beat: null,
     stuck: null,
     diag: null,
     diary: null,
