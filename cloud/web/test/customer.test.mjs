@@ -601,6 +601,18 @@ test('a board is read into a known shape, and anything else from the API is left
     assert.equal(site.readBoard({ ...BOARD, silent: junk }).silent, null, String(junk));
   }
   assert.equal(site.readBoard({ ...BOARD, window: 13, silent: 0 }).window, 13);
+  // The page reads its boards again a moment after the first of them would turn offline, by the same rule as
+  // the console (site/assets/core.js boardsCheckIn).
+  const told = (changes) => site.readBoard({ ...BOARD, ...changes });
+  assert.equal(site.boardsCheckIn([told({ window: 13, silent: 5 })], 0), 9000);
+  assert.equal(site.boardsCheckIn([told({ window: 13, silent: 5 })], 4000), 5000);
+  assert.equal(site.boardsCheckIn([BOARD], 0), 71000);
+  assert.equal(site.boardsCheckIn([told({ online: false, status: 'offline', window: 13, silent: 14 })], 0), 5000);
+  assert.equal(site.boardsCheckIn([told({ online: false, status: 'offline', window: 13, silent: 120 })], 0), 0);
+  assert.equal(site.boardsCheckIn([told({ online: false, status: 'offline', window: 90, silent: 95 })], 0), 0);
+  assert.equal(site.boardsCheckIn([told({ window: undefined })], 0), 0);
+  assert.equal(site.boardsCheckIn(null, 0), 0);
+  assert.equal(site.LIVE_SETTLE_MS, 3000);
   assert.equal(site.readBoard({ ...BOARD, id: 'cranium-0123456789abcdef' }), null);
   assert.equal(site.readBoard({ ...BOARD, status: 'hacked' }), null);
   const odd = site.readBoard({

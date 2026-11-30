@@ -1225,6 +1225,7 @@ test('what a board reports is cut down to known shapes', async () => {
   assert.equal(devices.length, 2, 'a row without a name is dropped');
   const [bad, good] = devices;
   assert.deepEqual(Object.keys(bad).sort(), [
+    'beat',
     'bt',
     'diag',
     'diary',
@@ -1237,10 +1238,30 @@ test('what a board reports is cut down to known shapes', async () => {
     'ota',
     'position',
     'rssi',
+    'silent',
     'stuck',
     'thing',
     'uptime',
+    'window',
   ]);
+  // Its time, and how long it has been silent, are whole seconds in range or nothing (boardsCheckIn).
+  assert.deepEqual([bad.window, bad.silent, bad.beat], [null, null, null]);
+  const timed = async (window, silent) => {
+    const [device] = (await answering(200, { devices: [{ ...honest, window, silent }] }).api.devices()).devices;
+    return [device.window, device.silent];
+  };
+  assert.deepEqual(await timed(13, 5), [13, 5]);
+  assert.deepEqual(await timed(90, 0), [90, 0]);
+  assert.deepEqual(await timed(0, -1), [null, null]);
+  assert.deepEqual(await timed('13', '5'), [null, null]);
+  assert.deepEqual(await timed(12.5, 4.5), [null, null]);
+  assert.deepEqual(await timed(3601, 2 ** 33), [null, null]);
+  // The pace of its light heartbeat: 1 to 60 s, or none.
+  const paced = async (beat) =>
+    (await answering(200, { devices: [{ ...honest, beat }] }).api.devices()).devices[0].beat;
+  assert.equal(await paced(5), 5);
+  assert.equal(await paced(60), 60);
+  for (const beat of [0, 61, 2.5, '5', null, undefined, {}]) assert.equal(await paced(beat), null, String(beat));
   // No position, and nothing said of where it is (docs/fleet.md).
   assert.deepEqual([bad.position, bad.location], [null, { status: 'none', at: null, apCount: null, checkedAt: null }]);
   assert.deepEqual([bad.name, bad.stuck, bad.diag, bad.diary, bad.bt], [null, null, null, null, null]);
@@ -1260,6 +1281,10 @@ test('what a board reports is cut down to known shapes', async () => {
     ...honest,
     name: null,
     label: null,
+    // An API before console 2.31.26 says none of the three.
+    window: null,
+    silent: null,
+    beat: null,
     stuck: null,
     diag: null,
     diary: null,
@@ -1734,6 +1759,58 @@ test('a page is read again on its schedule, more slowly after a failure, and not
   // In the background the page still says how often it is read, but no timer is set.
   assert.deepEqual(plan(3000, false, false), { every: 3000, wait: 0 });
   assert.deepEqual(plan(3000, true, false), { every: 15000, wait: 0 });
+});
+
+test('the boards are read again a moment after the first of them would turn offline', () => {
+  const online = (window, silent) => ({ online: true, window, silent });
+  // The light heartbeat: 13 s, heard 5 s before the answer was made, so 8 s are left, and a second on top.
+  assert.equal(core.boardsCheckIn([online(13, 5)], 0), 9000);
+  // By the page's own clock from when the answer came.
+  assert.equal(core.boardsCheckIn([online(13, 5)], 4000), 5000);
+  // The first of them counts; a board without the light heartbeat has its 90 s.
+  assert.equal(core.boardsCheckIn([online(90, 20), online(13, 5), online(13, 1)], 0), 9000);
+  assert.equal(core.boardsCheckIn([online(90, 20)], 0), 71000);
+  assert.equal(core.boardsCheckIn([online(240, 100)], 0), 141000);
+  // Never under a second, however late the page is.
+  assert.equal(core.boardsCheckIn([online(13, 13)], 0), 1000);
+  assert.equal(core.boardsCheckIn([online(13, 5)], 60000), 1000);
+
+  // A board with the light heartbeat that has just turned offline may be back with its next one: every 5 s
+  // for two minutes. One without it, or gone for longer, waits for the page's usual pace.
+  const gone = (window, silent) => ({ online: false, window, silent });
+  assert.equal(core.GONE_CHECK_MS, 5000);
+  assert.equal(core.boardsCheckIn([gone(13, 14)], 0), 5000);
+  assert.equal(core.boardsCheckIn([gone(13, 14)], 1500), 3500);
+  assert.equal(core.boardsCheckIn([gone(13, 14)], 9000), 1000);
+  assert.equal(core.boardsCheckIn([gone(13, 119)], 0), 5000);
+  assert.equal(core.boardsCheckIn([gone(13, 120)], 0), 0);
+  assert.equal(core.boardsCheckIn([gone(13, 86400)], 0), 0);
+  assert.equal(core.boardsCheckIn([gone(90, 95)], 0), 0);
+  // The sooner of the two reasons.
+  assert.equal(core.boardsCheckIn([gone(13, 14), online(13, 10)], 0), 4000);
+
+  // Nothing to go by: no boards, boards that never reported, an API that does not say.
+  assert.equal(core.boardsCheckIn([], 0), 0);
+  assert.equal(core.boardsCheckIn(null, 0), 0);
+  assert.equal(core.boardsCheckIn(undefined, 0), 0);
+  for (const device of [
+    null,
+    {},
+    { online: true },
+    { online: true, window: null, silent: null },
+    { online: true, window: 13 },
+    { online: true, silent: 5 },
+    { online: true, window: '13', silent: 5 },
+    { online: true, window: 13, silent: '5' },
+    { online: true, window: 0, silent: 0 },
+    { online: true, window: -13, silent: 0 },
+    { online: true, window: 13, silent: -1 },
+    { online: true, window: NaN, silent: 1 },
+    { online: true, window: Infinity, silent: 1 },
+    { online: 'yes', window: 90, silent: 1 },
+  ]) {
+    assert.equal(core.boardsCheckIn([device], 0), 0, JSON.stringify(device));
+  }
 });
 
 test('sign-in starts again shortly before the token ends, unless work is in hand', () => {
