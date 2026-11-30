@@ -301,8 +301,11 @@ export function unknownDevice(thing) {
     name: null,
     online: false,
     lastSeen: null,
-    // How many seconds it may stay silent before it counts as offline (onlineWindowMs), once it has reported.
+    // How many seconds it may stay silent before it counts as offline (onlineWindowMs), and how many it has
+    // been silent as this answer is made, once it has reported: a page reads again when the one reaches the
+    // other, by its own clock from when the answer came, so no clock of its own has to be right.
     window: null,
+    silent: null,
     fw: null,
     ota: null,
     rssi: null,
@@ -350,9 +353,9 @@ export function deviceFromShadow(thing, shadow, nowMs) {
   if (Number.isInteger(seenSec) && seenSec > 0 && seenSec <= MAX_EPOCH_SEC) {
     const seenMs = seenSec * 1000;
     device.lastSeen = new Date(seenMs).toISOString();
-    // In seconds, for a page to read the list again the moment this board would turn offline.
     const windowMs = onlineWindowMs(device);
     device.window = windowMs / 1000;
+    device.silent = Math.max(0, Math.floor((nowMs - seenMs) / 1000));
     device.online = nowMs - seenMs < windowMs;
   }
   return device;

@@ -2603,6 +2603,7 @@ test("the Lambda entry point serves a viewer's reads through the adapter", async
       online: false,
       lastSeen: null,
       window: null,
+      silent: null,
       fw: null,
       ota: null,
       rssi: null,
