@@ -6422,7 +6422,6 @@ export function piOsSection(ctx) {
   const { state } = ctx;
   const os = state.piOs.value;
   const devices = state.devices.value?.devices ?? [];
-  const deployments = os?.deployments ?? [];
   const uploads = [piOsFilePanel(ctx), piOsUploadPanel(ctx)].filter(Boolean);
   // The timeline has a station for each version that can be deployed, the newest version last: a release
   // uploaded as several files is one version, and a way back is none.
@@ -6493,36 +6492,44 @@ export function piOsSection(ctx) {
       },
       row: piOsUpdateRow,
     }),
-    h('h2', { class: 'section-title', key: 'pi-os-deploy-title' }, 'Deployments'),
-    deployments.length > 0
-      ? card(
-          { key: 'pi-os-deployments', className: 'is-flush' },
-          h(
-            'ul',
-            { class: 'rows' },
-            deployments.map((deployment) => piOsDeploymentRow(deployment, ctx))
-          )
-        )
-      : null,
-    // Said once the list has been read: until then there is nothing to say of them.
-    os && deployments.length === 0
-      ? card(
-          { key: 'pi-os-deployments-none' },
-          h(
-            'p',
-            { class: 'quiet' },
-            'No Pi OS release has been deployed yet. Deploy sends one to the boards whose Pi can take it.'
-          )
-        )
-      : null,
+    newestDeployments(ctx, {
+      id: PI_PART,
+      // Read with the releases: what could not be read is said once, at the top of the part.
+      resource: state.piOs,
+      deployments: os?.deployments ?? null,
+      row: piOsDeploymentRow,
+      none: 'No Pi OS release has been deployed yet. Deploy sends one to the boards whose Pi can take it.',
+      all: 'All Pi OS deployments',
+    }),
   ];
 }
 
-// The Firmware page's two parts, by the id of each one's title.
+// The Firmware page's two parts, by the id of each one's title. The Deployments page has the same two.
 const BOARD_PART = 'board-firmware';
 const PI_PART = 'pi-os';
 // The named set of filters of the Raspberry Pi's part, where a page lists both kinds (core.js FILTER_SETS).
 const PI_FILTERS = 'pi';
+// The two kinds of update, as the pages that list both name them: the title of each one's part, its name in a
+// sentence, what its deployments are, and the Raspberry Pi's named set of filters.
+const KINDS = Object.freeze({
+  board: Object.freeze({
+    id: BOARD_PART,
+    title: 'Board firmware (nRF)',
+    name: 'Board firmware',
+    filters: '',
+    deployments:
+      'Deployments of what the board itself runs, the nRF7002 DK: each sends one release to a set of boards.',
+  }),
+  pi: Object.freeze({
+    id: PI_PART,
+    title: 'Raspberry Pi OS',
+    name: 'Pi OS',
+    filters: PI_FILTERS,
+    deployments:
+      'Deployments of the Pi’s own system: each sends one release to boards, which offer it to their Pi. ' +
+      'The newest are listed.',
+  }),
+});
 
 /** Brings one of the page's parts into view, and the keyboard to its title: the address is the page's own. */
 function jumpTo(id) {
@@ -6589,6 +6596,50 @@ function versionsAndReleases(ctx, { id, resource, what, releases, none, timeline
   );
 }
 
+// The most deployments a part of the Firmware page lists: the newest. The Deployments page has them all.
+const DEPLOYMENTS_IN_PART = 5;
+
+/**
+ * A kind's newest deployments on the Firmware page: the "Deployments" heading, the rows of the Deployments page
+ * (deploymentFrame), at most five, and the closing line that leads to all of them. One function for the board's
+ * firmware and for the Raspberry Pi's OS, so that the two parts end alike.
+ *
+ *   id           the part's (BOARD_PART, PI_PART): the keys of what is drawn
+ *   resource     what the deployments are read with, for what is said until they have come
+ *   problem      that reading in words, where this is the place to say that it failed
+ *   deployments  the kind's, newest first; null until they have been read
+ *   row          a deployment as a row, which opens its own page
+ *   none         what is said while the kind has none
+ *   all          the closing line's link, in words: where every deployment of the kind is
+ */
+function newestDeployments(ctx, { id, resource, problem = null, deployments, row, none, all }) {
+  const title = h('h2', { class: 'section-title', key: `${id}-deploy-title` }, 'Deployments');
+  const failed = problem ? loadProblem(resource, problem, ctx) : null;
+  if (deployments === null) return [title, failed, pending(resource, 'the deployments')];
+  if (deployments.length === 0) {
+    return [title, failed, card({ key: `${id}-deployments-none` }, h('p', { class: 'quiet' }, none))];
+  }
+  const shown = deployments.slice(0, DEPLOYMENTS_IN_PART);
+  return [
+    title,
+    failed,
+    card(
+      { key: `${id}-deployments`, className: 'is-flush' },
+      h(
+        'ul',
+        { class: 'rows', key: 'rows' },
+        shown.map((deployment) => row(deployment, ctx))
+      ),
+      h(
+        'p',
+        { class: 'ui-card-note card-note rows-more', key: 'all' },
+        shown.length < deployments.length ? `The newest ${shown.length} of ${deployments.length} are shown. ` : null,
+        h('a', { href: '#/deployments' }, all, icon('arrow-right', 'is-small'))
+      )
+    ),
+  ];
+}
+
 /** What is current of the board's own firmware: its newest release that can be deployed, and how many boards run it. */
 function boardCurrent(ctx) {
   const firmware = ctx.state.firmware.value;
@@ -6653,8 +6704,8 @@ function firmwareKinds(ctx) {
   return h(
     'div',
     { class: 'firmware-kinds', key: 'kinds', role: 'group', 'aria-label': 'What is current of each kind of update' },
-    kind(BOARD_PART, 'Board firmware (nRF)', boardCurrent(ctx)),
-    ctx.state.piOs ? kind(PI_PART, 'Raspberry Pi OS', piOsCurrent(ctx)) : null
+    kind(BOARD_PART, KINDS.board.title, boardCurrent(ctx)),
+    ctx.state.piOs ? kind(PI_PART, KINDS.pi.title, piOsCurrent(ctx)) : null
   );
 }
 
@@ -6729,7 +6780,7 @@ export function firmwareView(ctx) {
     parts
       ? partTitle(
           BOARD_PART,
-          'Board firmware (nRF)',
+          KINDS.board.title,
           'What the board itself runs, the nRF7002 DK: one signed image a release, which a deployment sends to boards.'
         )
       : null,
@@ -6752,24 +6803,20 @@ export function firmwareView(ctx) {
       : null,
     canWrite ? null : h('section', { class: 'ui-card card upload is-readonly', key: 'upload' }, trustPanel(ctx)),
     history,
-    // Its deployments have a page of their own, which a Pi OS deployment's row leads to as well.
+    // Its newest deployments, as the Raspberry Pi's part has its own: on a console that has both kinds.
     parts
-      ? [
-          h('h2', { class: 'section-title', key: 'board-deploy-title' }, 'Deployments'),
-          card(
-            { key: 'board-deployments' },
-            h(
-              'p',
-              { class: 'quiet' },
-              'Every deployment of board firmware, with each board’s steps, is on the ',
-              h('a', { href: '#/deployments' }, 'Deployments page'),
-              '.'
-            )
-          ),
-        ]
+      ? newestDeployments(ctx, {
+          id: BOARD_PART,
+          resource: state.deployments,
+          problem: 'the deployments',
+          deployments: state.deployments.value,
+          row: deploymentRow,
+          none: 'No firmware release has been deployed yet. Deploy sends one to the boards that can take it.',
+          all: 'All board firmware deployments',
+        })
       : null,
     parts
-      ? partTitle(PI_PART, 'Raspberry Pi OS', [
+      ? partTitle(PI_PART, KINDS.pi.title, [
           'The Pi’s own system, in two slots: the board downloads the update and offers it to its Pi, which writes ' +
             'its spare slot, boots it once on trial and keeps it only if it is healthy. Never while audio plays. ',
           told.length === 0
@@ -6931,22 +6978,35 @@ function updatesPanel(updates, cut, deployments, ctx) {
   );
 }
 
-/** Every board of every deployment, by how it went: what the deployments' own records say, under the list's heading. */
-function deploymentsPanel(deployments, ctx) {
+/**
+ * Every board of every deployment, by how it went: what the deployments' own records say, under the list's heading.
+ * `kind` is for the Raspberry Pi OS's on a page that lists both kinds (KINDS): its own key and name, and no button
+ * to wait for; how far the one board at work is, is then in the deployment's own record.
+ */
+function deploymentsPanel(deployments, ctx, kind = null) {
   const total = {};
   for (const { counts } of deployments) {
     for (const [name, count] of Object.entries(counts)) total[name] = (total[name] ?? 0) + count;
   }
   const devices = ctx.state.devices.value?.devices ?? [];
   const ids = new Set(deployments.map((deployment) => deployment.id));
-  const atButton = waitingForButton(devices, ids);
+  const pi = kind?.id === PI_PART;
+  const atButton = pi ? 0 : waitingForButton(devices, ids);
   const parts = countParts(total, atButton);
   const boards = parts.reduce((sum, part) => sum + part.amount, 0);
   const underWay = deployments.filter(isUnderWay).length;
-  const percent = onePercent(devices, ids, total.inProgress);
+  let percent = onePercent(devices, ids, total.inProgress);
+  if (pi) {
+    const moving = deployments.map(piOsOnePercent).filter((value) => value !== null);
+    percent = total.inProgress === 1 && moving.length === 1 ? moving[0] : null;
+  }
   return h(
     'section',
-    { class: 'deployments-panel jobs-panel', key: 'jobs-panel', 'aria-label': 'All deployments at a glance' },
+    {
+      class: 'deployments-panel jobs-panel',
+      key: kind ? `${kind.id}-jobs-panel` : 'jobs-panel',
+      'aria-label': kind ? `${kind.name} deployments at a glance` : 'All deployments at a glance',
+    },
     stats([
       ['Deployments', deployments.length, 'sent to boards'],
       ['Under way', underWay, 'deployments'],
@@ -7024,18 +7084,29 @@ function everyUpdateCard(ctx) {
   ];
 }
 
-/** The top of the page: every update when the history has come, else the deployments' own figures. */
-function deploymentsTop(deployments, ctx) {
+/**
+ * The top of the page: every update when the history has come, else the deployments' own figures. On a page with
+ * both kinds (`own` false) each kind's own figures stand in its part, so without the history there is nothing here.
+ */
+function deploymentsTop(deployments, ctx, { own = true } = {}) {
   const resource = ctx.state.updates;
   const updates = resource?.value?.updates ?? null;
-  if (updates === null) return deployments.length > 0 ? deploymentsPanel(deployments, ctx) : null;
+  if (updates === null) return own && deployments.length > 0 ? deploymentsPanel(deployments, ctx) : null;
   return updatesPanel(updates, Boolean(resource.value.cursor), deployments, ctx);
 }
 
-/** The deployments the search and filters keep: by version, id, who made it, its note or a board. */
-function deploymentsList(ctx, deployments) {
+/**
+ * The deployments the search and filters keep: by version, id, who made it, its note or a board. `kind` is for a
+ * page that lists both kinds (KINDS): the Raspberry Pi OS's are then the page's second list, with the row built on
+ * the same frame and a named set of filters of their own (core.js FILTER_SETS).
+ */
+function deploymentsList(ctx, deployments, kind = null) {
   const devices = ctx.state.devices.value?.devices ?? [];
+  const set = kind?.filters ?? '';
+  const label = kind?.id === PI_PART ? 'Pi OS deployments' : 'deployments';
+  const row = kind?.id === PI_PART ? piOsDeploymentRow : deploymentRow;
   const shown = filtered(ctx, 'deployments', deployments, {
+    set,
     words: (deployment) => [
       deployment.version,
       deployment.id,
@@ -7049,12 +7120,14 @@ function deploymentsList(ctx, deployments) {
   });
   return [
     filterBar(ctx, 'deployments', {
-      label: 'deployments',
+      set,
+      label,
       placeholder: 'Search by version, board, note or who made it',
       shown: shown.length,
       total: deployments.length,
       controls: [
         filterSelect(ctx, 'deployments', {
+          set,
           name: 'status',
           label: 'Status',
           all: 'Under way and ended',
@@ -7066,15 +7139,43 @@ function deploymentsList(ctx, deployments) {
       ],
     }),
     shown.length === 0
-      ? noneMatch(ctx, 'deployments', 'deployments')
+      ? noneMatch(ctx, 'deployments', label, set)
       : card(
-          { key: 'list', className: 'is-flush' },
+          { key: kind ? `${kind.id}-list` : 'list', className: 'is-flush' },
           h(
             'ul',
             { class: 'rows' },
-            shown.map((deployment) => deploymentRow(deployment, ctx))
+            shown.map((deployment) => row(deployment, ctx))
           )
         ),
+  ];
+}
+
+/**
+ * A kind's deployments on the Deployments page of a console that has both kinds: under the kind's title, the
+ * "Deployments" heading, their figures, the search bar and the rows. One function for the board's firmware and for
+ * the Raspberry Pi's OS, as on the Firmware page, so that a deployment of either kind is found the same way.
+ *
+ *   kind         which (KINDS): its title and what it is, and the Raspberry Pi's named set of filters
+ *   resource     what its deployments are read with, for what is said until they have come
+ *   problem      that reading in words, where this is the place to say that it failed
+ *   deployments  the kind's, newest first; null until they have been read
+ *   none         the empty state while the kind has none: { title, text }
+ */
+function deploymentsPart(ctx, { kind, resource, problem = null, deployments, none }) {
+  const title = h('h2', { class: 'section-title', key: `${kind.id}-jobs-title` }, 'Deployments');
+  let list;
+  if (deployments === null) list = pending(resource, 'deployments');
+  else if (deployments.length === 0) {
+    list = card({ key: `${kind.id}-none` }, empty({ iconName: 'send', ...none }));
+  } else {
+    list = [deploymentsPanel(deployments, ctx, kind), deploymentsList(ctx, deployments, kind)];
+  }
+  return [
+    partTitle(kind.id, kind.title, kind.deployments),
+    problem ? loadProblem(resource, problem, ctx) : null,
+    title,
+    list,
   ];
 }
 
@@ -7084,21 +7185,58 @@ export function deploymentsView(ctx) {
   const { canWrite } = state.me;
   const firmware = state.firmware.value;
   const deployable = firmware === null || firmware.releases.some((release) => release.status === 'active');
+  // Two kinds of deployment live on this page, on a console that has the Raspberry Pi's OS: each in a part of its
+  // own under the titles of the Firmware page, with the same things inside.
+  const parts = Boolean(state.piOs);
+  const piDeployments = state.piOs?.value?.deployments ?? null;
 
+  let text = 'Choose New deployment to offer a release to one or more boards.';
+  if (!canWrite) {
+    text = 'When a release manager offers a release to boards, it appears here.';
+  } else if (!deployable) {
+    text = [
+      'Upload a signed image on the ',
+      h('a', { href: '#/firmware' }, 'Firmware page'),
+      ' first; then it can be offered to boards here.',
+    ];
+  }
+  const leads = ctx.state.updates?.value?.updates != null;
   let body;
-  if (deployments === null) {
+  if (parts) {
+    // The figures at the top are of every deployment the page lists, of either kind.
+    const listed = [...(deployments ?? []), ...(piDeployments ?? [])];
+    body = [
+      deployments === null ? null : deploymentsTop(listed, ctx, { own: false }),
+      // Starts scheduled for later (console 2.20.0), then the staged rollouts: a canary, then stages (fleet.js).
+      deployments === null ? null : (ctx.fleet?.schedulesPanel?.(ctx) ?? null),
+      deployments === null ? null : (ctx.fleet?.rolloutsPanel(ctx) ?? null),
+      deployments === null ? null : everyUpdateCard(ctx),
+      deploymentsPart(ctx, {
+        kind: KINDS.board,
+        resource: state.deployments,
+        deployments,
+        none: { title: 'No deployments yet.', text },
+      }),
+      deploymentsPart(ctx, {
+        kind: KINDS.pi,
+        resource: state.piOs,
+        problem: 'the Pi OS deployments',
+        deployments: piDeployments,
+        none: {
+          title: 'No Pi OS deployments yet.',
+          text: canWrite
+            ? [
+                'Deploy a Pi OS release from the ',
+                h('a', { href: '#/firmware' }, 'Firmware page'),
+                '; its deployment then appears here.',
+              ]
+            : 'When a release manager deploys a Pi OS release, it appears here.',
+        },
+      }),
+    ];
+  } else if (deployments === null) {
     body = pending(state.deployments, 'deployments');
   } else if (deployments.length === 0) {
-    let text = 'Choose New deployment to offer a release to one or more boards.';
-    if (!canWrite) {
-      text = 'When a release manager offers a release to boards, it appears here.';
-    } else if (!deployable) {
-      text = [
-        'Upload a signed image on the ',
-        h('a', { href: '#/firmware' }, 'Firmware page'),
-        ' first; then it can be offered to boards here.',
-      ];
-    }
     body = [
       deploymentsTop(deployments, ctx),
       ctx.fleet?.schedulesPanel?.(ctx) ?? null,
@@ -7108,7 +7246,6 @@ export function deploymentsView(ctx) {
       card({ key: 'none' }, empty({ iconName: 'send', title: 'No deployments yet.', text })),
     ];
   } else {
-    const leads = ctx.state.updates?.value?.updates != null;
     body = [
       deploymentsTop(deployments, ctx),
       // Starts scheduled for later (console 2.20.0), then the staged rollouts: a canary, then stages (fleet.js).
@@ -7144,7 +7281,16 @@ export function deploymentsView(ctx) {
           `A board on firmware ${FIRST_WITH_NO_BUTTON} or newer starts as soon as it sees it, and older firmware ` +
             'waits for someone to press Button 1 on the board.',
           'A job made directly in AWS IoT is not listed here as a deployment; its updates are in Every update, as the boards reported them.',
-        ],
+          // Where the page lists both kinds: New deployment is the board firmware's.
+          parts
+            ? [
+                'New deployment offers a release of board firmware. A deployment of the Raspberry Pi’s OS starts from ' +
+                  'its release on the ',
+                h('a', { href: '#/firmware' }, 'Firmware page'),
+                ', and goes to boards whose Pi can take it.',
+              ]
+            : null,
+        ].filter(Boolean),
       },
       // The fleet's own buttons too, from the Fleet page that this one took in (console 2.28.0, fleet.js).
       tools: [freshness(state.deployments, ctx), ctx.fleet?.deploymentTools?.(ctx) ?? null, start],

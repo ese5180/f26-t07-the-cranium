@@ -113,6 +113,19 @@ test('the hash of a filtered page has only what is set, in the page’s order, a
 
 test('a page’s second list has a named set of filters, in the same address with its name before each', () => {
   assert.deepEqual(core.filterSets('firmware'), ['pi']);
+  // The Deployments page lists the Raspberry Pi OS's deployments under the board firmware's, with the same filters.
+  assert.deepEqual(core.filterSets('deployments'), ['pi']);
+  assert.deepEqual(
+    core.readFilterSet('deployments', 'pi', { 'pi.status': 'ended', 'pi.q': 'bench', status: 'underway' }),
+    {
+      q: 'bench',
+      status: 'ended',
+    }
+  );
+  assert.equal(
+    core.filtersHash({ view: 'deployments' }, { status: 'underway' }, { pi: { q: '', status: 'ended' } }),
+    '#/deployments?status=underway&pi.status=ended'
+  );
   assert.deepEqual(core.filterSets('devices'), []);
   assert.deepEqual(core.filterSets('no-such-page'), []);
   assert.equal(core.filtersKey('firmware'), 'firmware');

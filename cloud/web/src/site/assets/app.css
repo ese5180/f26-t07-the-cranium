@@ -13797,6 +13797,22 @@ button.back {
   margin-top: var(--space-2);
 }
 
+/* Under a part's newest deployments, in their card: how many of them these are, and the way to all of them. */
+.rows-more {
+  max-width: none;
+  margin: var(--space-3) 0 0;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+}
+
+.rows-more > a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
 /* Two ways to bring in a Pi OS release, side by side where there is room for both. */
 .upload-pair {
   display: grid;

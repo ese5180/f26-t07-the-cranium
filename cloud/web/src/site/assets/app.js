@@ -114,7 +114,9 @@ import { COMMAND_ANSWER_MS, IDENTIFY_SECONDS, commandAnswer } from './core.js';
 // refreshed when nothing is being installed, so that they do not go stale. Deployments
 // are not: they follow pollInterval() alone.
 const IDLE_REFRESH_MS = 30000;
-// The Firmware page while a Pi deployment is under way: a board reports its progress every 30 s.
+// The Firmware page while a Pi deployment is under way: a board reports its progress every 30 s. And while a board
+// is at work on a deployment of board firmware, whose newest rows the page lists: each row leads to the
+// deployment's own page, which follows its boards every few seconds.
 const PI_ACTIVE_REFRESH_MS = 15000;
 const REDRAW_MS = 15000;
 // Pressing twice on what opens a dialog is one wish. The second press lands on the backdrop.
@@ -651,21 +653,29 @@ const pages = {
     title: 'Firmware',
     view: firmwareView,
     resources: () => [state.firmware],
-    refresh: (full) =>
-      Promise.all([
+    async refresh(full) {
+      const boards = full || state.devices.loadedAt === 0;
+      await Promise.all([
         load(state.firmware, api.firmware),
-        // Whether the release that was just uploaded has been deployed since.
-        state.upload.stage === 'done' ? load(state.deployments, api.deployments) : null,
+        // The newest deployments of board firmware, listed in its part of the page as the Raspberry Pi OS's are
+        // in theirs; and whether the release that was just uploaded has been deployed since.
+        load(state.deployments, api.deployments),
         // The Raspberry Pi images and their deployments, and which boards report a Pi (console 2.30.0).
         load(state.pi, api.piImages),
         // The Raspberry Pi OS updates and their deployments.
         load(state.piOs, api.piOs),
-        full || state.devices.loadedAt === 0 ? load(state.devices, api.devices) : null,
-      ]),
-    interval: () =>
-      [...(state.pi.value?.deployments ?? []), ...(state.piOs.value?.deployments ?? [])].some(piUnderWay)
-        ? PI_ACTIVE_REFRESH_MS
-        : IDLE_REFRESH_MS,
+        boards ? load(state.devices, api.devices) : null,
+      ]);
+      // A row of a deployment under way says what its boards say: which waits for its button, how far one is.
+      if (!boards && (state.deployments.value ?? []).some(isUnderWay)) await load(state.devices, api.devices);
+    },
+    interval() {
+      const devices = state.devices.value?.devices ?? [];
+      const pi = [...(state.pi.value?.deployments ?? []), ...(state.piOs.value?.deployments ?? [])].some(piUnderWay);
+      // A deployment that only waits for a board that is off is read as seldom as the rest of the page.
+      const board = (state.deployments.value ?? []).some((item) => summaryActivity(item, devices) === 'IN_PROGRESS');
+      return pi || board ? PI_ACTIVE_REFRESH_MS : IDLE_REFRESH_MS;
+    },
     // A release that changes under an open dialog or a file in hand can wait for a moment.
     holdStill: () =>
       dialogOpen() ||
@@ -679,10 +689,19 @@ const pages = {
     view: deploymentsView,
     resources: () => [state.deployments],
     async refresh(full) {
+      // The Raspberry Pi OS deployments are listed here too, under the board firmware's (GET /api/pi-os, as the
+      // Firmware page reads them): as seldom as the releases, and at their own pace while one is under way. The
+      // board firmware's may be read every few seconds, and that list is not read along with each of those.
+      const piOs = state.piOs;
+      const piDue =
+        due(piOs, full) ||
+        ((piOs.value?.deployments ?? []).some(piUnderWay) &&
+          clock.now() - piOs.loadedAt >= PI_ACTIVE_REFRESH_MS - 2000);
       await Promise.all([
         load(state.deployments, api.deployments),
         due(state.firmware, full) ? load(state.firmware, api.firmware) : null,
         due(state.updates, full) ? load(state.updates, () => api.updates({ limit: UPDATES_SHOWN })) : null,
+        piDue ? load(piOs, api.piOs) : null,
       ]);
       // Which waiting board needs its button pressed, and which boards are online.
       if ((state.deployments.value ?? []).some(isUnderWay)) await load(state.devices, api.devices);
@@ -692,7 +711,10 @@ const pages = {
       const own = pollInterval((state.deployments.value ?? []).map((item) => summaryActivity(item, devices)));
       // The staged rollouts are on this page too (console 2.28.0): read as often as their state asks.
       const rollouts = fleetScript?.fleetInterval(state) ?? 0;
-      return own && rollouts ? Math.min(own, rollouts) : own || rollouts;
+      // And the Raspberry Pi OS deployments, while one is under way.
+      const pi = (state.piOs.value?.deployments ?? []).some(piUnderWay) ? PI_ACTIVE_REFRESH_MS : 0;
+      const paces = [own, rollouts, pi].filter((pace) => pace > 0);
+      return paces.length > 0 ? Math.min(...paces) : 0;
     },
   },
   deployment: {
