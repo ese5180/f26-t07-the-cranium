@@ -215,7 +215,8 @@ of deltas with a full package), its size, who uploaded it, its SHA-256 with a co
 Make golden, Images, Delta from…) and its Details: each package's size and digest, its own images, the
 signature. Golden, Way back, Images held and a delta being built are badges on the row. Deploy opens the three
 steps of a firmware deployment (Release, Boards, Review): a board is listed with what its Pi runs and, where it
-cannot take the release, why not. A deployment is a row with its state, who started it and its boards by how
+cannot take the release, why not; one with an update that is not over is locked, with the way to that deployment,
+as in a firmware deployment. A deployment is a row with its state, who started it and its boards by how
 each went, and it opens a page of its own (`#/deployments/pi-os-…`): a card for each board, as for a firmware
 update, with the six steps the job's reports tell apart (Board has it, Offered to the Pi, Pi reading, Pi writing
 its slot, On trial, Kept), the bar while the board downloads or its Pi reads, the way back when it stopped, and
