@@ -9,24 +9,38 @@ A version without an entry here still gets a note: the subjects of the firmware 
 
 ## 1.20.4
 
-The board tells the console it is there every 5 seconds instead of every 30: between its full reports it sends its uptime alone, and each report says the pace ("beat": 5). A console that reads it (PR #452) can show a board that lost power or Wi-Fi as offline in about 15 seconds instead of 90. Six times as many shadow updates per board. This image is the Pi build (build.sh --pi), for boards wired to a Raspberry Pi.
+The board tells the console it is there every 5 seconds, not every 30: its uptime alone between its full reports, which say the pace ("beat": 5). A console that reads it (PR #452) shows a board that lost power or Wi-Fi as offline in about 15 seconds, not 90. Six times the shadow updates, and a link that stalls for half a minute now ends the connection for about a minute. Pi build (build.sh --pi), for boards wired to a Raspberry Pi.
 
 `CONFIG_APP_BEAT_INTERVAL_SECONDS` (default 5, 0 to 60, 0 turns it off) and `publish_beat()` in `src/main.c`, in every
 build. While the cloud is connected, when that many seconds have passed since the last message that carried the uptime,
 the board sends a shadow update whose reported state is `{"uptime":<seconds since boot>}` and nothing else, through
-`cloud_shadow_report()` as the report goes. A report carries the uptime too and starts the count again, so five light
-heartbeats go between two reports. Offline nothing is sent, and one that does not get out is not tried again every
-second. The count goes by the uptime and not by ticks: a main loop that was held up sends at the first tick it gets to.
+`cloud_shadow_report()` as the report goes. A report carries the uptime too and starts the count again, whether or not
+it gets out, so five light heartbeats go between two reports. Offline nothing is sent, and one that does not get out is
+not tried again every second. The count goes by the uptime and not by ticks: a main loop that was held up sends at the
+first tick it gets to. A pace that is not below the report's 30 s sends no light heartbeat at all, and the report says
+it all the same. The option's value is written into the report as it was typed, so the build stops if it has a sign or
+a leading zero (`+5`, `05`), which Kconfig hands on as they are and which would be no JSON.
 
 The report itself is as it was, every 30 s and at once on a change, with one member more: `"beat":5`, just before
 `"uptime"`, in a build with the light heartbeat on. The console goes by it: a board whose last report said `"beat": N`,
-and which is not updating, is online while its uptime's stamp is under 2 x N + 3 seconds old (13 s for 5); a board that
-does not say it, the golden image and a board that is updating keep 90 s, and `rebooting` keeps 240 s. A board on this
-firmware with a console that does not read `beat` yet is online and offline as before, by the 90 s.
+and which is not updating, is online while its uptime's stamp is under 2 x N + 3 seconds old (13 s for 5, and never
+more than 90 s); a board that does not say it, the golden image and a board that is updating (`downloading`,
+`verifying` or, over Bluetooth, `bluetooth`) keep 90 s, and `rebooting` keeps 240 s. A board on this firmware with a
+console that does not read `beat` yet is online and offline as before, by the 90 s.
+
+A link that stalls costs more than it did, and that is the firmware's doing, whatever the console reads. TCP on the
+board ends a connection 15 to 23 s after the first segment that got no answer (it goes again after 0.2 to 0.3 s, then
+after half as long again each time, nine times: `CONFIG_NET_TCP_RETRY_COUNT`), and the main loop then waits 30 s
+(`CONFIG_APP_CLOUD_RETRY_SECONDS`) before it connects again, with a new TLS handshake. With something sent every 5 s
+such a segment is at most 5.5 s into a stall: one of over 28 s always ends the connection, one of under 15 s never
+does, and the board is then away for about a minute. Up to 1.20.3 a stall that fell between two reports went unnoticed,
+and only one of over 53 s was sure to end the connection. That is from the SDK's source (`subsys/net/ip/tcp.c`) and the
+build's `.config`, not timed on a board; neither setting is changed here.
 
 Where a light heartbeat can be late, and what it costs in messages: [`README.md`](README.md#the-light-heartbeat) and
 [`docs/aws-iot.md`](../docs/aws-iot.md#the-light-heartbeat). Each one is a shadow update, 17,280 a day per board
-instead of 2,880, and each passes the events rule to the recorder as a report does.
+instead of 2,880, and each passes the events rule to the recorder, which writes a sample for it only in a console
+without PR #452.
 
 Memory, with every floor in `tools/memory_budgets.json` as it was. The default build (a check build of this version):
 the application has 32,554 bytes of flash and 1,844 bytes of RAM free, against floors of 32,512 and 900; the light
@@ -36,8 +50,10 @@ flash, and no RAM. The build without Bluetooth (a check build): 120,778 and 34,9
 32,768. TF-M and MCUboot are unchanged.
 
 Host tests: `test_app.c` counts the light heartbeats apart from the reports, so every test of the report's schedule
-runs unchanged with the heartbeat on; six new tests are the heartbeat's own, and `app_no_beat_tests` is the file built
-with the option at 0. Not yet run on a board, and not uploaded to the console.
+runs unchanged with the heartbeat on; eight new tests are the heartbeat's own, a report that fails among them;
+`app_no_beat_tests` is the file built with the option at 0, and `app_beat_1_tests`, `app_beat_10_tests`,
+`app_beat_30_tests` and `app_beat_60_tests` at those paces; and `beat_pace_as_typed` holds that a pace written as `05`,
+`010` or `+5` stops the build. Not yet run on a board, and not uploaded to the console.
 
 ## 1.20.3
 
