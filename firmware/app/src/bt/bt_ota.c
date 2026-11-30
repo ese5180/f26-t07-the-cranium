@@ -1030,7 +1030,16 @@ static void report_pairing_window(void)
 	char json[80];
 	int len;
 
-	if (!cloud_is_connected() || !prepare_advertised_name()) {
+	if (!cloud_is_connected()) {
+		return;
+	}
+	if (pairing_reported && name[0] == '\0') {
+		unreport_pairing();
+		if (pairing_reported) {
+			return;
+		}
+	}
+	if (!prepare_advertised_name()) {
 		return;
 	}
 
@@ -1311,10 +1320,10 @@ static void open_window(bool proof_only)
 	 */
 	status_due = false;
 	close_status_window();
+	unreport_pairing();
 	reset_link_state();
 	memset(&track, 0, sizeof(track));
 	name[0] = '\0';
-	pairing_reported = false;
 	last_proof = BT_OTA_PROVED;
 	bt_ota_window_open(&window, proof_only, CONFIG_APP_BT_OTA_WINDOW_SECONDS);
 #if defined(CONFIG_APP_BT_STATIC_PASSKEY)
@@ -1782,6 +1791,9 @@ void bt_ota_on_tick(void)
 		}
 		/* Otherwise nobody can read the status, and the slots' trailers are not read for it. */
 		return;
+	}
+	if (pairing_reported && name[0] == '\0' && cloud_is_connected()) {
+		unreport_pairing();
 	}
 	if (!pairing_reported) {
 		report_pairing_window();

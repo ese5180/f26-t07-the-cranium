@@ -189,7 +189,7 @@ test('the Firmware page lists the Pi OS updates, and a release manager deploys a
   assert.match(words, /Raspberry Pi OS updates/);
   assert.match(words, /1 board reports what its Pi runs/);
   assert.ok(words.indexOf('Raspberry Pi OS updates') < words.indexOf('Versions and releases'));
-  const history = all(box, 'details').find((item) => item.classList.contains('firmware-history'));
+  const history = all(box, 'details.firmware-history')[0];
   assert.ok(history);
   assert.equal(history.hasAttribute('open'), false);
   assert.match(textOf(history), /Release timeline/);
