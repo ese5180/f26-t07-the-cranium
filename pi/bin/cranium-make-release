@@ -11,6 +11,12 @@ changes kept in a small copy-on-write file in OUT, so no 6 GiB slot copy is made
 out in a row. The boot partition of every release is the running slot's, with the slot letter "a", as a
 release's boot always has.
 
+The way back (--back-to): a signed downgrade from the running release to an older one's images, given as files
+(the golden images on a USB drive) or as the spare slot's partitions, checked against --back-root-sha256:
+
+    sudo pi/bin/cranium-make-release --from 1.8.0 --from-root-sha256 <sha> --out /data/rel \
+        --back-to 1.5.0 --back-boot /media/usb/boot.img --back-root /media/usb/root.img --back-root-sha256 <sha>
+
 For each step OLD -> NEW, OUT gets cranium-os-NEW-from-OLD.unsigned.update: a delta made by cranium_ota's own
 make_update, signed with a throwaway key made here and deleted after. The real signature is put on where the
 Pi OS signing key is kept (never on a Pi; docs/pi-os-update.md), over manifest.json exactly as it is.
@@ -106,8 +112,19 @@ def main(argv=None):
     p.add_argument("--out", required=True)
     p.add_argument("--install-ota", action="store_true", help="install the update services in the first release")
     p.add_argument("--keep", action="store_true", help="leave the snapshots up")
-    p.add_argument("versions", nargs="+")
+    p.add_argument("--back-to", help="instead of new releases: a downgrade back to this older release")
+    p.add_argument("--back-boot", help="its boot image (a file, or a partition), with the slot letter a")
+    p.add_argument("--back-root", help="its root image (a file, or a partition)")
+    p.add_argument("--back-root-sha256", help="its root's SHA-256, as releases.json has it")
+    p.add_argument("versions", nargs="*")
     a = p.parse_args(argv)
+    back = [a.back_to, a.back_boot, a.back_root, a.back_root_sha256]
+    if any(back) and not all(back):
+        sys.exit("cranium-make-release: --back-to needs --back-boot, --back-root and --back-root-sha256")
+    if bool(a.back_to) == bool(a.versions):
+        sys.exit("cranium-make-release: give the new versions, or --back-to, not both")
+    if a.back_to and ota.version_key(a.back_to) >= ota.version_key(a.base):
+        sys.exit(f"cranium-make-release: {a.back_to} is not older than {a.base}")
     log = lambda s: print(s, flush=True)  # noqa: E731
     if os.geteuid() != 0:
         sys.exit("cranium-make-release: run it with sudo")
@@ -143,6 +160,21 @@ def main(argv=None):
         run("openssl", "genpkey", "-algorithm", "ed25519", "-out", key)
         updates = []
         try:
+            if a.back_to:
+                size = {n: ota.device_size(path) for n, path in (("boot", a.back_boot), ("root", a.back_root))}
+                got = {n: ota.release_hash(path, size[n], n) for n, path in (("boot", a.back_boot), ("root", a.back_root))}
+                if got["root"] != a.back_root_sha256:
+                    raise ota.UpdateError(f"{a.back_root} is not the {a.back_to} release ({got['root']})")
+                releases[a.back_to] = {n: {"size": size[n], "sha256": got[n]} for n in ("boot", "root")}
+                log(f"# {a.back_to}'s images check out: root {got['root'][:12]}...")
+                path = os.path.join(a.out, f"cranium-os-{a.back_to}-from-{a.base}.downgrade.unsigned.update")
+                manifest, blocks = ota.make_update(a.back_to, a.back_boot, a.back_root, key, path, old_boot=boot,
+                                                   old_root=root_dev, old_version=a.base, downgrade=True)
+                if manifest["to"]["root"] != releases[a.back_to]["root"]:
+                    raise ota.UpdateError("the downgrade's hashes are not the release's")
+                log(f"# {a.base} -> {a.back_to} (downgrade): {getsize(path)} bytes, blocks {blocks}")
+                updates.append({"from": a.base, "version": a.back_to, "downgrade": True, "file": path,
+                                "bytes": getsize(path), "blocks": blocks})
             prev, prev_root = a.base, root_dev
             for i, version in enumerate(a.versions):
                 new_root = snaps.snapshot(f"{version}-root", prev_root)
