@@ -189,6 +189,8 @@ const state = {
   piOsUpload: { stage: 'idle', version: '', boot: null, root: null, notes: '', sent: 0, error: null, update: null },
   // A ready-made update file (pi/cranium_ota.py make), described, sent to S3 and checked: POST /api/pi-os.
   piOsFile: { stage: 'idle', file: null, head: null, sha256: null, notes: '', sent: 0, error: null, update: null },
+  // The drop zone of the Pi OS upload that a file is held over: 'file', 'boot' or 'root', else null.
+  piOsOver: null,
   // The Pi OS deployment whose page has read the list since it was opened (pages['pi-os-deployment']).
   piOsDeploymentRead: null,
   // The map, commands and alerts (docs/fleet.md): each board's last positions, by thing; the last
@@ -3606,6 +3608,28 @@ const actions = {
     state.upload = { ...state.upload, over: false };
     if (file) chooseFile(file);
     else draw();
+  },
+  // The drop zones of the Pi OS upload (views.js piOsDrop): the update file's, and the boot and root images'. A
+  // file dropped on one is chosen as its own input chooses it.
+  piOsDragOver(zone, event) {
+    event.preventDefault();
+    if (state.piOsOver !== zone) {
+      state.piOsOver = zone;
+      draw();
+    }
+  },
+  piOsDragLeave(zone, event) {
+    if (event.currentTarget.contains(event.relatedTarget) || state.piOsOver !== zone) return;
+    state.piOsOver = null;
+    draw();
+  },
+  piOsDropFile(zone, event) {
+    event.preventDefault();
+    const [file] = event.dataTransfer?.files ?? [];
+    state.piOsOver = null;
+    if (!file) draw();
+    else if (zone === 'file') choosePiOsFile(file);
+    else choosePiOsSource(zone, file);
   },
   openDeploy,
   openCancel,

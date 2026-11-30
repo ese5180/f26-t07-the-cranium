@@ -900,6 +900,67 @@ const piOsJob = (id, changes = {}) => ({
 const PI_OS_DONE = 'pi-os-1-3-0-20261010T110000Z-beef';
 const PI_OS_AT_WORK = 'pi-os-1-3-0-20261010T115000Z-cafe';
 
+test('a Pi OS update file dropped on its zone is read as a chosen one is, and each image has a zone of its own', async (t) => {
+  const fixture = JSON.parse(readFileSync(new URL('../../api/test/fixtures/pi-os.json', import.meta.url), 'utf8'));
+  const bytes = Buffer.from(fixture.delta.file, 'base64');
+  const file = new File([bytes], 'cranium-os-1.3.0-from-1.2.1.update');
+  const tab = await openTab(t, { hash: '#/firmware', world: { ...WORLD, piOsUpdates: [PI_OS_RELEASE] } });
+  const piUpload = () => all(tab.main, 'section.upload')[1];
+  const zones = () => all(piUpload(), 'label.drop');
+  assert.deepEqual(
+    zones().map((zone) => zone.className),
+    ['drop', 'drop is-small', 'drop is-small']
+  );
+  // Held over the update file's zone: that zone is marked, and no other; taken away again, none is.
+  const event = (type, more = {}) => ({ type, relatedTarget: null, ...more });
+  zones()[0].dispatchEvent(event('dragenter'));
+  await settle();
+  assert.deepEqual(
+    all(tab.main, 'label.drop').map((zone) => zone.className),
+    ['drop', 'drop is-over', 'drop is-small', 'drop is-small']
+  );
+  zones()[0].dispatchEvent(event('dragleave'));
+  await settle();
+  assert.equal(zones()[0].className, 'drop');
+  // Dropped: read here, as a file chosen with the button is. Nothing is sent, and the page waits for the reader.
+  const mark = tab.requests.length;
+  const dropped = zones()[0].dispatchEvent(event('drop', { dataTransfer: { files: [file] } }));
+  assert.equal(dropped.defaultPrevented, true, 'the browser does not open the file instead');
+  await until(() => all(piUpload(), 'div.fact').length > 0, 'the update file to be read');
+  const facts = Object.fromEntries(
+    all(piUpload(), 'div.fact').map((fact) => [textOf(one(fact, 'dt')), textOf(one(fact, 'dd'))])
+  );
+  assert.deepEqual(facts, {
+    Version: '1.3.0',
+    Holds: 'A delta from 1.2.1',
+    Size: `${bytes.length.toLocaleString('en-US')} bytes (10 KiB)`,
+    'SHA-256': fixture.delta.sha256,
+  });
+  assert.equal(textOf(one(piUpload(), 'p.upload-title')), 'cranium-os-1.3.0-from-1.2.1.update');
+  assert.deepEqual(tab.since(mark), []);
+  assert.equal(all(piUpload(), 'button').filter((el) => textOf(el) === 'Upload and check').length, 1);
+  // Put down again, the zone is back.
+  await tab.press(piUpload(), 'button', 'Choose another file');
+  assert.equal(zones().length, 3);
+  // A file that is no update says why, under the zone.
+  zones()[0].dispatchEvent(
+    event('drop', { dataTransfer: { files: [new File([new Uint8Array(4096).fill(7)], 'x.bin')] } })
+  );
+  await until(() => all(piUpload(), 'div.notice').length > 0, 'the file to be refused');
+  assert.match(textOf(one(piUpload(), 'div.notice')), /The update was not taken\. This is not an update file/);
+  assert.equal(zones().length, 3);
+  // An image dropped on the boot zone is the boot image, and the root zone is still empty.
+  zones()[1].dispatchEvent(event('drop', { dataTransfer: { files: [new File([new Uint8Array(2048)], 'boot.img')] } }));
+  await settle();
+  const titles = () => zones().map((zone) => textOf(one(zone, 'span.drop-title')));
+  assert.deepEqual(titles().slice(1), ['boot.img', 'Drop the image here']);
+  assert.equal(textOf(one(zones()[1], 'span.drop-note')), '2 KiB');
+  // A drop with no file in it changes nothing.
+  zones()[2].dispatchEvent(event('drop', { dataTransfer: { files: [] } }));
+  await settle();
+  assert.deepEqual(titles().slice(1), ['boot.img', 'Drop the image here']);
+});
+
 test('the Firmware page lists the newest deployments of each kind, and reads them as often as a board at work asks', async (t) => {
   // Nothing under way: the deployments of both kinds are read with the page, every 30 s, and the boards are not.
   const calm = {
@@ -1646,8 +1707,11 @@ function imageFile(version = [2, 0, 1, 0], name = 'zephyr.signed.bin') {
   return { name, size: bytes.length, arrayBuffer: async () => bytes.buffer };
 }
 
+/** The board firmware's upload panel: the first on the Firmware page, over the Raspberry Pi OS's. */
+const boardUpload = (tab) => all(tab.main, 'section.upload')[0];
+
 async function chooseFile(tab, file = imageFile()) {
-  const input = one(tab.main, 'input.drop-input');
+  const input = one(boardUpload(tab), 'input.drop-input');
   input.dispatchEvent({ type: 'change', target: { files: [file], value: file.name } });
   await until(() => all(tab.main, 'ul.checks').length > 0, 'the file to be read');
 }
@@ -1725,7 +1789,7 @@ test('with the file put down again, the console asks as usual', async (t) => {
   await tab.wait(60000);
   assert.equal(signInPage(tab), null);
   await tab.press(tab.main, 'button', 'Choose another file');
-  assert.equal(all(tab.main, 'label.drop').length, 1);
+  assert.equal(all(boardUpload(tab), 'label.drop').length, 1);
   await tab.wait(5000);
   await asked(tab);
 });
@@ -2367,7 +2431,7 @@ test('an upload: read in the browser, verified by the server, and said once when
       return answers.shift();
     },
   });
-  const panel = () => one(tab.main, 'div.upload-state');
+  const panel = () => one(boardUpload(tab), 'div.upload-state');
 
   await chooseFile(tab);
   const facts = Object.fromEntries(
@@ -2418,7 +2482,7 @@ test('the image the browser reads is the one the API tests sign', async (t) => {
   const file = { name, size: bytes.length, arrayBuffer: async () => bytes.buffer };
   const tab = await openTab(t, { hash: '#/firmware', world: { ...WORLD, releases: [release('1.2.3+4')] } });
   await chooseFile(tab, file);
-  const state = one(tab.main, 'div.upload-state');
+  const state = one(boardUpload(tab), 'div.upload-state');
   const fact = (label) => textOf(one(one(state, 'div.fact', label), 'dd'));
   assert.equal(fact('Version'), '1.2.3+5');
   // The name is recorded in the characters the API accepts.
