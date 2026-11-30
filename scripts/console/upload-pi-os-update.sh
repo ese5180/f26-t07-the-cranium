@@ -255,20 +255,24 @@ deploy_if_asked() {
 }
 
 echo "Pi OS update $version ($( [ "$start" = full ] && echo 'full image' || echo "delta from $start"), $size bytes)."
-echo "Describing it to the console."
-api POST /pi-os "$work/body.json"
-if [ "$http_status" = 409 ]; then
-  api GET /pi-os
-  [ "$http_status" = 200 ] || fail_on "the console's list of Pi OS updates could not be read"
-  read -r status listed_sha <<< "$(py listed "$reply" "$version")"
+# First what the console has: an update it holds already, with these bytes, is not described again (the console
+# would refuse it as "already registered", and the activity log would show that refusal before every --deploy).
+api GET /pi-os
+[ "$http_status" = 200 ] || fail_on "the console's list of Pi OS updates could not be read"
+read -r status listed_sha <<< "$(py listed "$reply" "$version")"
+if [ -n "${status:-}" ]; then
   if [ "$listed_sha" = "$sha256" ] && [ "$status" = active ]; then
     echo "Pi OS update $version is on the console already, with these same bytes, and checked."
     deploy_if_asked
     exit 0
   fi
-  die "the console already has a Pi OS update $version${status:+ ($status)}, with other bytes" \
-    "A version is used once: make the update again with a higher version."
+  if [ "$listed_sha" != "$sha256" ]; then
+    die "the console already has a Pi OS update $version ($status), with other bytes" \
+      "A version is used once: make the update again with a higher version."
+  fi
 fi
+echo "Describing it to the console."
+api POST /pi-os "$work/body.json"
 [ "$http_status" = 201 ] || fail_on "the console refused the update"
 
 py put-config "$reply" "$work/put" "$local_console" || die "the console's answer had no upload address"
