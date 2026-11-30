@@ -1358,6 +1358,27 @@ test('a release the console holds the images of: Make golden, its images, and a 
   assert.match(textOf(rows[0]), /Images held/);
   assert.match(textOf(rows[0]), /Delta from 1\.6\.0: building/);
   assert.match(textOf(rows[2]), /Golden/);
+  // What only a Pi OS release has is on its row as badges, after its state, and in its Details.
+  assert.deepEqual(
+    all(one(rows[0], 'div.release-title'), 'span.badge').map((el) => textOf(el)),
+    ['Active', 'Images held', 'Delta from 1.6.0: building']
+  );
+  assert.deepEqual(
+    all(one(rows[2], 'div.release-title'), 'span.badge').map((el) => [textOf(el), el.className]),
+    [
+      ['Active', 'ui-badge badge is-good'],
+      ['Golden', 'ui-badge badge is-info'],
+      ['Images held', 'ui-badge badge is-info'],
+    ]
+  );
+  assert.equal(textOf(one(rows[0], 'span.board-chip')), 'Full package');
+  const held = Object.fromEntries(
+    all(one(rows[0], 'details.more'), 'div.fact').map((fact) => [textOf(one(fact, 'dt')), textOf(one(fact, 'dd'))])
+  );
+  assert.match(held['Full image'], /^1 bytes File SHA-256 a{64}/);
+  assert.match(held['Images held'], /^The console holds its boot and root images\./);
+  assert.match(held['Delta from 1.6.0'], /^Being made\. Made on demand by the builder/);
+  assert.match(textOf(one(rows[2], 'details.more')), /Golden New Pis start from this release\./);
   assert.equal(
     all(rows[2], 'button').some((el) => textOf(el) === 'Make golden'),
     false,
@@ -1388,6 +1409,31 @@ test('a release the console holds the images of: Make golden, its images, and a 
     all(rows[3], 'button').some((el) => ['Make golden', 'Images'].includes(textOf(el))),
     false
   );
+});
+
+test('a release that is still being built says what it is built from, how far the builder is, and why it failed', () => {
+  const sources = { from: null, size: null, sha256: '', variants: [], sourceBootSize: 4096, sourceRootSize: 8192 };
+  const { box } = page({
+    updates: [
+      update({ version: '1.9.0', ...sources, status: 'building', buildProgress: { done: 1, total: 3, from: '1.8.0' } }),
+      update({ version: '1.8.5', ...sources, status: 'failed', failure: 'The boot image is not a FAT file system.' }),
+    ],
+  });
+  const [building, failed] = all(box, 'li.pi-os-update');
+  assert.equal(textOf(all(one(building, 'div.release-title'), 'span.badge')[0]), 'Building packages 1/3');
+  assert.equal(textOf(one(building, 'span.board-chip')), 'From boot and root images');
+  assert.equal(all(building, 'p.digest-row').length, 0, 'no package yet, and so no digest');
+  assert.equal(textOf(one(building, 'p.row-note.dotted')), 'Uploaded 1 min ago by manager@example.invalid');
+  assert.match(
+    textOf(one(building, 'details.more')),
+    /Boot image 4,096 bytes Root image 8,192 bytes Build 1 of 3 packages made/
+  );
+  assert.equal(all(building, 'button.is-small').length, 0, 'nothing to deploy yet');
+  assert.equal(textOf(all(one(failed, 'div.release-title'), 'span.badge')[0]), 'Build failed');
+  assert.equal(textOf(one(failed, 'p.release-revoked')), 'The boot image is not a FAT file system.');
+  assert.match(textOf(one(failed, 'details.more')), /Build failed The boot image is not a FAT file system\./);
+  // Neither is on the timeline, which has the versions that can be deployed: none here.
+  assert.equal(all(box, 'section.timeline-panel').length, 0);
 });
 
 test('a way back is read by its key, and deploys only to a Pi on the release it starts from', () => {
