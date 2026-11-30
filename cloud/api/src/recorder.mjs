@@ -116,6 +116,9 @@ export function createRecorder({
       log({ level: 'warn', event: 'message_ignored', reason: made.ignored });
       return { recorded: 0 };
     }
+    // A light heartbeat (firmware 1.20.4), every few seconds from each board: nothing to keep and nothing to
+    // tell, so not a line in the log either.
+    if (made.beat === true) return { recorded: 0 };
     const events = made.items.filter((item) => item.sk.startsWith('E#'));
     try {
       for (const fact of factsFromItems(events)) await store.putUpdateFact(fact);

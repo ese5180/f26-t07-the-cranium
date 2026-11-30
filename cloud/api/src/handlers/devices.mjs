@@ -24,7 +24,9 @@ import { NAMES_PK, labelFromItem, requireBoardLabel } from '../lib/names.mjs';
 import { deviceFromShadow, unknownDevice } from '../lib/shadow.mjs';
 import { isThing, parseJobId, requireThing } from '../lib/validate.mjs';
 
-const SHADOW_CACHE_MS = 5000;
+// Short: a board with the light heartbeat counts as offline 13 s after its last one (lib/shadow.mjs), and a
+// shadow read 5 s ago would take most of what that leaves for a heartbeat that is late.
+const SHADOW_CACHE_MS = 2000;
 const MAX_CACHED_SHADOWS = 512;
 // AWS has been asked for all of a board's executions by the time this applies, so it only
 // limits the size of the reply. The reply says how many were left out (olderExecutions).

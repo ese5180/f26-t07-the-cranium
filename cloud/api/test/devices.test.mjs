@@ -58,10 +58,12 @@ test('boards are listed by name with what their shadows say', async () => {
       name: null,
       online: true,
       lastSeen: reportedAt,
+      window: 90,
       fw: { version: '1.0.0+3', confirmed: true },
       ota: { state: 'idle', job: null, progress: 0, last: 'none', error: '' },
       rssi: -61,
       uptime: 4321,
+      beat: null,
       stuck: null,
       diag: null,
       diary: null,
@@ -75,10 +77,12 @@ test('boards are listed by name with what their shadows say', async () => {
       name: null,
       online: false,
       lastSeen: null,
+      window: null,
       fw: null,
       ota: null,
       rssi: null,
       uptime: null,
+      beat: null,
       stuck: null,
       diag: null,
       diary: null,
@@ -91,10 +95,12 @@ test('boards are listed by name with what their shadows say', async () => {
       name: null,
       online: true,
       lastSeen: reportedAt,
+      window: 90,
       fw: { version: '1.2.3+4', confirmed: true },
       ota: { state: 'idle', job: null, progress: 0, last: 'none', error: '' },
       rssi: -80,
       uptime: 12,
+      beat: null,
       stuck: null,
       diag: null,
       diary: null,
@@ -206,10 +212,12 @@ test('a hostile shadow shows as little as it deserves', async () => {
       name: null,
       online: false,
       lastSeen: null,
+      window: null,
       fw: null,
       ota: { state: 'idle', job: null, progress: 0, last: 'none', error: '' },
       rssi: null,
       uptime: null,
+      beat: null,
       stuck: null,
       diag: null,
       diary: null,
@@ -222,10 +230,12 @@ test('a hostile shadow shows as little as it deserves', async () => {
       name: null,
       online: false,
       lastSeen: null,
+      window: null,
       fw: null,
       ota: null,
       rssi: null,
       uptime: null,
+      beat: null,
       stuck: null,
       diag: null,
       diary: null,
@@ -236,7 +246,7 @@ test('a hostile shadow shows as little as it deserves', async () => {
   ]);
 });
 
-test('shadows are cached for five seconds', async () => {
+test('shadows are cached for two seconds', async () => {
   const context = setup();
   const { fake } = context;
   fake.addThing(BOARD_A);
@@ -246,7 +256,7 @@ test('shadows are cached for five seconds', async () => {
   await context.list();
   assert.equal(count(fake, 'getShadow'), 2);
   fake.device(BOARD_A).report({ uptime: 9999 });
-  context.advance(4900);
+  context.advance(1900);
   assert.equal((await context.list()).devices[0].uptime, 4321);
   assert.equal(count(fake, 'getShadow'), 2);
   // The group itself is read every time.
