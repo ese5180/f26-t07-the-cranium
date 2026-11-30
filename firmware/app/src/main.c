@@ -76,6 +76,14 @@ LOG_MODULE_REGISTER(app, CONFIG_APP_LOG_LEVEL);
 #define RESTART_ACK_MS          2000
 /* The heartbeat with every field at its longest fits, with room (test_app.c, the longest report). */
 #define REPORT_BASE             400
+#if CONFIG_APP_BEAT_INTERVAL_SECONDS > 0
+/* The pace of the light heartbeat, as every full report says it: the console goes by it. */
+#define REPORT_BEAT             "\"beat\":" STRINGIFY(CONFIG_APP_BEAT_INTERVAL_SECONDS) ","
+/* In ms, half a tick before the pace: the tick nearest to it sends, and not the one after. */
+#define BEAT_DUE_MS             (CONFIG_APP_BEAT_INTERVAL_SECONDS * 1000U - 500U)
+#else
+#define REPORT_BEAT             ""
+#endif
 #if defined(CONFIG_APP_PI_DELTA)
 /* A Pi build's card goes after the uptime: ,"pi":{...}, at most PI_DELTA_REPORT_MAX with its zero. */
 #define REPORT_PI_KEY           ",\"pi\":"
@@ -103,6 +111,10 @@ static int64_t last_report_ms = -REPORT_FLOOR_MS;
 static char reported_status[192];
 /* Something the report carries has changed, and the floor holds it back. */
 static bool report_due;
+#if CONFIG_APP_BEAT_INTERVAL_SECONDS > 0
+/* When the uptime last went to the shadow, in a full report or alone: see publish_beat(). */
+static uint32_t uptime_sent_ms;
+#endif
 static int seconds_since_diag;
 /* A tick is in the queue. A main loop that is held up must not come back to a queue full of them. */
 static atomic_t tick_queued;
@@ -221,8 +233,9 @@ static void report_add_pi(char *reported, int written)
 
 /*
  * Publish what the console shows for this device. Nothing here is secret. AWS IoT stamps the time
- * that it gets the uptime, which is what the console calls the last heartbeat, and there is no other
- * message for that. state is the update's state as it goes out, which app_restart() says for itself.
+ * that it gets the uptime, which is what the console calls the last heartbeat; from 1.20.4 the light
+ * heartbeat carries the uptime between these reports (publish_beat()), at the pace that this report
+ * says as "beat". state is the update's state as it goes out, which app_restart() says for itself.
  * With ack_ms, wait that long at most for AWS IoT to take it.
  */
 static void publish_report_as(const char *state, int32_t ack_ms)
@@ -240,6 +253,10 @@ static void publish_report_as(const char *state, int32_t ack_ms)
 	/* What this report says, whether or not it gets out: a report that failed tries again. */
 	last_report_ms = k_uptime_get();
 	report_due = false;
+#if CONFIG_APP_BEAT_INTERVAL_SECONDS > 0
+	/* It carries the uptime: the light heartbeat counts from here. */
+	uptime_sent_ms = (uint32_t)last_report_ms;
+#endif
 
 	if (job_id != NULL) {
 		(void)snprintk(job, sizeof(job), "\"%s\"", job_id);
@@ -250,7 +267,7 @@ static void publish_report_as(const char *state, int32_t ack_ms)
 			   "\"ota\":{\"state\":\"%s\",\"job\":%s,\"progress\":%d,"
 			   "\"last\":\"%s\",\"error\":\"%s\"},"
 			   "\"wifi\":{\"rssi\":%d},\"stuck\":{\"count\":%u,\"reason\":\"%s\"},"
-			   "\"uptime\":%lld}",
+			   REPORT_BEAT "\"uptime\":%lld}",
 			   fw_version_running_string(),
 			   ota_state() == OTA_TESTING ? "false" : "true", state, job,
 			   ota_progress(), ota_last_result(), ota_last_error(), net_rssi(),
@@ -278,6 +295,34 @@ static void publish_report(void)
 {
 	publish_report_as(ota_state_name(), 0);
 }
+
+#if CONFIG_APP_BEAT_INTERVAL_SECONDS > 0
+/*
+ * The light heartbeat, from 1.20.4: the uptime and nothing else, between the full reports, so that
+ * the console can tell sooner that the board is there (CONFIG_APP_BEAT_INTERVAL_SECONDS has its
+ * rule). Once a tick: it goes when the pace has passed since the uptime last went out, by the uptime
+ * and not by a count of ticks, so that a main loop that was held up sends it at its next tick. A
+ * full report carries the uptime and starts the wait again. So does a heartbeat that did not get
+ * out, which is not tried again every second, and offline nothing is sent. The full report is not
+ * touched: when it is due, and what it last said, are as they were.
+ */
+static void publish_beat(void)
+{
+	char reported[sizeof("{\"uptime\":9223372036854775}")];
+	int64_t now = k_uptime_get();
+
+	if ((uint32_t)now - uptime_sent_ms < BEAT_DUE_MS) {
+		return;
+	}
+
+	uptime_sent_ms = (uint32_t)now;
+	if (cloud_is_connected()) {
+		(void)snprintk(reported, sizeof(reported), "{\"uptime\":%lld}",
+			       (long long)(now / MSEC_PER_SEC));
+		(void)cloud_shadow_report(reported);
+	}
+}
+#endif
 
 /*
  * The console's last word from this boot, before a restart that a person asked for at the board:
@@ -401,6 +446,10 @@ static void on_tick(void)
 	location_on_tick();
 	stuck_on_tick();
 	report_changes();
+#if CONFIG_APP_BEAT_INTERVAL_SECONDS > 0
+	/* After whatever sends a full report in this tick: then no heartbeat is due. */
+	publish_beat();
+#endif
 	cloud_events_send();
 #if defined(CONFIG_APP_PI_PLAYS)
 	/* The Pi's last np, if it has not gone yet, as a play. */

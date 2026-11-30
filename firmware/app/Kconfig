@@ -77,9 +77,33 @@ config APP_SHADOW_INTERVAL_SECONDS
 	default 30
 	range 10 3600
 	help
-	  The console calls a board online if AWS IoT received one of these within the last
-	  90 seconds (ONLINE_WINDOW_MS in cloud/api/src/lib/shadow.mjs). There is no second
-	  message for this and no last will: this report is the heartbeat.
+	  The full report, which is the board's heartbeat as well: AWS IoT stamps the time it gets
+	  the uptime in it, and the console calls a board online while that stamp is new enough. For
+	  a board that sends this report alone, as every build before 1.20.4 does and the golden
+	  image, that is under 90 seconds old (ONLINE_WINDOW_MS in cloud/api/src/lib/shadow.mjs).
+	  There is no last will. From 1.20.4 the light heartbeat (APP_BEAT_INTERVAL_SECONDS)
+	  carries the uptime between these reports, so that the console can tell sooner.
+
+config APP_BEAT_INTERVAL_SECONDS
+	int "Seconds between light heartbeats: shadow updates that hold only the uptime"
+	default 5
+	range 0 60
+	help
+	  From 1.20.4, so that the console can tell an online board from an offline one in about
+	  15 seconds instead of 90. While the cloud is connected, when this many seconds have passed
+	  since the last message that carried the uptime, the board sends a shadow update that holds
+	  the uptime and nothing else, {"uptime":<seconds since boot>}: AWS IoT stamps the time it
+	  gets it, which is all the console reads of it. A full report (APP_SHADOW_INTERVAL_SECONDS)
+	  carries the uptime too and starts the count again, so with 5 there are five of these
+	  between two full reports, which go as they always did.
+
+	  The full report says this number as "beat", and the console goes by it. A board whose
+	  last full report said "beat": N, and which is not updating, is online while its uptime
+	  stamp is under 2 x N + 3 seconds old (13 s for 5). A board that does not say it, the
+	  golden image and a board that is updating keep 90 s, and "rebooting" keeps 240 s.
+
+	  0 turns the light heartbeat off: nothing goes between the full reports, and they say no
+	  "beat", so the console keeps 90 s for the board.
 
 config APP_DIAG_INTERVAL_SECONDS
 	int "Seconds between diagnostics reports"
