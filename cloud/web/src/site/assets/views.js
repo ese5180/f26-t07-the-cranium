@@ -6401,27 +6401,6 @@ export function piOsSection(ctx) {
   const { state } = ctx;
   const os = state.piOs.value;
   const devices = state.devices.value?.devices ?? [];
-  let updates;
-  if (!os) updates = pending(state.piOs, 'the Pi OS updates');
-  else if (os.updates.length === 0) {
-    updates = card(
-      { key: 'pi-os-none' },
-      empty({
-        iconName: 'chip',
-        title: 'No Raspberry Pi OS update has been uploaded yet.',
-        text: 'Make one with pi/cranium_ota.py make, then upload the .update file here.',
-      })
-    );
-  } else {
-    updates = card(
-      { key: 'pi-os-updates', className: 'is-flush' },
-      h(
-        'ul',
-        { class: 'rows' },
-        os.updates.map((update) => piOsUpdateRow(update, ctx))
-      )
-    );
-  }
   const deployments = os?.deployments ?? [];
   const uploads = [piOsFilePanel(ctx), piOsUploadPanel(ctx)].filter(Boolean);
   // The timeline has a station for each version that can be deployed, the newest version last: a release
@@ -6432,32 +6411,35 @@ export function piOsSection(ctx) {
     if (!versions.some((item) => item.version === update.version)) versions.push(update);
   }
   versions.sort((a, b) => (piOsNewer(a.version, b.version) ? -1 : 1));
-  const timeline =
-    versions.length > 0
-      ? releaseTimeline(
-          versions,
-          versionCounts(devices, (device) => device.pi?.os?.version ?? null),
-          state.devices.value !== null,
-          state.now,
-          false,
-          'Pi',
-          'version'
-        )
-      : null;
   return [
     loadProblem(state.piOs, 'the Pi OS updates', ctx),
     uploads.length > 0 ? h('div', { class: 'upload-pair', key: 'pi-os-uploads' }, uploads) : null,
-    // The same disclosure the board's firmware has, open: this is where a Pi OS release is deployed from.
-    os && os.updates.length > 0
-      ? h(
-          'details',
-          { class: 'firmware-history', key: 'pi-os-history', open: true },
-          h('summary', { class: 'section-title' }, `Versions and releases (${os.updates.length})`),
-          timeline,
-          h('h2', { class: 'section-title', key: 'pi-os-releases-title' }, 'Releases'),
-          updates
-        )
-      : [h('h2', { class: 'section-title', key: 'pi-os-releases-title' }, 'Releases'), updates],
+    versionsAndReleases(ctx, {
+      id: PI_PART,
+      resource: state.piOs,
+      what: 'the Pi OS updates',
+      releases: os?.updates ?? null,
+      none: {
+        iconName: 'chip',
+        title: 'No Raspberry Pi OS update has been uploaded yet.',
+        text: state.me.canWrite
+          ? 'Make one with pi/cranium_ota.py make, then upload the .update file here.'
+          : 'A release manager can upload the first one.',
+      },
+      timeline:
+        versions.length > 0
+          ? releaseTimeline(
+              versions,
+              versionCounts(devices, (device) => device.pi?.os?.version ?? null),
+              state.devices.value !== null,
+              state.now,
+              !state.me.canWrite,
+              'Pi',
+              'version'
+            )
+          : null,
+      row: piOsUpdateRow,
+    }),
     h('h2', { class: 'section-title', key: 'pi-os-deploy-title' }, 'Deployments'),
     deployments.length > 0
       ? card(
@@ -6500,6 +6482,56 @@ function partTitle(id, title, lede) {
     h('h2', { class: 'part-title', key: `${id}-title`, id, tabindex: '-1' }, title),
     h('p', { class: 'card-lede', key: `${id}-lede` }, lede),
   ];
+}
+
+/**
+ * A kind's versions and releases on the Firmware page: the timeline of its versions, the "Releases" heading, the
+ * search bar and the rows it keeps. One function for the board's firmware and for the Raspberry Pi's OS, so that the
+ * two lists are the same list. The disclosure is open when the page opens. A reader may fold either one, and it
+ * stays folded while the page refreshes: `open` is the same in every drawing, and render() sets an attribute again
+ * only when the view changes it.
+ *
+ *   id        the part's (BOARD_PART, PI_PART): the keys of what is drawn
+ *   resource  the kind's list, for what is said until it has come
+ *   what      that list in words, for "Loading …"
+ *   releases  every release of the kind, newest first; null until the list has been read
+ *   none      the empty state when none has been uploaded: { iconName, title, text }
+ *   timeline  the timeline card of its versions (releaseTimeline), or null where there is no version to draw
+ *   search    the bar over the rows, where the kind has one: the page whose filters it holds (`view`), what the
+ *             rows are (`label`), the `placeholder`, its `controls`, and `words` and `keep` as filtered() takes them
+ *   row       a release as a row (releaseFrame)
+ */
+function versionsAndReleases(ctx, { id, resource, what, releases, none, timeline, search = null, row }) {
+  const title = h('h2', { class: 'section-title', key: `${id}-releases-title` }, 'Releases');
+  if (releases === null) return [title, pending(resource, what)];
+  if (releases.length === 0) return [title, card({ key: `${id}-none` }, empty(none))];
+  const shown = search ? filtered(ctx, search.view, releases, search) : releases;
+  return h(
+    'details',
+    { class: 'firmware-history', key: `${id}-history`, open: true },
+    h('summary', { class: 'section-title' }, `Versions and releases (${releases.length})`),
+    timeline,
+    title,
+    search
+      ? filterBar(ctx, search.view, {
+          label: search.label,
+          placeholder: search.placeholder,
+          controls: search.controls,
+          shown: shown.length,
+          total: releases.length,
+        })
+      : null,
+    search && shown.length === 0
+      ? noneMatch(ctx, search.view, search.label)
+      : card(
+          { key: `${id}-releases`, className: 'is-flush' },
+          h(
+            'ul',
+            { class: 'rows' },
+            shown.map((release) => row(release, ctx))
+          )
+        )
+  );
 }
 
 /** What is current of the board's own firmware: its newest release that can be deployed, and how many boards run it. */
@@ -6575,22 +6607,33 @@ export function firmwareView(ctx) {
   const { state } = ctx;
   const firmware = state.firmware.value;
   const { canWrite } = state.me;
-  let releases;
-  if (!firmware) {
-    releases = pending(state.firmware, 'releases');
-  } else if (firmware.releases.length === 0) {
-    releases = card(
-      { key: 'none' },
-      empty({
-        iconName: 'package',
-        title: 'No firmware has been uploaded yet.',
-        text: canWrite
-          ? prose('Build the firmware, then upload binaries/latest.signed.bin to register the first release.')
-          : 'A release manager can upload the first signed image.',
-      })
-    );
-  } else {
-    const shown = filtered(ctx, 'firmware', firmware.releases, {
+  const boards = state.devices.value?.devices ?? null;
+  const history = versionsAndReleases(ctx, {
+    id: BOARD_PART,
+    resource: state.firmware,
+    what: 'releases',
+    releases: firmware?.releases ?? null,
+    none: {
+      iconName: 'package',
+      title: 'No firmware has been uploaded yet.',
+      text: canWrite
+        ? prose('Build the firmware, then upload binaries/latest.signed.bin to register the first release.')
+        : 'A release manager can upload the first signed image.',
+    },
+    timeline:
+      firmware && firmware.releases.length > 0
+        ? releaseTimeline(
+            firmware.releases,
+            versionCounts(boards, (device) => device.fw?.version ?? null),
+            boards !== null,
+            state.now,
+            !canWrite
+          )
+        : null,
+    search: {
+      view: 'firmware',
+      label: 'releases',
+      placeholder: 'Search by version, notes or who uploaded it',
       words: (release) => [
         release.version,
         release.notes,
@@ -6600,59 +6643,20 @@ export function firmwareView(ctx) {
         release.board,
       ],
       keep: (release, filters) => filters.status === '' || release.status === filters.status,
-    });
-    releases = [
-      filterBar(ctx, 'firmware', {
-        label: 'releases',
-        placeholder: 'Search by version, notes or who uploaded it',
-        shown: shown.length,
-        total: firmware.releases.length,
-        controls: [
-          filterSelect(ctx, 'firmware', {
-            name: 'status',
-            label: 'Status',
-            all: 'Active and revoked',
-            options: [
-              ['active', 'Active'],
-              ['revoked', 'Revoked'],
-            ],
-          }),
-        ],
-      }),
-      shown.length === 0
-        ? noneMatch(ctx, 'firmware', 'releases')
-        : card(
-            { key: 'releases', className: 'is-flush' },
-            h(
-              'ul',
-              { class: 'rows' },
-              shown.map((release) => releaseRow(release, ctx))
-            )
-          ),
-    ];
-  }
-  const boards = state.devices.value?.devices ?? null;
-  const timeline =
-    firmware && firmware.releases.length > 0
-      ? releaseTimeline(
-          firmware.releases,
-          versionCounts(boards, (device) => device.fw?.version ?? null),
-          boards !== null,
-          state.now,
-          !canWrite
-        )
-      : null;
-  const history =
-    firmware && firmware.releases.length > 0
-      ? h(
-          'details',
-          { class: 'firmware-history', key: 'firmware-history' },
-          h('summary', { class: 'section-title' }, `Versions and releases (${firmware.releases.length})`),
-          timeline,
-          h('h2', { class: 'section-title', key: 'title' }, 'Releases'),
-          releases
-        )
-      : [timeline, h('h2', { class: 'section-title', key: 'title' }, 'Releases'), releases];
+      controls: [
+        filterSelect(ctx, 'firmware', {
+          name: 'status',
+          label: 'Status',
+          all: 'Active and revoked',
+          options: [
+            ['active', 'Active'],
+            ['revoked', 'Revoked'],
+          ],
+        }),
+      ],
+    },
+    row: releaseRow,
+  });
   // Two kinds of update live on this page, on a console that has the Raspberry Pi's: each in a part of its
   // own, with the same order inside: upload, versions and releases, deployments.
   const parts = Boolean(state.piOs || state.pi);

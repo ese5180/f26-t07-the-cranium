@@ -25,8 +25,7 @@ const B = 'cranium-00000000000000bb';
 const C = 'cranium-00000000000000cc';
 const D = 'cranium-00000000000000dd';
 
-function draw(node) {
-  const box = document.createElement('div');
+function draw(node, box = document.createElement('div')) {
   views.render(box, node);
   return box;
 }
@@ -68,7 +67,10 @@ const update = (changes = {}) => ({
   ...changes,
 });
 
-/** The Firmware page, or with `view` and `route` another one, for a console that holds these Pi OS updates. */
+/**
+ * The Firmware page, or with `view` and `route` another one, for a console that holds these Pi OS updates. Drawn
+ * `into` a box that holds the page already, it is the page drawn again, as a refresh draws it.
+ */
 function page({
   canWrite = true,
   updates = [update()],
@@ -80,12 +82,14 @@ function page({
   view = views.firmwareView,
   route = { view: 'firmware' },
   piOsDeploymentRead = null,
+  now = NOW,
+  into = undefined,
 } = {}) {
   const calls = [];
   const box = draw(
     view({
       state: {
-        now: NOW,
+        now,
         interval: 0,
         me: { canWrite },
         app,
@@ -124,7 +128,8 @@ function page({
               calls.push([name, ...args]),
         }
       ),
-    })
+    }),
+    into
   );
   return { box, calls };
 }
@@ -381,13 +386,13 @@ test('the Firmware page has a part for each kind of update, in the same order, w
     assert.equal(position(row) > piTitle, pi, textOf(one(row, 'span.release-version')));
   }
   for (const row of all(main, 'li.deployment-row')) assert.equal(position(row) > piTitle, true);
-  // The versions and releases are the same disclosure in both: the board's long list closed, the Pi's open, as
-  // that is where its releases are deployed from. Each has the timeline and then the list.
+  // The versions and releases are the same disclosure in both, open when the page opens, so that neither kind is
+  // out of sight. Each has the timeline and then the list.
   const histories = all(main, 'details.firmware-history');
   assert.deepEqual(
     histories.map((el) => [textOf(el.children[0]), el.hasAttribute('open')]),
     [
-      ['Versions and releases (1)', false],
+      ['Versions and releases (1)', true],
       ['Versions and releases (2)', true],
     ]
   );
@@ -402,6 +407,116 @@ test('the Firmware page has a part for each kind of update, in the same order, w
   const stations = all(histories[1], 'li.station').map((el) => textOf(el));
   assert.match(stations[0], /^1\.2\.1Active.*1 Pi on it/);
   assert.match(stations[1], /^1\.3\.0Newest release.*1 Pi on it/);
+});
+
+test('the versions and releases of both kinds are one list: the same elements, classes and order', () => {
+  const { box } = page({
+    updates: [update(), update({ version: '1.2.1', from: null })],
+    firmwareReleases: [release('1.20.0+0'), release('1.19.0+0')],
+  });
+  const [boardList, piList] = all(box, 'details.firmware-history');
+  // What the disclosure holds, in order: its summary, the timeline card, the heading, and the rows in their card.
+  const held = (list) =>
+    list.children.map((el) => `${el.localName}.${el.className}`).filter((name) => !/filter-bar/.test(name));
+  assert.deepEqual(held(boardList), [
+    'summary.section-title',
+    'section.timeline-panel is-on-paper',
+    'h2.section-title',
+    'section.ui-card card is-flush',
+  ]);
+  assert.deepEqual(held(piList), held(boardList));
+  assert.deepEqual(
+    [boardList, piList].map((list) => [textOf(list.children[0]), textOf(list.children[2])]),
+    [
+      ['Versions and releases (2)', 'Releases'],
+      ['Versions and releases (2)', 'Releases'],
+    ]
+  );
+  // The timeline card, element for element: two versions of each, the newer one the newest release.
+  const timeline = (list) => shape(one(list, 'section.timeline-panel'));
+  assert.deepEqual(timeline(piList), timeline(boardList));
+  assert.deepEqual(
+    all(boardList, 'li.station').map((el) => el.className),
+    ['station is-active', 'station is-newest', 'station is-now']
+  );
+  // The rows: the same card, the same list, and a release of either kind the same row (its own test has its parts).
+  const rows = (list) => {
+    const card = list.children.at(-1);
+    return [
+      card.children.map((el) => `${el.localName}.${el.className}`),
+      one(card, 'ul.rows').children.map((el) => `${el.localName}.${el.className.replace(' pi-os-update', '')}`),
+    ];
+  };
+  assert.deepEqual(rows(boardList), [['div.ui-card-body card-body'], ['li.row release', 'li.row release']]);
+  assert.deepEqual(rows(piList), rows(boardList));
+  // A viewer has the timeline of each kind on the ink, where a release manager has the upload.
+  const viewed = all(page({ canWrite: false, firmwareReleases: [release('1.20.0+0')] }).box, 'section.timeline-panel');
+  assert.deepEqual(
+    viewed.map((el) => el.className),
+    ['timeline-panel panel on-ink', 'timeline-panel panel on-ink']
+  );
+  // With nothing uploaded, each kind says so under the same heading, and there is nothing to fold.
+  const bare = page({ updates: [], firmwareReleases: [] }).box;
+  assert.equal(all(bare, 'details.firmware-history').length, 0);
+  assert.equal(all(bare, 'h2.section-title').filter((el) => textOf(el) === 'Releases').length, 2);
+  assert.match(textOf(bare), /No firmware has been uploaded yet\./);
+  assert.match(textOf(bare), /No Raspberry Pi OS update has been uploaded yet\./);
+  // A viewer is not told to upload: of either kind, a release manager can.
+  const bareViewer = textOf(page({ canWrite: false, updates: [], firmwareReleases: [] }).box);
+  assert.match(bareViewer, /A release manager can upload the first signed image\./);
+  assert.match(bareViewer, /A release manager can upload the first one\./);
+  assert.doesNotMatch(bareViewer, /then upload the \.update file here/);
+});
+
+test('a list the reader folded stays folded when the page is drawn again, and what they opened stays open', () => {
+  const world = {
+    updates: [update(), update({ version: '1.2.1', from: null })],
+    firmwareReleases: [release('1.20.0+0'), release('1.19.0+0')],
+  };
+  const { box } = page(world);
+  const lists = () => all(box, 'details.firmware-history');
+  const [boardList, piList] = lists();
+  assert.deepEqual(
+    lists().map((el) => el.hasAttribute('open')),
+    [true, true]
+  );
+  // The reader folds the board's list, and opens the Details of a Pi OS release: the browser takes the attribute
+  // away from the one and gives it to the other. The page says nothing of either.
+  boardList.removeAttribute('open');
+  const [details] = all(piList, 'details.more');
+  details.setAttribute('open', '');
+  // The page's refresh, 30 s on, with a release more of each kind: drawn again into the same page.
+  page({
+    ...world,
+    updates: [update({ version: '1.4.0', from: '1.3.0' }), ...world.updates],
+    firmwareReleases: [release('1.21.0+0'), ...world.firmwareReleases],
+    now: NOW + 30_000,
+    into: box,
+  });
+  assert.deepEqual(lists(), [boardList, piList], 'the same elements, brought up to date');
+  assert.deepEqual(
+    lists().map((el) => [textOf(el.children[0]), el.hasAttribute('open')]),
+    [
+      ['Versions and releases (3)', false],
+      ['Versions and releases (3)', true],
+    ]
+  );
+  assert.equal(all(boardList, 'li.release').length, 3, 'its rows are kept up to date while it is folded');
+  assert.equal(details.hasAttribute('open'), true);
+  assert.equal(box.contains(details), true, 'the same row, under the new one');
+  // The other way round: the Pi's list folded and the board's unfolded again, and both stay as they were left.
+  boardList.setAttribute('open', '');
+  piList.removeAttribute('open');
+  for (const later of [60_000, 90_000]) page({ ...world, now: NOW + later, into: box });
+  assert.deepEqual(
+    lists().map((el) => el.hasAttribute('open')),
+    [true, false]
+  );
+  // Opened afresh, the page has both unfolded.
+  assert.deepEqual(
+    all(page(world).box, 'details.firmware-history').map((el) => el.hasAttribute('open')),
+    [true, true]
+  );
 });
 
 test('at the top of the Firmware page each kind says what is current of it, in the same card', () => {
