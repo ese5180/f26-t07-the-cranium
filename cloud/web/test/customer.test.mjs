@@ -1246,6 +1246,7 @@ async function openSite(
       }
       if (url === '/api/c/me') return Response.json({ email: 'ada@example.invalid', name: 'Ada', boards: 1 });
       if (url === '/api/c/boards') return Response.json({ boards: [board] });
+      if (url === '/api/c/pairing/00000000000000aa') return Response.json({ board });
       if (url === '/api/c/activity')
         return Response.json({
           activity: [{ at: BOARD.lastSeen, board: BOARD.id, kind: 'connection', what: 'connected' }],
@@ -2187,23 +2188,23 @@ test('the signed-in customer app pairs through the native passkey prompt and kee
     'app.hello': {
       bridge: 1,
       platform: 'ios',
-      shell: { version: '0.9.17', build: '1' },
+      shell: { version: '0.9.18', build: '57' },
       bundle: {},
       features: ['auth', 'biometric', 'ble', 'bleOffline', 'clipboard', 'open', 'settings'],
     },
     'ble.scan': {},
-    'ble.offline.connect': { name: 'Cranium-3F9C', payload },
+    'ble.offline.connect': { name: 'Cranium-3F9C', payload, boardId: '00000000000000aa' },
     'ble.offline.disconnect': {},
   });
   click(one(tab.app, 'button.cs-connect'));
   await until(() => /Connect your Cranium board/.test(tab.text()), 'the pairing dialog');
-  assert.match(tab.text(), /does not change which boards your account owns/);
+  assert.match(tab.text(), /checked against your account before it connects/);
   click(buttonNamed(tab, 'Find nearby boards'));
   await until(() => tab.appCalls.some((call) => call.method === 'ble.scan'), 'Bluetooth scan');
   tab.emit('ble.boards', { boards: [{ id: 'device-1', name: 'Cranium-3F9C', rssi: -41 }] });
   await until(() => /Cranium-3F9C/.test(tab.text()), 'nearby board');
   click(buttonNamed(tab, 'Cranium-3F9C'));
-  await until(() => /Connected to Cranium-3F9C/.test(tab.text()), 'paired board status');
+  await until(() => /Connected to Living room deck/.test(tab.text()), 'paired board status');
   assert.match(tab.text(), /Firmware 1\.20\.3\+0/);
   const connect = tab.appCalls.find((call) => call.method === 'ble.offline.connect');
   assert.deepEqual(connect.params, { id: 'device-1' });
@@ -2212,6 +2213,7 @@ test('the signed-in customer app pairs through the native passkey prompt and kee
     false
   );
   assert.ok(tab.requests.includes('GET /api/c/boards'));
+  assert.ok(tab.requests.includes('GET /api/c/pairing/00000000000000aa'));
   assert.equal(
     tab.requests.some((request) => request.includes('/api/boards/')),
     false

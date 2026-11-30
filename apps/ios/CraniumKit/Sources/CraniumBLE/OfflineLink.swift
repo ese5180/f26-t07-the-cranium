@@ -31,11 +31,14 @@ public final class OfflineLink: NSObject, @unchecked Sendable {
     public private(set) var lastPayload: Data?
     private var accepting: ((String?) -> Void)?
     public let name: String
+    /// The board's hardware id, read on the same authenticated link, when supported by its firmware.
+    public private(set) var boardId: String?
 
     private unowned let radio: BoardRadio
     private let peripheral: CBPeripheral
     private var statusCharacteristic: CBCharacteristic?
     private var controlCharacteristic: CBCharacteristic?
+    private var identityCharacteristic: CBCharacteristic?
     private var timer: Timer?
     private var attempt = 0
     private var done = false
@@ -44,6 +47,7 @@ public final class OfflineLink: NSObject, @unchecked Sendable {
     private static let serviceUUID = CBUUID(string: OfflineStatus.serviceUUID)
     private static let statusUUID = CBUUID(string: OfflineStatus.statusUUID)
     private static let controlUUID = CBUUID(string: OfflineStatus.controlUUID)
+    private static let identityUUID = CBUUID(string: "9112B1B9-2A51-40F0-94D3-A76440F0E6CC")
 
     init(name: String, peripheral: CBPeripheral, radio: BoardRadio) {
         self.name = name
@@ -169,23 +173,43 @@ extension OfflineLink: CBPeripheralDelegate {
             finish(.failed("This board's firmware has no offline mode. It needs 1.19.0 or later."))
             return
         }
-        peripheral.discoverCharacteristics([Self.statusUUID, Self.controlUUID], for: service)
+        peripheral.discoverCharacteristics([Self.statusUUID, Self.controlUUID, Self.identityUUID], for: service)
     }
 
     public func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
         guard !done else { return }
         statusCharacteristic = service.characteristics?.first { $0.uuid == Self.statusUUID }
         controlCharacteristic = service.characteristics?.first { $0.uuid == Self.controlUUID }
+        identityCharacteristic = service.characteristics?.first { $0.uuid == Self.identityUUID }
         guard error == nil, statusCharacteristic != nil, controlCharacteristic != nil else {
             finish(.failed("This board's offline mode is not what this app expects."))
             return
         }
-        // The first read is what makes the phone pair: iOS asks for the passkey and retries it.
-        readStatus()
+        // The authenticated identity read is first when present; older boards still work offline.
+        if let identityCharacteristic {
+            peripheral.readValue(for: identityCharacteristic)
+        } else {
+            readStatus()
+        }
     }
 
     public func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
-        guard !done, characteristic.uuid == Self.statusUUID else { return }
+        guard !done else { return }
+        if characteristic.uuid == Self.identityUUID {
+            if let error {
+                finish(.failed(Self.words(for: error)))
+                return
+            }
+            guard let value = characteristic.value, let id = String(data: value, encoding: .utf8),
+                  id.range(of: "^[0-9a-f]{16}$", options: .regularExpression) != nil else {
+                finish(.failed("The board's identity could not be read."))
+                return
+            }
+            boardId = id
+            readStatus()
+            return
+        }
+        guard characteristic.uuid == Self.statusUUID else { return }
         if let error {
             finish(.failed(Self.words(for: error)))
             return

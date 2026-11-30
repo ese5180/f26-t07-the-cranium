@@ -521,10 +521,11 @@ of 0.6 to 0.8.1 are no longer the way in. How the site's features work in a shel
 
 **Pairing a customer board.** Connect device in the signed-in customer page uses the existing `bleOffline` link in
 `ShellRadio` (iPhone) and `ShellBle` (Android). It finds a nearby board advertising the Bluetooth update service, asks the
-native phone stack to pair with the board's own passkey, then reads the offline status service. The page never receives
-the passkey. The board's Button 1 must open its three-minute window first. This Bluetooth link is local; customer data
-continues to come from the account's owner-checked API and a nearby board name cannot change ownership or authorize a
-read. Closing the dialog releases the BLE link. The website gives these steps but cannot pair in a browser.
+native phone stack to pair with the board's own passkey, then reads the offline status and (firmware 1.20.1+) hardware
+identity characteristics. The page never receives the passkey. The customer API checks that identity against current
+ownership before the page confirms the pairing; another customer's or an unclaimed board gets the same 404. The board's
+Button 1 must open its three-minute window first. Customer data continues to come from the account's owner-checked API.
+Closing the dialog releases the BLE link. The website gives these steps but cannot pair in a browser.
 
 Overview, Devices and a board are read again every 30 seconds while they are on screen, and on a pull. A
 board is only ever named by the id of its assignment (16 hex digits), as the API gives it, never by a thing
@@ -869,7 +870,7 @@ app in `ShellBle` with `ble/OfflineLink.kt`; the page parses the status in `offl
 same cases as `CraniumKit/OfflineStatus.swift` and `core/OfflineStatus.kt`. The classic app's own Offline screen of 0.9.0's
 first draft is gone: every app shows the console's page.
 
-**The service** (`firmware/app/src/policy/bt_offline_policy.h`): `9112B1B6-2A51-40F0-94D3-A76440F0E6CC` with two
+**The service** (`firmware/app/src/policy/bt_offline_policy.h`): `9112B1B6-2A51-40F0-94D3-A76440F0E6CC` with three
 characteristics, both needing an encrypted, authenticated link (LE Secure Connections with the passkey; a link that has
 not paired is refused by the board's Bluetooth host and the phone's system pairs first).
 
@@ -877,6 +878,7 @@ not paired is refused by the board's Bluetooth host and the phone's system pairs
 |---|---|---|---|
 | status | `...B7` | read | 20 bytes, format 1 |
 | control | `...B8` | write | `[0x01, major, minor]`: accept the waiting update |
+| identity | `...B9` | read | 16 lowercase hex characters: the hardware id, for the signed-in customer's ownership check |
 
 The status: byte 0 format (1); 1 Wi-Fi (0 none, 1 down, 2 up); 2 cloud (same); 3 update (0 none, 1 cloud offer, 2 cloud
 busy, 3 on trial, 4 Bluetooth update waiting, 5 arriving); 4 why the board last restarted (`enum reset_kind`, 255 not

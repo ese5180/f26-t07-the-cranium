@@ -115,7 +115,7 @@ craniumiot.com is where device owners sign in and see their own boards and nothi
 | Admin mode | Team members open the console from the customer site | One domain for customers, one for the team |
 | Customer accounts | Release managers hand out accounts and boards from the console's Customers page | A customer sees only their boards |
 | Customer board claims | Release managers prepare a customer-bound one-time handoff code; customers claim and unclaim boards on the shared site | 256-bit code, 24-hour expiry, hashed at rest, owner-checked routes, attempt limits and audit records |
-| Customer hardware pairing | Customers pair with a nearby board from the signed-in iPhone or Android customer page; browser setup instructions point to the phone app | Existing BLE passkey prompt and board-button window; no passkey or ownership change through the customer API |
+| Customer hardware pairing | Customers pair with a nearby board from the signed-in iPhone or Android customer page; browser setup instructions point to the phone app | Passkey-protected hardware id checked against the caller's claim; no passkey or ownership change through pairing |
 | My boards | Each board with a health dot, its week in a sentence, restarts by day, firmware and last report | Health in plain words, not raw metrics |
 | Boards-first redesign | The Overview opens on the boards and their health in words, then the mixes; a floating tab bar and sheets shaped for the iPhone 17 Pro's corners | Same tokens and phone frame as the console |
 | Product pages | Mixes, Now playing, play times and Your listening, from the board's sessions or, from console 2.29.0, its plays (with BPM and key) | Swap in your own product's telemetry |
@@ -174,6 +174,7 @@ Each feature as it lands, newest first. Earlier features are in the sections abo
 
 | Date | Feature | Version | PR |
 | --- | --- | --- | --- |
+| 2026-11-29 | Customer Bluetooth pairing reads the board id on the passkey-protected link and confirms its ownership with the signed-in account | console 2.31.16, firmware 1.20.1, iPhone and Android 0.9.18 | #437 |
 | 2026-11-29 | Customer-bound one-time board claims with 24-hour expiry, customer-side redemption/unclaim, per-account attempt limits and audit records | console 2.31.15 | #433 |
 | 2026-11-29 | Pi OS updates with A/B slots and tryboot (Demetrius's design): the board downloads and checks the Pi's update file, offers it over the Pi's link, and ends the job with the Pi's result (not yet on hardware) | firmware 1.20.0 | #58 |
 | 2026-11-29 | Pi Mixxx plays carry the key and source age so the nRF's SPI queue preserves customer Mixes' keys, order and played times | cloud 2.31.13, firmware 1.20.1 | #425 |

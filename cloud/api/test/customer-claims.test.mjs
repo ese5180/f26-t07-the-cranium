@@ -52,6 +52,19 @@ test('a customer redeems a board code once and another customer cannot use or re
   assert.equal((await w.customer(`/api/c/boards/${ref}`, { as: w.ada })).status, 404);
 });
 
+test('the BLE identity resolves only to a board claimed by the signed-in customer', async () => {
+  const w = await world();
+  const identity = '00000000000000aa';
+  const path = `/api/c/pairing/${identity}`;
+  assert.equal((await w.customer(path, { as: w.ada })).status, 404);
+  await w.customer('/api/c/claims', { as: w.ada, method: 'POST', body: { code: w.claim.code } });
+  const owned = await w.customer(path, { as: w.ada });
+  assert.equal(owned.status, 200);
+  assert.equal(owned.body.board.name, 'Home deck');
+  assert.equal((await w.customer(path, { as: w.ben })).status, 404);
+  assert.equal((await w.customer('/api/c/pairing/not-an-id', { as: w.ada })).status, 404);
+});
+
 test('an expired claim code cannot be redeemed', async () => {
   const w = await world();
   w.advance(DAY + 1000);

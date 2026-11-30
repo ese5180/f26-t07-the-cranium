@@ -7,6 +7,12 @@ choosing a release, in at most 440 characters. Anything after it is detail for t
 
 A version without an entry here still gets a note: the subjects of the firmware commits since the previous version.
 
+## 1.20.1
+
+The customer's phone can identify the board over its authenticated Bluetooth link and verify it against the signed-in account's claim.
+
+The identity is a read-only characteristic on the offline service and uses the same passkey-protected link as the status. No thing name, passkey or customer data is sent over Bluetooth.
+
 ## 1.20.0
 
 Raspberry Pi updates and plays, in the build for boards wired to a Pi only (build.sh --pi, no Bluetooth), on Demetrius's Pi message link, not yet tried on hardware: the Pi's image kept on an SD card and updated with only the blocks that changed, the Pi's own A/B updates with tryboot offered to it over the link, and each track it plays sent to the cloud. The default build is unchanged.

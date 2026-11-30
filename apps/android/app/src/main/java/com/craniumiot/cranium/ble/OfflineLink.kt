@@ -16,6 +16,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.UUID
 
+data class OfflineConnectResult(val payload: ByteArray, val boardId: String?)
+
 /**
  * Offline mode's link to one board (firmware 1.19.0, docs/mobile-apps.md, "Offline mode"), for the
  * bridge's ble.offline.* (shell/ShellBle.kt): connect, read the offline status (which makes the phone ask
@@ -39,7 +41,7 @@ class OfflineLink(
     private var refreshing: Job? = null
     private var watchdog: Job? = null
     private var ended = false
-    private var first: CompletableDeferred<ByteArray>? = null
+    private var first: CompletableDeferred<OfflineConnectResult>? = null
     private var accepting: CompletableDeferred<String?>? = null
 
     /**
@@ -53,10 +55,12 @@ class OfflineLink(
     /** The status the board sent last. */
     var lastPayload: ByteArray? = null
         private set
+    var boardId: String? = null
+        private set
 
     /** Connects, pairs and reads the first status; throws with words for the person if that fails. */
-    suspend fun connect(): ByteArray {
-        val read = CompletableDeferred<ByteArray>()
+    suspend fun connect(): OfflineConnectResult {
+        val read = CompletableDeferred<OfflineConnectResult>()
         first = read
         gatt = device.connectGatt(context.applicationContext, false, callback, BluetoothDevice.TRANSPORT_LE)
         if (gatt == null) fail("Could not connect to the board.")
@@ -152,6 +156,16 @@ class OfflineLink(
         }
     }
 
+    private fun readIdentity() {
+        val link = gatt ?: return
+        val characteristic = link.getService(SERVICE)?.getCharacteristic(IDENTITY) ?: run {
+            readStatus()
+            return
+        }
+        if (inFlight || !link.readCharacteristic(characteristic)) fail("The phone could not read the board identity.")
+        else inFlight = true
+    }
+
     private fun deliver(value: ByteArray?) {
         scope.launch {
             if (ended) return@launch
@@ -163,7 +177,7 @@ class OfflineLink(
             lastPayload = value
             val waiting = first
             if (waiting != null && waiting.isActive) {
-                waiting.complete(value)
+                waiting.complete(OfflineConnectResult(value, boardId))
             } else {
                 onPayload(value)
             }
@@ -196,7 +210,7 @@ class OfflineLink(
             // The first read is what makes the phone pair: it asks for the passkey and retries it.
             scope.launch {
                 arm("The board did not pair. Check the passkey, and open Bluetooth on the board again.")
-                readStatus()
+                readIdentity()
             }
         }
 
@@ -211,6 +225,20 @@ class OfflineLink(
         }
 
         private fun handleRead(c: BluetoothGattCharacteristic, value: ByteArray?, status: Int) {
+            if (c.uuid == IDENTITY) {
+                inFlight = false
+                if (status != BluetoothGatt.GATT_SUCCESS || value == null) {
+                    fail("The phone could not read the board identity.")
+                } else {
+                    val id = value.toString(Charsets.UTF_8)
+                    if (!id.matches(Regex("^[0-9a-f]{16}$"))) fail("The board's identity could not be read.")
+                    else {
+                        boardId = id
+                        readStatus()
+                    }
+                }
+                return
+            }
             if (c.uuid != STATUS) return
             inFlight = false
             if (status == BluetoothGatt.GATT_SUCCESS) deliver(value) else scope.launch { fail(wordsForGattStatus(status)) }
@@ -241,6 +269,7 @@ class OfflineLink(
         val SERVICE: UUID = UUID.fromString(OfflineStatus.SERVICE_UUID)
         val STATUS: UUID = UUID.fromString(OfflineStatus.STATUS_UUID)
         val CONTROL: UUID = UUID.fromString(OfflineStatus.CONTROL_UUID)
+        val IDENTITY: UUID = UUID.fromString("9112B1B9-2A51-40F0-94D3-A76440F0E6CC")
         private const val STEP_TIMEOUT_MS = 40_000L
         private const val REFRESH_MS = 3_000L
         private const val OPERATION_WAIT_MS = 2_000L
