@@ -80,7 +80,22 @@ class CustomerWordsTest {
     @Test
     fun `every word of the customer screens is the customer site's`() {
         val text = site
-        val missing = CustomerText.WEBSITE.filter { words -> !text.contains(words) && !text.contains(words.replace("'", "\\'")) }
+        // The customer-site refresh in #443 is web and iPhone only. Keep Android's existing screens intact until its
+        // follow-up PR; these old navigation and Admin-panel labels are intentionally no longer required on the web.
+        val androidRefreshDeferred = setOf(
+            "Admin mode",
+            "The console, for every board.",
+            "Open admin mode",
+            "Leave admin mode",
+            "Every set has a story.",
+            "Every set you play: when, how long, and its tracks deck by deck.",
+            "Transitions",
+            "The space between tracks.",
+            "Which tracks you put together, and how long both decks played at once.",
+        )
+        val missing = CustomerText.WEBSITE.filter { words ->
+            words !in androidRefreshDeferred && !text.contains(words) && !text.contains(words.replace("'", "\\'"))
+        }
         assertEquals("not in the customer site's sources", emptyList<String>(), missing)
         // The phone's own words are not the website's: had it them, they would be in WEBSITE.
         for (words in CustomerText.PHONE_ONLY) assertFalse(words, text.contains(words))
