@@ -209,6 +209,20 @@ test('a customer sees their own boards and no other: by assignment id, never by 
     ]
   );
   assert.equal(ada.body.boards[1].status, 'new');
+  // How long a board may stay silent before it counts as offline, and how long it had been when this was
+  // answered: the page times its next read by them. A board that never reported says neither.
+  assert.deepEqual([first.window, first.silent], [90, 60]);
+  assert.deepEqual([ada.body.boards[1].window, ada.body.boards[1].silent], [null, null]);
+  // With the light heartbeat of firmware 1.20.4 its time is 13 s, on its own page as in the list.
+  w.fake.device(BOARD_A).report({ fw: { version: '1.20.4+0', confirmed: true }, beat: 5 });
+  w.advance(4000);
+  const [beating] = (await w.customer('/api/c/boards', { as: w.ada })).body.boards;
+  assert.deepEqual([beating.online, beating.window, beating.silent], [true, 13, 4]);
+  const own = (await w.customer(`/api/c/boards/${first.id}`, { as: w.ada })).body.board;
+  assert.deepEqual([own.online, own.window, own.silent], [true, 13, 4]);
+  w.advance(9000);
+  const [gone] = (await w.customer('/api/c/boards', { as: w.ada })).body.boards;
+  assert.deepEqual([gone.online, gone.status, gone.window, gone.silent], [false, 'offline', 13, 13]);
 
   // Ben cannot open Ada's board, however he comes by its id, and a thing name is no id at all.
   assert.equal((await w.customer(`/api/c/boards/${first.id}`, { as: w.ada })).status, 200);

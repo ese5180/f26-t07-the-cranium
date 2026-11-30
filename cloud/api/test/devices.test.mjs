@@ -272,6 +272,74 @@ test('shadows are cached for two seconds', async () => {
   assert.equal(count(fake, 'getShadow'), 4);
 });
 
+test("a shadow out of the cache never makes a board offline: at the edge of its board's time it is read again", async () => {
+  const context = setup();
+  const { fake } = context;
+  fake.addThing(BOARD_A);
+  fake.addThing(BOARD_B);
+  // Two boards with the light heartbeat (13 s), each last heard 11.5 s before the list is made.
+  for (const board of [BOARD_A, BOARD_B]) fake.device(board).report({ ...reported(), beat: 5 });
+  context.advance(11_500);
+  const timed = (devices) => devices.map((device) => [device.online, device.window, device.silent]);
+  assert.deepEqual(timed((await context.list()).devices), [
+    [true, 13, 11],
+    [true, 13, 11],
+  ]);
+  assert.equal(count(fake, 'getShadow'), 2);
+
+  // One of them is heard a moment later. 1.6 s after the list both shadows are still in the cache, and by
+  // them both boards have been silent for 13 s: neither is called offline without a look.
+  context.advance(300);
+  fake.device(BOARD_A).report({ uptime: 4333 });
+  context.advance(1300);
+  assert.deepEqual(timed((await context.list()).devices), [
+    [true, 13, 2],
+    [false, 13, 13],
+  ]);
+  assert.equal(count(fake, 'getShadow'), 4);
+  // That is one read for a board at the edge: the one that is gone is cached again like any other.
+  context.advance(300);
+  assert.deepEqual(
+    (await context.list()).devices.map((device) => device.online),
+    [true, false]
+  );
+  assert.equal(count(fake, 'getShadow'), 4);
+
+  // A board of older firmware, at the edge of its 90 s, the same way.
+  const older = setup();
+  older.fake.addThing(BOARD_C);
+  older.fake.device(BOARD_C).report(reported());
+  older.advance(88_500);
+  assert.deepEqual(timed((await older.list()).devices), [[true, 90, 88]]);
+  older.advance(300);
+  older.fake.device(BOARD_C).report({ uptime: 9000 });
+  older.advance(1300);
+  assert.deepEqual(timed((await older.list()).devices), [[true, 90, 2]]);
+  assert.equal(count(older.fake, 'getShadow'), 2);
+});
+
+test("the boards' names keep their five seconds: they are not read with every shadow", async () => {
+  const context = setup();
+  const { fake } = context;
+  fake.addThing(BOARD_A);
+  fake.device(BOARD_A).report(reported());
+  const names = () => fake.calls.filter((call) => call.method === 'listFleetItems' && call.args[0] === 'NAME').length;
+
+  await context.list();
+  assert.equal(names(), 1);
+  // The shadow is read again after 2 s; the names are a person's to change, and rename() drops them then.
+  context.advance(2100);
+  await context.list();
+  assert.equal(count(fake, 'getShadow'), 2);
+  assert.equal(names(), 1);
+  context.advance(2800);
+  await context.list();
+  assert.equal(names(), 1);
+  context.advance(200);
+  await context.list();
+  assert.equal(names(), 2);
+});
+
 test("only things of the group with a board's name are listed", async () => {
   const context = setup();
   const { fake } = context;

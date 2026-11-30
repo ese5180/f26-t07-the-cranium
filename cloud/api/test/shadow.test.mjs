@@ -6,6 +6,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import {
+  BEAT_SECONDS,
   BEAT_SLACK_MS,
   ONLINE_WINDOW_MS,
   RESTART_WINDOW_MS,
@@ -205,11 +206,22 @@ test('a board with the light heartbeat is offline two paces and 3 s after its la
   assert.equal(at(13).lastSeen, new Date(NOW - 13_000).toISOString());
 
   // Other paces, and never more than a board without one has.
-  assert.equal(at(0, { beat: 1 }).window, 5);
   assert.equal(at(0, { beat: 10 }).window, 23);
   assert.equal(at(22, { beat: 10 }).online, true);
   assert.equal(at(23, { beat: 10 }).online, false);
+  assert.equal(at(0, { beat: 43 }).window, 89);
+  assert.equal(at(0, { beat: 44 }).window, 90);
   assert.equal(at(0, { beat: 60 }).window, 90);
+  // Nor less than the firmware's own pace gives: a pace under 5 s is the board's to keep, and counts as 5.
+  // Every page reads again when a board's time is up, so the shortest time is what one board can ask of all.
+  assert.deepEqual(BEAT_SECONDS, { min: 1, max: 60, floor: 5 });
+  for (const beat of [1, 2, 3, 4]) {
+    assert.equal(at(0, { beat }).beat, beat, `the pace it said: ${beat}`);
+    assert.equal(at(0, { beat }).window, 13, `${beat}`);
+    assert.equal(at(12, { beat }).online, true, `${beat}`);
+    assert.equal(at(13, { beat }).online, false, `${beat}`);
+  }
+  assert.equal(at(0, { beat: 6 }).window, 15);
 
   // A pace that is not in the contract is none: 90 s, as before.
   for (const beat of [0, -5, 61, 5.5, '5', null, true, {}, [5], NaN]) {
@@ -251,13 +263,15 @@ test('a board that is busy keeps 90 s, and one that restarts its 240 s, whatever
   const windowOf = (changes) =>
     deviceFromShadow(THING, beating({ ...healthy(), beat: 5, ...changes }, { seen: sec - 1 }), NOW).window;
   const update = (state) => ({ ota: { ...healthy().ota, state } });
-  // An update on its way or being checked can hold a heartbeat up: late is not gone.
-  for (const state of ['downloading', 'verifying']) assert.equal(windowOf(update(state)), 90, state);
-  for (const state of ['idle', 'awaiting_user', 'testing', 'bluetooth'])
-    assert.equal(windowOf(update(state)), 13, state);
+  // An update on its way or being checked can hold a heartbeat up: late is not gone. So can the Bluetooth
+  // window: when it closes after an upload the slot is erased, and the last report before that says `bluetooth`.
+  for (const state of ['downloading', 'verifying', 'bluetooth']) assert.equal(windowOf(update(state)), 90, state);
+  for (const state of ['idle', 'awaiting_user', 'testing']) assert.equal(windowOf(update(state)), 13, state);
   assert.equal(windowOf(update('rebooting')), 240);
   // So can the Pi's card being written, and its update file on the way.
   assert.equal(windowOf({ pi: { card: 'updating', step: 'blocks' } }), 90);
+  assert.equal(windowOf({ pi: { card: 'updating', step: 'idle' } }), 90);
+  assert.equal(windowOf({ pi: { card: 'updating', step: 'done' } }), 90);
   assert.equal(windowOf({ pi: { card: 'ready', step: 'compare' } }), 90);
   assert.equal(windowOf({ pi: { card: 'ready', step: 'idle', os: { file: 'downloading' } } }), 90);
   for (const pi of [
@@ -273,7 +287,31 @@ test('a board that is busy keeps 90 s, and one that restarts its 240 s, whatever
   assert.equal(onlineWindowMs({ beat: null, ota: null }), 90_000);
   assert.equal(onlineWindowMs({ ota: { state: 'idle' } }), 90_000);
   assert.equal(onlineWindowMs({ beat: 5, ota: null }), 13_000);
+  assert.equal(onlineWindowMs({ beat: 1, ota: null }), 13_000);
+  assert.equal(onlineWindowMs({ beat: 5, ota: { state: 'bluetooth' } }), 90_000);
   assert.equal(onlineWindowMs({ beat: 5, ota: { state: 'rebooting' } }), 240_000);
+});
+
+test('how long a board has been silent is in whole seconds that have passed, and never less than none', () => {
+  const sec = Math.floor(NOW / 1000);
+  const at = (nowMs, seen) => deviceFromShadow(THING, beating({ ...healthy(), beat: 5 }, { seen }), nowMs);
+  // A second that has only begun does not count: a page that waits for what is left must not come early.
+  assert.equal(at(NOW, sec - 5).silent, 5);
+  assert.equal(at(NOW + 1, sec - 5).silent, 5);
+  assert.equal(at(NOW + 999, sec - 5).silent, 5);
+  assert.equal(at(NOW + 1000, sec - 5).silent, 6);
+  assert.equal(at(NOW + 400, sec).silent, 0);
+  // The flag goes by the millisecond, as it did: 12.999 s is online, 13 s is not.
+  assert.deepEqual([at(NOW + 999, sec - 12).silent, at(NOW + 999, sec - 12).online], [12, true]);
+  assert.deepEqual([at(NOW + 1000, sec - 12).silent, at(NOW + 1000, sec - 12).online], [13, false]);
+  // AWS IoT's clock a little ahead of this one: the board was heard just now, not a negative time ago.
+  for (const ahead of [1, 2, 30]) {
+    const device = at(NOW, sec + ahead);
+    assert.equal(device.silent, 0, `${ahead} s ahead`);
+    assert.equal(device.online, true, `${ahead} s ahead`);
+    assert.equal(device.window, 13);
+  }
+  assert.equal(at(NOW - 600, sec).silent, 0);
 });
 
 test('a firmware version must be exact or it is not shown', () => {
