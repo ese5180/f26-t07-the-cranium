@@ -280,8 +280,10 @@ authorization. Do not count a simulator run as an end-to-end claim test.
 
 ### PR #437 operator checklist
 
-Use a non-production stack and a board registered to it. The QR code is a selector only; the API and the passkey-protected
-BLE identity remain the authorization checks. Do not use production for this test.
+Before the hands-on run, use a non-production stack that includes this PR's customer API, and build the iPhone app from
+this PR with that stack's settings. The nRF DK must run firmware 1.20.1 or later and be registered to the same stack.
+Production does not yet have `/api/c/pairing`; a production login/app will not test this branch. The QR is a selector only;
+the API and passkey-protected BLE identity remain the authorization checks. Do not use production for this test.
 
 - [x] Add a **Pair** action to the signed-in customer's Devices page and scan the printed board label in the iPhone and
   Android apps.
@@ -292,7 +294,8 @@ BLE identity remain the authorization checks. Do not use production for this tes
   with the scanned id before confirming pairing.
 - [x] Pass API ownership/passkey tests, the customer Pair flow test, the console scan test, and iOS QR parser tests.
 - [ ] Run Android `BoardLinkTest` in an environment with Java; this checkout has no Java runtime.
-- [ ] Create/sign in to a non-production customer account and assign the test nRF DK to it.
+- [ ] Create/sign in to a non-production customer account and assign the test nRF DK to it. Confirm the PR app is
+  configured for that same customer pool/API and the DK runs firmware 1.20.1 or later.
 - [ ] Press Button 1 for 5 seconds, tap **Pair**, scan the QR label, enter the passkey in the phone's system prompt, and
   confirm the board status and account data appear.
 - [ ] Try the same QR while signed in to a second customer account; confirm the API refuses it and no board data appears.
