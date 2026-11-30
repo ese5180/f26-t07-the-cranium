@@ -5,6 +5,8 @@
  * loadCustomerApiConfig: the customer API (CustomerApiFn). Every value is required, and a
  * missing or malformed one stops the function from starting. It takes the access tokens of two
  * clients of the customer pool: the customer site's and the phone apps' (docs/mobile-apps.md).
+ * Staff clients may use read-only staff routes; their current account and group membership are
+ * checked against the staff pool.
  *
  * loadCustomerAdminConfig: what the console's API (ApiFn) needs for its Customers page. It
  * is null when CUSTOMER_POOL_ID is not set, which is only so in tests and in an older
@@ -20,8 +22,11 @@ const PATTERNS = Object.freeze({
   EVENTS_TABLE: /^[A-Za-z0-9_.-]{3,255}$/,
   AUDIT_TABLE: /^[A-Za-z0-9_.-]{3,255}$/,
   CUSTOMER_POOL_ID: /^[a-z]{2}(?:-[a-z]+)+-\d{1,2}_[0-9A-Za-z]{1,64}$/,
+  USER_POOL_ID: /^[a-z]{2}(?:-[a-z]+)+-\d{1,2}_[0-9A-Za-z]{1,64}$/,
   CUSTOMER_CLIENT_ID: /^[\w+]{1,128}$/,
   CUSTOMER_MOBILE_CLIENT_ID: /^[\w+]{1,128}$/,
+  USER_POOL_CLIENT_ID: /^[\w+]{1,128}$/,
+  MOBILE_CLIENT_ID: /^[\w+]{1,128}$/,
   // https://<host>/, as the stack writes it, or nothing.
   CUSTOMER_SITE_URL: /^(?:|https:\/\/[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?\/)$/,
 });
@@ -41,6 +46,7 @@ export function issuerOf(poolId) {
 
 export function loadCustomerApiConfig(env = process.env) {
   const customerPoolId = read(env, 'CUSTOMER_POOL_ID');
+  const staffPoolId = read(env, 'USER_POOL_ID');
   return Object.freeze({
     region: read(env, 'AWS_REGION'),
     stateTable: read(env, 'STATE_TABLE'),
@@ -51,6 +57,10 @@ export function loadCustomerApiConfig(env = process.env) {
     customerClientId: read(env, 'CUSTOMER_CLIENT_ID'),
     customerMobileClientId: read(env, 'CUSTOMER_MOBILE_CLIENT_ID'),
     issuer: issuerOf(customerPoolId),
+    staffPoolId,
+    staffClientId: read(env, 'USER_POOL_CLIENT_ID'),
+    staffMobileClientId: read(env, 'MOBILE_CLIENT_ID'),
+    staffIssuer: issuerOf(staffPoolId),
   });
 }
 

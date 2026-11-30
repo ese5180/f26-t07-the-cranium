@@ -48,16 +48,14 @@ import {
   updateWords,
 } from './customer-core.js';
 import {
+  historyList,
   libraryList,
   listeningList,
   mixDialog,
   mixIcon,
   mixTools,
   momentsList,
-  overviewMixes,
   sessionPage,
-  sessionsList,
-  transitionsList,
 } from './customer-mix-views.js';
 import { TEAM_PHOTOS } from './customer-team-photos.js';
 
@@ -90,6 +88,14 @@ const SITE_ICONS = {
     ['path', { d: 'M14 4.5h5.5V10M19.5 4.5L11 13' }],
     ['path', { d: 'M18 14v4.5a1 1 0 0 1-1 1H5.5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1H10' }],
   ],
+  key: [
+    ['circle', { cx: 8, cy: 10, r: 3.5 }],
+    ['path', { d: 'M11 10h8l1.5 1.5-1.5 1.5-1.5-1.5-1.5 1.5-1.5-1.5H11' }],
+  ],
+  camera: [
+    ['path', { d: 'M4 7.5h3l1.5-2h7l1.5 2h3v12H4z' }],
+    ['circle', { cx: 12, cy: 13, r: 3.5 }],
+  ],
 };
 
 function siteIcon(name, className = '') {
@@ -117,8 +123,7 @@ const STUDIO = Object.freeze([
   ['devices', '#/devices', 'Devices', 'chip'],
 ]);
 const MIXES = Object.freeze([
-  ['mixes:sessions', '#/mixes/sessions', 'Sessions', 'layers'],
-  ['mixes:transitions', '#/mixes/transitions', 'Transitions', 'swap'],
+  ['mixes:history', '#/mixes/history', 'History', 'clock'],
   ['mixes:library', '#/mixes/library', 'Track library', 'note'],
   ['mixes:listening', '#/mixes/listening', 'Your listening', 'clock'],
   ['mixes:moments', '#/mixes/moments', 'Saved moments', 'bookmark'],
@@ -130,29 +135,43 @@ const CRANIUM = Object.freeze([
 ]);
 // The tab bar of a small screen: the five a phone needs most, the boards first. Account is in its top bar; Help and
 // About are in the foot of every page.
-const TABS = Object.freeze(['overview', 'devices', 'mixes:sessions', 'mixes:transitions', 'mixes:library']);
+const TABS = Object.freeze(['overview', 'devices', 'mixes:history', 'mixes:library']);
 const SHORT = { 'mixes:library': 'Library', 'mixes:moments': 'Moments' };
 const TITLES = {
   overview: 'Overview',
   devices: 'Devices',
+  'mixes:history': 'History',
   device: 'Device',
   account: 'Account',
   help: 'Help',
   about: 'About',
   session: 'Session',
-  'mixes:sessions': 'Sessions',
-  'mixes:transitions': 'Transitions',
+  'mixes:sessions': 'History',
+  'mixes:transitions': 'History',
   'mixes:library': 'Track library',
   'mixes:listening': 'Your listening',
   'mixes:moments': 'Saved moments',
 };
 
-/** The section a page is in: a board is in Devices, a session in Sessions, a tab of the mixes its own. */
+/** The section a page is in: sessions and transitions share History. */
 function sectionOf(route) {
   if (route.view === 'device') return 'devices';
-  if (route.view === 'session') return 'mixes:sessions';
-  if (route.view === 'mixes') return `mixes:${route.tab ?? 'sessions'}`;
+  if (route.view === 'session') return 'mixes:history';
+  if (route.view === 'mixes' && ['sessions', 'transitions'].includes(route.tab)) return 'mixes:history';
+  if (route.view === 'mixes') return `mixes:${route.tab ?? 'history'}`;
   return route.view;
+}
+
+function consoleNavItem(ctx) {
+  return ctx.state.admin ? ['admin-console', ctx.site.adminPath, 'Admin', 'key'] : null;
+}
+
+function phoneTabs(ctx) {
+  const sections = [...STUDIO, ...MIXES];
+  const tabs = TABS.map((tab) => sections.find(([section]) => section === tab)).filter(Boolean);
+  const admin = consoleNavItem(ctx);
+  if (admin) tabs.push(admin);
+  return tabs;
 }
 
 function siteOrMixIcon(name) {
@@ -246,18 +265,12 @@ function boardsBadge(ctx) {
   );
 }
 
-function adminButton(ctx, className = '') {
-  if (!ctx.state.admin) return null;
-  return h(
-    'a',
-    { class: `btn is-primary is-small cs-admin-mode ${className}`.trim(), href: ctx.site.adminPath },
-    icon('key'),
-    h('span', null, 'Admin mode')
-  );
-}
-
 function who(ctx) {
-  const person = ctx.state.customer ? ctx.state.me.value : ctx.state.staff.value;
+  const person = ctx.state.staffCustomer
+    ? ctx.state.staff.value
+    : ctx.state.customer
+      ? ctx.state.me.value
+      : ctx.state.staff.value;
   const email = person?.email ?? '';
   return h(
     'div',
@@ -267,7 +280,11 @@ function who(ctx) {
       'span',
       { class: 'cs-who-text' },
       h('span', { class: 'cs-who-email', title: email || null }, email || 'Signed in'),
-      h('span', { class: 'cs-who-role' }, ctx.state.customer ? 'Your studio' : roleOf(ctx))
+      h(
+        'span',
+        { class: 'cs-who-role' },
+        ctx.state.staffCustomer ? roleOf(ctx) : ctx.state.customer ? 'Your studio' : roleOf(ctx)
+      )
     ),
     button('is-small is-quiet cs-sign-out', ctx.actions.signOut, icon('sign-out'), h('span', null, 'Sign out'))
   );
@@ -277,6 +294,74 @@ function roleOf(ctx) {
   const me = ctx.state.staff.value;
   if (!me) return 'Admin';
   return me.canWrite ? 'Admin · release manager' : 'Admin · viewer';
+}
+
+function webScannerDialog(ctx) {
+  const model = ctx.state.webScan;
+  if (!model) return null;
+  return h(
+    'dialog',
+    {
+      key: 'web-board-scanner',
+      class: 'dialog cs-dialog cs-camera-dialog',
+      'aria-labelledby': 'camera-dialog-title',
+      ref: (el) => {
+        try {
+          if (!el.open) el.showModal();
+        } catch {
+          el.setAttribute('open', '');
+        }
+      },
+      onClose: ctx.actions.scanWeb.close,
+      onClick: (event) => {
+        if (event.target === event.currentTarget) ctx.actions.scanWeb.close();
+      },
+    },
+    h(
+      'div',
+      { class: 'dialog-form cs-dialog-body' },
+      h(
+        'header',
+        { class: 'dialog-head' },
+        h('h2', { class: 'dialog-title', id: 'camera-dialog-title' }, 'Scan a board label'),
+        h(
+          'button',
+          {
+            type: 'button',
+            class: 'btn is-icon is-quiet',
+            'aria-label': 'Close scanner',
+            title: 'Close',
+            onClick: ctx.actions.scanWeb.close,
+          },
+          icon('x')
+        )
+      ),
+      h(
+        'div',
+        { class: 'dialog-body cs-camera-body' },
+        h('p', null, 'Allow camera access, then hold the printed QR label in view.'),
+        ['starting', 'scanning'].includes(model.status)
+          ? h('video', {
+              class: 'cs-camera-preview',
+              autoplay: true,
+              muted: true,
+              playsinline: true,
+              ref: ctx.actions.scanWeb.attach,
+              'aria-label': 'Live camera preview for the board QR code',
+            })
+          : null,
+        model.status === 'starting' ? h('p', { role: 'status' }, 'Opening camera…') : null,
+        model.status === 'scanning' ? h('p', { role: 'status' }, 'Point the camera at the QR code.') : null,
+        model.problem ? h('p', { class: 'notice is-error', role: 'alert' }, model.problem) : null
+      ),
+      h(
+        'footer',
+        { class: 'dialog-foot' },
+        h('span', { class: 'dialog-spacer' }),
+        h('button', { type: 'button', class: 'btn', onClick: ctx.actions.scanWeb.close }, 'Cancel')
+      )
+    )
+  );
 }
 
 /** A signed-in page: the sidebar, the top bar, the page, the tab bar of a small screen, and a dialog. */
@@ -296,6 +381,12 @@ export function shellView(ctx, page) {
         h('ul', { class: 'cs-nav-list' }, navLinks(STUDIO, current, 'cs-nav-link')),
         h('p', { class: 'eyebrow cs-nav-title' }, 'Your mixes'),
         h('ul', { class: 'cs-nav-list' }, navLinks(MIXES, current, 'cs-nav-link', ctx)),
+        ctx.state.admin
+          ? [
+              h('p', { class: 'eyebrow cs-nav-title' }, 'Console'),
+              h('ul', { class: 'cs-nav-list' }, navLinks([consoleNavItem(ctx)], current, 'cs-nav-link')),
+            ]
+          : null,
         h('p', { class: 'eyebrow cs-nav-title' }, 'Your account'),
         h('ul', { class: 'cs-nav-list' }, navLinks(craniumItems(ctx), current, 'cs-nav-link'))
       ),
@@ -315,7 +406,6 @@ export function shellView(ctx, page) {
             icon('arrow-right')
           )
         ),
-        adminButton(ctx),
         who(ctx)
       )
     ),
@@ -370,7 +460,6 @@ export function shellView(ctx, page) {
                 icon('cloud-off')
               )
             : null,
-          adminButton(ctx, 'is-top'),
           h(
             'button',
             {
@@ -396,20 +485,10 @@ export function shellView(ctx, page) {
     // A floating bar on a phone, as the console's (2.28.0): glass, a gap in from the screen's rounded corners.
     h(
       'nav',
-      { class: 'cs-tabbar', 'aria-label': 'Sections' },
-      h(
-        'ul',
-        null,
-        navLinks(
-          TABS.map((tab) => [...STUDIO, ...MIXES].find(([section]) => section === tab)),
-          current,
-          'cs-tab',
-          null,
-          { short: true, pill: true }
-        )
-      )
+      { class: `cs-tabbar ${ctx.state.admin ? 'is-admin' : ''}`.trim(), 'aria-label': 'Sections' },
+      h('ul', null, navLinks(phoneTabs(ctx), current, 'cs-tab', null, { short: true, pill: true }))
     ),
-    mixDialog(ctx) ?? boardDialog(ctx)
+    webScannerDialog(ctx) ?? mixDialog(ctx) ?? boardDialog(ctx)
   );
 }
 
@@ -809,11 +888,12 @@ function activityList(events, boards, now, { compact = false } = {}) {
   );
 }
 
-/**
- * The mixes' part of the Overview, under the boards (#122): its own heading with the mixes' words, the range and
- * Import, then the demo or the journal.
- */
+/** A short, real-data-only summary on Overview; full session lists live in History. */
 function mixesPart(ctx) {
+  const sessions = [...(ctx.state.sessions.value?.sessions ?? []), ...(ctx.mixes.journal.sessions ?? [])].sort((a, b) =>
+    String(b.startedAt ?? '').localeCompare(String(a.startedAt ?? ''))
+  );
+  const latest = sessions[0];
   return h(
     'section',
     { class: 'cs-mixes-part', key: 'mixes-part', 'aria-labelledby': 'mixes-title' },
@@ -823,20 +903,31 @@ function mixesPart(ctx) {
       h(
         'div',
         { class: 'cs-boards-head' },
-        h('p', { class: 'eyebrow' }, MIXES_EYEBROW),
-        h('h2', { class: 'cs-section-title', id: 'mixes-title' }, MIXES_TITLE),
-        h('p', { class: 'cs-card-lede' }, MIXES_LEDE)
+        h('p', { class: 'eyebrow' }, 'Your listening'),
+        h('h2', { class: 'cs-section-title', id: 'mixes-title' }, 'Recent sessions'),
+        h('p', { class: 'cs-card-lede' }, 'Real sessions from your board or your journal.')
       ),
-      h('div', { class: 'cs-head-tools' }, mixTools(ctx))
+      h('a', { class: 'btn is-small cs-history-link', href: '#/mixes/history' }, 'Open History', icon('arrow-right'))
     ),
-    overviewMixes(ctx)
+    latest
+      ? h(
+          'a',
+          { class: 'cs-recent-session cs-panel', href: `#/sessions/${latest.id}` },
+          h('span', null, latest.title || 'Latest session'),
+          h('span', { class: 'quiet' }, new Date(latest.startedAt).toLocaleDateString()),
+          icon('arrow-right')
+        )
+      : h(
+          'p',
+          { class: 'cs-recent-empty' },
+          'No sessions yet. They’ll appear here when your board reports them or you import a session.'
+        )
   );
 }
 
 /**
- * An admin without a customer account sees the customer's Overview as it is (the mixes work from the demo or
- * their own journal, kept in this browser), with admin mode where a customer sees their boards: the boards of a
- * customer come from the customer API, which an admin's sign-in does not open.
+ * Staff-only accounts see a link to the console instead of customer board data. The customer API
+ * remains scoped to a customer identity and its own board assignments.
  */
 function adminOverview(ctx) {
   const me = ctx.state.staff.value;
@@ -846,24 +937,20 @@ function adminOverview(ctx) {
     head({
       eyebrow: 'Your studio',
       title: WELCOME,
-      lede: 'Signed in as an admin: the console is one step away.',
+      lede: 'Your Cranium account.',
     }),
     h(
       'section',
       { class: 'panel on-ink cs-admin-panel', key: 'admin-panel' },
-      h('p', { class: 'eyebrow' }, 'Admin mode'),
-      h('h2', { class: 'cs-admin-title' }, 'The console, for every board.'),
+      h('p', { class: 'eyebrow' }, 'Admin'),
+      h('h2', { class: 'cs-admin-title' }, 'Open the console.'),
       h(
         'p',
         { class: 'cs-admin-text' },
-        (me?.email ? `Signed in as ${`${me.email} · ${me.canWrite ? 'release manager' : 'viewer'}`}. ` : '') +
-          'A customer sees their own boards here. Admin mode opens the firmware console with this sign-in: the ' +
-          'boards, firmware, deployments, the activity log, and the Customers page, where you invite customers and ' +
-          'prepare board claims.'
+        (me?.email ? `Signed in as ${me.email}. ` : '') + 'Use Admin to manage the Cranium fleet.'
       ),
-      h('a', { class: 'btn is-primary is-large', href: ctx.site.adminPath }, icon('key'), 'Open admin mode')
-    ),
-    mixesPart(ctx)
+      h('a', { class: 'btn is-primary is-large', href: ctx.site.adminPath }, icon('key'), 'Open console')
+    )
   );
 }
 
@@ -996,9 +1083,9 @@ function adminElsewhere(ctx, { key, title, lede, text }) {
     { class: 'cs-page', key },
     head({ eyebrow: 'Admin', title, lede }),
     card(
-      { title: 'In admin mode' },
+      { title: 'Admin console' },
       h('p', { class: 'card-note' }, text),
-      h('a', { class: 'btn is-primary', href: ctx.site.adminPath }, icon('key'), 'Open admin mode')
+      h('a', { class: 'btn is-primary', href: ctx.site.adminPath }, icon('key'), 'Open console')
     )
   );
 }
@@ -1030,6 +1117,7 @@ export function devicesView(ctx) {
           mixIcon('bluetooth'),
           'Pair'
         ),
+        !ctx.state.app ? button('is-small', ctx.actions.scanWeb.open, siteIcon('camera'), 'Scan QR') : null,
       ],
     }),
     claimBoardCard(ctx),
@@ -1250,15 +1338,20 @@ export function deviceView(ctx) {
 // Mixes: the pages of customer-mix-views.js, under the words each tab has had since the first site.
 
 const MIX_WORDS = Object.freeze({
+  history: {
+    label: 'History',
+    title: 'Your sets and transitions.',
+    text: 'Review a session or open the transitions between its tracks.',
+  },
   sessions: {
-    label: 'Sessions',
-    title: 'Every set has a story.',
-    text: 'Every set you play: when, how long, and its tracks deck by deck.',
+    label: 'History',
+    title: 'Your sets and transitions.',
+    text: 'Review a session or open the transitions between its tracks.',
   },
   transitions: {
-    label: 'Transitions',
-    title: 'The space between tracks.',
-    text: 'Which tracks you put together, and how long both decks played at once.',
+    label: 'History',
+    title: 'Your sets and transitions.',
+    text: 'Review a session or open the transitions between its tracks.',
   },
   library: {
     label: 'Track library',
@@ -1277,15 +1370,16 @@ const MIX_WORDS = Object.freeze({
   },
 });
 const MIX_PAGES = {
-  sessions: sessionsList,
-  transitions: transitionsList,
+  history: (ctx) => historyList(ctx),
+  sessions: (ctx) => historyList(ctx, 'sessions'),
+  transitions: (ctx) => historyList(ctx, 'transitions'),
   library: libraryList,
   listening: listeningList,
   moments: momentsList,
 };
 
 export function mixesView(ctx) {
-  const tab = MIX_TABS.includes(ctx.state.route.tab) ? ctx.state.route.tab : 'sessions';
+  const tab = MIX_TABS.includes(ctx.state.route.tab) ? ctx.state.route.tab : 'history';
   const words = MIX_WORDS[tab];
   return h(
     'div',
@@ -1302,7 +1396,7 @@ export function mixesView(ctx) {
 
 export function sessionView(ctx) {
   const session = ctx.mixes.find(ctx.state.route.id);
-  const back = h('a', { class: 'back', href: '#/mixes/sessions' }, icon('arrow-left'), 'All sessions');
+  const back = h('a', { class: 'back', href: '#/mixes/history' }, icon('arrow-left'), 'History');
   if (!session) {
     return h(
       'div',
@@ -1522,12 +1616,16 @@ function authenticatorCard(ctx) {
 }
 
 export function accountView(ctx) {
-  if (!ctx.state.customer) {
+  if (!ctx.state.customer || ctx.state.staffCustomer) {
     const me = ctx.state.staff.value;
     return h(
       'div',
-      { class: 'cs-page', key: 'admin-account' },
-      head({ eyebrow: 'Admin', title: 'Your account', lede: 'Your team account.' }),
+      { class: 'cs-page', key: ctx.state.staffCustomer ? 'staff-customer-account' : 'admin-account' },
+      head({
+        eyebrow: ctx.state.staffCustomer ? 'Your studio' : 'Admin',
+        title: 'Your account',
+        lede: 'Your sign-in and account.',
+      }),
       card(
         { title: 'Signed in as' },
         facts([
@@ -1541,10 +1639,14 @@ export function accountView(ctx) {
           h(
             'span',
             null,
-            "An admin's password and codes are kept by the console's own sign-in. To change them, ask the person who invited you."
+            ctx.state.staffCustomer
+              ? 'This sign-in also opens your customer board view. Only boards assigned to this account appear here.'
+              : "Your password and codes are kept by the console's own sign-in. To change them, ask the person who invited you."
           )
         ),
-        h('a', { class: 'btn is-primary', href: ctx.site.adminPath }, icon('key'), 'Open admin mode')
+        ctx.state.staffCustomer
+          ? button('is-primary', ctx.actions.signOut, 'Sign out')
+          : h('a', { class: 'btn is-primary', href: ctx.site.adminPath }, icon('key'), 'Open console')
       )
     );
   }

@@ -6,13 +6,12 @@
  *   - Its own function and role. The role may read the shadows of the boards, the events table,
  *     the ownership partition of the state table and the customer pool's users; it may update an
  *     ownership item and a customer's preferences item, and put and read entries of the customers'
- *     partition of the audit table. Nothing else: no firmware, no deployments, no console entries,
- *     no staff accounts (infra/template.yaml).
- *   - Its own routes, GET and POST /api/c/{proxy+}, behind its own authorizer, whose issuer is the
- *     customer pool and whose audience is the customer site's client and the phone apps' client of
- *     the customer pool (docs/mobile-apps.md, "Customers"). The console's authorizer keeps the
- *     staff pool and the staff clients, so a customer's token is refused there, and a staff
- *     token here, by the gateway before any code runs. This function checks it all again.
+ *     partition of the audit table. It may also read staff status and groups to validate staff reads.
+ *     Nothing else: no firmware, deployments or console entries (infra/template.yaml).
+ *   - Customer routes, GET and POST /api/c/{proxy+}, use the customer authorizer and its two clients.
+ *     Staff reads, GET /api/c/staff/{proxy+}, use the staff authorizer and its two clients. The
+ *     gateway and this function check issuer and client again; staff reads also recheck active group
+ *     membership against Cognito. Customer and staff tokens cannot cross these routes.
  *   - Mostly read only. A customer may give a board of theirs a name of their own and choose which
  *     e-mails they want; their password and their authenticator app are between them and Cognito,
  *     and an update is for an admin to send. An update that waits at a board for a person (the
@@ -21,11 +20,10 @@
  *
  * Every request:
  *
- *   1. the token: an access token of the customer site's client or of the phone apps' client,
- *      issued by the customer pool                                                         (401)
- *   2. the account, asked of Cognito: enabled and confirmed. For a read the answer is kept for a
- *      minute, so a disabled customer stops reading within a minute; a write always asks again.
- *      When Cognito cannot be asked and there is no answer to use, the request fails      (403, 503)
+ *   1. the token: a customer-pool access token on customer routes, or a staff-pool access token
+ *      on the staff-only read route                                                         (401)
+ *   2. the account, asked of Cognito: customers are enabled and confirmed; staff are enabled,
+ *      confirmed and still in a console group. Read answers are kept for a minute              (403, 503)
  *   3. the route                                                                            (404)
  *   4. a write only: at most WRITES_PER_MINUTE a minute and WRITES_PER_HOUR an hour per customer,
  *      counted from their entries in the customers' partition of the audit table, so that it holds
@@ -128,8 +126,12 @@ function claimsOf(event) {
 }
 
 /** The clients whose access tokens this API takes: the customer site's, and the phone apps'. */
-function clientsOf(config) {
+function customerClientsOf(config) {
   return [config.customerClientId, config.customerMobileClientId].filter((id) => typeof id === 'string' && id !== '');
+}
+
+function staffClientsOf(config) {
+  return [config.staffClientId, config.staffMobileClientId].filter((id) => typeof id === 'string' && id !== '');
 }
 
 /**
@@ -139,16 +141,28 @@ function clientsOf(config) {
 export function authenticateCustomer(event, config) {
   const claims = claimsOf(event);
   if (claims === null) throw unauthorized();
-  if (
-    claims.token_use !== 'access' ||
-    typeof claims.client_id !== 'string' ||
-    !clientsOf(config).includes(claims.client_id)
-  ) {
+  const path = event?.rawPath ?? event?.requestContext?.http?.path;
+  const staffRoute = typeof path === 'string' && path.startsWith('/api/c/staff/');
+  const clients = staffRoute ? staffClientsOf(config) : customerClientsOf(config);
+  const issuer = staffRoute ? config.staffIssuer : config.issuer;
+  if (claims.token_use !== 'access' || typeof claims.client_id !== 'string' || !clients.includes(claims.client_id)) {
     throw unauthorized();
   }
   // The gateway checked the issuer; a token of another pool must not get this far even if it did not.
-  if (claims.iss !== undefined && claims.iss !== config.issuer) throw unauthorized();
+  if (claims.iss !== undefined && claims.iss !== issuer) throw unauthorized();
   if (typeof claims.sub !== 'string' || !SUB.test(claims.sub)) throw unauthorized();
+  if (staffRoute) {
+    const rawGroups = claims['cognito:groups'];
+    const groups = Array.isArray(rawGroups)
+      ? rawGroups
+      : typeof rawGroups === 'string' && /^\[[a-z,-]+(?: [a-z,-]+)*\]$/.test(rawGroups)
+        ? rawGroups.slice(1, -1).split(' ')
+        : [];
+    if (!groups.some((group) => group === 'release-managers' || group === 'viewers')) {
+      throw unauthorized();
+    }
+    return { sub: claims.sub, client: 'staff', staff: true, email: '', name: '' };
+  }
   return { sub: claims.sub, client: claims.client_id === config.customerClientId ? 'site' : 'phone' };
 }
 
@@ -160,7 +174,20 @@ function pathSegments(event) {
 
 function routeOf(method, segments) {
   if (segments === null || segments[0] !== 'api' || segments[1] !== 'c') return null;
-  const rest = segments.slice(2);
+  const staff = segments[2] === 'staff';
+  const rest = segments.slice(staff ? 3 : 2);
+  const tagged = (route) => (staff ? { ...route, staff: true } : route);
+  if (staff) {
+    if (method !== 'GET') return null;
+    if (rest.length === 1 && rest[0] === 'me') return tagged({ name: 'me' });
+    if (rest.length === 1 && rest[0] === 'boards') return tagged({ name: 'boards' });
+    if (rest.length === 1 && rest[0] === 'activity') return tagged({ name: 'activity' });
+    if (rest.length === 1 && rest[0] === 'sessions') return tagged({ name: 'sessions' });
+    if (rest.length === 2 && rest[0] === 'pairing' && rest[1] !== '')
+      return tagged({ name: 'pairing.verify', id: rest[1] });
+    if (rest.length === 2 && rest[0] === 'boards' && rest[1] !== '') return tagged({ name: 'board', id: rest[1] });
+    return null;
+  }
   if (method === 'POST') {
     if (rest.length === 3 && rest[0] === 'boards' && rest[1] !== '' && rest[2] === 'label') {
       return { name: 'rename', id: rest[1], write: true };
@@ -201,6 +228,8 @@ export function createCustomerApp({
   if (!aws || !config) throw new TypeError('createCustomerApp needs an adapter and a configuration');
   // sub -> { refusal: boolean, email, name, at }
   const answers = new Map();
+  // sub -> { refusal: 'inactive' | 'not_member' | null, at }
+  const staffAnswers = new Map();
   // thing -> { at, events }: the restart, firmware and update events of the last HEALTH_DAYS days
   const healthEvents = new Map();
 
@@ -222,6 +251,28 @@ export function createCustomerApp({
     if (known.refusal)
       throw forbidden('account_inactive', 'This account is switched off. Ask Cranium to turn it back on.');
     return known;
+  }
+
+  /** Staff reads recheck current account status and membership; JWT group claims can outlive removal. */
+  async function liveStaff(sub, requestId) {
+    let known = staffAnswers.get(sub);
+    if (known === undefined || now() - known.at >= LIVE_CHECK_MS) {
+      try {
+        const [user, groups] = await Promise.all([aws.getStaffMember(sub), aws.listStaffGroups(sub)]);
+        const active = user !== null && user.enabled === true && user.status === 'CONFIRMED';
+        const member =
+          Array.isArray(groups) && groups.some((group) => group === 'release-managers' || group === 'viewers');
+        known = { refusal: !active ? 'inactive' : member ? null : 'not_member', at: now() };
+        if (staffAnswers.size >= KEPT_ANSWERS) staffAnswers.clear();
+        staffAnswers.set(sub, known);
+      } catch (error) {
+        log({ level: 'warn', event: 'live_staff_check_failed', requestId, sub, error: describeError(error) });
+        throw new HttpError(503, 'unavailable', 'Your account could not be checked just now. Try again in a minute.');
+      }
+    }
+    if (known.refusal === 'inactive')
+      throw forbidden('account_inactive', 'This account is switched off. Ask Cranium to turn it back on.');
+    if (known.refusal === 'not_member') throw forbidden('forbidden', 'This account may not do that.');
   }
 
   /** The boards this customer owns now, each with its Device. */
@@ -627,12 +678,17 @@ export function createCustomerApp({
     const route = routeOf(method, pathSegments(event));
     let sub = null;
     let client;
+    let staff = false;
     let response;
     try {
       const body = await withinBudget(async () => {
-        ({ sub, client } = authenticateCustomer(event, config));
-        // A write asks Cognito again, whatever it said a moment ago.
-        const customer = await liveCustomer(sub, requestId, { fresh: route?.write === true });
+        ({ sub, client, staff } = authenticateCustomer(event, config));
+        if (Boolean(route?.staff) !== Boolean(staff)) throw unauthorized();
+        if (staff) await liveStaff(sub, requestId);
+        // A customer write asks Cognito again, whatever it said a moment ago.
+        const customer = staff
+          ? { email: '', name: '' }
+          : await liveCustomer(sub, requestId, { fresh: route?.write === true });
         if (route === null) throw notFound('not_found', 'There is nothing at this address.');
         if (route.write === true) return write(route, sub, event, requestId);
         return run(route, customer, sub);

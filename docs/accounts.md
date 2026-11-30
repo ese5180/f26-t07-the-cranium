@@ -70,6 +70,7 @@ claims for handoff:
 | --- | --- | --- |
 | Prepare board claim | A 256-bit code, bound to one existing customer and an unowned board, is shown once and expires after 24 hours. Hand it to the customer with the physical board. The customer redeems it in the shared site; a release manager can still use direct assignment as recovery override | `customer.claim_issue` |
 | Customer claim / unclaim | The customer redeems the code once, or releases a board only while its owner and assignment id match. Attempts are limited to 5/minute and 20/hour per customer | `customer_action.claim`, `customer_action.unclaim` |
+| Staff self-claim | A release manager may claim an unassigned registered board only while its physical Button 1 pairing window is open; ownership is assigned to that staff `sub`, and another owner's board stays hidden | `customer.assign_self` |
 | Reset password | Cognito's admin reset: the old password stops working and Cognito e-mails a code to choose a new one with (the customer pool's recovery is by e-mail). Not for an invited customer, nor a switched-off one | `customer.reset_password` |
 | Remove | Signed out everywhere and deleted. Boards still given to the account stay listed under it, as gone, to be taken back | `customer.remove` |
 

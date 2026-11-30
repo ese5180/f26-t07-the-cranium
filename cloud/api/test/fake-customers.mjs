@@ -354,6 +354,10 @@ export function createCustomerWorld({
     customerClientId: CUSTOMER_CLIENT_ID,
     customerMobileClientId: CUSTOMER_MOBILE_CLIENT_ID,
     issuer: issuerOf(CUSTOMER_POOL_ID),
+    staffPoolId: fakeEnv().USER_POOL_ID,
+    staffClientId: fakeEnv().USER_POOL_CLIENT_ID,
+    staffMobileClientId: fakeEnv().MOBILE_CLIENT_ID,
+    staffIssuer: issuerOf(fakeEnv().USER_POOL_ID),
   });
   const customerApp = createCustomerApp({
     aws: {
@@ -363,6 +367,8 @@ export function createCustomerWorld({
       putCustomerAction: (...args) => fake.putCustomerAction(...args),
       recentCustomerActions: (...args) => fake.recentCustomerActions(...args),
       takeWriteSlot: (...args) => fake.takeWriteSlot(...args),
+      getStaffMember: (...args) => fake.getUser(...args),
+      listStaffGroups: (...args) => fake.listUserGroups(...args),
       ...store,
     },
     config: customerConfig,

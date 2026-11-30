@@ -204,7 +204,7 @@ older one; a full image is never one, so no old image can be replayed onto a Pi.
 1.5.0 --back-boot … --back-root … --back-root-sha256 …` makes one on the Pi from a slot or from image files. The
 console keeps it under `1.5.0-from-1.8.0` (a version is used once) and deploys it, as "Way back from 1.8.0", only
 to boards whose Pi runs 1.8.0. The nRF needs no change: it checks that the Pi reports the job's version, never
-that it is newer. A Pi's running OTA code must know downgrades (cranium_ota.py from console 2.31.19's PR on).
+that it is newer. A Pi's running OTA code must know downgrades (cranium_ota.py from console 2.31.22's PR on).
 
 ## The download
 

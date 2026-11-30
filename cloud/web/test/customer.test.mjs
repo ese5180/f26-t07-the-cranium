@@ -177,7 +177,7 @@ test('www., and any other name of the site, sends the browser to the one name', 
   }
 });
 
-test("the site's policy: its own origin and Cognito's user pool API, no inline code, Trusted Types, no serial port", async () => {
+test('the customer site permits its own camera for QR scans while the console keeps camera and serial off', async () => {
   const web = webHandler();
   const home = await web(request('cranium.example', '/'));
   const policy = home.headers['content-security-policy'];
@@ -186,17 +186,19 @@ test("the site's policy: its own origin and Cognito's user pool API, no inline c
   assert.match(policy, /connect-src 'self' https:\/\/cognito-idp\.us-east-1\.amazonaws\.com;/);
   assert.match(policy, /require-trusted-types-for 'script'; trusted-types 'none'$/);
   assert.doesNotMatch(policy, /unsafe|login\.example|\*/);
+  assert.match(home.headers['permissions-policy'], /camera=\(self\)/);
   assert.match(home.headers['permissions-policy'], /serial=\(\)/);
   assert.equal(home.headers['x-content-type-options'], 'nosniff');
   assert.equal(home.headers['referrer-policy'], 'no-referrer');
   assert.match(home.headers['strict-transport-security'], /max-age=63072000/);
-  // Admin mode keeps the console's own policy, with its managed login pages and its serial port.
+  // The console keeps its own policy and serial port, but does not need camera access.
   const admin = await web(request('cranium.example', '/admin'));
   assert.match(
     admin.headers['content-security-policy'],
     /connect-src 'self' https:\/\/login\.example https:\/\/cognito-idp/
   );
   assert.match(admin.headers['permissions-policy'], /serial=\(self\)/);
+  assert.match(admin.headers['permissions-policy'], /camera=\(\)/);
 });
 
 test("every other name gets what it got before, apart from the console's link back to the customer site", async () => {
@@ -410,6 +412,10 @@ test("the Customers page's entries read as sentences: a customer by address, a b
     ['Called', 'Deck'],
   ]);
   assert.equal(core.describeAudit(given).thing, THING);
+  const selfClaim = entry('customer.assign_self', THING, 'ok', [email, ['proof', 'button_pairing_window']]);
+  assert.equal(core.auditSentence(selfClaim), `a@b claimed ${THING} for their account`);
+  assert.equal(core.describeAudit(selfClaim).thing, THING);
+  assert.ok(core.CHANGE_ACTIONS.includes('customer.assign_self'));
   assert.equal(
     core.auditSentence(entry('customer.unassign', THING, 'ok', [['customer', SUB]])),
     `a@b took ${THING} back from a customer`
@@ -440,6 +446,7 @@ test('routes: the pages of the site, a board by its assignment id, and nothing e
   assert.deepEqual(site.parseRoute('#/'), { view: 'landing' });
   assert.deepEqual(site.parseRoute('#/overview'), { view: 'overview' });
   assert.deepEqual(site.parseRoute('#/devices/0123456789abcdef'), { view: 'device', id: '0123456789abcdef' });
+  assert.deepEqual(site.parseRoute('#/mixes/history'), { view: 'mixes', tab: 'history' });
   assert.deepEqual(site.parseRoute('#/mixes/library'), { view: 'mixes', tab: 'library' });
   for (const hash of [
     '#/devices/cranium-0123456789abcdef',
@@ -461,6 +468,24 @@ test('routes: the pages of the site, a board by its assignment id, and nothing e
   assert.equal(site.parseRoute('#/admin-sign-in'), null);
 });
 
+test('printed board labels are accepted only from this site and only in its board-label format', () => {
+  assert.equal(
+    site.boardIdFromLabel('https://cranium.example/#/devices/cranium-0123456789abcdef', HOME),
+    '0123456789abcdef'
+  );
+  for (const value of [
+    'https://other.example/#/devices/cranium-0123456789abcdef',
+    'https://cranium.example/other#/devices/cranium-0123456789abcdef',
+    'https://cranium.example/?next=x#/devices/cranium-0123456789abcdef',
+    'https://user@cranium.example/#/devices/cranium-0123456789abcdef',
+    'https://cranium.example/#/devices/cranium-0123456789ABCDEF',
+    'https://cranium.example/#/devices/0123456789abcdef',
+    `https://cranium.example/#/devices/cranium-${'0'.repeat(2049)}`,
+    'not a URL',
+  ])
+    assert.equal(site.boardIdFromLabel(value, HOME), null, value);
+});
+
 test('the settings in the page are read with care, and each sign-in gets its own pool and no managed login', () => {
   const config = site.readSiteConfig(JSON.stringify(SITE_CONFIG));
   assert.deepEqual(config, SITE_CONFIG);
@@ -472,6 +497,14 @@ test('the settings in the page are read with care, and each sign-in gets its own
   ]) {
     assert.equal(site.readSiteConfig(JSON.stringify(broken)), null);
   }
+  assert.equal(
+    site.readSiteConfig(JSON.stringify({ ...SITE_CONFIG, consoleApi: 'https://api.example' })).consoleApi,
+    'https://api.example'
+  );
+  assert.equal(
+    site.readSiteConfig(JSON.stringify({ ...SITE_CONFIG, consoleApi: 'javascript:alert(1)' })).consoleApi,
+    undefined
+  );
   assert.equal(site.readSiteConfig('not json'), null);
   assert.deepEqual(site.authConfig(config, 'customer'), {
     clientId: 'customerclient',
@@ -770,6 +803,33 @@ test("the customer API's client sends the customer's token, and a refusal ends t
   assert.equal(token, null);
   await assert.rejects(api.board('cranium-0123456789abcdef'), (error) => error.status === 404);
   assert.equal(sent.length, 2, 'a board that is not an id is never asked for');
+});
+
+test('a staff session uses only its own separately authorized customer route', async () => {
+  const sent = [];
+  let staff = true;
+  let refused = 0;
+  const staffAuth = {
+    accessToken: () => 'STAFF-TOKEN',
+    tokenRefused() {
+      refused += 1;
+    },
+  };
+  const api = site.createCustomerApi({
+    auth: { accessToken: () => null, tokenRefused() {} },
+    staffAuth,
+    useStaff: () => staff,
+    onUnauthorized() {},
+    async fetch(path, init) {
+      sent.push([path, init.headers.authorization]);
+      return Response.json({ boards: [BOARD] });
+    },
+  });
+  assert.deepEqual(await api.boards(), [BOARD]);
+  assert.deepEqual(sent, [['/api/c/staff/boards', 'Bearer STAFF-TOKEN']]);
+  staff = false;
+  await assert.rejects(api.boards(), (error) => error.status === 401);
+  assert.equal(refused, 0, 'a missing customer token does not revoke or refuse the staff session');
 });
 
 test('the customer API redeems a claim code and releases only a well-formed assignment id', async () => {
@@ -1168,6 +1228,7 @@ async function openSite(
     liveUrl = null,
     WebSocket = null,
     local = null,
+    camera = null,
     board: served = BOARD,
   } = {}
 ) {
@@ -1239,6 +1300,20 @@ async function openSite(
       return body.ClientId === 'staffclient' ? staff.fetch(IDP, url, init) : customers.fetch(IDP, url, init);
     }
     const token = String(init.headers?.authorization ?? '').replace('Bearer ', '');
+    if (url.startsWith('/api/c/staff/')) {
+      if (token !== 'STAFF-TOKEN') return Response.json({ message: 'Unauthorized' }, { status: 401 });
+      const path = url.slice('/api/c/staff'.length);
+      if (path === '/me') return Response.json({ email: '', name: '', boards: 1 });
+      if (path === '/boards') return Response.json({ boards: [board] });
+      if (path === '/activity') return Response.json({ activity: [] });
+      if (path === '/sessions') return Response.json({ sessions: [], nowPlaying: [] });
+      if (path === `/pairing/${BOARD.id.slice('cranium-'.length)}`)
+        return Response.json({ board, bluetoothName: 'Cranium-3F9C' });
+      return Response.json(
+        { error: { code: 'not_your_board', message: 'There is no board of yours at this address.' } },
+        { status: 404 }
+      );
+    }
     if (url.startsWith('/api/c/')) {
       if (customers.session(token) === null) return Response.json({ message: 'Unauthorized' }, { status: 401 });
       if (url === `/api/c/boards/${BOARD.id}/label` && init.method === 'POST') {
@@ -1306,7 +1381,12 @@ async function openSite(
         location.search = '';
       },
     },
-    navigator: { clipboard: { writeText: async () => {} } },
+    isSecureContext: camera !== null,
+    ...(camera ? { BarcodeDetector: camera.BarcodeDetector } : {}),
+    navigator: {
+      clipboard: { writeText: async () => {} },
+      ...(camera ? { mediaDevices: { getUserMedia: camera.getUserMedia } } : {}),
+    },
   };
   const appCalls = [];
   if (phone) {
@@ -1457,6 +1537,7 @@ test('a customer signs in, lands on the page they asked for, and sees their boar
   assert.match(text, /Online/);
   assert.match(text, /1\.11\.2/);
   assert.match(text, /The last update finished\./);
+  assert.ok(buttonNamed(tab, 'Scan QR'), 'the browser customer page offers laptop-camera scanning');
   assert.doesNotMatch(text, /cranium-|AWS|thing/i);
   assert.ok(tab.stored.has('customer:cranium.session'));
   assert.equal(tab.stored.has('cranium.session'), false, "the console's keys stay the admin's");
@@ -1477,11 +1558,14 @@ test('a customer signs in, lands on the page they asked for, and sees their boar
   assert.equal(all(strip, '.cs-week-mark.is-expected').length, 1);
   assert.match(strip.getAttribute('aria-label'), /^Restarts this week: .*unexpected.*\.$/);
   assert.doesNotMatch(tab.text(), /Fault|watchdog|stack|core ?dump/i);
-  tab.go('#/mixes/transitions');
-  await until(() => /The space between tracks\./.test(tab.text()), 'the mixes');
-  // The demo first, said to be made up; the journal is empty, and says why.
+  tab.go('#/mixes/history');
+  await until(() => /Your sets and transitions\./.test(tab.text()), 'History');
+  // Real customer data is the default. The demo remains available only when explicitly chosen.
+  assert.match(tab.text(), /Your journal is empty\./);
+  assert.doesNotMatch(tab.text(), /Copper Light|Low Tide Radio/);
+  click(all(tab.app, 'button').find((button) => textOf(button) === 'Explore demo'));
+  await until(() => /Copper Light → Low Tide Radio/.test(tab.text()), 'the opt-in demo');
   assert.match(tab.text(), /Made-up sessions, to show what this will be/);
-  assert.match(tab.text(), /Copper Light → Low Tide Radio/);
   click(all(tab.app, 'button').find((button) => textOf(button) === 'My journal'));
   await until(() => /Your journal is empty\./.test(tab.text()), 'the empty journal');
   assert.match(tab.text(), /Your board: Needs firmware 1\.20\.1/);
@@ -1494,22 +1578,87 @@ test('a customer signs in, lands on the page they asked for, and sees their boar
   );
 });
 
+test('the web QR scanner reports missing secure camera support and can be dismissed cleanly', async (t) => {
+  const tab = await openSite(t);
+  await signInAsCustomer(tab);
+  tab.go('#/devices');
+  await until(() => buttonNamed(tab, 'Scan QR'), 'the scanner action');
+  click(buttonNamed(tab, 'Scan QR'));
+  await until(() => /Camera access needs a secure connection/.test(tab.text()), 'the camera requirement');
+  assert.equal(all(tab.app, 'dialog.cs-camera-dialog').length, 1);
+  click(buttonNamed(tab, 'Cancel'));
+  await until(() => all(tab.app, 'dialog.cs-camera-dialog').length === 0, 'the scanner to close');
+});
+
+test('the web QR scanner reads a printed label, checks ownership, opens the board and stops the camera', async (t) => {
+  const callbacks = new Map();
+  let nextFrameId = 0;
+  const old = {
+    requestAnimationFrame: globalThis.requestAnimationFrame,
+    cancelAnimationFrame: globalThis.cancelAnimationFrame,
+    HTMLMediaElement: globalThis.HTMLMediaElement,
+  };
+  Object.defineProperties(globalThis, {
+    requestAnimationFrame: {
+      value: (callback) => {
+        const id = ++nextFrameId;
+        callbacks.set(id, callback);
+        return id;
+      },
+      configurable: true,
+    },
+    cancelAnimationFrame: { value: (id) => callbacks.delete(id), configurable: true },
+    HTMLMediaElement: { value: { HAVE_CURRENT_DATA: 2 }, configurable: true },
+  });
+  t.after(() => {
+    for (const [name, value] of Object.entries(old)) {
+      if (value === undefined) delete globalThis[name];
+      else Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+    }
+  });
+  const stopped = [];
+  const stream = { getTracks: () => [{ stop: () => stopped.push(true) }] };
+  class Detector {
+    async detect() {
+      return [{ rawValue: 'https://cranium.example/#/devices/cranium-00000000000000aa' }];
+    }
+  }
+  const tab = await openSite(t, {
+    camera: { BarcodeDetector: Detector, getUserMedia: async () => stream },
+  });
+  await signInAsCustomer(tab);
+  tab.go('#/devices');
+  await until(() => buttonNamed(tab, 'Scan QR'), 'the scanner action');
+  click(buttonNamed(tab, 'Scan QR'));
+  const video = one(tab.app, 'video.cs-camera-preview');
+  video.readyState = 2;
+  video.play = async () => {};
+  await until(() => video.srcObject === stream, 'the camera preview');
+  const frame = callbacks.values().next().value;
+  assert.equal(typeof frame, 'function');
+  frame();
+  await until(() => /How it is/.test(tab.text()), 'the owned board page');
+  assert.ok(tab.requests.includes('GET /api/c/pairing/00000000000000aa'));
+  assert.equal(stopped.length, 1, 'the camera is released after a successful scan');
+});
+
 test('the overview: figures, the boards and what they did; the account page labels every field', async (t) => {
   const tab = await openSite(t);
   await signInAsCustomer(tab);
-  await until(() => all(tab.app, 'div.cs-tiles').length === 2 && /Came online/.test(tab.text()), 'the overview');
+  await until(() => /Hello, Ada\./.test(tab.text()) && /Came online/.test(tab.text()), 'the overview');
   assert.match(tab.text(), /Hello, Ada\./);
   assert.match(tab.text(), /Online now 1 of 1/);
   // Each board on the overview says how its week went, with its strip.
   assert.match(tab.text(), /Restarted unexpectedly twice this week/);
   assert.equal(all(tab.app, 'span.cs-week').length, 1);
-  // The boards come before the mixes (#122): the page's title greets, the boards' part is first, the mixes' after.
+  // The boards come before the real-session summary; demo data does not appear on the Overview.
   assert.equal(textOf(tab.document.getElementById('page-title')), 'Hello, Ada.');
   const parts = descendants(tab.app)
     .map((el) => el.getAttribute?.('class'))
     .filter((name) => name === 'cs-boards-part' || name === 'cs-mixes-part');
   assert.deepEqual(parts, ['cs-boards-part', 'cs-mixes-part']);
-  assert.ok(tab.text().indexOf('Your boards') < tab.text().indexOf('Find your next great mix.'));
+  assert.ok(tab.text().indexOf('Your boards') < tab.text().indexOf('Recent sessions'));
+  assert.doesNotMatch(tab.text(), /Copper Light|Low Tide Radio|Made-up sessions/);
   // Each board's health in words: the sentence, then what its strip draws.
   assert.match(tab.text(), /Restarted unexpectedly twice this week.*3 restarts this week: 2 unexpected/);
   // The label first, the board's own name second.
@@ -1521,7 +1670,7 @@ test('the overview: figures, the boards and what they did; the account page labe
     all(tab.app, 'a')
       .filter((link) => link.getAttribute('class') === 'cs-tab')
       .map((link) => link.getAttribute('href')),
-    ['#/overview', '#/devices', '#/mixes/sessions', '#/mixes/transitions', '#/mixes/library']
+    ['#/overview', '#/devices', '#/mixes/history', '#/mixes/library']
   );
   tab.go('#/account');
   await until(() => tab.document.getElementById('current-password') !== null, 'the account page');
@@ -1552,7 +1701,7 @@ test('with the live API, a change to one of her boards makes the page read them 
   await settle();
   assert.equal(sockets.length, 0);
   await signInAsCustomer(tab);
-  await until(() => all(tab.app, 'div.cs-tiles').length === 2, 'the overview');
+  await until(() => /Hello, Ada\./.test(tab.text()), 'the overview');
   t.mock.timers.tick(5000);
   await until(() => sockets.length === 1, 'the WebSocket');
   assert.equal(sockets[0].url, 'wss://live.example/live');
@@ -1593,11 +1742,11 @@ test('an invited customer chooses a password on the page, and signs in with it',
   tab.document.getElementById('first-password').value = 'a long one of her own';
   tab.document.getElementById('first-again').value = 'a long one of her own';
   tab.submit();
-  await until(() => all(tab.app, 'div.cs-tiles').length === 2, 'the overview');
+  await until(() => /Hello, Ada\./.test(tab.text()), 'the overview');
   assert.equal(tab.accounts.get('5d0e1f2a-3b4c-4d5e-8f60-718293a4b5c6').status, 'CONFIRMED');
 });
 
-test('an admin signs in on the one form with password and code, lands in admin mode at /admin, and has the site too', async (t) => {
+test('a staff sign-in opens the staff member customer view without another login', async (t) => {
   const tab = await openSite(t);
   tab.go('#/sign-in');
   await until(() => tab.document.getElementById('signin-email') !== null, 'the sign-in');
@@ -1611,9 +1760,10 @@ test('an admin signs in on the one form with password and code, lands in admin m
   const first = tab.document.getElementById('code-digit-1');
   first.value = STAFF.code;
   first.dispatchEvent({ type: 'input', target: first, data: STAFF.code });
-  await until(() => tab.navigations.includes('/admin'), 'admin mode');
-  assert.deepEqual(tab.navigations, ['/admin']);
-  // The session is under the console's own keys: the console at /admin reads it from this tab.
+  await until(() => tab.requests.includes('GET /api/c/staff/boards'), 'the staff-owned customer boards');
+  await until(() => /release manager/.test(tab.text()), 'the staff identity');
+  assert.deepEqual(tab.navigations, [], 'the customer site stays open');
+  // The staff session stays under the console's keys; no second customer-pool identity is created.
   assert.equal(JSON.parse(tab.stored.get('cranium.session')).accessToken, 'STAFF-TOKEN');
   assert.equal(tab.stored.has('customer:cranium.session'), false);
   assert.equal(
@@ -1621,44 +1771,33 @@ test('an admin signs in on the one form with password and code, lands in admin m
     4,
     "the team pool's three steps and the revocation: the customer pool is never asked"
   );
-  // The customer site stays open to the admin, with admin mode where a customer has their boards.
-  tab.go('#/overview');
-  await until(() => /The console, for every board\./.test(tab.text()), 'the admin overview');
-  const ways = all(tab.app, 'a').filter((link) => link.getAttribute('href') === '/admin');
-  assert.ok(ways.length >= 2, 'the panel and the sidebar');
-  assert.ok(ways.every((link) => /admin mode/i.test(textOf(link))));
-  await until(() => /release manager/.test(tab.text()), 'who the admin is');
+  assert.ok(tab.requests.includes('GET /api/c/staff/me'));
+  assert.equal(
+    tab.requests.some((line) => line.includes('/api/c/boards')),
+    false,
+    'staff tokens do not call customer routes'
+  );
+  assert.equal(
+    tab.requests.some((line) => line.includes('/api/c/staff/boards')),
+    true
+  );
+  assert.equal(all(tab.app, 'a.cs-tab').length, 5, 'staff get a fifth Admin tab');
+  assert.equal(textOf(all(tab.app, 'a.cs-tab').at(-1)), 'Admin');
   // No token in any address.
   for (const link of all(tab.app, 'a')) assert.doesNotMatch(link.getAttribute('href') ?? '', /TOKEN|token=/);
-  // Every link of the side panel (and of the tab bar of a small screen) opens its own page for an admin, who has no
-  // boards of their own: not the overview, which Devices and Account once fell back to.
-  const titles = new Map([
-    ['overview', 'Welcome back.'],
-    ['devices', 'Boards, for admins'],
-    ...MIX_TITLES,
-    ['account', 'Your account'],
-    ['help', 'How can we help?'],
-    ['about', 'Your DJ controller, without the laptop.'],
-  ]);
-  await openEverySection(tab, titles);
-  // A board's own page is a customer's: an admin gets the list's page.
-  tab.go(`#/devices/${BOARD.id}`);
-  await until(() => tab.location.hash === '#/devices', 'the devices page');
-  assert.match(tab.text(), /Boards, for admins/);
-  assert.ok(
-    all(tab.app, 'a').some((link) => link.getAttribute('href') === '/admin' && /admin mode/i.test(textOf(link)))
-  );
+  tab.go('#/account');
+  await until(() => /Only boards assigned to this account appear here/.test(tab.text()), 'the staff account page');
+  assert.match(tab.text(), /Your sign-in and account/);
 });
 
 // The mixes' four pages, in the side panel; the tab bar of a small screen has the first three.
 const MIX_TITLES = [
-  ['mixes/sessions', 'Every set has a story.'],
-  ['mixes/transitions', 'The space between tracks.'],
+  ['mixes/history', 'Your sets and transitions.'],
   ['mixes/library', 'Your rotation, revealed.'],
   ['mixes/listening', 'Your week on the decks.'],
   ['mixes/moments', 'Keep the good ones.'],
 ];
-const TAB_BAR = ['overview', 'devices', 'mixes/sessions', 'mixes/transitions', 'mixes/library'];
+const TAB_BAR = ['overview', 'devices', 'mixes/history', 'mixes/library'];
 
 /** Click each link of the sections, as the browser follows an anchor, and check the page that opens. */
 async function openEverySection(tab, titles) {
@@ -1687,7 +1826,7 @@ async function openEverySection(tab, titles) {
 test('a customer opens every section of the side panel and the tab bar, and each is its own page', async (t) => {
   const tab = await openSite(t);
   await signInAsCustomer(tab);
-  await until(() => all(tab.app, 'div.cs-tiles').length === 2, 'the overview');
+  await until(() => /Hello, Ada\./.test(tab.text()), 'the overview');
   const titles = new Map([
     ['overview', 'Hello, Ada.'],
     ['devices', 'Your boards'],
@@ -1702,7 +1841,7 @@ test('a customer opens every section of the side panel and the tab bar, and each
 test('signing out ends the session in the tab and takes it home', async (t) => {
   const tab = await openSite(t);
   await signInAsCustomer(tab);
-  await until(() => all(tab.app, 'div.cs-tiles').length === 2, 'the overview');
+  await until(() => /Hello, Ada\./.test(tab.text()), 'the overview');
   click(all(tab.app, 'button').find((button) => /Sign out/.test(textOf(button))));
   await settle();
   assert.deepEqual(tab.navigations, [HOME]);
@@ -1752,7 +1891,7 @@ test("in the phone app the site opens on its sign-in, and the customer's refresh
   assert.match(tab.text(), /Unlock with Face ID/);
 });
 
-test('in the phone app, signing out of the customer side makes the app forget both sign-ins, as the website does', async (t) => {
+test('in the iPhone app, a staff sign-in opens its customer view and sign out clears both auth stores', async (t) => {
   const tab = await openSite(t, {
     app: {
       'auth.session': ({ pool }) =>
@@ -1760,14 +1899,11 @@ test('in the phone app, signing out of the customer side makes the app forget bo
       'auth.signOut': {},
     },
   });
-  // The admin is signed in already, from the app: the customer signs in as well, on the same one form.
-  await until(() => /The console, for every board/.test(tab.text()), 'the admin overview');
-  tab.go('#/sign-in');
-  await until(() => tab.document.getElementById('signin-email') !== null, 'the sign-in page');
-  await tab.type('signin-email', 'ada@example.invalid');
-  tab.document.getElementById('signin-password').value = 'her own password';
-  tab.submit();
-  await until(() => /Hello, Ada\./.test(tab.text()), 'the overview');
+  await until(() => tab.requests.includes('GET /api/c/staff/boards'), 'staff-owned boards');
+  assert.equal(
+    tab.requests.some((line) => line.includes('GET /api/c/boards')),
+    false
+  );
   click(all(tab.app, 'button').find((button) => textOf(button) === 'Sign out'));
   await until(() => tab.appCalls.filter((message) => message.method === 'auth.signOut').length === 2, 'both sign-outs');
   assert.deepEqual(
@@ -2003,7 +2139,7 @@ test('About: signed out, the home page links to it, and it says what Cranium is 
 test('About: signed in, it is in the side panel and the foot of every page', async (t) => {
   const tab = await openSite(t);
   await signInAsCustomer(tab);
-  await until(() => all(tab.app, 'div.cs-tiles').length === 2, 'the overview');
+  await until(() => /Hello, Ada\./.test(tab.text()), 'the overview');
   assert.ok(
     all(tab.app, 'a').some(
       (link) => link.getAttribute('class') === 'cs-nav-link' && link.getAttribute('href') === '#/about'

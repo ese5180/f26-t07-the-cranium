@@ -53,7 +53,17 @@ export function readSiteConfig(json) {
   if (typeof home !== 'string' || !HOME.test(home) || adminPath !== '/admin') return null;
   // The live API's WebSocket (live.js, docs/live.md). Without it, or with something else, the site polls.
   const liveUrl = typeof value.liveUrl === 'string' && LIVE_URL.test(value.liveUrl) ? value.liveUrl : null;
-  return { customer, admin, idpOrigin, home, adminPath, ...(liveUrl ? { liveUrl } : {}) };
+  const consoleApi =
+    typeof value.consoleApi === 'string' && ORIGIN.test(value.consoleApi) ? value.consoleApi.replace(/\/+$/, '') : null;
+  return {
+    customer,
+    admin,
+    idpOrigin,
+    home,
+    adminPath,
+    ...(consoleApi ? { consoleApi } : {}),
+    ...(liveUrl ? { liveUrl } : {}),
+  };
 }
 
 /**
@@ -88,6 +98,7 @@ export const CUSTOMER_CHANNEL = 'cranium.customer.session';
 
 // Routes. The site has exactly these; anything else in the address bar is the home page.
 
+// Keep the pre-History route names for links saved by earlier versions. History is the canonical new page.
 export const MIX_TABS = Object.freeze(['sessions', 'transitions', 'library', 'listening', 'moments']);
 
 // The mixes' words that the phone apps' Classic screens share (CustomerText.kt, CustomerWords.swift).
@@ -117,6 +128,28 @@ const VIEWS = Object.freeze(['sign-in', 'forgot', 'overview', 'devices', 'mixes'
 export const PUBLIC_VIEWS = Object.freeze(['landing', 'sign-in', 'forgot', 'help', 'about']);
 const ROUTE = /^#\/([a-z-]+)(?:\/([a-z0-9]+))?$/;
 export const BOARD_ID = /^[0-9a-f]{16}$/;
+const BOARD_LABEL = /^#\/devices\/(cranium-[0-9a-f]{16})$/;
+
+/** Read only this site's printed board label; never treat a QR value as a navigation target. */
+export function boardIdFromLabel(value, home) {
+  if (typeof value !== 'string' || value.length > 2048 || typeof home !== 'string') return null;
+  try {
+    const url = new URL(value);
+    const own = new URL(home);
+    if (
+      url.origin !== own.origin ||
+      url.username !== '' ||
+      url.password !== '' ||
+      !['', '/'].includes(url.pathname) ||
+      url.search !== ''
+    )
+      return null;
+    const match = BOARD_LABEL.exec(url.hash);
+    return match ? match[1].slice('cranium-'.length) : null;
+  } catch {
+    return null;
+  }
+}
 // A session of the mixes (customer-mixes.js sessionId).
 export const SESSION_ID = /^s[0-9a-f]{8}$/;
 
@@ -127,14 +160,15 @@ export function parseRoute(hash) {
   const [, view, item] = match;
   if (item === undefined) return VIEWS.includes(view) ? { view } : null;
   if (view === 'devices' && BOARD_ID.test(item)) return { view: 'device', id: item };
-  if (view === 'mixes' && MIX_TABS.includes(item)) return { view: 'mixes', tab: item };
+  if (view === 'mixes' && (item === 'history' || MIX_TABS.includes(item))) return { view: 'mixes', tab: item };
   if (view === 'sessions' && SESSION_ID.test(item)) return { view: 'session', id: item };
   return null;
 }
 
 export function routeHash(route) {
   if (route?.view === 'device' && BOARD_ID.test(route.id ?? '')) return `#/devices/${route.id}`;
-  if (route?.view === 'mixes' && MIX_TABS.includes(route.tab)) return `#/mixes/${route.tab}`;
+  if (route?.view === 'mixes' && (route.tab === 'history' || MIX_TABS.includes(route.tab)))
+    return `#/mixes/${route.tab}`;
   if (route?.view === 'session' && SESSION_ID.test(route.id ?? '')) return `#/sessions/${route.id}`;
   if (route?.view === 'landing') return '#/';
   return VIEWS.includes(route?.view) ? `#/${route.view}` : '#/';
@@ -262,23 +296,35 @@ const list = (value, read) => (Array.isArray(value) ? value.map(read).filter((it
 /**
  * @param {object} options
  * @param {object} options.auth            the customer's createAuth
+ * @param {object} [options.staffAuth]     the staff createAuth, for its own separately authorized route
+ * @param {() => boolean} [options.useStaff] whether this request is for the signed-in staff member
  * @param {Function} options.fetch
  * @param {Function} options.onUnauthorized called when the API turns the session away
  * @param {string} [options.base]          where the customer API is: the page's own origin on the website,
  *                                         the customer API's address in the app (bridge.js)
  */
-export function createCustomerApi({ auth, fetch, onUnauthorized, base = '' }) {
+export function createCustomerApi({
+  auth,
+  staffAuth = null,
+  useStaff = () => false,
+  fetch,
+  onUnauthorized,
+  base = '',
+}) {
   async function get(path, body = null) {
-    const token = auth.accessToken();
+    const staff = useStaff() === true;
+    const currentAuth = staff ? staffAuth : auth;
+    const token = currentAuth?.accessToken() ?? null;
     if (token === null) {
-      onUnauthorized();
+      onUnauthorized(staff);
       throw new ApiError(401, 'unauthorized', 'Your session has ended. Sign in again.');
     }
     let response;
     try {
       const headers = { authorization: `Bearer ${token}`, accept: 'application/json' };
       if (body !== null) headers['content-type'] = 'application/json';
-      response = await fetch(`${base}${path}`, {
+      const apiPath = staff ? path.replace('/api/c/', '/api/c/staff/') : path;
+      response = await fetch(`${base}${apiPath}`, {
         method: body === null ? 'GET' : 'POST',
         headers,
         ...(body === null ? {} : { body: JSON.stringify(body) }),
@@ -290,8 +336,8 @@ export function createCustomerApi({ auth, fetch, onUnauthorized, base = '' }) {
       throw new ApiError(0, 'network', 'Cranium could not be reached. Check the connection.');
     }
     if (response.status === 401) {
-      auth.tokenRefused();
-      onUnauthorized();
+      currentAuth.tokenRefused();
+      onUnauthorized(staff);
       throw new ApiError(401, 'unauthorized', 'Your session has ended. Sign in again.');
     }
     let payload = null;

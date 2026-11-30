@@ -662,6 +662,27 @@ export function sessionsList(ctx) {
   ];
 }
 
+/** Sessions and transitions in one place, with the longer lists tucked into native accessible disclosures. */
+export function historyList(ctx, preferredOpen = 'sessions') {
+  const sessions = shown(ctx);
+  const pairs = transitionsOf(sessions);
+  return [
+    sourceBar(ctx),
+    h(
+      'details',
+      { class: 'cs-history-group', open: preferredOpen === 'sessions' ? true : null },
+      h('summary', null, h('span', null, 'Sessions'), h('span', { class: 'cs-count' }, String(sessions.length))),
+      sessions.length === 0 ? noSessions(ctx) : h('ul', { class: 'cs-sessions' }, sessions.map(sessionCard))
+    ),
+    h(
+      'details',
+      { class: 'cs-history-group', open: preferredOpen === 'transitions' ? true : null },
+      h('summary', null, h('span', null, 'Transitions'), h('span', { class: 'cs-count' }, String(pairs.length))),
+      transitionCards(ctx, pairs)
+    ),
+  ];
+}
+
 /** One session, all of it. */
 export function sessionPage(ctx, session) {
   const own = session.source !== 'demo';

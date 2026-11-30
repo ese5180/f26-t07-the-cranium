@@ -35,6 +35,7 @@ import { createHash } from 'node:crypto';
 
 import { badRequest, conflict, field, notFound } from '../http.mjs';
 import { change } from '../lib/audit.mjs';
+import { pairingNameFromShadow } from '../lib/shadow.mjs';
 import { LABEL_LIMIT, REF } from '../customer/boards.mjs';
 import { requireText, requireThing } from '../lib/validate.mjs';
 
@@ -252,6 +253,42 @@ export function createCustomerHandlers({ aws, config, now, randomHex, directory 
       change(entry, 'owner', null, customer.email || id);
       change(entry, 'label', null, label);
       return { body: { customer: await current(customer) } };
+    },
+
+    async assignSelf({ actor, entry, json }) {
+      requireSetUp();
+      const boardId = field(json(), 'boardId');
+      if (typeof boardId !== 'string' || !/^[0-9a-f]{16}$/.test(boardId)) {
+        throw badRequest('invalid_board_id', 'The printed board label is not valid.');
+      }
+      const thing = `cranium-${boardId}`;
+      entry.target = thing;
+      entry.detail.email = actor.email;
+      if (!(await devices.groupThings()).includes(thing)) {
+        throw notFound('unknown_device', 'No board with that label is registered.');
+      }
+      const shadow = await aws.getShadow(thing);
+      if (pairingNameFromShadow(shadow, now()) === null) {
+        throw conflict(
+          'pairing_window_closed',
+          'Hold Button 1 on the board for 5 seconds to open Bluetooth, then scan its QR code again.'
+        );
+      }
+      const owner = (await aws.listOwnership()).find((item) => item.thing === thing)?.owner;
+      if (owner === actor.sub) return { body: { board: { id: boardId, claimed: false } } };
+      if (owner !== undefined) throw notFound('unknown_device', 'This board is not available for this account.');
+      const result = await aws.assignBoard({
+        thing,
+        owner: actor.sub,
+        ref: newRef(),
+        label: '',
+        at: iso(),
+        by: actor.sub,
+      });
+      if (!result.ok) throw notFound('unknown_device', 'This board is not available for this account.');
+      change(entry, 'owner', null, actor.email || actor.sub);
+      change(entry, 'proof', null, 'button_pairing_window');
+      return { body: { board: { id: boardId, claimed: true } } };
     },
 
     async issueClaim({ params, actor, entry, json }) {

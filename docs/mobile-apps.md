@@ -3,7 +3,7 @@
 Two apps, one for iPhone (`apps/ios`, Swift; installed with a free Apple team, see
 [`apps/ios/README.md`](../apps/ios/README.md)) and one for Android (`apps/android`, Kotlin). From version
 0.6.0 each has two sides, as the customer website has ([docs/customer-site.md](customer-site.md)): a
-customer's, who signs in to see their own boards ([Customers](#customers), below), and **admin mode** for the
+customer's, who signs in to see their own boards ([Customers](#customers), below), and the staff console for the
 team, which is everything the console's website does, and one thing more: a release manager picks a firmware
 release that is on AWS and sends it to a board over Bluetooth LE. Nothing else about the board changes for
 that: MCUboot still checks the signature, the board asks for a press of Button 1 to install an image
@@ -20,7 +20,7 @@ This file is the contract both apps follow. The board's side is in
 ## The app shell
 
 From 0.8.0 each app is a thin native shell around the console's and the customer site's own pages. What a person sees
-is the website: the customer site, and the console as admin mode, with the same words, the same code and the same
+is the website: the customer site and the console, with the same words, the same code and the same
 API calls. The pages come from a copy kept on the phone, which the app brings up to date from the console by itself,
 on any network. So a change to the website reaches every phone that has the app, with no reinstall, no cable and no
 Mac; on an iPhone with a free Apple ID that is the only way an update can reach a phone that is away from the Mac.
@@ -419,8 +419,9 @@ the password, then the code when the account asks for one. There is no choice of
 the team's pool first (`userPoolId`, `mobileClientId`), with the address in lower case, and only if that pool says the
 address or the password is wrong, the customer pool (`customerUserPoolId`, `customerClientId`), the same way: one try
 at each pool per submission, so each pool's throttling and lockout count every try and keep their words, and one
-refusal for both, "The e-mail address or password is wrong.", whichever pool refused. A team account then gives its
-code and lands in admin mode; a customer gives their code if they turned two-step sign-in on, or a new password at the
+refusal for both, "The e-mail address or password is wrong.", whichever pool refused. A team account gives its
+code and stays on the customer site, where it sees boards assigned to its staff identity; the Admin tab opens the
+console. A customer gives their code if they turned two-step sign-in on, or a new password at the
 first sign-in, and lands on the customer side. **Forgot your password?** asks both pools for a code, one request each
 (the team's pool hides unknown addresses, so its yes proves nothing), sends the code and the new password to the
 team's pool first and then to the customer pool, and says the same either way. The logic is CraniumKit's `OneSignIn`
@@ -527,6 +528,13 @@ success. An unclaimed or other customer's board gets the same 404; a different n
 The board's Button 1 opens its three-minute window. Customer data continues to come from the signed-in owner's API.
 Closing or leaving the page stops scanning and releases the BLE link. A browser cannot pair: it explains the phone steps.
 
+**Pairing from a staff account.** The iPhone uses the staff member's existing console sign-in for the customer pages;
+it does not require a separate customer-pool account. The staff customer API accepts only the staff-pool token on its
+separate read routes and returns boards assigned to that staff `sub`. A release manager can claim an unassigned board
+only after Button 1 opens a fresh pairing window; the server checks registration and ownership before pairing proceeds.
+An assigned customer's or another staff member's board still returns not found. Android changes are deferred from PR
+#443; this PR updates the web console/customer site and iPhone app.
+
 Overview, Devices and a board are read again every 30 seconds while they are on screen, and on a pull. A
 board is only ever named by the id of its assignment (16 hex digits), as the API gives it, never by a thing
 name; an id of any other shape is not asked for, and another customer's board answers 404 (`not_your_board`):
@@ -565,13 +573,11 @@ forgotten an hour after the sign-in; with them, up to 30 days, the customer phon
 lifetime. Each side has its own lock, asked when that side is on screen. Offered once after a full sign-in, in
 the customer's words ("instead of your password": a customer may have no code).
 
-**Admin mode.** The team signs in on the same one screen (staff pool, phone client, password and code), and
-the app opens admin mode: the whole app as it was. **Leave admin mode** (under More on the iPhone,
-under More and Account on Android) goes back to the customer side, the admin still signed in. There, an admin
-who is not also signed in as a customer sees the website's Overview as a customer sees it, with its mixes, and **Open admin mode** where a customer's boards would be, Mixes and Help; a customer side with an admin
-signed in as well has **Admin mode** in its top bar and on Account. The app opens on the customer side when a
-customer is signed in, else in admin mode when an admin is, else on the one sign-in. Sign out on the
-customer side signs out both, as the website's does; Sign out in admin mode signs the admin out only.
+**Staff account.** The team signs in on the same one-screen form (staff pool, phone client, password and code). The
+customer pages then show boards assigned to that staff account, while the staff-only **Admin** tab opens the existing
+console. The app resumes the customer view when only the staff session is signed in; when a separate customer session
+is also present, the customer identity remains active and the Admin tab is available. Sign out ends the active customer
+and staff sessions. PR #443 implements this behavior on iPhone; Android remains for a later PR.
 
 **What a phone cannot do that the site can:** nothing, for a customer. From console 2.24.0 a release manager sees
 the Team and Customers pages in every app (iPhone, Android, desktop, Mac); every change to them (inviting, a tier,

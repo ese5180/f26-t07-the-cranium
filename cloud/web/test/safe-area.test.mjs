@@ -166,7 +166,10 @@ test("the customer site's tab bar and sheets are concentric with the screen's 55
   assert.ok(rules(CUSTOMER, '.cs-tab-pill').some((body) => /border-radius: var\(--radius-tab\)/.test(body)));
   // No longer an ink bar across the foot: the glass, as the console's.
   const views = read('../src/customer/assets/customer-views.js');
-  assert.match(views, /\{ class: 'cs-tabbar', 'aria-label': 'Sections' \}/);
+  assert.match(
+    views,
+    /class: `cs-tabbar \$\{ctx\.state\.admin \? 'is-admin' : ''\}`\.trim\(\), 'aria-label': 'Sections'/
+  );
   // A dialog on a phone is a sheet a gap in from the sides and the foot, its corners the screen's.
   assert.ok(
     rules(CUSTOMER, '.dialog.cs-dialog').some(

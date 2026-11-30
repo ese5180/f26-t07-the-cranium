@@ -31,6 +31,7 @@ thing deleted no "now". An entry is stored with `changes: [{ field, from, to }]`
 | `fleet.update_everything`, `group.rollback` | a rollout row for each one started, with its release |
 | `customer.create` | e-mail address, name, account (invited) |
 | `customer.assign`, `customer.unassign` | owner, label |
+| `customer.assign_self` | owner, physical pairing-window proof |
 | `customer.disable`, `customer.enable` | account (enabled or disabled) |
 
 Boards are their thing names, or "N boards" when the names do not fit.

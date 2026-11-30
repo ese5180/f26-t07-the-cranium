@@ -121,6 +121,7 @@ export const ACTIONS = Object.freeze([
   'customer.create',
   'customer.resend',
   'customer.assign',
+  'customer.assign_self',
   'customer.claim_issue',
   'customer.unassign',
   'customer.disable',

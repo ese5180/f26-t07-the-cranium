@@ -2410,18 +2410,18 @@ export function accountView(ctx) {
         h('span', { class: 'account-session', title: session.title }, session.text)
       )
     ),
-    // As admin mode of the customer site (docs/customer-site.md): the way back to it, still signed in.
+    // The customer site is available on the same origin, with this staff session still signed in.
     ctx.state.customerSite
       ? h(
           'a',
           { class: 'ui-btn btn is-small is-quiet', href: ctx.state.customerSite },
           icon('arrow-left'),
-          ctx.state.customerSite === '/' ? 'Leave admin mode' : 'Customer site'
+          'Customer site'
         )
       : null,
     // The phone app's own settings: its versions, an update of its pages, the classic app.
     ctx.state.app?.settings ? button('is-small is-quiet', ctx.actions.appSettings, icon('more'), 'App') : null,
-    button('is-small', ctx.actions.signOut, icon('sign-out'), 'Sign out')
+    button('is-small is-sign-out', ctx.actions.signOut, icon('sign-out'), 'Sign out')
   );
 }
 

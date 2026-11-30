@@ -161,6 +161,7 @@ test('an audit item carries who, what, when and how it ended', () => {
     'customer.create',
     'customer.resend',
     'customer.assign',
+    'customer.assign_self',
     'customer.claim_issue',
     'customer.unassign',
     'customer.disable',

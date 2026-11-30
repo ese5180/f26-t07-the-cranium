@@ -1648,7 +1648,7 @@ function readPiOsUpdate(raw) {
   const from = isPiOsVersion(item.from) ? item.from : null;
   const downgrade = item.downgrade === true && from !== null;
   // Delta builds on demand (POST /api/pi-os/{version}/deltas): from -> building or failed.
-  // Missing on an uploaded file and on a release from before 2.31.19: read as none, never as a broken reply.
+  // Missing on an uploaded file and on a release from before 2.31.22: read as none, never as a broken reply.
   const deltaBuilds = Object.entries(
     item.deltaBuilds === undefined || item.deltaBuilds === null ? {} : record(item.deltaBuilds)
   )
@@ -5570,6 +5570,12 @@ const AUDIT_ACTIONS = {
     triedAlone: 'tried to give a board to a customer',
     icon: 'chip',
   },
+  'customer.assign_self': {
+    done: 'claimed {} for their account',
+    tried: 'tried to claim {} for their account',
+    triedAlone: 'tried to claim a board for their account',
+    icon: 'chip',
+  },
   'customer.claim_issue': {
     done: 'prepared a board claim for {} to a customer',
     doneAlone: 'prepared a board claim',
@@ -5738,6 +5744,7 @@ export function actorOf(entry) {
 // The two customer actions whose target is a board, and whose sentence ends with the customer.
 const CUSTOMER_BOARD = new Set([
   'customer.assign',
+  'customer.assign_self',
   'customer.claim_issue',
   'customer.unassign',
   'customer_action.claim',
@@ -6007,6 +6014,8 @@ export const REFUSAL_WORDS = {
   // The customer site's customers (cloud/api/src/handlers/customers.mjs) and its own API.
   customers_not_set_up: 'This deployment has no customer pool',
   customer_site_has_no_address: 'The customer site has no address yet, so an invitation would lead nowhere',
+  invalid_board_id: 'The printed board label is not valid',
+  pairing_window_closed: 'Hold Button 1 for 5 seconds to open Bluetooth, then scan the QR code again',
   invalid_customer: 'Not a valid customer ID',
   invalid_email: 'Not an e-mail address',
   unknown_customer: 'There is no customer with that ID',
@@ -6248,6 +6257,7 @@ export const CHANGE_ACTIONS = Object.freeze([
   'schedule.start',
   'customer.create',
   'customer.assign',
+  'customer.assign_self',
   'customer.claim_issue',
   'customer.unassign',
   'customer.disable',

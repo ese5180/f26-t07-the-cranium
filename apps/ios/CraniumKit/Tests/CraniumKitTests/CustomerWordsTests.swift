@@ -48,21 +48,21 @@ import Testing
         #expect(site == Dictionary(uniqueKeysWithValues: SignInProblem.allCases.map { ($0.rawValue, $0.words) }))
     }
 
-    /// Every line of the screens, as the site writes it.
+/// Every shared line the current app can show, as the site writes it. The native customer screens
+/// and their Mixes wording are legacy; current phone builds show the customer website in a web view.
     static let lines: [String] = {
         let w = CustomerWords.self
         var all = [
-            w.yourStudio, w.adminMode, w.signOut, w.signedIn, w.tryAgain,
+            w.yourStudio, w.signOut, w.signedIn, w.tryAgain,
             w.overviewEyebrow, w.overviewLede, w.yourBoards, w.whatTheyDid, w.onlineNow, w.boardsTile, w.firmwareTile,
             w.lastHeardFrom, w.reportsNote, w.onYourAccount, w.notSameNote, w.keptUpNote, w.noReportYet, w.dash,
             w.yourBoardsTitle, w.allDevices, w.noBoardsTitle, w.noBoardsText, w.lately, w.nothingThisWeek, w.heardFrom,
             w.notHeardYet, w.aBoard, w.teaserEyebrow, w.teaserTitle, w.teaserText, w.teaserLink,
             // The site's admin overview is the customer's own since console 2.4.4: only these admin words stay on it.
-            w.adminEyebrow, w.accountUnreadable, w.accountSessionEnded, w.adminPanelTitle, w.openAdminMode,
+            w.adminEyebrow, w.accountUnreadable, w.accountSessionEnded,
             w.devicesLede, w.boardColumn, w.stateColumn, w.updateColumn, w.theBoard, w.notYoursTitle, w.notYoursText, w.howItIs,
             w.onTrial, w.notReportedYet, w.notYet, w.wifiSignal, w.notReported, w.runningFor, w.location, w.locationNotReported,
             w.yoursSince, w.updatesNote, w.whatItDid, w.nothingThisMonth,
-            w.mixesEyebrow, w.mixesTitle, w.mixesLede, w.needsFirmware, w.mixesWhy, w.mixesNote,
             w.accountTitle, w.accountLede, w.yourAccount, w.signedInAs, w.email, w.name, w.notGiven, w.session, w.emailNote,
             w.password, w.currentPassword, w.newPassword, w.newPasswordAgain, w.changePassword, w.saving,
             w.passwordChanged, w.twoStep, w.on, w.off, w.twoStepOnText, w.twoStepOffText, w.turnOn, w.starting, w.turnOff,
@@ -75,13 +75,9 @@ import Testing
             w.signIn, w.startAgain, w.codeHint, w.saveAndSignIn,
             w.gateFoot, w.forgotTitle, w.doneTitle, w.forgotLead, w.sendCode, w.sending, w.codeFromEmail,
             w.codeFromEmailHint, w.setNewPassword, w.sendAnother, w.passwordChangedSignIn, w.backToSignIn, w.sessionEnded,
-            w.adminSessionEnded, w.leaveAdminMode,
+            w.adminSessionEnded,
         ]
         all += w.sections.map(\.label)
-        for tab in w.mixTabs {
-            let words = w.mixes[tab]!
-            all += [words.label, words.title, words.text]
-        }
         for (section, items) in w.help {
             all.append(section)
             for (question, answer) in items { all += [question, answer] }
@@ -110,7 +106,7 @@ import Testing
             "`Downloading an update: ${update.progress}% so far.`", "`${plural(summary.busy, 'board')} updating`",
             "`${summary.online} of ${summary.total}`", "`All ${summary.total} online`", "`All ${summary.total} offline`",
             "`${summary.online} of ${summary.total} online`", "`Firmware ${shortVersion(board.firmware.version)}`",
-            "`Board ${board.boardName}`", "`${me.email} · ${me.canWrite ? 'release manager' : 'viewer'}`",
+            "`Board ${board.boardName}`", "'Admin · release manager'", "'Admin · viewer'",
             "`Could not load ${what}. `", "`Loading ${what}…`", "`${base}, build ${parts.build}`",
             "`Running firmware ${v}`", "`Firmware went from ${shortVersion(event.from)} to ${v}`", "`Firmware is now ${v}`",
             "', on trial'", "`Kept firmware ${v} after its trial`", "`Update to ${v} waits for Button 1`",

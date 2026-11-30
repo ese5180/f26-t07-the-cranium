@@ -998,12 +998,14 @@ test("a customer's token and a staff token each open their own API only, at the 
   for (const [name, method] of [
     ['CustomerApiReadRoute', 'GET'],
     ['CustomerApiWriteRoute', 'POST'],
+    ['CustomerStaffReadRoute', 'GET'],
   ]) {
     const route = block(template, name);
+    const isStaff = name === 'CustomerStaffReadRoute';
     for (const line of [
-      `RouteKey: '${method} /api/c/{proxy+}'`,
+      `RouteKey: '${method} /api/c/${isStaff ? 'staff/' : ''}{proxy+}'`,
       'AuthorizationType: JWT',
-      'AuthorizerId: !Ref CustomerAuthorizer',
+      `AuthorizerId: !Ref ${isStaff ? 'Authorizer' : 'CustomerAuthorizer'}`,
       '- aws.cognito.signin.user.admin',
       'integrations/${CustomerApiIntegration}',
     ]) {
@@ -1016,17 +1018,19 @@ test("a customer's token and a staff token each open their own API only, at the 
   const routes = template
     .split(/\n(?= {2}\w+:\n)/)
     .filter((resource) => resource.includes('Type: AWS::ApiGatewayV2::Route'));
-  assert.equal(routes.filter((resource) => resource.includes('integrations/${CustomerApiIntegration}')).length, 2);
+  assert.equal(routes.filter((resource) => resource.includes('integrations/${CustomerApiIntegration}')).length, 3);
   const keys = routes.map((resource) => /RouteKey: '?([^'\n]+)'?/.exec(resource)[1]);
   assert.deepEqual(
     keys.filter((key) => key.includes('/api/c/')),
-    ['GET /api/c/{proxy+}', 'POST /api/c/{proxy+}']
+    ['GET /api/c/{proxy+}', 'GET /api/c/staff/{proxy+}', 'POST /api/c/{proxy+}']
   );
   for (const resource of routes.filter((text) => text.includes('AuthorizerId: !Ref Authorizer\n'))) {
+    if (resource.includes("RouteKey: 'GET /api/c/staff/")) continue;
     assert.equal(/RouteKey: '[^']*\/api\/c\//.test(resource), false);
   }
   const stage = block(template, 'Stage');
   assert.ok(block(stage, 'DependsOn', 4).includes('- CustomerApiReadRoute'));
+  assert.ok(block(stage, 'DependsOn', 4).includes('- CustomerStaffReadRoute'));
   assert.ok(block(stage, 'DependsOn', 4).includes('- CustomerApiWriteRoute'));
   const limits = (key) =>
     block(stage, 'RouteSettings', 6)
@@ -1059,6 +1063,7 @@ test('the customer API reads the boards, their events, the owners and the pool, 
       'ReadEvents',
       'ReadShadows',
       'CheckCustomers',
+      'CheckStaffMembership',
     ]
   );
   assert.deepEqual(
@@ -1107,13 +1112,18 @@ test('the customer API reads the boards, their events, the owners and the pool, 
     never.includes('Effect: Deny') && never.includes('dynamodb:DeleteItem') && never.includes('dynamodb:UpdateItem')
   );
   assert.ok(statement(role, 'CheckCustomers').includes('Resource: !GetAtt CustomerUserPool.Arn'));
+  const staffCheck = statement(role, 'CheckStaffMembership');
+  assert.deepEqual(
+    [...staffCheck.matchAll(/- (cognito-idp:\w+)/g)].map((match) => match[1]),
+    ['cognito-idp:AdminGetUser', 'cognito-idp:AdminListGroupsForUser']
+  );
+  assert.ok(staffCheck.includes('Resource: !GetAtt UserPool.Arn'));
   // Every write is held to a partition, and no statement writes anywhere else.
   for (const sid of ['NameOwnedBoards', 'CustomerPreferences', 'RecordCustomerActions']) {
     assert.ok(statement(role, sid).includes('ForAllValues:StringEquals:'), sid);
   }
   for (const word of [
     'FirmwareBucket',
-    ' UserPool.Arn',
     'iot:CreateJob',
     'iot:Publish',
     'iot:UpdateThingShadow',
@@ -1149,6 +1159,9 @@ test('the customer API reads the boards, their events, the owners and the pool, 
       'CUSTOMER_POOL_ID',
       'CUSTOMER_CLIENT_ID',
       'CUSTOMER_MOBILE_CLIENT_ID',
+      'USER_POOL_ID',
+      'USER_POOL_CLIENT_ID',
+      'MOBILE_CLIENT_ID',
     ]
   );
   assert.ok(block(fn, 'Variables', 8).includes('CUSTOMER_MOBILE_CLIENT_ID: !Ref CustomerMobileUserPoolClient'));
