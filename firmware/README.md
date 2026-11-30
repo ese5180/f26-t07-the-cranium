@@ -881,8 +881,9 @@ from an offline one in about 15 seconds instead of 90. The reported state is exa
   of when the next is due. The one new thing in the report is `"beat":5`, just before the uptime: the pace, which the
   console goes by. With the option at 0 a build sends no light heartbeat, and its report says no `beat`.
 - **The console's rule.** A board whose last report said `"beat": N`, and which is not updating, is online while its
-  uptime's stamp is under 2 x N + 3 seconds old: 13 s for 5, and never more than 90 s, which is what 44 and above come
-  to. A board that does not say it, the golden image and a board that is updating keep 90 s, and `rebooting` keeps
+  uptime's stamp is under 2 x N + 3 seconds old: 13 s for 5, never more than 90 s, which is what 44 and above come
+  to, and never less than 13 s: the console counts a pace under 5 as 5. A board that does not say it, the golden
+  image and a board that is updating keep 90 s, and `rebooting` keeps
   240 s. The console's side is PR #452; [`docs/aws-iot.md`](../docs/aws-iot.md#the-light-heartbeat) has what the
   shadow holds.
 - **By the uptime.** The count is the uptime's, not a count of ticks. The tick nearest to the pace sends: one that the
@@ -922,7 +923,7 @@ unless its card fails.
 
 **A link that stalls.** A board whose link passes nothing for more than 8 s shows as offline until its heartbeats
 arrive, which is true of it. A longer stall costs more than it did: with a heartbeat every 5 s a segment with no answer
-is at most 5.5 s away, so TCP ends the connection in any stall of over 28 s (and in none under 15 s), and the board
+is at most 5.5 s away, so TCP ends the connection in any stall of over 28.5 s (and in none under 15 s), and the board
 waits 30 s (`CONFIG_APP_CLOUD_RETRY_SECONDS`) and connects again, TLS and all: about a minute away. Up to 1.20.3 a
 stall that fell between two reports went unnoticed, and only one of over 53 s was sure to end the connection: a stall
 of half a minute ended it one time in two to four. Not timed on a board.
