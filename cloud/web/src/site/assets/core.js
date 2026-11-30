@@ -5660,6 +5660,7 @@ export const REFUSAL_WORDS = {
   pi_os_key_missing: 'The Pi OS signing key is not configured on this console',
   pi_os_builder_unavailable: 'The Pi OS builder could not start',
   pi_os_building: 'This Pi OS release is already building',
+  pi_os_built_release: 'This Pi OS release is built by the console; check its build instead',
   pi_os_build_failed: 'The Pi OS package build did not finish',
   pi_os_build_invalid: 'The signed Pi OS packages failed validation',
   pi_os_deploy_stopped: 'The Pi OS deployment could not start every version group; jobs already started were canceled',
