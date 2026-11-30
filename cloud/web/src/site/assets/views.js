@@ -2015,6 +2015,8 @@ const TAB_LABELS = Object.freeze({ deployments: 'Deploy' });
 const SECTION_OF = {
   device: 'devices',
   deployment: 'deployments',
+  // A Pi OS deployment is listed with its release, on the Firmware page.
+  'pi-os-deployment': 'firmware',
   serial: 'developer',
   // Board setup is where a board starts: under Devices (#114), still a tab of the Developer pages.
   setup: 'devices',
@@ -6511,8 +6513,9 @@ function firmwareKinds(ctx) {
               who(current.newest.uploadedBy)
             ),
           ]
-        : (pending(current.resource, current.what) ??
-            h('p', { class: 'quiet', key: 'none' }, current.resource.value ? current.none : null)),
+        : current.resource.value === null
+          ? pending(current.resource, current.what)
+          : h('p', { class: 'quiet', key: 'none' }, current.none),
       current.running ? h('p', { class: 'ui-card-note card-note', key: 'running' }, current.running) : null,
       current.count ? h('p', { class: 'ui-card-note card-note', key: 'count' }, current.count) : null,
       h(
@@ -8017,11 +8020,7 @@ function willRefuse() {
 /** Said of a board that is offline when it is chosen: when it will see the offer. */
 function offlineHint(device) {
   if (!device.online && !device.lastSeen) {
-    return h(
-      'span',
-      { class: 'choice-hint' },
-      `It will see the offer when it first connects. ${NEVER_REPORTED_HELP}`
-    );
+    return h('span', { class: 'choice-hint' }, `It will see the offer when it first connects. ${NEVER_REPORTED_HELP}`);
   }
   if (!device.online) {
     return h('span', { class: 'choice-hint' }, 'Offline: it will see the offer when it reconnects.');
@@ -8179,7 +8178,12 @@ function deployNote(model) {
   return h(
     'label',
     { class: 'field', key: 'note' },
-    h('span', { class: 'field-label' }, 'Note ', h('span', { class: 'quiet' }, '(optional, shown with the deployment)')),
+    h(
+      'span',
+      { class: 'field-label' },
+      'Note ',
+      h('span', { class: 'quiet' }, '(optional, shown with the deployment)')
+    ),
     h('input', {
       class: 'input',
       type: 'text',

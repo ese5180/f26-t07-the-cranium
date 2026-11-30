@@ -13761,6 +13761,50 @@ button.back {
   font-size: var(--type-body);
 }
 
+/* The Firmware page's two kinds of update, the board's own firmware and the Raspberry Pi's OS: what is current of
+   each, side by side at the top, and under it a part for each with the same order inside. */
+.firmware-kinds {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: var(--space-4);
+}
+
+.firmware-kinds .release-figure {
+  margin-bottom: var(--space-2);
+}
+
+.kind-jump {
+  margin: var(--space-3) 0 0;
+}
+
+/* The title of a part: over everything of its kind, and heavier than the headings inside the part. */
+.part-title {
+  margin: var(--space-7) 0 0;
+  padding-top: var(--space-4);
+  border-top: 2px solid var(--rule);
+  font-size: var(--type-title);
+  font-weight: 700;
+  letter-spacing: -0.018em;
+  scroll-margin-top: var(--space-4);
+}
+
+.part-title:focus {
+  outline: none;
+}
+
+.part-title + .card-lede {
+  margin-top: var(--space-2);
+}
+
+/* Two ways to bring in a Pi OS release, side by side where there is room for both. */
+.upload-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  align-items: start;
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+}
+
 /* Raspberry Pi images (console 2.30.0): the Firmware page's part for boards wired to a Pi, and the mark of such a
    board in the Devices list. */
 .pi-upload-form {
@@ -13794,63 +13838,6 @@ button.back {
   grid-column: 2;
   max-width: 320px;
   margin-top: 4px;
-}
-
-/* One board's Pi OS update as stages (views.js, piOsStages): reached, under way, where it stopped, still to come. */
-.pi-boards .pi-board .pi-stages-wrap,
-.pi-boards .pi-board > .row-note {
-  grid-column: 2;
-  min-width: 0;
-}
-
-.pi-stages {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin: 6px 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.pi-stage {
-  font-size: var(--type-label);
-  line-height: 1.3;
-  padding: 2px 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-small);
-  color: var(--line-mark);
-}
-
-.pi-stage.is-done {
-  color: var(--good);
-  background: var(--good-soft);
-  border-color: transparent;
-}
-
-.pi-stage.is-now {
-  color: var(--accent-strong);
-  background: var(--accent-soft);
-  border-color: var(--accent);
-  font-weight: 600;
-}
-
-.pi-stage.is-failed {
-  color: var(--bad);
-  background: var(--bad-soft);
-  border-color: var(--bad);
-  font-weight: 600;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .pi-stage.is-now {
-    animation: pi-stage-pulse 2s ease-in-out infinite;
-  }
-}
-
-@keyframes pi-stage-pulse {
-  50% {
-    border-color: var(--border);
-  }
 }
 
 .device-pi {
