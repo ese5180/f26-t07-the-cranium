@@ -267,14 +267,14 @@ authorization. Do not count a simulator run as an end-to-end claim test.
    non-production real board, perform the actual factory reset as the final hardware check; verify claim,
    cross-account denial, reset retention and unclaim before considering the flow verified.
 
-5. In the iPhone and Android app simulations, tap **Pair** on Devices. The camera scans the printed board label; the QR
+5. In the iPhone app, tap **Pair** on Devices. The camera scans the printed board label; the QR
    selects a board but is not proof of ownership. The API first confirms that the signed-in customer owns it, then the
    phone waits for that board's current Bluetooth name. Complete the native passkey prompt, and confirm that the
    authenticated BLE hardware id matches the QR and the current owner before the page reports success. Reject a wrong
    account, a different board answering on Bluetooth, an expired pairing window, a bad passkey, and a disconnect during
    the session. Closing the page releases the radio. The customer API must continue to return 404 to the other account.
-6. On a provisioned non-production real board, do the same scan and passkey flow on both phone platforms; disconnect,
-   reopen Bluetooth and pair again (bonds are not kept). Confirm the customer account's board data remains visible after
+6. On a provisioned non-production real board, do the same scan and passkey flow on the iPhone; disconnect, reopen
+   Bluetooth and pair again (bonds are not kept). Confirm the customer account's board data remains visible after
    pairing. Then check unclaim, factory-reset ownership retention and re-claim. This real-board run is the final hardware
    check.
 
@@ -285,15 +285,13 @@ this PR with that stack's settings. The nRF DK must run firmware 1.20.1 or later
 Production does not yet have `/api/c/pairing`; a production login/app will not test this branch. The QR is a selector only;
 the API and passkey-protected BLE identity remain the authorization checks. Do not use production for this test.
 
-- [x] Add a **Pair** action to the signed-in customer's Devices page and scan the printed board label in the iPhone and
-  Android apps.
+- [x] Add a **Pair** action to the signed-in customer's Devices page and scan the printed board label in the iPhone app.
 - [x] Confirm a scanned label only selects a `cranium-<16 lowercase hex>` board; the app does not open the encoded URL.
 - [x] Return the temporary Bluetooth name only to the account that owns the board; never return its passkey from the
   customer API.
 - [x] Match the Bluetooth advertiser to the scanned label, then compare the board's passkey-authenticated hardware id
   with the scanned id before confirming pairing.
 - [x] Pass API ownership/passkey tests, the customer Pair flow test, the console scan test, and iOS QR parser tests.
-- [ ] Run Android `BoardLinkTest` in an environment with Java; this checkout has no Java runtime.
 - [ ] Create/sign in to a non-production customer account and assign the test nRF DK to it. Confirm the PR app is
   configured for that same customer pool/API and the DK runs firmware 1.20.1 or later.
 - [ ] Press Button 1 for 5 seconds, tap **Pair**, scan the QR label, enter the passkey in the phone's system prompt, and
@@ -302,9 +300,10 @@ the API and passkey-protected BLE identity remain the authorization checks. Do n
 - [ ] Close and reopen the Bluetooth window; confirm pairing works again, then unclaim and verify the old owner loses
   access. Factory reset does not erase cloud ownership; explicitly unclaim/re-claim to test that lifecycle.
 
-The local API/web/mobile tests exercise the authorization and UI paths. Only the final checks with the owner's customer
+The local API/site/iPhone tests exercise the authorization and UI paths. Only the final checks with the owner's customer
 login and a real nRF DK prove camera, native passkey prompt, and BLE behavior. Do not mark this checklist verified until
 those checks pass on the PR's current build and a non-production API.
+Android verification is deferred to a later PR and is outside this checklist.
 
 The simulator cannot prove possession of the handoff code, Bluetooth proximity or the native OS pairing dialog. Only the
 real-board checks exercise those operational steps; the customer API remains the authority for board ownership.
