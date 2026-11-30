@@ -394,7 +394,7 @@
       "sources": ["docs/aws-iot.md", "docs/new-board-setup.md", "cloud/README.md", "firmware/README.md"],
       "blocks": [
         { "list": [
-          "A board counts as offline 90 s after its last report, or from firmware 1.20.4 on 13 s after its last heartbeat. An open page shows it at its next refresh, within half a minute.",
+          "A board counts as offline 13 s after its last heartbeat from firmware 1.20.4 on, 90 s after its last report on older firmware or while it is busy with an update, and 240 s after it said it was restarting. An open page shows it about a second later.",
           "Usually it is the Wi-Fi: the hotspot is off, or its name differs by a character. Give it a few minutes.",
           "Never connected: power it up and check that it was provisioned.",
           "To send it the Wi-Fi network again, connect it by USB: see Sending the Wi-Fi network again, under Developer.",
