@@ -7,6 +7,10 @@ everything, the middle only for something big, never the first (docs/versions.md
 have been 1.11.0. The first paragraph of an entry is what the console shows under "What's new". Versions before 1.9.1
 were given later, from the history; each names its commit.
 
+## 2.31.19
+
+Sign out stays labeled in compact console headers, and both phone apps expose it directly from More.
+
 ## 2.31.18
 
 Pi OS updates on the Firmware page work for a ready-made .update file again: the page lists them with their Deploy button (it read their missing package list as a broken reply and hid every update), and takes the file itself. Each board of a Pi OS deployment shows its stage, from offered to kept, with a meter while its Pi reads the file. A board's page says which Pi OS its Pi runs, and its update history names Pi OS deployments.

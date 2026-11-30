@@ -11186,6 +11186,16 @@ body.console {
     font-size: 0;
   }
 
+  .masthead .account-box > .btn.is-sign-out {
+    width: auto;
+    padding: 0 var(--space-2);
+    border-color: var(--line);
+    background: var(--surface);
+    color: var(--ink);
+    font-size: var(--type-small);
+    white-space: nowrap;
+  }
+
   /* The Map: the map from edge to edge under the bar, and the boards in a sheet that slides over it. */
   .console .page.is-map .page-lede,
   .console .page.is-map .ui-page-lede {

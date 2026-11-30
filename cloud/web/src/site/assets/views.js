@@ -2420,7 +2420,7 @@ export function accountView(ctx) {
       : null,
     // The phone app's own settings: its versions, an update of its pages, the classic app.
     ctx.state.app?.settings ? button('is-small is-quiet', ctx.actions.appSettings, icon('more'), 'App') : null,
-    button('is-small', ctx.actions.signOut, icon('sign-out'), 'Sign out')
+    button('is-small is-sign-out', ctx.actions.signOut, icon('sign-out'), 'Sign out')
   );
 }
 

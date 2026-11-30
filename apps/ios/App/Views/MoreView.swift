@@ -8,6 +8,7 @@ struct MoreView: View {
     @Environment(\.theme) private var theme
     let searchHere: Bool
     var eventsHere = false
+    @State private var confirmSignOut = false
     @StateObject private var search = SearchModel()
 
     var body: some View {
@@ -19,6 +20,11 @@ struct MoreView: View {
             }
         }
         .modifier(SearchField(enabled: searchHere, model: search))
+        .confirmationDialog("Sign out?", isPresented: $confirmSignOut, titleVisibility: .visible) {
+            Button("Sign out", role: .destructive) { Task { await app.signOut() } }
+        } message: {
+            Text("The sign-in and the firmware kept on this phone are forgotten.")
+        }
         .screenTitle("More")
     }
 
@@ -53,6 +59,12 @@ struct MoreView: View {
                         Image(systemName: "person.crop.circle")
                     }
                 }
+            }
+            Section {
+                Button { confirmSignOut = true } label: {
+                    Label("Sign out", systemImage: "rectangle.portrait.and.arrow.right")
+                }
+                .foregroundStyle(theme.bad)
             }
             // Admin mode is the console; the customer side is where it was opened from
             // (docs/mobile-apps.md, "Customers"). The admin stays signed in.

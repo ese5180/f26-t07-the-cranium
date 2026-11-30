@@ -69,6 +69,9 @@ fun MoreScreen(vm: ConsoleViewModel, store: Store) {
         item(key = "account") {
             ListRow("Account", supporting = store.me?.email, leading = { GlyphIcon(Glyph.USER, tint = console.ink2) }, onClick = { vm.open(Route.Account) })
         }
+        item(key = "sign-out") {
+            ListRow("Sign out", leading = { GlyphIcon(Glyph.SIGN_OUT, tint = console.bad) }, onClick = vm::signOut)
+        }
         exits?.let { exits ->
             item(key = "leave-admin") {
                 ListRow(CustomerText.LEAVE_ADMIN_MODE, leading = { GlyphIcon(Glyph.ARROW_LEFT, tint = console.ink2) }, onClick = exits.leave)
