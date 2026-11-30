@@ -259,7 +259,7 @@
     "camera.scan": {
       "feature": "camera",
       "params": {},
-      "result": "{thing}. Phones only, and only when the person taps Scan board: the app asks for the camera (the first time), shows it full screen and reads one QR code. A code whose link is not a board's page on this console (the origin of consoleUrl exactly, the root path, no user or query, and #/devices/<thing> with a thing name of A-Z a-z 0-9 _ : - up to 128 long) is refused with not_allowed and nothing is opened; closing the camera is cancelled; a camera the person did not allow is unavailable. The page then opens #/devices/<thing>."
+      "result": "{thing}. Phones only, and only when the person taps Scan board: the app asks for the camera (the first time), shows it full screen and reads one QR code. The code must be an HTTPS board-label URL (root path, no user or query, and #/devices/<thing> with a thing name of A-Z a-z 0-9 _ : - up to 128 long). The app extracts the thing name only; it does not open the QR URL. The signed-in API checks access to that board. Closing the camera is cancelled; a camera the person did not allow is unavailable."
     },
     "update.check": {
       "feature": "appUpdate",

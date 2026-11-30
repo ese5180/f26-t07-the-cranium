@@ -1,24 +1,23 @@
 import Foundation
 
 /// A board's QR code, as Scan board reads it (bridge.json `camera.scan`; docs/mobile-apps.md "Scan board").
-/// The console prints `<console>/#/devices/<thing>` on a board's label (labels.js); the app opens that page
-/// only when the link is exactly that, on the console of the app's own configuration. The website checks
-/// a link by the same rules (labels.js readBoardLink), and so does the Android app (BoardLink.kt).
+/// The QR is used only to select a board inside this app, never opened as a web link. Its identifier is
+/// accepted from a secure board-label URL, then the signed-in API and authenticated BLE identity check access.
 public enum BoardLink {
     public enum Refusal: Error, Equatable, Sendable {
         /// Not a link at all, or one too long to be a board's.
         case notALink
-        /// A link to somewhere other than this console: another host, scheme or port, or with a user.
+        /// An insecure or credential-bearing URL.
         case otherConsole
-        /// This console, but not a board's page.
+        /// A URL that does not contain a board label.
         case notABoard
 
         /// What the page is told, with not_allowed.
         public var message: String {
             switch self {
             case .notALink: return "That code is not a link to a board."
-            case .otherConsole: return "That code is for another console, so the app did not open it."
-            case .notABoard: return "That code is not a board’s page on this console."
+            case .otherConsole: return "That code must use HTTPS and cannot contain sign-in details."
+            case .notABoard: return "That code is not a Cranium board label."
             }
         }
     }
@@ -37,13 +36,13 @@ public enum BoardLink {
         return (scheme, host, parts.port ?? (scheme == "https" ? 443 : 80))
     }
 
-    /// The board's thing name in a scanned code, or why the app does not open it.
+    /// The board's thing name in a scanned label URL, or why the app refuses it.
     public static func thing(in text: String, console: URL) -> Result<String, Refusal> {
-        guard text.utf8.count <= maxLength, let own = origin(of: console),
+        guard text.utf8.count <= maxLength, origin(of: console) != nil,
               let parts = URLComponents(string: text), let scheme = parts.scheme?.lowercased(),
               let host = parts.host?.lowercased(), !host.isEmpty else { return .failure(.notALink) }
-        let port = parts.port ?? (scheme == "https" ? 443 : scheme == "http" ? 80 : -1)
-        guard scheme == own.scheme, host == own.host, port == own.port, parts.user == nil, parts.password == nil else {
+        guard (scheme == "https" || (scheme == "http" && ["localhost", "127.0.0.1"].contains(host))),
+              parts.user == nil, parts.password == nil else {
             return .failure(.otherConsole)
         }
         guard ["", "/"].contains(parts.percentEncodedPath), parts.query == nil,
