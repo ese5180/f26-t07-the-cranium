@@ -12,7 +12,7 @@ public enum CustomerWords {
     ]
 
     public static let yourStudio = "Your studio"
-    public static let adminMode = "Admin mode"
+    public static let adminMode = "Admin"
     public static let signOut = "Sign out"
     public static let signedIn = "Signed in"
     public static let tryAgain = "Try again"
@@ -244,9 +244,9 @@ public enum CustomerWords {
     }
     public static let adminLedeUnknown = "Your account on the console."
     public static let adminPanelTitle = "The console, for every board."
-    public static let adminPanelText = "Admin mode opens the firmware console here, with the sign-in you just made: the boards, firmware, " +
+    public static let adminPanelText = "The console opens here, with the sign-in you just made: the boards, firmware, " +
         "deployments, the activity log, and the Customers page, where you invite customers and give them their boards."
-    public static let openAdminMode = "Open admin mode"
+    public static let openAdminMode = "Admin"
     public static let whatCustomersSee = "What customers see"
     public static let whatCustomersSeeText = "A customer signs in on this site with the account you invite them to, and sees their own boards: whether each " +
         "is online, the firmware it runs, when it was last heard from and how its updates went. Never another " +
@@ -422,7 +422,7 @@ public enum CustomerWords {
     // MARK: Only on a phone
 
     /// The console's own words for the way back from admin mode (views.js).
-    public static let leaveAdminMode = "Leave admin mode"
+    public static let leaveAdminMode = "Back to customer"
     /// What the phone says where the site's words are about tabs and pages, and about this build.
     public static let signOutText = "Ends your session on this phone."
     public static let notSetUp = "Customer sign-in is not set up in this build. Run apps/configure.sh once the stack has the customer pool, then build again."
