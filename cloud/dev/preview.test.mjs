@@ -723,6 +723,69 @@ for (const scenario of Object.keys(SCENARIOS)) {
   });
 }
 
+test('firmware-and-pi-os: both kinds have releases and deployments to show, the board firmware’s first', async (t) => {
+  const { origin, clock } = await start(t, { scenario: 'firmware-and-pi-os' });
+  const { api } = await consoleClient(origin, clock, []);
+  // The board firmware: the history of the "revoked" scenario, as that scenario has it.
+  const firmware = await api.firmware();
+  assert.deepEqual(
+    firmware.releases.map((release) => `${release.version} ${release.status}`),
+    ['2.0.0+0 revoked', '1.2.3+5 active', '1.2.3+4 active']
+  );
+  const deployments = await api.deployments();
+  assert.deepEqual(
+    deployments.map((deployment) => `${deployment.version} ${deployment.status}`),
+    ['2.0.0+0 CANCELED', '2.0.0+0 CANCELED', '1.2.3+5 COMPLETED', '1.2.3+5 COMPLETED']
+  );
+  // The Raspberry Pi's OS: the boards of the "pi-os" scenario, with their release and its deployment.
+  const os = await api.piOs();
+  assert.deepEqual(
+    os.updates.map((update) => [update.version, update.from, update.status, update.signatureChecked]),
+    [['1.3.0', '1.2.1', 'active', true]]
+  );
+  assert.equal(os.signatureKey, true, 'the console of this scenario has the Pi OS key of the fixtures');
+  assert.equal(os.deployments.length, 1);
+  const [job] = os.deployments;
+  assert.equal(job.version, '1.3.0');
+  assert.deepEqual(pick(job.counts, 'inProgress', 'succeeded', 'failed', 'queued'), {
+    inProgress: 4,
+    succeeded: 1,
+    failed: 1,
+    queued: 0,
+  });
+  assert.deepEqual(job.executions.map((row) => row.step ?? row.status).sort(), [
+    'SUCCEEDED',
+    'applied',
+    'fetched',
+    'fetched',
+    'offered',
+    'result',
+  ]);
+  // Nine boards: the three of the firmware's history, and six with a Pi.
+  const { devices } = await api.devices();
+  assert.equal(devices.length, 9);
+  assert.equal(devices.filter((device) => device.pi?.os).length, 6);
+  assert.deepEqual(
+    devices
+      .filter((device) => !device.pi)
+      .map((device) => device.fw?.version ?? null)
+      .sort(),
+    ['1.2.3+4', '1.2.3+5', null].sort()
+  );
+  // In an order of time the stage accepts: all of the board firmware's history lies before the Pi OS release.
+  const firmwareTimes = [
+    ...firmware.releases.flatMap((release) => [release.uploadedAt, release.revoked?.at ?? null]),
+    ...deployments.map((deployment) => deployment.createdAt),
+  ]
+    .filter(Boolean)
+    .map((at) => Date.parse(at));
+  const piTimes = [os.updates[0].uploadedAt, job.createdAt].map((at) => Date.parse(at));
+  assert.ok(Math.max(...firmwareTimes) < Math.min(...piTimes));
+  // The revocation that the "revoked" scenario has 33 minutes ago is two hours earlier here.
+  const revokedAgo = clock.ms - Date.parse(firmware.releases[0].revoked.at);
+  assert.ok(revokedAgo > 2.5 * 3_600_000 && revokedAgo < 2.6 * 3_600_000, String(revokedAgo));
+});
+
 test('fleet: the Events and Diagnostics pages have a history of every kind to show', async (t) => {
   const { origin, clock } = await start(t, { scenario: 'fleet' });
   const { api } = await consoleClient(origin, clock, []);
