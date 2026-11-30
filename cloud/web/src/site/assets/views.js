@@ -5200,9 +5200,9 @@ function versionCounts(devices, versionOf) {
  * on top of each other next to one from last month. `releases` are newest first, each with
  * its version, its status and when it was uploaded; `counts` (versionCounts) says how many
  * run each, where `known` says that the list of boards has been read; `unit` is what runs
- * one: a board, or for the Raspberry Pi's OS a Pi.
+ * one: a board, or for the Raspberry Pi's OS a Pi, whose stations are versions (`noun`).
  */
-function releaseTimeline(releases, { counted, quiet }, known, now, onInk, unit = 'board') {
+function releaseTimeline(releases, { counted, quiet }, known, now, onInk, unit = 'board', noun = 'release') {
   const newest = releases.find((release) => release.status === 'active') ?? null;
   const shown = releases.slice(0, TIMELINE_RELEASES).reverse();
   const earlier = releases.length - shown.length;
@@ -5222,7 +5222,7 @@ function releaseTimeline(releases, { counted, quiet }, known, now, onInk, unit =
       h(
         'p',
         { class: 'timeline-count dotted' },
-        h('span', null, plural(releases.length, 'release')),
+        h('span', null, plural(releases.length, noun)),
         revoked > 0 ? h('span', null, `${revoked} revoked`) : null,
         earlier > 0 ? h('span', null, `the newest ${shown.length} shown`) : null
       )
@@ -5970,12 +5970,16 @@ function newestPiOs(updates) {
     .reduce((newest, update) => (newest === null || piOsNewer(update.version, newest.version) ? update : newest), null);
 }
 
-/** What a Pi OS release holds, and so which Pis take it: a full image, a delta from one release, or both kinds. */
+/**
+ * What a Pi OS release holds, and so which Pis take it: a full image, a delta from one release, or, of a release
+ * the console built, a full package and a delta from each older release; until it is built, what it is built from.
+ */
 function piOsPackageWords(update) {
   if (update.variants?.length) {
     const deltas = update.variants.filter((variant) => variant.from !== null).length;
-    return `${plural(deltas, 'delta')} + full package`;
+    return deltas === 0 ? 'Full package' : `${plural(deltas, 'delta')} + full package`;
   }
+  if (update.sourceBootSize) return 'From boot and root images';
   if (update.downgrade) return `Back to ${update.version} from ${update.from}`;
   return update.from ? `Delta from ${update.from}` : 'Full image';
 }
@@ -6037,9 +6041,9 @@ function piOsDetails(update) {
         : null,
       update.golden ? ['Golden', 'New Pis start from this release.'] : null,
       ...(update.deltaBuilds ?? []).map((build) => [
-        `Delta from ${build.from}, on demand`,
-        build.status === 'failed' ? `Failed${build.failure ? `: ${build.failure}` : ''}` : 'Building',
-        factNote('Made by the builder from the two releases’ own images.'),
+        `Delta from ${build.from}`,
+        build.status === 'failed' ? `Not made${build.failure ? `: ${build.failure}` : '.'}` : 'Being made.',
+        factNote('Made on demand by the builder, from the two releases’ own images.'),
       ]),
       update.buildProgress
         ? ['Build', `${update.buildProgress.done} of ${plural(update.buildProgress.total, 'package')} made`]
@@ -6435,7 +6439,8 @@ export function piOsSection(ctx) {
           state.devices.value !== null,
           state.now,
           false,
-          'Pi'
+          'Pi',
+          'version'
         )
       : null;
   return [
