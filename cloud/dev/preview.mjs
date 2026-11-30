@@ -1095,6 +1095,15 @@ function createStage({ fake, clock, boards, callApi, tick, say, customers = null
       if (passed !== null && passed < begun) passTo(begun);
     },
 
+    /**
+     * This stage with every moment that much earlier: for a scenario that has another's history before its own,
+     * as a scenario's time only moves forward. `earlier("2h")` makes its `ago("20m")` 2 h 20 min ago.
+     */
+    earlier(text) {
+      const shift = duration(text);
+      return { ...this, ago: (when) => passTo(begun - duration(when) - shift) };
+    },
+
     /** The release manager signs in on the website now: their next request puts the sign-in on record. */
     signIn() {
       signedInAt = Math.floor(clock.now() / 1000);
@@ -1394,6 +1403,70 @@ async function piOsBoards(stage) {
   stage.ago('20s');
   stage.jobReport(jobId, reading, 'IN_PROGRESS', { step: 'fetched', generation: '1', read: '4320', total: size });
   void offered;
+}
+
+/**
+ * Three boards and a longer history of board firmware: a wrong file refused, a release deployed to each board on
+ * its own, and the next one revoked while both boards were being updated.
+ */
+async function revokedHistory(stage) {
+  stage.ago('2d3h');
+  const first = stage.provision(1, '1.2.3+4');
+  const second = stage.provision(2, '1.2.3+4');
+  second.rssi = -71;
+  first.connect();
+  second.connect();
+  stage.ago('1d2h');
+  await stage.upload('valid-1.2.3+4.signed.bin', 'The build the boards were flashed with over USB.');
+
+  // Someone picks the wrong file, then the right one, and deploys it to each board on its own (two
+  // boards in one deployment would go to a canary first, as a staged rollout: the fleet scenario has
+  // one). One board installs it; on the other, Button 2 is pressed.
+  stage.ago('5h');
+  await stage.refusedUpload('signed-with-other-key.signed.bin', 'wrong_key');
+  stage.ago('4h58m');
+  await stage.upload('valid-1.2.3+5.signed.bin', 'Reconnects faster after the Wi-Fi drops out.');
+  stage.ago('4h50m');
+  await stage.deploy('1.2.3+5', [first], 'First update over the air.');
+  await stage.deploy('1.2.3+5', [second], 'First update over the air.');
+  stage.ago('4h49m');
+  first.lookForJob();
+  second.lookForJob();
+  stage.ago('4h47m');
+  first.pressButton1();
+  second.pressButton2();
+  stage.ago('4h46m');
+  first.download(100);
+  first.install();
+  stage.ago('4h45m');
+  first.comeBack({ kept: true });
+
+  // The next release turns out to be faulty while both boards are being updated.
+  stage.ago('40m');
+  await stage.upload('valid-padded-signature.signed.bin', 'New pad layout.');
+  stage.ago('36m');
+  await stage.deploy('2.0.0+0', [first], 'Roll out 2.0.0 to both boards.');
+  await stage.deploy('2.0.0+0', [second], 'Roll out 2.0.0 to both boards.');
+  stage.ago('35m30s');
+  first.lookForJob();
+  second.lookForJob();
+  stage.ago('34m');
+  second.pressButton1();
+  stage.ago('33m30s');
+  second.download(30);
+  stage.ago('33m');
+  await stage.revoke('2.0.0+0', 'Pads stop responding after a few minutes of use.');
+  stage.ago('32m55s');
+  first.lookForJob();
+  second.lookForJob();
+
+  // One board has been switched off since. A third is registered and has never
+  // been powered up.
+  stage.ago('30m');
+  second.heartbeat();
+  second.disconnect();
+  stage.ago('20m');
+  stage.provision(3, '1.2.3+4');
 }
 
 async function oneBoard(stage) {
@@ -1874,64 +1947,17 @@ export const SCENARIOS = Object.freeze({
   },
   revoked: {
     summary: 'Three boards and a longer history: 2.0.0+0 was revoked while it was being rolled out.',
+    build: revokedHistory,
+  },
+  'firmware-and-pi-os': {
+    summary:
+      'Both kinds of update, for the Firmware and Deployments pages: the longer history of board firmware, with ' +
+      '2.0.0+0 revoked, and then six boards with a Raspberry Pi and Pi OS 1.3.0 deployed to them, each at another stage.',
+    env: { PI_OS_PUBLIC_KEY_B64: JSON.parse(fixture('pi-os.json').toString('utf8')).publicKey },
     async build(stage) {
-      stage.ago('2d3h');
-      const first = stage.provision(1, '1.2.3+4');
-      const second = stage.provision(2, '1.2.3+4');
-      second.rssi = -71;
-      first.connect();
-      second.connect();
-      stage.ago('1d2h');
-      await stage.upload('valid-1.2.3+4.signed.bin', 'The build the boards were flashed with over USB.');
-
-      // Someone picks the wrong file, then the right one, and deploys it to each board on its own (two
-      // boards in one deployment would go to a canary first, as a staged rollout: the fleet scenario has
-      // one). One board installs it; on the other, Button 2 is pressed.
-      stage.ago('5h');
-      await stage.refusedUpload('signed-with-other-key.signed.bin', 'wrong_key');
-      stage.ago('4h58m');
-      await stage.upload('valid-1.2.3+5.signed.bin', 'Reconnects faster after the Wi-Fi drops out.');
-      stage.ago('4h50m');
-      await stage.deploy('1.2.3+5', [first], 'First update over the air.');
-      await stage.deploy('1.2.3+5', [second], 'First update over the air.');
-      stage.ago('4h49m');
-      first.lookForJob();
-      second.lookForJob();
-      stage.ago('4h47m');
-      first.pressButton1();
-      second.pressButton2();
-      stage.ago('4h46m');
-      first.download(100);
-      first.install();
-      stage.ago('4h45m');
-      first.comeBack({ kept: true });
-
-      // The next release turns out to be faulty while both boards are being updated.
-      stage.ago('40m');
-      await stage.upload('valid-padded-signature.signed.bin', 'New pad layout.');
-      stage.ago('36m');
-      await stage.deploy('2.0.0+0', [first], 'Roll out 2.0.0 to both boards.');
-      await stage.deploy('2.0.0+0', [second], 'Roll out 2.0.0 to both boards.');
-      stage.ago('35m30s');
-      first.lookForJob();
-      second.lookForJob();
-      stage.ago('34m');
-      second.pressButton1();
-      stage.ago('33m30s');
-      second.download(30);
-      stage.ago('33m');
-      await stage.revoke('2.0.0+0', 'Pads stop responding after a few minutes of use.');
-      stage.ago('32m55s');
-      first.lookForJob();
-      second.lookForJob();
-
-      // One board has been switched off since. A third is registered and has never
-      // been powered up.
-      stage.ago('30m');
-      second.heartbeat();
-      second.disconnect();
-      stage.ago('20m');
-      stage.provision(3, '1.2.3+4');
+      // The board firmware's history first, all of it before the two hours of the boards with a Pi.
+      await revokedHistory(stage.earlier('2h'));
+      await piOsBoards(stage);
     },
   },
 });
