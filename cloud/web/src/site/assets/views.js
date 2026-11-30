@@ -5172,24 +5172,32 @@ function slotFit(release, slot) {
 // The most releases the timeline shows; the list under it has them all.
 const TIMELINE_RELEASES = 6;
 
+/** How many boards report each version, and which versions a board that has gone quiet reports. */
+function versionCounts(devices, versionOf) {
+  const counted = new Map();
+  const quiet = new Set();
+  for (const device of devices ?? []) {
+    const version = versionOf(device);
+    if (!version) continue;
+    counted.set(version, (counted.get(version) ?? 0) + 1);
+    if (!device.online) quiet.add(version);
+  }
+  return { counted, quiet };
+}
+
 /**
  * The releases in the order they were uploaded, evenly spaced, with the time between
  * them written on the line. On a true time axis two uploads an hour apart would land
- * on top of each other next to one from last month.
+ * on top of each other next to one from last month. `releases` are newest first, each with
+ * its version, its status and when it was uploaded; `counts` (versionCounts) says how many
+ * run each, where `known` says that the list of boards has been read; `unit` is what runs
+ * one: a board, or for the Raspberry Pi's OS a Pi.
  */
-function releaseTimeline(firmware, devices, now, onInk) {
-  const { releases } = firmware;
+function releaseTimeline(releases, { counted, quiet }, known, now, onInk, unit = 'board') {
   const newest = releases.find((release) => release.status === 'active') ?? null;
   const shown = releases.slice(0, TIMELINE_RELEASES).reverse();
   const earlier = releases.length - shown.length;
   const revoked = releases.filter((release) => release.status !== 'active').length;
-  const counted = new Map();
-  const quiet = new Set();
-  for (const device of devices ?? []) {
-    if (!device.fw) continue;
-    counted.set(device.fw.version, (counted.get(device.fw.version) ?? 0) + 1);
-    if (!device.online) quiet.add(device.fw.version);
-  }
   const gap = (from, to) => {
     const seconds = (to - Date.parse(from)) / 1000;
     return Number.isFinite(seconds) && seconds >= 0 ? duration(seconds) : '';
@@ -5231,11 +5239,11 @@ function releaseTimeline(firmware, devices, now, onInk) {
           h('span', { class: 'station-version mono' }, release.version),
           h('span', { class: 'station-state' }, word),
           h('span', { class: 'station-when' }, when(release.uploadedAt, now)),
-          devices && boards > 0
+          known && boards > 0
             ? h(
                 'span',
                 { class: 'station-boards' },
-                `${plural(boards, 'board')} on it${quiet.has(release.version) ? ' when last seen' : ''}`
+                `${plural(boards, unit)} on it${quiet.has(release.version) ? ' when last seen' : ''}`
               )
             : null,
           h(
@@ -5369,13 +5377,7 @@ function releaseRow(release, ctx) {
             'is-quiet'
           )
         : null,
-      releaseButton(
-        'Revoke',
-        'ban',
-        `Revoke ${release.version}`,
-        () => actions.openRevoke(release),
-        'is-danger-quiet'
-      ),
+      releaseButton('Revoke', 'ban', `Revoke ${release.version}`, () => actions.openRevoke(release), 'is-danger-quiet'),
     ];
   } else if (me.canWrite && revocation === 'incomplete') {
     controls = button('is-small is-primary', () => actions.openRevoke(release), icon('ban'), 'Finish revoking');
@@ -5714,33 +5716,6 @@ const PI_OS_UPLOAD_STEPS = Object.freeze({
   building: 'Starting the signed package build',
 });
 
-/**
- * One board's Pi OS update as a row of stages (core.js, PI_OS_STAGES): the ones reached, the one under way (with
- * a meter while the Pi reads the file), and where it stopped if it failed.
- */
-function piOsStages(row) {
-  const { at, failed, percent } = piOsStage(row);
-  return h(
-    'div',
-    { class: 'pi-stages-wrap' },
-    h(
-      'ol',
-      { class: 'pi-stages', 'aria-label': `Stages of the update on ${row.thing}` },
-      PI_OS_STAGES.map((label, i) => {
-        let state = 'is-later';
-        if (i < at || (i === at && at === PI_OS_STAGES.length - 1)) state = 'is-done';
-        else if (i === at) state = failed ? 'is-failed' : 'is-now';
-        return h(
-          'li',
-          { key: label, class: `pi-stage ${state}`, 'aria-current': state === 'is-now' ? 'step' : null },
-          label
-        );
-      })
-    ),
-    percent !== null ? meter(percent, `Read by the Pi on ${row.thing}`) : null
-  );
-}
-
 const PI_OS_FILE_IDLE = Object.freeze({ stage: 'idle', file: null, head: null, notes: '', sent: 0, error: null });
 
 const PI_OS_FILE_STEPS = Object.freeze({
@@ -5979,106 +5954,158 @@ function piOsUploadPanel(ctx) {
   );
 }
 
+/** The newest Pi OS release that can be deployed: the highest version among the active ones; a way back is none. */
+function newestPiOs(updates) {
+  return (updates ?? [])
+    .filter((update) => update.status === 'active' && !update.downgrade)
+    .reduce((newest, update) => (newest === null || piOsNewer(update.version, newest.version) ? update : newest), null);
+}
+
+/** What a Pi OS release holds, and so which Pis take it: a full image, a delta from one release, or both kinds. */
+function piOsPackageWords(update) {
+  if (update.variants?.length) {
+    const deltas = update.variants.filter((variant) => variant.from !== null).length;
+    return `${plural(deltas, 'delta')} + full package`;
+  }
+  if (update.downgrade) return `Back to ${update.version} from ${update.from}`;
+  return update.from ? `Delta from ${update.from}` : 'Full image';
+}
+
+/** The state of a Pi OS release, where releaseBadge() says a firmware release's: active, or what holds it up. */
+function piOsReleaseBadge(update) {
+  if (update.status === 'active') return badge('good', 'check-circle', 'Active');
+  if (update.status === 'uploading') {
+    return badge('warn', 'hourglass', 'Images uploading', 'Both source images are needed before the builder starts');
+  }
+  if (update.status === 'building') {
+    return badge(
+      'warn',
+      'hourglass',
+      update.buildProgress
+        ? `Building packages ${update.buildProgress.done}/${update.buildProgress.total}`
+        : 'Building packages'
+    );
+  }
+  if (update.status === 'failed') return badge('bad', 'ban', 'Build failed', update.failure);
+  return badge('bad', 'ban', 'Refused', update.refusedReason);
+}
+
+/**
+ * The table under a Pi OS release's Details, as releaseDetails() has a firmware release's: each package it holds
+ * with its size and digest, its own images, how it was signed, and who uploaded it.
+ */
+function piOsDetails(update) {
+  const name = update.key ?? update.version;
+  let packages = [];
+  if (update.variants?.length) packages = update.variants;
+  else if (update.size) packages = [{ from: update.from, size: update.size, sha256: update.sha256 }];
+  const called = (item) => {
+    if (item.from === null) return 'Full image';
+    return update.downgrade ? `Way back from ${item.from}` : `Delta from ${item.from}`;
+  };
+  const image = (label, size, sha256) =>
+    size ? [label, exactBytes(size), sha256 ? factNote(['SHA-256 ', mono(sha256, 'digest')]) : null] : null;
+  return h(
+    'details',
+    { class: 'more' },
+    h('summary', null, 'Details', h('span', { class: 'sr-only' }, ` of Pi OS ${name}`)),
+    facts([
+      ...packages.map((item) => [
+        called(item),
+        exactBytes(item.size),
+        item.sha256
+          ? factNote(['File SHA-256 ', mono(item.sha256, 'digest'), ': what a board checks after downloading.'])
+          : null,
+      ]),
+      image('Boot image', update.sourceBootSize, update.sourceBootSha256),
+      image('Root image', update.sourceRootSize, update.sourceRootSha256),
+      update.imagesHeld
+        ? [
+            'Images held',
+            'The console holds its boot and root images.',
+            factNote('A new Pi is imaged from them, and a delta from an older release is made on demand.'),
+          ]
+        : null,
+      update.golden ? ['Golden', 'New Pis start from this release.'] : null,
+      ...(update.deltaBuilds ?? []).map((build) => [
+        `Delta from ${build.from}, on demand`,
+        build.status === 'failed' ? `Failed${build.failure ? `: ${build.failure}` : ''}` : 'Building',
+        factNote('Made by the builder from the two releases’ own images.'),
+      ]),
+      update.buildProgress
+        ? ['Build', `${update.buildProgress.done} of ${plural(update.buildProgress.total, 'package')} made`]
+        : null,
+      update.status === 'refused'
+        ? null
+        : [
+            'Signature',
+            update.signatureChecked
+              ? 'Checked by this console against the Pi OS key.'
+              : 'Not checked by this console, which has no Pi OS key.',
+            factNote('The Pi checks it again before it writes its spare slot.'),
+          ],
+      update.uploadedAt ? ['Uploaded', exactTime(update.uploadedAt), byAccount(update.uploadedBy)] : null,
+      update.verifiedAt ? ['Checked', exactTime(update.verifiedAt)] : null,
+      update.status === 'refused' && update.refusedReason ? ['Refused', update.refusedReason] : null,
+      update.status === 'failed' && update.failure ? ['Build failed', update.failure] : null,
+    ])
+  );
+}
+
 function piOsUpdateRow(update, ctx) {
   const { now, me } = ctx.state;
+  const name = update.key ?? update.version;
   const deployable = me.canWrite && update.status === 'active' && typeof ctx.actions.openPiOsDeploy === 'function';
-  return h(
-    'li',
-    {
-      key: `pi-os:${update.key ?? update.version}`,
-      class: `row release pi-os-update ${update.status === 'refused' ? 'is-revoked' : ''}`.trim(),
-    },
-    h(
-      'div',
-      { class: 'release-main' },
-      h(
-        'div',
-        { class: 'release-story' },
-        h(
-          'div',
-          { class: 'release-title' },
-          mono(update.version, 'release-version'),
-          badge('info', 'chip', 'Pi OS', 'A Raspberry Pi OS update, into the Pi’s spare slot'),
-          update.golden ? badge('good', 'shield', 'Golden', 'New Pis start from this release') : null,
-          update.downgrade
-            ? badge(
-                'warn',
-                'undo',
-                `Way back from ${update.from}`,
-                'A signed downgrade, for a Pi on exactly that release'
-              )
-            : null,
-          update.imagesHeld
-            ? badge('info', 'download', 'Images held', 'The console holds its boot and root images')
-            : null,
-          ...(update.deltaBuilds ?? []).map((build) =>
-            badge(
-              build.status === 'failed' ? 'bad' : 'warn',
-              build.status === 'failed' ? 'ban' : 'hourglass',
-              `Delta from ${build.from}: ${build.status === 'failed' ? 'failed' : 'building'}`,
-              build.failure || 'Made on demand by the builder'
-            )
-          ),
-          update.status === 'uploading'
-            ? badge('warn', 'hourglass', 'Images uploading', 'Both source images are needed before the builder starts')
-            : null,
-          update.status === 'building'
-            ? badge(
-                'warn',
-                'hourglass',
-                update.buildProgress
-                  ? `Building packages ${update.buildProgress.done}/${update.buildProgress.total}`
-                  : 'Building packages'
-              )
-            : null,
-          update.status === 'failed' ? badge('bad', 'ban', 'Build failed', update.failure) : null,
-          update.status === 'refused' ? badge('bad', 'ban', 'Refused', update.refusedReason) : null,
-          update.status !== 'refused' && !update.signatureChecked
-            ? badge('warn', 'shield', 'Signature not checked', 'This console has no Pi OS key: the Pi checks it')
-            : null
-        ),
-        update.notes ? h('p', { class: 'release-notes is-clamped', title: update.notes }, update.notes) : null,
-        update.status === 'refused'
-          ? h('p', { class: 'release-revoked' }, icon('ban', 'is-small'), update.refusedReason)
-          : null,
-        update.status === 'failed' && update.failure
-          ? h('p', { class: 'release-revoked' }, icon('ban', 'is-small'), update.failure)
-          : null
+  // A release the console built has a package for each start: the row's size and digest are its full image's.
+  const full = update.variants?.find((variant) => variant.from === null) ?? null;
+  const size = update.size ?? full?.size ?? null;
+  const sha256 = update.sha256 || full?.sha256 || '';
+  let stopped = '';
+  if (update.status === 'refused') stopped = update.refusedReason;
+  else if (update.status === 'failed') stopped = update.failure;
+  return releaseFrame({
+    key: `pi-os:${name}`,
+    kind: 'pi-os-update',
+    struck: update.status === 'refused',
+    title: [
+      mono(update.version, 'release-version'),
+      piOsReleaseBadge(update),
+      update.golden ? badge('info', 'shield', 'Golden', 'New Pis start from this release') : null,
+      update.downgrade
+        ? badge('warn', 'undo', `Way back from ${update.from}`, 'A signed downgrade, for a Pi on exactly that release')
+        : null,
+      update.imagesHeld ? badge('info', 'download', 'Images held', 'The console holds its boot and root images') : null,
+      (update.deltaBuilds ?? []).map((build) =>
+        badge(
+          build.status === 'failed' ? 'bad' : 'warn',
+          build.status === 'failed' ? 'ban' : 'hourglass',
+          `Delta from ${build.from}: ${build.status === 'failed' ? 'failed' : 'building'}`,
+          build.failure || 'Made on demand by the builder'
+        )
       ),
+      update.status !== 'refused' && !update.signatureChecked
+        ? badge('warn', 'shield', 'Signature not checked', 'This console has no Pi OS key: the Pi checks it')
+        : null,
+      // What the package is for, where a firmware release says its board type: which Pis can take it.
       h(
-        'div',
-        { class: 'release-numbers' },
-        h(
-          'p',
-          { class: 'row-note dotted' },
-          h(
-            'span',
-            null,
-            update.variants?.length
-              ? `${update.variants.filter((variant) => variant.from !== null).length} deltas + full package`
-              : update.downgrade
-                ? `Back to ${update.version} from ${update.from}`
-                : update.from
-                  ? `Delta from ${update.from}`
-                  : 'Full image'
-          ),
-          update.size ? h('span', null, fileSize(update.size)) : null,
-          h('span', null, 'Uploaded ', when(update.uploadedAt, now), ' by ', who(update.uploadedBy))
-        ),
-        update.sha256
-          ? h('p', { class: 'row-note digest-row' }, 'SHA-256 ', mono(`${update.sha256.slice(0, 16)}…`))
-          : null
-      )
-    ),
-    deployable ? piOsActions(update, ctx) : null
-  );
+        'span',
+        { class: 'fleet-chip board-chip', title: 'What this release holds, and so which Pis can take it' },
+        piOsPackageWords(update)
+      ),
+    ],
+    story: [releaseNote(update.notes), stopped ? releaseStopped(stopped) : null],
+    numbers: [
+      releaseUpload(size, update, now),
+      sha256 ? releaseDigest(sha256, `the SHA-256 of Pi OS ${name}`, ctx) : null,
+    ],
+    actions: deployable ? piOsActions(update, ctx) : null,
+    details: piOsDetails(update),
+  });
 }
 
 /** Deploy, and for a release the console holds the images of: Make golden, its images, a delta on demand. */
 function piOsActions(update, ctx) {
   const held = update.imagesHeld && update.status === 'active' && Array.isArray(update.variants);
-  const button = (label, iconName, aria, onClick) =>
-    h('button', { type: 'button', class: 'ui-btn btn is-small', 'aria-label': aria, onClick }, icon(iconName), label);
   // Older releases whose images the console holds, with no package from them yet: a delta can be made from each.
   const starts = held
     ? (ctx.state.piOs?.value?.updates ?? [])
@@ -6091,20 +6118,26 @@ function piOsActions(update, ctx) {
         )
         .map((other) => other.version)
     : [];
-  return h(
-    'div',
-    { class: 'release-actions' },
-    button('Deploy', 'send', `Deploy the Pi OS update ${update.key ?? update.version}`, () =>
+  return [
+    releaseButton('Deploy', 'send', `Deploy the Pi OS update ${update.key ?? update.version}`, () =>
       ctx.actions.openPiOsDeploy(update)
     ),
     held && !update.golden && typeof ctx.actions.makePiOsGolden === 'function'
-      ? button('Make golden', 'shield', `Make Pi OS ${update.version} the golden release`, () =>
-          ctx.actions.makePiOsGolden(update)
+      ? releaseButton(
+          'Make golden',
+          'shield',
+          `Make Pi OS ${update.version} the golden release`,
+          () => ctx.actions.makePiOsGolden(update),
+          'is-quiet'
         )
       : null,
     held && typeof ctx.actions.openPiOsImages === 'function'
-      ? button('Images', 'download', `Download links to the images of Pi OS ${update.version}`, () =>
-          ctx.actions.openPiOsImages(update)
+      ? releaseButton(
+          'Images',
+          'download',
+          `Download links to the images of Pi OS ${update.version}`,
+          () => ctx.actions.openPiOsImages(update),
+          'is-quiet'
         )
       : null,
     starts.length > 0 && typeof ctx.actions.buildPiOsDelta === 'function'
@@ -6121,86 +6154,221 @@ function piOsActions(update, ctx) {
           h('option', { value: '' }, 'Delta from…'),
           starts.map((start) => h('option', { key: start, value: start }, start))
         )
-      : null
-  );
+      : null,
+  ];
 }
 
+/** How far the one board at work is, where one number can say it: its download, or what its Pi has read. */
+function piOsOnePercent(deployment) {
+  const moving = deployment.executions
+    .filter((row) => row.status === 'IN_PROGRESS')
+    .map((row) => describePiOsExecution(row).progress);
+  return deployment.counts.inProgress === 1 && moving.length === 1 ? moving[0] : null;
+}
+
+/** A Pi OS deployment in a list: the row a firmware deployment has (deploymentFrame), which opens its page. */
 function piOsDeploymentRow(deployment, ctx) {
-  const { now, me } = ctx.state;
-  const devices = ctx.state.devices.value?.devices ?? [];
-  const underWay = piUnderWay(deployment);
-  const cancellable = me.canWrite && underWay && typeof ctx.actions.openPiOsCancel === 'function';
-  return h(
-    'li',
-    { key: deployment.id, class: 'row release pi-os-deployment' },
-    h(
+  return deploymentFrame({
+    key: deployment.id,
+    kind: 'pi-os-deployment',
+    href: deploymentHref(deployment.id),
+    version: deployment.version || 'Unknown version',
+    summary: describeDeployment(deployment),
+    note: deployment.note,
+    started: startedBy(deployment, ctx.state.now),
+    boards: plural(deployment.things.length || deployment.executions.length, 'board'),
+    outcome: boardCounts(deployment.counts, {
+      bar: (deployment.things.length || deployment.executions.length) > 1,
+      percent: piOsOnePercent(deployment),
+    }),
+  });
+}
+
+/** One board's part in a Pi OS deployment: the card a firmware update has (executionFrame), with the Pi's steps. */
+function piOsExecutionCard(row, ctx, boards = 1) {
+  const { now } = ctx.state;
+  const known = (ctx.state.devices.value?.devices ?? []).find((device) => device.thing === row.thing);
+  const unread = ctx.state.devices.value === null;
+  const board = known ?? boardOf(row.thing);
+  const description = describePiOsExecution(row);
+  const finished = !isUnfinished(row.status);
+  const compact = boards > 1 && (boards > MOST_FULL_PANELS || !FULL_TONES.has(description.tone));
+  const os = known?.pi?.os ?? null;
+  const moments = [
+    row.lastUpdatedAt ? [finished ? 'Ended ' : 'Last heard from the board ', whenAt(row.lastUpdatedAt, now)] : null,
+    row.status === 'IN_PROGRESS' && row.secondsLeft !== null && row.secondsLeft !== undefined
+      ? `Times out in ${duration(row.secondsLeft)}`
+      : null,
+    os?.version
+      ? [
+          known.online ? 'Its Pi now reports ' : 'Its Pi last reported ',
+          mono(os.version),
+          os.slot ? `, slot ${os.slot}` : null,
+        ]
+      : null,
+    known && !known.online && known.lastSeen ? ['Board last seen ', when(known.lastSeen, now)] : null,
+  ].filter(Boolean);
+  let online = known ? presence(known, now) : null;
+  if (unread) online = badge('idle', 'clock', 'Not known yet');
+  return executionFrame({
+    key: row.thing,
+    board,
+    presence: online,
+    description,
+    compact,
+    more: executionCode(description.code),
+    meterLabel: row.step === 'download' ? `Download on ${boardName(board)}` : `Read by the Pi on ${boardName(board)}`,
+    pipeline: stepList(description, {
+      compact,
+      viewer: !ctx.state.me.canWrite,
+      marks: PI_OS_STAGE_ICONS,
+      progressAt: description.steps.findIndex((step) => step.state === 'current'),
+      label: 'Steps of the Pi OS update',
+    }),
+    lower: momentsOf(moments, compact),
+  });
+}
+
+/**
+ * A Pi OS deployment's own page, as a firmware deployment has one (deploymentView): how it stands, who started it,
+ * the boards by how each went, and a card for each board with the steps of its Pi's update. It is read with the
+ * Firmware page's list (GET /api/pi-os), which holds the newest deployments.
+ */
+export function piOsDeploymentView(ctx) {
+  const { state } = ctx;
+  const { id } = state.route;
+  const resource = state.piOs ?? NOT_LOADED;
+  const deployment = resource.value?.deployments.find((item) => item.id === id) ?? null;
+  const back = { href: '#/firmware', label: 'Firmware' };
+  if (resource.value !== null && deployment === null) {
+    return h(
       'div',
-      { class: 'release-main' },
-      h(
-        'div',
-        { class: 'release-story' },
-        h(
-          'div',
-          { class: 'release-title' },
-          mono(deployment.version, 'release-version'),
-          badge('info', 'chip', 'Pi OS'),
-          underWay ? badge('warn', 'hourglass', 'Under way') : badge('idle', 'check', 'Over')
-        ),
-        deployment.note ? h('p', { class: 'release-notes' }, deployment.note) : null,
-        h(
-          'ul',
-          { class: 'plain-list pi-boards', 'aria-label': 'Each board' },
-          deployment.executions.length === 0
-            ? h('li', { class: 'quiet' }, 'Waiting for AWS IoT to offer it to the boards')
-            : deployment.executions.map((row) =>
-                h(
-                  'li',
-                  { key: row.thing, class: 'pi-board' },
-                  h(
-                    'span',
-                    { class: 'pi-board-name' },
-                    boardLabel(devices.find((device) => device.thing === row.thing) ?? { thing: row.thing })
-                  ),
-                  h('span', { class: 'pi-board-words' }, piOsProgressWords(row)),
-                  row.status === 'IN_PROGRESS' && row.step === 'download' && row.progress !== null
-                    ? meter(row.progress, `Downloaded by ${row.thing}`)
-                    : null,
-                  piOsStages(row),
-                  row.lastUpdatedAt
-                    ? h('span', { class: 'row-note' }, 'Last heard from the board ', when(row.lastUpdatedAt, now))
-                    : null
-                )
-              )
-        )
-      ),
-      h(
-        'div',
-        { class: 'release-numbers' },
-        h(
-          'p',
-          { class: 'row-note dotted' },
-          h('span', null, 'Started ', when(deployment.createdAt, now)),
-          deployment.createdBy ? h('span', null, 'by ', who(deployment.createdBy)) : null
-        ),
-        h('p', { class: 'row-note digest-row' }, mono(deployment.id))
+      { class: 'page' },
+      pageHead({ back, eyebrow: 'Pi OS deployment', title: 'Not found' }),
+      card(
+        { key: 'none' },
+        empty({
+          iconName: 'send',
+          title: 'There is no Pi OS deployment with this address among the newest.',
+          text: 'Check the address, or find it under Raspberry Pi OS on the Firmware page.',
+          action: { href: '#/firmware', label: 'Firmware' },
+        })
       )
-    ),
-    cancellable
+    );
+  }
+  const version = deployment?.version || piOsJobLabel(id)?.replace(/^Pi OS /, '') || null;
+  const summary = deployment ? describeDeployment(deployment) : null;
+  const unfinished = deployment ? deployment.executions.some((row) => isUnfinished(row.status)) : false;
+  const underWay = deployment ? unfinished || piUnderWay(deployment) : false;
+  // Cancelled without force, and boards are still at it: the same words as for a firmware deployment.
+  const withdrawn = unfinished && deployment.status === 'CANCELED';
+  const head = pageHead({
+    back,
+    eyebrow: 'Deployment of Pi OS',
+    title: [mono(version ?? 'unknown version'), summary ? badge(summary.tone, summary.icon, summary.label) : null],
+    lede: deployment?.note || null,
+    meta: deployment
+      ? [
+          h(
+            'span',
+            { key: 'started' },
+            startedBy(deployment, state.now, whenAt),
+            deployment.completedAt ? [', finished ', whenAt(deployment.completedAt, state.now)] : null
+          ),
+          h(
+            'span',
+            { key: 'id', class: 'digest-row' },
+            mono(deployment.id),
+            copyButton(deployment.id, 'the deployment ID', ctx)
+          ),
+        ]
+      : null,
+    tools: [
+      freshness(resource, ctx),
+      state.me.canWrite && underWay && typeof ctx.actions.openPiOsCancel === 'function'
+        ? h(
+            'button',
+            {
+              key: 'cancel',
+              type: 'button',
+              class: 'ui-btn btn is-danger-quiet',
+              onClick: () => ctx.actions.openPiOsCancel(deployment),
+            },
+            icon('stop'),
+            withdrawn ? 'Stop boards that have started' : 'Cancel deployment'
+          )
+        : null,
+    ],
+  });
+  if (!deployment) {
+    return h(
+      'div',
+      { class: 'page' },
+      head,
+      loadProblem(resource, 'this deployment', ctx),
+      pending(resource, 'the deployment')
+    );
+  }
+  return h(
+    'div',
+    { class: 'page' },
+    head,
+    loadProblem(resource, 'this deployment', ctx),
+    state.devices.value === null ? loadProblem(state.devices, 'the list of boards', ctx) : null,
+    withdrawn
       ? h(
           'div',
-          { class: 'release-actions' },
-          button('is-small is-danger-quiet', () => ctx.actions.openPiOsCancel(deployment), icon('stop'), 'Cancel')
+          { key: 'withdrawn', class: 'page-notice' },
+          notice(
+            'idle',
+            'stop',
+            'This deployment was cancelled. A board that had already started carries on unless it is stopped.'
+          )
         )
-      : null
+      : null,
+    deployment.executions.length === 0
+      ? card({ key: 'none' }, h('p', { class: 'quiet' }, 'AWS IoT has not listed any board for this deployment yet.'))
+      : [
+          deployment.executions.length > 1
+            ? h('div', { class: 'deployment-summary', key: 'summary' }, boardCounts(deployment.counts))
+            : null,
+          h(
+            'div',
+            { class: 'executions', key: 'boards' },
+            deployment.executions.map((row) => piOsExecutionCard(row, ctx, deployment.executions.length))
+          ),
+        ]
   );
 }
 
-/** The Firmware page's part for the Raspberry Pi's own system: A/B updates with tryboot. */
+/** What is current of the Raspberry Pi's OS: its newest release that can be deployed, and how many Pis run it. */
+function piOsCurrent(ctx) {
+  const os = ctx.state.piOs?.value ?? null;
+  const devices = ctx.state.devices.value?.devices ?? null;
+  const told = (devices ?? []).filter((device) => device.pi?.os?.version);
+  const newest = newestPiOs(os?.updates);
+  const golden = (os?.updates ?? []).find((update) => update.golden) ?? null;
+  return {
+    resource: ctx.state.piOs,
+    what: 'the Pi OS releases',
+    newest,
+    badge: newest ? piOsReleaseBadge(newest) : null,
+    none: os && os.updates.length > 0 ? 'No release can be deployed.' : 'No release has been uploaded yet.',
+    running:
+      devices === null || newest === null
+        ? null
+        : told.length === 0
+          ? 'No board reports what its Pi runs yet.'
+          : `${told.filter((device) => device.pi.os.version === newest.version).length} of ${plural(told.length, 'Pi')} on it`,
+    count: os ? [plural(os.updates.length, 'release'), golden ? [', golden ', mono(golden.version)] : null] : null,
+  };
+}
+
+/** The part of the Firmware page for the Raspberry Pi's own system: A/B updates with tryboot. */
 export function piOsSection(ctx) {
   const { state } = ctx;
   const os = state.piOs.value;
   const devices = state.devices.value?.devices ?? [];
-  const told = devices.filter((device) => device.pi?.os);
   let updates;
   if (!os) updates = pending(state.piOs, 'the Pi OS updates');
   else if (os.updates.length === 0) {
@@ -6223,22 +6391,41 @@ export function piOsSection(ctx) {
     );
   }
   const deployments = os?.deployments ?? [];
+  const uploads = [piOsFilePanel(ctx), piOsUploadPanel(ctx)].filter(Boolean);
+  // The timeline has a station for each version that can be deployed, the newest version last: a release
+  // uploaded as several files is one version, and a way back is none.
+  const versions = [];
+  for (const update of os?.updates ?? []) {
+    if (update.status !== 'active' || update.downgrade) continue;
+    if (!versions.some((item) => item.version === update.version)) versions.push(update);
+  }
+  versions.sort((a, b) => (piOsNewer(a.version, b.version) ? -1 : 1));
+  const timeline =
+    versions.length > 0
+      ? releaseTimeline(
+          versions,
+          versionCounts(devices, (device) => device.pi?.os?.version ?? null),
+          state.devices.value !== null,
+          state.now,
+          false,
+          'Pi'
+        )
+      : null;
   return [
-    h('h2', { class: 'section-title', key: 'pi-os-title', id: 'pi-os' }, 'Raspberry Pi OS updates'),
-    h(
-      'p',
-      { class: 'card-lede', key: 'pi-os-lede' },
-      'The Pi’s own system, in two slots: the board downloads the update and offers it to its Pi, which writes ' +
-        'its spare slot, boots it once on trial and keeps it only if it is healthy. Never while audio plays. ',
-      told.length === 0
-        ? 'No board reports what its Pi runs yet.'
-        : `${plural(told.length, 'board')} report${told.length === 1 ? 's' : ''} what its Pi runs.`
-    ),
     loadProblem(state.piOs, 'the Pi OS updates', ctx),
-    piOsFilePanel(ctx),
-    piOsUploadPanel(ctx),
-    updates,
-    deployments.length > 0 ? h('h3', { class: 'section-title', key: 'pi-os-deploy-title' }, 'Pi OS deployments') : null,
+    uploads.length > 0 ? h('div', { class: 'upload-pair', key: 'pi-os-uploads' }, uploads) : null,
+    // The same disclosure the board's firmware has, open: this is where a Pi OS release is deployed from.
+    os && os.updates.length > 0
+      ? h(
+          'details',
+          { class: 'firmware-history', key: 'pi-os-history', open: true },
+          h('summary', { class: 'section-title' }, `Versions and releases (${os.updates.length})`),
+          timeline,
+          h('h2', { class: 'section-title', key: 'pi-os-releases-title' }, 'Releases'),
+          updates
+        )
+      : [h('h2', { class: 'section-title', key: 'pi-os-releases-title' }, 'Releases'), updates],
+    h('h2', { class: 'section-title', key: 'pi-os-deploy-title' }, 'Deployments'),
     deployments.length > 0
       ? card(
           { key: 'pi-os-deployments', className: 'is-flush' },
@@ -6248,8 +6435,98 @@ export function piOsSection(ctx) {
             deployments.map((deployment) => piOsDeploymentRow(deployment, ctx))
           )
         )
-      : null,
+      : card(
+          { key: 'pi-os-deployments-none' },
+          h(
+            'p',
+            { class: 'quiet' },
+            'No Pi OS release has been deployed yet. Deploy sends one to the boards whose Pi can take it.'
+          )
+        ),
   ];
+}
+
+// The Firmware page's two parts, by the id of each one's title.
+const BOARD_PART = 'board-firmware';
+const PI_PART = 'pi-os';
+
+/** Brings one of the page's parts into view, and the keyboard to its title: the address is the page's own. */
+function jumpTo(id) {
+  const title = globalThis.document?.getElementById?.(id) ?? null;
+  title?.scrollIntoView?.({ block: 'start' });
+  title?.focus?.({ preventScroll: true });
+}
+
+/** The title of a part of the Firmware page, over everything of that kind, with what the kind is. */
+function partTitle(id, title, lede) {
+  return [
+    h('h2', { class: 'part-title', key: `${id}-title`, id, tabindex: '-1' }, title),
+    h('p', { class: 'card-lede', key: `${id}-lede` }, lede),
+  ];
+}
+
+/** What is current of the board's own firmware: its newest release that can be deployed, and how many boards run it. */
+function boardCurrent(ctx) {
+  const firmware = ctx.state.firmware.value;
+  const devices = ctx.state.devices.value?.devices ?? null;
+  const newest = firmware?.releases.find((release) => release.status === 'active') ?? null;
+  const revoked = (firmware?.releases ?? []).filter((release) => release.status !== 'active').length;
+  let running = null;
+  if (devices !== null && newest !== null) {
+    const on = devices.filter((device) => device.fw?.version === newest.version).length;
+    running =
+      devices.length === 0 ? 'No boards are registered yet.' : `${on} of ${plural(devices.length, 'board')} on it`;
+  }
+  return {
+    resource: ctx.state.firmware,
+    what: 'the releases',
+    newest,
+    badge: newest ? releaseBadge(newest) : null,
+    none:
+      firmware && firmware.releases.length > 0 ? 'No release can be deployed.' : 'No release has been uploaded yet.',
+    running,
+    count: firmware ? [plural(firmware.releases.length, 'release'), revoked > 0 ? `, ${revoked} revoked` : null] : null,
+  };
+}
+
+/**
+ * The two kinds of update on the Firmware page, side by side at its top, each with what is current of it: its
+ * newest release that can be deployed, who uploaded that, how many run it and how many releases there are. The
+ * same card for both, and each leads to its part of the page.
+ */
+function firmwareKinds(ctx) {
+  const { now } = ctx.state;
+  const kind = (id, title, current, jump) =>
+    card(
+      { key: `kind-${id}`, title, className: 'firmware-kind' },
+      current.newest
+        ? [
+            h('p', { class: 'release-figure is-small', key: 'version' }, mono(current.newest.version), current.badge),
+            h(
+              'p',
+              { class: 'ui-card-note card-note', key: 'meta' },
+              'Uploaded ',
+              when(current.newest.uploadedAt, now),
+              ' by ',
+              who(current.newest.uploadedBy)
+            ),
+          ]
+        : (pending(current.resource, current.what) ??
+            h('p', { class: 'quiet', key: 'none' }, current.resource.value ? current.none : null)),
+      current.running ? h('p', { class: 'ui-card-note card-note', key: 'running' }, current.running) : null,
+      current.count ? h('p', { class: 'ui-card-note card-note', key: 'count' }, current.count) : null,
+      h(
+        'p',
+        { class: 'kind-jump', key: 'jump' },
+        button('is-small is-quiet', () => jumpTo(id), jump, icon('arrow-right'))
+      )
+    );
+  return h(
+    'div',
+    { class: 'firmware-kinds', key: 'kinds' },
+    kind(BOARD_PART, 'Board firmware (nRF)', boardCurrent(ctx), 'Its upload and releases'),
+    ctx.state.piOs ? kind(PI_PART, 'Raspberry Pi OS', piOsCurrent(ctx), 'Its upload, releases and deployments') : null
+  );
 }
 
 export function firmwareView(ctx) {
@@ -6312,9 +6589,16 @@ export function firmwareView(ctx) {
           ),
     ];
   }
+  const boards = state.devices.value?.devices ?? null;
   const timeline =
     firmware && firmware.releases.length > 0
-      ? releaseTimeline(firmware, state.devices.value?.devices ?? null, state.now, !canWrite)
+      ? releaseTimeline(
+          firmware.releases,
+          versionCounts(boards, (device) => device.fw?.version ?? null),
+          boards !== null,
+          state.now,
+          !canWrite
+        )
       : null;
   const history =
     firmware && firmware.releases.length > 0
@@ -6327,6 +6611,10 @@ export function firmwareView(ctx) {
           releases
         )
       : [timeline, h('h2', { class: 'section-title', key: 'title' }, 'Releases'), releases];
+  // Two kinds of update live on this page, on a console that has the Raspberry Pi's: each in a part of its
+  // own, with the same order inside: upload, versions and releases, deployments.
+  const parts = Boolean(state.piOs || state.pi);
+  const told = (state.devices.value?.devices ?? []).filter((device) => device.pi?.os);
   return h(
     'div',
     { class: 'page' },
@@ -6336,6 +6624,14 @@ export function firmwareView(ctx) {
       tools: freshness(state.firmware, ctx),
     }),
     loadProblem(state.firmware, 'the releases', ctx),
+    parts ? firmwareKinds(ctx) : null,
+    parts
+      ? partTitle(
+          BOARD_PART,
+          'Board firmware (nRF)',
+          'What the board itself runs, the nRF7002 DK: one signed image a release, which a deployment sends to boards.'
+        )
+      : null,
     // The one ink panel of the page holds what the reader is here to do: a release manager
     // takes a file from the desk to the boards. A viewer has the releases to read.
     canWrite
@@ -6354,11 +6650,36 @@ export function firmwareView(ctx) {
         )
       : null,
     canWrite ? null : h('section', { class: 'ui-card card upload is-readonly', key: 'upload' }, trustPanel(ctx)),
-    // Raspberry Pi OS updates, A/B slots with tryboot: the same.
+    history,
+    // Its deployments have a page of their own, which a Pi OS deployment's row leads to as well.
+    parts
+      ? [
+          h('h2', { class: 'section-title', key: 'board-deploy-title' }, 'Deployments'),
+          card(
+            { key: 'board-deployments' },
+            h(
+              'p',
+              { class: 'quiet' },
+              'Every deployment of board firmware, with each board’s steps, is on the ',
+              h('a', { href: '#/deployments' }, 'Deployments page'),
+              '.'
+            )
+          ),
+        ]
+      : null,
+    parts
+      ? partTitle(PI_PART, 'Raspberry Pi OS', [
+          'The Pi’s own system, in two slots: the board downloads the update and offers it to its Pi, which writes ' +
+            'its spare slot, boots it once on trial and keeps it only if it is healthy. Never while audio plays. ',
+          told.length === 0
+            ? 'No board reports what its Pi runs yet.'
+            : `${plural(told.length, 'board')} report${told.length === 1 ? 's' : ''} what its Pi runs.`,
+        ])
+      : null,
+    // Raspberry Pi OS updates, A/B slots with tryboot.
     state.piOs ? piOsSection(ctx) : null,
-    // Raspberry Pi images (console 2.30.0): on a console that has the state for them.
-    state.pi ? piSection(ctx) : null,
-    history
+    // Raspberry Pi images (console 2.30.0), the older way: on a console that has the state for them.
+    state.pi ? piSection(ctx) : null
   );
 }
 
@@ -6404,50 +6725,65 @@ function onePercent(devices, ids, updating) {
   return updating === 1 && moving.length === 1 ? moving[0].ota.progress : null;
 }
 
-function deploymentRow(deployment, ctx) {
-  const now = ctx.state.now;
-  const summary = describeDeployment(deployment);
-  // Whether a waiting board needs a person, and how far one is, is in what the boards say.
-  const devices = ctx.state.devices.value?.devices ?? [];
-  const own = new Set([deployment.id]);
-  const atButton = waitingForButton(devices, own);
+/** The boards of a deployment by how each went: a bar where there is more than one, and the counts in words. */
+function boardCounts(counts, { bar = true, atButton = 0, percent = null } = {}) {
+  return [
+    bar
+      ? segments(countParts(counts, atButton), `Boards: ${countWords(counts, atButton)}.`, {
+          thin: true,
+        })
+      : null,
+    countList(counts, atButton, percent),
+  ];
+}
+
+/**
+ * A deployment as a row of a list, whatever it deploys: the board's firmware or the Raspberry Pi's OS. Its
+ * version and how it stands, its note, who started it and for how many boards; then the boards by how each
+ * went; and the arrow, as the whole row opens the deployment's page.
+ */
+function deploymentFrame({ key, kind = '', href, version, summary, note, started, boards, outcome }) {
   return h(
     'li',
-    { key: deployment.id, class: 'row deployment-row' },
+    { key, class: `row deployment-row ${kind}`.trim() },
     h(
       'div',
       { class: 'row-main' },
       h(
         'div',
         { class: 'release-title' },
-        linkTo(
-          deploymentHref(deployment.id),
-          { class: 'mono release-version cover-link' },
-          deployment.version ?? 'Unknown version'
-        ),
+        linkTo(href, { class: 'mono release-version cover-link' }, version),
         badge(summary.tone, summary.icon, summary.label)
       ),
-      deployment.note ? h('p', { class: 'release-notes' }, deployment.note) : null,
-      h(
-        'p',
-        { class: 'row-note dotted' },
-        h('span', null, startedBy(deployment, now)),
-        h('span', null, plural(deployment.things.length, 'board'))
-      )
+      note ? h('p', { class: 'release-notes' }, note) : null,
+      h('p', { class: 'row-note dotted' }, h('span', null, started), h('span', null, boards))
     ),
-    h(
-      'div',
-      { class: 'row-outcome' },
-      // One board is not a share of anything: a full bar would read as a finished one.
-      deployment.things.length > 1
-        ? segments(countParts(deployment.counts, atButton), `Boards: ${countWords(deployment.counts, atButton)}.`, {
-            thin: true,
-          })
-        : null,
-      countList(deployment.counts, atButton, onePercent(devices, own, deployment.counts.inProgress))
-    ),
+    h('div', { class: 'row-outcome' }, outcome),
     h('span', { class: 'row-chevron' }, icon('arrow-right'))
   );
+}
+
+function deploymentRow(deployment, ctx) {
+  const now = ctx.state.now;
+  // Whether a waiting board needs a person, and how far one is, is in what the boards say.
+  const devices = ctx.state.devices.value?.devices ?? [];
+  const own = new Set([deployment.id]);
+  const atButton = waitingForButton(devices, own);
+  return deploymentFrame({
+    key: deployment.id,
+    href: deploymentHref(deployment.id),
+    version: deployment.version ?? 'Unknown version',
+    summary: describeDeployment(deployment),
+    note: deployment.note,
+    started: startedBy(deployment, now),
+    boards: plural(deployment.things.length, 'board'),
+    // One board is not a share of anything: a full bar would read as a finished one.
+    outcome: boardCounts(deployment.counts, {
+      bar: deployment.things.length > 1,
+      atButton,
+      percent: onePercent(devices, own, deployment.counts.inProgress),
+    }),
+  });
 }
 
 /**
@@ -6761,6 +7097,98 @@ function unreadHistories(deployment, ctx) {
     .filter((resource) => resource?.error);
 }
 
+/** The reason a board gave for which the console has no words. */
+function executionCode(code) {
+  return code ? h('p', { class: 'execution-code' }, 'The board gave the reason ', mono(code)) : null;
+}
+
+/** What happened when in one board's update, under its steps; nothing where nothing is on record. */
+function momentsOf(moments, compact) {
+  return moments.length > 0
+    ? h(
+        'section',
+        { class: 'moments', key: 'moments', 'aria-label': 'What happened when' },
+        compact ? null : h('h3', { class: 'eyebrow' }, 'What happened when'),
+        h(
+          'p',
+          { class: 'execution-foot' },
+          moments.map((moment, index) => h('span', { key: String(index), class: 'moment' }, moment))
+        )
+      )
+    : null;
+}
+
+/**
+ * One board's part in a deployment, as a card, whatever is deployed: the board and whether it is online; what
+ * it is doing, in words and, while something is counted, as a figure and a bar; the steps; and under them what
+ * else there is to tell. `description` is describeExecution()'s, or describePiOsExecution()'s for a Pi's OS.
+ */
+function executionFrame({
+  key,
+  board,
+  presence: online,
+  description,
+  compact,
+  next = null,
+  more = null,
+  meterLabel,
+  keys = false,
+  pipeline,
+  lower = null,
+}) {
+  return h(
+    'article',
+    {
+      key,
+      class: `ui-card card execution is-${description.tone}${compact ? ' is-compact' : ''}`,
+    },
+    h(
+      'header',
+      { class: 'execution-head' },
+      h('h2', { class: 'execution-name' }, boardLabel(board), boardThing(board)),
+      online
+    ),
+    h(
+      'div',
+      { class: 'execution-state' },
+      h(
+        'div',
+        { class: 'execution-words' },
+        h(
+          'p',
+          { class: `execution-title status is-${description.tone}` },
+          icon(description.icon),
+          // The figure is for the eye, and outside the live region. The progress bar carries
+          // it for a screen reader, which would otherwise read out every change of this line.
+          h(
+            'span',
+            null,
+            h('span', { role: 'status' }, description.said ?? description.title),
+            description.progress !== null
+              ? h('span', { class: 'said-big', 'aria-hidden': 'true' }, ` ${description.progress}%`)
+              : null
+          )
+        ),
+        h('p', { class: 'execution-text' }, prose(description.text)),
+        next ? h('p', { class: 'execution-next' }, next) : null,
+        more,
+        description.progress !== null ? meter(description.progress, meterLabel) : null
+      ),
+      description.progress !== null
+        ? h(
+            'p',
+            { class: 'execution-figure', 'aria-hidden': 'true' },
+            String(description.progress),
+            h('span', { class: 'execution-percent' }, '%')
+          )
+        : null,
+      keys ? buttonKeys() : null
+    ),
+    h('div', { class: 'pipeline', key: 'pipeline' }, pipeline),
+    h('div', { class: 'execution-lower', key: 'lower' }, lower)
+  );
+}
+
 /** One board's part in a deployment: what it is doing, in words and as steps. */
 function executionCard(execution, deployment, ctx, boards = 1) {
   const { now } = ctx.state;
@@ -6802,88 +7230,29 @@ function executionCard(execution, deployment, ctx, boards = 1) {
   ].filter(Boolean);
   const flash = compact ? null : slotsOfExecution(execution, known, target, description, deployment.id);
 
-  return h(
-    'article',
-    {
-      key: execution.thing,
-      class: `ui-card card execution is-${description.tone}${compact ? ' is-compact' : ''}`,
-    },
-    h(
-      'header',
-      { class: 'execution-head' },
-      h('h2', { class: 'execution-name' }, boardLabel(board), boardThing(board)),
-      executionPresence(execution, known, unread)
-    ),
-    h(
-      'div',
-      { class: 'execution-state' },
-      h(
-        'div',
-        { class: 'execution-words' },
-        h(
-          'p',
-          { class: `execution-title status is-${description.tone}` },
-          icon(description.icon),
-          // The figure is for the eye, and outside the live region. The progress bar carries
-          // it for a screen reader, which would otherwise read out every change of this line.
-          h(
-            'span',
-            null,
-            h('span', { role: 'status' }, description.said ?? description.title),
-            description.progress !== null
-              ? h('span', { class: 'said-big', 'aria-hidden': 'true' }, ` ${description.progress}%`)
-              : null
-          )
-        ),
-        h('p', { class: 'execution-text' }, prose(description.text)),
-        next ? h('p', { class: 'execution-next' }, next) : null,
-        description.installedBy
-          ? h(
-              'p',
-              { class: 'execution-next' },
-              linkTo(deploymentHref(description.installedBy), null, 'Open the deployment that installed it')
-            )
-          : null,
-        description.code
-          ? h('p', { class: 'execution-code' }, 'The board gave the reason ', mono(description.code))
-          : null,
-        execution.detail ? h('p', { class: 'execution-code' }, 'Board’s note: ', mono(execution.detail)) : null,
-        description.progress !== null ? meter(description.progress, `Download on ${boardName(board)}`) : null
-      ),
-      description.progress !== null
+  return executionFrame({
+    key: execution.thing,
+    board,
+    presence: executionPresence(execution, known, unread),
+    description,
+    compact,
+    next,
+    more: [
+      description.installedBy
         ? h(
             'p',
-            { class: 'execution-figure', 'aria-hidden': 'true' },
-            String(description.progress),
-            h('span', { class: 'execution-percent' }, '%')
+            { class: 'execution-next' },
+            linkTo(deploymentHref(description.installedBy), null, 'Open the deployment that installed it')
           )
         : null,
-      description.tone === 'act' ? buttonKeys() : null
-    ),
-    h(
-      'div',
-      { class: 'pipeline', key: 'pipeline' },
-      returnPath(execution, description),
-      stepList(description, { compact, viewer: !ctx.state.me.canWrite })
-    ),
-    h(
-      'div',
-      { class: 'execution-lower', key: 'lower' },
-      flash,
-      moments.length > 0
-        ? h(
-            'section',
-            { class: 'moments', key: 'moments', 'aria-label': 'What happened when' },
-            compact ? null : h('h3', { class: 'eyebrow' }, 'What happened when'),
-            h(
-              'p',
-              { class: 'execution-foot' },
-              moments.map((moment, index) => h('span', { key: String(index), class: 'moment' }, moment))
-            )
-          )
-        : null
-    )
-  );
+      executionCode(description.code),
+      execution.detail ? h('p', { class: 'execution-code' }, 'Board’s note: ', mono(execution.detail)) : null,
+    ],
+    meterLabel: `Download on ${boardName(board)}`,
+    keys: description.tone === 'act',
+    pipeline: [returnPath(execution, description), stepList(description, { compact, viewer: !ctx.state.me.canWrite })],
+    lower: [flash, momentsOf(moments, compact)],
+  });
 }
 
 /** True if the log shows this deployment cancelled before its release was revoked. */
@@ -7079,12 +7448,7 @@ export function deploymentView(ctx) {
       ? card({ key: 'none' }, h('p', { class: 'quiet' }, 'AWS IoT has not listed any board for this deployment yet.'))
       : [
           deployment.executions.length > 1
-            ? h(
-                'div',
-                { class: 'deployment-summary', key: 'summary' },
-                segments(countParts(deployment.counts), `Boards: ${countWords(deployment.counts)}.`, { thin: true }),
-                countList(deployment.counts)
-              )
+            ? h('div', { class: 'deployment-summary', key: 'summary' }, boardCounts(deployment.counts))
             : null,
           h(
             'div',
