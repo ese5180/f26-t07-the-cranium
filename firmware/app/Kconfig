@@ -103,11 +103,12 @@ config APP_BEAT_INTERVAL_SECONDS
 	  The full report says this number as "beat", and the console goes by it. A board whose
 	  last full report said "beat": N, and which is not updating, is online while its uptime
 	  stamp is under 2 x N + 3 seconds old: 13 s for 5, and never more than 90 s, which is
-	  what 44 and above come to. A board that does not say it, the golden image and a board
+	  what 44 and above come to, and never less than 13 s: the console counts a pace under 5
+	  as 5. A board that does not say it, the golden image and a board
 	  that is updating keep 90 s, and "rebooting" keeps 240 s.
 
 	  The pace is also how soon a link that stalls costs the connection: TCP ends it 15 to 23 s
-	  after the first segment that got no answer, so with 5 any stall of over 28 s does, and
+	  after the first segment that got no answer, so with 5 any stall of over 28.5 s does, and
 	  the board connects again APP_CLOUD_RETRY_SECONDS later (the light heartbeat in
 	  firmware/README.md).
 
