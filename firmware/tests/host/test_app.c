@@ -11,7 +11,10 @@
 #define CONFIG_APP_CLOUD_RETRY_SECONDS      30
 #define CONFIG_APP_SHADOW_INTERVAL_SECONDS  30
 #define CONFIG_APP_DIAG_INTERVAL_SECONDS    300
-/* The light heartbeat's pace, as a board has it. app_no_beat_tests is this file with it off, at 0. */
+/*
+ * The light heartbeat's pace, as a board has it. The Makefile also builds this file with it off, at 0
+ * (app_no_beat_tests), and at 1, 10, 30 and 60 s (app_beat_<pace>_tests).
+ */
 #ifndef CONFIG_APP_BEAT_INTERVAL_SECONDS
 #define CONFIG_APP_BEAT_INTERVAL_SECONDS    5
 #endif
@@ -46,14 +49,23 @@ static int checks;
 
 /*
  * What a full report says before its uptime, from 1.20.4: the light heartbeat's pace, which the
- * console goes by, and nothing in a build with none. Written out here, not taken from main.c.
+ * console goes by, and nothing in a build with none. Written out here for each pace the Makefile
+ * builds this file at, not taken from main.c, which makes it from the option's own text.
  */
-#if CONFIG_APP_BEAT_INTERVAL_SECONDS == 5
-#define SAYS_BEAT "\"beat\":5,"
-#elif CONFIG_APP_BEAT_INTERVAL_SECONDS == 0
+#if CONFIG_APP_BEAT_INTERVAL_SECONDS == 0
 #define SAYS_BEAT ""
+#elif CONFIG_APP_BEAT_INTERVAL_SECONDS == 1
+#define SAYS_BEAT "\"beat\":1,"
+#elif CONFIG_APP_BEAT_INTERVAL_SECONDS == 5
+#define SAYS_BEAT "\"beat\":5,"
+#elif CONFIG_APP_BEAT_INTERVAL_SECONDS == 10
+#define SAYS_BEAT "\"beat\":10,"
+#elif CONFIG_APP_BEAT_INTERVAL_SECONDS == 30
+#define SAYS_BEAT "\"beat\":30,"
+#elif CONFIG_APP_BEAT_INTERVAL_SECONDS == 60
+#define SAYS_BEAT "\"beat\":60,"
 #else
-#error "test_app.c knows the light heartbeat at 5 s, and off"
+#error "test_app.c knows the light heartbeat at 1, 5, 10, 30 and 60 s, and off: write this pace out here"
 #endif
 
 #define CHECK(condition)                                                                     \
@@ -121,6 +133,8 @@ static struct {
 	int64_t disconnect_takes_ms;
 	int shadow_reports;
 	char last_report[CLOUD_REPORTED_MAX];
+	/* What cloud_shadow_report() answers for a full report: counted all the same, sent or not. */
+	int report_result;
 	/* The diagnostics report goes through the same call, and is counted apart. */
 	int diag_reports;
 	char last_diag[DIAG_REPORT_MAX];
@@ -666,8 +680,10 @@ int cloud_shadow_report(const char *reported_json)
 	}
 	strncpy(board.last_report, reported_json, sizeof(board.last_report) - 1);
 	board.shadow_reports++;
-	uptime_goes_out();
-	return 0;
+	if (board.report_result == 0) {
+		uptime_goes_out();
+	}
+	return board.report_result;
 }
 
 int cloud_shadow_report_acked(const char *reported_json, int32_t wait_ms)
@@ -3218,7 +3234,7 @@ static bool report_says_the_pace_and(int64_t seconds)
 	char expected[64];
 	const char *at;
 
-	snprintf(expected, sizeof(expected), "},\"beat\":5,\"uptime\":%lld", (long long)seconds);
+	snprintf(expected, sizeof(expected), "}," SAYS_BEAT "\"uptime\":%lld", (long long)seconds);
 	at = strstr(board.last_report, expected);
 	if (at == NULL || (strcmp(at + strlen(expected), "}") != 0 &&
 			   strncmp(at + strlen(expected), ",\"pi\":", 6) != 0)) {
@@ -3237,6 +3253,46 @@ static void board_on_the_cloud(void)
 	cloud_attempt_comes_up();
 	CHECK(board.shadow_reports == 1 && board.beats == 0);
 }
+
+/*
+ * At the pace of this build, whatever it is: the Makefile builds this file at 1, 5, 10, 30 and 60 s.
+ * Ten minutes on the cloud, second by second. The full reports go every interval, as with no light
+ * heartbeat at all, and each says the pace. A light heartbeat goes at every pace after the last
+ * report, and never in a report's own second: so at 1 s there is one at every tick but a report's,
+ * and at or above the full report's interval there is none at all, while the report says the pace
+ * all the same.
+ */
+static void test_the_light_heartbeat_keeps_the_pace_of_its_build(void)
+{
+	int64_t connected_at;
+	int beats = 0;
+
+	board_on_the_cloud();
+	connected_at = uptime_ms / MSEC_PER_SEC;
+	CHECK(report_says_the_pace_and(connected_at));
+
+	for (int second = 1; second <= CONFIG_APP_SHADOW_INTERVAL_SECONDS * 20; second++) {
+		int since_report = second % CONFIG_APP_SHADOW_INTERVAL_SECONDS;
+
+		ticks(1);
+		CHECK(board.shadow_reports == 1 + second / CONFIG_APP_SHADOW_INTERVAL_SECONDS);
+		if (since_report == 0) {
+			CHECK(report_says_the_pace_and(connected_at + second));
+		} else if (since_report % BEAT == 0) {
+			beats++;
+			CHECK(beat_says(connected_at + second));
+		}
+		CHECK(board.beats == beats);
+	}
+
+	CHECK(beats == 20 * BEATS_PER_REPORT);
+	CHECK(board.longest_quiet_ms ==
+	      MIN(BEAT, CONFIG_APP_SHADOW_INTERVAL_SECONDS) * MSEC_PER_SEC);
+	CHECK(board.acked_reports == 0 && board.reboots == 0);
+}
+
+#if BEAT == 5
+/* From here the tests are written for the pace a board has, 5 s: their seconds are counted out. */
 
 static void test_the_light_heartbeat_goes_between_the_full_reports(void)
 {
@@ -3419,6 +3475,62 @@ static void test_a_light_heartbeat_that_fails_waits_for_the_next(void)
 	CHECK(beat_says(uptime_ms / MSEC_PER_SEC));
 }
 
+static void test_a_full_report_that_fails_starts_the_count_again_too(void)
+{
+	const int tries = 4 * BEAT * MSEC_PER_SEC / REPORT_FLOOR_MS;
+	int64_t out_at;
+
+	/*
+	 * A change three seconds after the connection's report, and from there no full report gets out:
+	 * main.c says it again every REPORT_FLOOR_MS until one does. Each try carried the uptime, and
+	 * is where the light heartbeat counts from, sent or not, as with a heartbeat that fails. So no
+	 * heartbeat goes beside them, where one would be due a pace after the last report that got out.
+	 */
+	board_on_the_cloud();
+	ticks(BEAT - 2);
+	board.report_result = -EIO;
+	board.ota = OTA_TESTING;
+	post_nothing();
+	CHECK(board.shadow_reports == 2);
+	ticks(4 * BEAT);
+	CHECK(board.shadow_reports == 2 + tries);
+	CHECK(board.beats == 0);
+	/* Nothing with the uptime has reached the shadow since the connection's report. */
+	CHECK(board.uptime_said_ms == 7 * MSEC_PER_SEC && board.longest_quiet_ms == 0);
+
+	/* The next try gets out, and the heartbeat goes a pace after that one. */
+	board.report_result = 0;
+	ticks(REPORT_FLOOR_MS / MSEC_PER_SEC);
+	CHECK(board.shadow_reports == 2 + tries + 1);
+	CHECK(strstr(board.last_report, "\"confirmed\":false") != NULL);
+	out_at = uptime_ms / MSEC_PER_SEC;
+	CHECK(board.uptime_said_ms == uptime_ms);
+	ticks(BEAT - 1);
+	CHECK(board.beats == 0);
+	ticks(1);
+	CHECK(board.beats == 1);
+	CHECK(beat_says(out_at + BEAT));
+
+	/* One that fails once, at its own time, with nothing changed: the same. */
+	board_on_the_cloud();
+	ticks(CONFIG_APP_SHADOW_INTERVAL_SECONDS - 1);
+	CHECK(board.beats == BEATS_PER_REPORT);
+	board.report_result = -EIO;
+	ticks(1);
+	CHECK(board.shadow_reports == 2);
+	board.report_result = 0;
+	ticks(REPORT_FLOOR_MS / MSEC_PER_SEC - 1);
+	CHECK(board.shadow_reports == 2 && board.beats == BEATS_PER_REPORT);
+	ticks(1);
+	CHECK(board.shadow_reports == 3 && board.beats == BEATS_PER_REPORT);
+	out_at = uptime_ms / MSEC_PER_SEC;
+	ticks(BEAT - 1);
+	CHECK(board.beats == BEATS_PER_REPORT);
+	ticks(1);
+	CHECK(board.beats == BEATS_PER_REPORT + 1);
+	CHECK(beat_says(out_at + BEAT));
+}
+
 static void test_the_light_heartbeat_leaves_the_full_report_as_it_was(void)
 {
 	char said[sizeof(reported_status)];
@@ -3493,6 +3605,20 @@ static void test_the_light_heartbeat_goes_by_the_uptime(void)
 	CHECK(board.longest_quiet_ms == 9 * MSEC_PER_SEC);
 
 	/*
+	 * Half a tick before the pace is the line, to the millisecond: a tick that comes 4.499 s after
+	 * a heartbeat is too early for the next one, and a tick at 4.5 s sends it.
+	 */
+	uptime_ms += BEAT * MSEC_PER_SEC - 501;
+	on_tick();
+	run_loop();
+	CHECK(board.beats == 4);
+	uptime_ms += 1;
+	on_tick();
+	run_loop();
+	CHECK(board.beats == 5);
+	CHECK(board.shadow_reports == 1);
+
+	/*
 	 * main.c keeps the time of the last one in 32 bits of milliseconds, which start again from 0
 	 * after 49.7 days of uptime: the pace holds across that, and the uptime it says is the whole one.
 	 */
@@ -3512,6 +3638,7 @@ static void test_the_light_heartbeat_goes_by_the_uptime(void)
 	CHECK_TEXT(board.last_beat, "{\"uptime\":4294981}");
 	CHECK(board.reboots == 0);
 }
+#endif /* BEAT == 5 */
 #else
 /* A build with the option at 0: the board of before 1.20.4, for which the console keeps its 90 s. */
 static void test_no_light_heartbeat_with_the_option_at_0(void)
@@ -4022,12 +4149,16 @@ int main(void)
 	test_the_heartbeat_is_the_report();
 	test_a_change_is_reported_at_once_and_not_too_often();
 #if CONFIG_APP_BEAT_INTERVAL_SECONDS > 0
+	test_the_light_heartbeat_keeps_the_pace_of_its_build();
+#if CONFIG_APP_BEAT_INTERVAL_SECONDS == 5
 	test_the_light_heartbeat_goes_between_the_full_reports();
 	test_a_full_report_starts_the_light_heartbeat_s_count_again();
 	test_no_light_heartbeat_while_not_connected();
 	test_a_light_heartbeat_that_fails_waits_for_the_next();
+	test_a_full_report_that_fails_starts_the_count_again_too();
 	test_the_light_heartbeat_leaves_the_full_report_as_it_was();
 	test_the_light_heartbeat_goes_by_the_uptime();
+#endif
 #else
 	test_no_light_heartbeat_with_the_option_at_0();
 #endif

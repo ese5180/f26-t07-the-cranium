@@ -29,9 +29,11 @@ CONSOLE_SOURCES := $(SRC)/console_cmd.c $(SRC)/console_parser.c $(SRC)/console_s
 	$(SRC)/device.c $(SRC)/factory.c $(SRC)/identity.c $(SRC)/ota/version.c $(SRC)/cloud/sessions.c console_fakes.c
 CONSOLE_HEADERS := $(wildcard $(addsuffix /*.h,$(SRC_DIRS))) console_fakes.h
 
-.PHONY: test clean
-# main.c with the light heartbeat off, as a prerequisite-only rule of its own as well.
-test: $(BUILD)/app_no_beat_tests
+.PHONY: test clean beat_pace_as_typed
+# main.c with the light heartbeat off and at its other paces, as a prerequisite-only rule of its own as well,
+# and what it does with a pace that is not written as a number of JSON.
+BEAT_PACES := 1 10 30 60
+test: $(BUILD)/app_no_beat_tests $(foreach pace,$(BEAT_PACES),$(BUILD)/app_beat_$(pace)_tests) beat_pace_as_typed
 # The Pi update suites, as a prerequisite-only rule of their own so that the list above stays as it is.
 test: $(BUILD)/pi_delta_tests $(BUILD)/pi_delta_harness $(BUILD)/ota_pi_tests $(BUILD)/pi_rx_frames_tests $(BUILD)/pi_rx_frames_delta_tests $(BUILD)/app_pi_tests $(BUILD)/pi_os_tests $(BUILD)/pi_delta_ota_tests $(BUILD)/pi_delta_ota_stream.o
 test: $(BUILD)/host_tests $(BUILD)/console_tests $(BUILD)/console_output_tests $(BUILD)/app_tests $(BUILD)/console_sim \
@@ -52,6 +54,10 @@ test: $(BUILD)/host_tests $(BUILD)/console_tests $(BUILD)/console_output_tests $
 	./$(BUILD)/console_output_tests
 	./$(BUILD)/app_tests
 	./$(BUILD)/app_no_beat_tests
+	./$(BUILD)/app_beat_1_tests
+	./$(BUILD)/app_beat_10_tests
+	./$(BUILD)/app_beat_30_tests
+	./$(BUILD)/app_beat_60_tests
 	./$(BUILD)/ui_tests
 	./$(BUILD)/golden_policy_tests
 	./$(BUILD)/golden_record_tests
@@ -217,6 +223,33 @@ $(BUILD)/app_no_beat_tests: test_app.c $(SRC)/main.c $(SRC)/net.c $(SRC)/diag.c 
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARNINGS) $(CONSOLE_DEFINES) -DCONFIG_APP_BEAT_INTERVAL_SECONDS=0 -o $@ test_app.c \
 		$(SRC)/policy/stuck_policy.c $(SRC)/policy/join_policy.c
+
+# main.c at the other paces Kconfig takes for the light heartbeat (1 to 60 s; BEAT_PACES above): 1 s, a
+# heartbeat at every tick but a full report's own; 10 s, the pace that halves its cost; and 30 and 60 s, at and
+# above the full report's interval, where no light heartbeat is ever sent and the report says the pace all the
+# same. Every other test of the file runs in each, as on a board built that way.
+$(BUILD)/app_beat_%_tests: test_app.c $(SRC)/main.c $(SRC)/net.c $(SRC)/diag.c $(SRC)/stuck.c $(SRC)/policy/stuck_policy.c $(SRC)/policy/join_policy.c \
+		$(CONSOLE_HEADERS)
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARNINGS) $(CONSOLE_DEFINES) -DCONFIG_APP_BEAT_INTERVAL_SECONDS=$* -o $@ test_app.c \
+		$(SRC)/policy/stuck_policy.c $(SRC)/policy/join_policy.c
+
+# Kconfig hands an int on as it was typed, and main.c writes the pace into its report as text: 05 or +5 would
+# be no JSON, and 010 is 8 to the compiler. main.c's BUILD_ASSERT must stop each of those builds, and with its
+# own words, not for something else that is wrong with them.
+beat_pace_as_typed: test_app.c $(SRC)/main.c $(CONSOLE_HEADERS)
+	@mkdir -p $(BUILD)
+	@for typed in 05 010 +5; do \
+		if $(CC) $(CFLAGS) $(WARNINGS) $(CONSOLE_DEFINES) -DCONFIG_APP_BEAT_INTERVAL_SECONDS=$$typed \
+				-fsyntax-only test_app.c 2> $(BUILD)/beat_pace_as_typed.log; then \
+			echo "FAIL: main.c builds with the light heartbeat's pace written as $$typed"; exit 1; \
+		fi; \
+		if ! grep -q "must be written without a sign or a leading zero" $(BUILD)/beat_pace_as_typed.log; then \
+			echo "FAIL: a pace written as $$typed stops the build, but not with main.c's own check:"; \
+			cat $(BUILD)/beat_pace_as_typed.log; exit 1; \
+		fi; \
+	done
+	@echo "main.c does not build with the light heartbeat's pace written as 05, 010 or +5"
 
 # main.c in a Pi build (CONFIG_APP_PI_DELTA, from 1.20.0): the heartbeat carries the SD card after its
 # uptime, against a fake of pi_delta_ota_report(), and goes without it when the card cannot be read.
