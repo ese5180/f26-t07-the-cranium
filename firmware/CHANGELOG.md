@@ -7,6 +7,28 @@ choosing a release, in at most 440 characters. Anything after it is detail for t
 
 A version without an entry here still gets a note: the subjects of the firmware commits since the previous version.
 
+## 1.20.3
+
+Pi build only (build.sh --pi): the board wired to a Raspberry Pi has Bluetooth again, for pairing only. Hold Button 1 for 5 seconds and a phone can pair with the board's passkey and read its status and hardware id, so customer QR pairing works on the same image that updates the Pi. It takes no firmware over Bluetooth: firmware and Pi updates still come from the cloud.
+
+`CONFIG_APP_BT_PAIR_ONLY` (on with `SB_CONFIG_APP_PI_DELTA` and `SB_CONFIG_APP_BT_OTA` together, `pi_delta_bt.conf`): the
+Bluetooth host, the window, the status service, the offline service and the shadow's `btpair` report as in the
+standard build, with the same pairing rules (LE Secure Connections only, MITM protected, a 16-byte key, no bonds,
+the board's own passkey). MCUmgr, its image group, its SMP service and zcbor are left out, and with them the
+upload's bookkeeping in `src/bt/bt_ota.c`: that is where the room comes from. The standard build and the build
+without Bluetooth are unchanged.
+
+The network core has to run the Bluetooth controller (`hci_ipc`), as on a board set up from the standard build. A
+board whose network core has the LED image says "no controller" when Button 1 is held, until that core is flashed
+over the debug port; the application itself still updates over the air.
+
+Memory, Pi build with pairing-only Bluetooth (signed build of 1.20.3): the application has 42,474 bytes of flash
+and 2,448 bytes of RAM free, with the system heap at 42,192. The first try with MCUmgr in had 1,002 bytes of flash
+free and fitted the RAM only with the heap cut to 24,576, below what Wi-Fi and TLS use. Leaving MCUmgr out gave back
+13,704 bytes of flash and 2,912 of RAM; the text and unreachable code dropped in `pi_delta_bt.conf` gave 28,000 bytes
+of flash; Mbed TLS's heap went from 81,920 to 75,776 for the RAM of the heap. The Pi build's floors in
+`tools/memory_budgets.json` are now 41,984 flash and 2,048 RAM. Not yet run on a board.
+
 ## 1.20.2
 
 Pi build only (build.sh --pi): Raspberry Pi OS updates are streamed from the server to the Pi, with no SD card. The board offers the update at once and fetches each piece as the Pi reads it; the Pi checks the file's SHA-256 and signature as before. Pi delta-image jobs, which need the card, are refused as sd_absent. Run on hardware with Pi OS 1.3.0 (kept).

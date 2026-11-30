@@ -2,20 +2,44 @@
   "_about": "The least flash and RAM, in bytes, each image of a firmware build must keep free; tools/memory_budget.py checks them in every firmware job (docs/ci.md, 'Memory headroom'). Keyed by the firmware job's matrix configuration, then by image: app, mcuboot, tfm, or the network core's build folder. Each floor starts just below what the build had when it was set. Lower one only in the pull request that needs it, and say why there.",
   "default": {
     "_measured": "1.18.0, main e29e53a: app 45298 flash / 1100 RAM free, mcuboot 15212 flash, tfm 552 flash / 12532 RAM. 1.19.1 (offline Bluetooth mode, #127): app 40810 flash / 1004 RAM free; the app's flash floor was lowered from 40960 to 40448 for it, as offline mode's GATT service and its console command take about 4.5 KB of flash. 1.19.3 (golden image promotion, #216): app 38218 flash / 932 RAM free, mcuboot 12484 flash; the app's floors were lowered to 37888 flash and 900 RAM, and MCUboot's to 12288, for the promotion's job and report in the application (2.6 KB, 72 bytes of RAM, the record sharing the job's URL buffer) and the record's check, the state page and the golden key in the bootloader (2.7 KB). MCUboot's code must also end below 0xf000, where its state page is: its build checks that. 1.19.3 with the Pi message link (#58): app 33210 flash / 1860 RAM free; the app's flash floor was lowered to 32768 for it, as the link takes about 4.9 KB of flash, about 2 KB of it the SPI peripheral (SPIS) driver it needs. 1.20.1 customer QR pairing: app 32690 flash / 1852 RAM free; lower the app flash floor one 256-byte step to 32512 for the temporary Bluetooth name report and retry path, leaving 178 bytes above the floor. RAM and other image floors are unchanged.",
-    "app": { "flash_free_min": 32512, "ram_free_min": 900 },
-    "mcuboot": { "flash_free_min": 12288 },
-    "tfm": { "flash_free_min": 500, "ram_free_min": 12288 }
+    "app": {
+      "flash_free_min": 32512,
+      "ram_free_min": 900
+    },
+    "mcuboot": {
+      "flash_free_min": 12288
+    },
+    "tfm": {
+      "flash_free_min": 500,
+      "ram_free_min": 12288
+    }
   },
   "no Bluetooth": {
     "_measured": "1.20.0, nRF7002 DK's default Pi link (#58) is enabled without Bluetooth too: app 120898 flash / 34928 RAM free. Its link uses about 2 KB of flash; lower the flash floor by 2560 bytes to leave 578 bytes above it. MCUboot's floor was lowered to 12288 in 1.19.3 as for default, the same bootloader",
-    "app": { "flash_free_min": 120320, "ram_free_min": 32768 },
-    "mcuboot": { "flash_free_min": 12288 },
-    "tfm": { "flash_free_min": 500, "ram_free_min": 12288 }
+    "app": {
+      "flash_free_min": 120320,
+      "ram_free_min": 32768
+    },
+    "mcuboot": {
+      "flash_free_min": 12288
+    },
+    "tfm": {
+      "flash_free_min": 500,
+      "ram_free_min": 12288
+    }
   },
   "Pi delta updates": {
-    "_measured": "1.20.0, Raspberry Pi delta updates, the Pi's own OS updates and plays on the Pi message link (#58), local build (scripts/firmware/build.sh --pi --keep --no-upload --without-key): app 90170 flash / 18128 RAM free, mcuboot 12484 flash, tfm 552 flash / 12532 RAM. From earlier local builds of the same kind on the way there: the delta updates alone had app 98370 flash / 18880 RAM free with the card in the heartbeat (98442 / 18944 before it: 392 bytes of flash for it, 320 trimmed back from the SD stack's info-level notes and two of the update's log lines, and 64 bytes of RAM for the larger shadow document), mcuboot 12484 flash, tfm 552 flash / 12532 RAM. No Bluetooth; the update's thread (5 KiB of stack for TLS), the link's own work queue (2 KiB), the frames, the URL and the card's buffers take about 17 KiB of what the no-Bluetooth build leaves. The app's RAM floor was 19456 when the delta updates had a link of their own (#276, 19808 free): sharing #58's link adds its kept np and hb and a larger queue stack, which also prints the Pi's messages. With the Pi OS updates (A/B slots and tryboot, docs/pi-os-update.md) beside the delta updates, before matching #58 and without plays (PR #323's last local build): app 91850 flash / 18448 RAM free (from 98370 / 18880). The app's flash floor was lowered from 98304 to 91648 (13 steps of 512) for it: the file area, its download and read-back check, four requests on the Pi's link, the job's offer and its watch for the Pi's result, the heartbeat's os part and the pi_os document take about 6.4 KB of code, after 176 bytes trimmed back (one progress report for both kinds, two log lines) and 160 added by the review's fixes. The RAM floor holds: the shadow document's 160 more bytes, the job's from version and the card's file and Pi status take 472 bytes, 40 of them won back by packing the new structures. Matched to #58 and with plays (fw/pi-into-58), the original 1.20.0 build had 90170 flash / 18128 RAM free. Incorporating main's current firmware into this PR adds 184 bytes of app flash use: the Pi-build flash floor is lowered one 512-byte step from 90112 to 89600, leaving 386 bytes above it on the rebuilt head. The RAM floor stays 17920. #58's own default floors are unchanged.",
-    "app": { "flash_free_min": 89600, "ram_free_min": 17920 },
-    "mcuboot": { "flash_free_min": 12288 },
-    "tfm": { "flash_free_min": 500, "ram_free_min": 12288 }
+    "_measured": "1.20.0, Raspberry Pi delta updates, the Pi's own OS updates and plays on the Pi message link (#58), local build (scripts/firmware/build.sh --pi --keep --no-upload --without-key): app 90170 flash / 18128 RAM free, mcuboot 12484 flash, tfm 552 flash / 12532 RAM. From earlier local builds of the same kind on the way there: the delta updates alone had app 98370 flash / 18880 RAM free with the card in the heartbeat (98442 / 18944 before it: 392 bytes of flash for it, 320 trimmed back from the SD stack's info-level notes and two of the update's log lines, and 64 bytes of RAM for the larger shadow document), mcuboot 12484 flash, tfm 552 flash / 12532 RAM. No Bluetooth; the update's thread (5 KiB of stack for TLS), the link's own work queue (2 KiB), the frames, the URL and the card's buffers take about 17 KiB of what the no-Bluetooth build leaves. The app's RAM floor was 19456 when the delta updates had a link of their own (#276, 19808 free): sharing #58's link adds its kept np and hb and a larger queue stack, which also prints the Pi's messages. With the Pi OS updates (A/B slots and tryboot, docs/pi-os-update.md) beside the delta updates, before matching #58 and without plays (PR #323's last local build): app 91850 flash / 18448 RAM free (from 98370 / 18880). The app's flash floor was lowered from 98304 to 91648 (13 steps of 512) for it: the file area, its download and read-back check, four requests on the Pi's link, the job's offer and its watch for the Pi's result, the heartbeat's os part and the pi_os document take about 6.4 KB of code, after 176 bytes trimmed back (one progress report for both kinds, two log lines) and 160 added by the review's fixes. The RAM floor holds: the shadow document's 160 more bytes, the job's from version and the card's file and Pi status take 472 bytes, 40 of them won back by packing the new structures. Matched to #58 and with plays (fw/pi-into-58), the original 1.20.0 build had 90170 flash / 18128 RAM free. Incorporating main's current firmware into this PR adds 184 bytes of app flash use: the Pi-build flash floor is lowered one 512-byte step from 90112 to 89600, leaving 386 bytes above it on the rebuilt head. The RAM floor stays 17920. #58's own default floors are unchanged. 1.20.3, Bluetooth for pairing only beside the Pi updates (#447, CONFIG_APP_BT_PAIR_ONLY, no MCUmgr; signed local build): app 42474 flash / 2448 RAM free with the system heap back at 42192 (it was 40144 without Bluetooth) and Mbed TLS's heap at 75776. The Bluetooth host, its stacks and pools and the two GATT services take about 46 KB of flash and 13 KB of RAM, and the heap 2 KB more: the app's floors go from 89600 / 17920 to 41984 flash and 2048 RAM, 490 and 400 bytes under what was measured.",
+    "app": {
+      "flash_free_min": 41984,
+      "ram_free_min": 2048
+    },
+    "mcuboot": {
+      "flash_free_min": 12288
+    },
+    "tfm": {
+      "flash_free_min": 500,
+      "ram_free_min": 12288
+    }
   }
 }
