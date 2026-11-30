@@ -1,7 +1,8 @@
 /**
- * Raspberry Pi OS updates on the console: the Firmware page's part for them, its deploy dialog, what a board's Pi
- * runs, the words for progress, and the start of an update file read in the browser. The files are the ones the
- * Pi's own cranium_ota.py make wrote (cloud/api/test/fixtures/pi-os.json).
+ * Raspberry Pi OS updates on the console: the Firmware page's part for them, drawn with the rows, the dialog and
+ * the deployment page of the board's own firmware; what a board's Pi runs, the words for progress, and the start
+ * of an update file read in the browser. The files are the ones the Pi's own cranium_ota.py make wrote
+ * (cloud/api/test/fixtures/pi-os.json).
  */
 
 import assert from 'node:assert/strict';
@@ -9,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import { CORE, VIEWS, all, createDocument, one, textOf } from './page.mjs';
-import { release } from './world.mjs';
+import { deployment as firmwareDeployment, release } from './world.mjs';
 
 const core = await import(CORE);
 const views = await import(VIEWS);
@@ -67,6 +68,7 @@ const update = (changes = {}) => ({
   ...changes,
 });
 
+/** The Firmware page, or with `view` and `route` another one, for a console that holds these Pi OS updates. */
 function page({
   canWrite = true,
   updates = [update()],
@@ -74,15 +76,19 @@ function page({
   devices = [],
   app = null,
   firmwareReleases = [],
+  firmwareDeployments = [],
+  view = views.firmwareView,
+  route = { view: 'firmware' },
 } = {}) {
   const calls = [];
   const box = draw(
-    views.firmwareView({
+    view({
       state: {
         now: NOW,
+        interval: 0,
         me: { canWrite },
         app,
-        route: { view: 'firmware' },
+        route,
         upload: { stage: 'idle', over: false },
         firmware: loaded({
           releases: firmwareReleases,
@@ -90,8 +96,9 @@ function page({
           slotSize: 933888,
           goldenKey: false,
         }),
-        deployments: loaded([]),
+        deployments: loaded(firmwareDeployments),
         devices: loaded({ devices }),
+        deviceDetails: new Map(),
         pi: loaded({ images: [], deployments: [], firstFirmware: '1.20.0', maxPackageSize: 5 * 1024 ** 3 }),
         piUpload: { stage: 'idle', file: null, header: null, notes: '', sent: 0, error: null, image: null },
         piOs: loaded({ updates, deployments, maxUpdateSize: 256 * 1024 ** 2, signatureKey: true }),
@@ -118,6 +125,36 @@ function page({
     })
   );
   return { box, calls };
+}
+
+/** A Pi OS deployment's own page. */
+const deploymentPage = (deployment, options = {}) =>
+  page({
+    deployments: [deployment],
+    view: views.piOsDeploymentView,
+    route: { view: 'pi-os-deployment', id: deployment.id },
+    ...options,
+  });
+
+const counts = (changes = {}) => ({
+  queued: 0,
+  inProgress: 0,
+  succeeded: 0,
+  failed: 0,
+  rejected: 0,
+  canceled: 0,
+  timedOut: 0,
+  removed: 0,
+  ...changes,
+});
+
+/**
+ * An element's own shape and that of what it holds: its tag and classes, then its child elements the same way.
+ * `without` are the classes that only say which kind of thing a row is, and nothing of how it looks.
+ */
+function shape(el, without = []) {
+  const classes = el.className.split(/\s+/).filter((name) => name !== '' && !without.includes(name));
+  return [[el.localName, ...classes].join('.'), ...el.children.map((child) => shape(child, without))];
 }
 
 // --- the file, read in the browser -----------------------------------------------------------------
