@@ -513,11 +513,18 @@ of 0.6 to 0.8.1 are no longer the way in. How the site's features work in a shel
 | Import session | The file picker: iPhone, the web view's own; Android, `ACTION_GET_CONTENT` with the MIME types the `accept` list names (`.csv`, `.json`, `.bin`), any file when a name is unknown |
 | Export, Back up, CSV | `file.share` through the share sheet (Save to Files, AirDrop, mail). A backup over about 3 MB passes the bridge's 4 MiB request limit and is refused |
 | Explore demo, My journal, saved moments, range | Kept by the app (`storage.*`), so they last across launches on both phones; what an older app left in the page's `localStorage` is moved over once. An app without `storage` says "This app cannot keep the journal" |
-| Connect device | The site's dialog, with Bluetooth through the bridge where the phone has it |
+| Connect device | The customer page's nearby-board picker, with passkey pairing through the iPhone or Android bridge; website browsers get phone setup steps |
 | Links | `https:` addresses open in the system browser (`app.open`) |
 | Sign-in, account | As below; the refresh token goes to the app, never into the page |
 | Live updates | The site's live connection (`liveUrl` in `app.config`), as in a browser |
 | Back (Android) | The back button goes back through the site's routes before it leaves the app |
+
+**Pairing a customer board.** Connect device in the signed-in customer page uses the existing `bleOffline` link in
+`ShellRadio` (iPhone) and `ShellBle` (Android). It finds a nearby board advertising the Bluetooth update service, asks the
+native phone stack to pair with the board's own passkey, then reads the offline status service. The page never receives
+the passkey. The board's Button 1 must open its three-minute window first. This Bluetooth link is local; customer data
+continues to come from the account's owner-checked API and a nearby board name cannot change ownership or authorize a
+read. Closing the dialog releases the BLE link. The website gives these steps but cannot pair in a browser.
 
 Overview, Devices and a board are read again every 30 seconds while they are on screen, and on a pull. A
 board is only ever named by the id of its assignment (16 hex digits), as the API gives it, never by a thing

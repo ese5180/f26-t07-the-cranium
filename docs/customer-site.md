@@ -100,16 +100,23 @@ What each page works out, the same for all three:
 
 Export (the top bar) backs the journal up as JSON, which Import brings back, or writes every track as a CSV, where a
 cell that starts like a formula starts with a quote instead. In the app, a file goes to the phone's share sheet.
-**Connect device** says what is built: the board's reports and its updates, and the Pi's tracks passed on by the board
-(Plays, console 2.29.0), which need firmware 1.20.1 on the board, still in review (draft PR #322). It says what a board sends (each track's title,
-artist, BPM, key and when it played), how many boards are online, and offers Import and a sample file meanwhile. Nothing rates a blend: an
-overlap is only how long two tracks played at once.
+**Connect device** explains how the signed-in customer account works in the website and phone apps. On iPhone and Android,
+the shared customer page scans for a nearby board and connects through `ble.offline.*`; the phone's own system asks for the
+board's passkey, which neither the page nor the customer API receives. The person must hold Button 1 for 5 seconds to open
+the board's three-minute Bluetooth window. The dialog shows local firmware, Wi-Fi and cloud status while connected.
+The browser gives setup steps and sends the customer to the phone app because browser-only pages have no passkey pairing
+prompt. Customer boards and their live data still come from the signed-in account's owner-checked customer API. A local
+Bluetooth connection does not claim a board or grant access to another account; the board must first be claimed with its
+one-time handoff code. The board's advertising name is only a nearby picker label and is not a cloud identity.
+
+Mixes continue to show the customer's server-reported sessions or their imported journal/demo; a Bluetooth pairing does
+not make the Pi send tracks. Nothing rates a blend: an overlap is only how long two tracks played at once.
 
 Also not built: a board's **location** (the fleet work's location by Wi-Fi, `docs/fleet.md`; the page says "Not reported"),
 a **QR code** for setting up an authenticator app (the setup key is shown in groups of four, with a copy button and an
 `otpauth://` link that opens the app on a phone), a **sign-up** page, a **support address** (Help says there is none yet),
-**updates started by a customer** (the mockup has none, so updates stay with admins, on the console), and **Web
-Bluetooth** from the site to a board (the firmware sends no tracks to pass on yet).
+**updates started by a customer** (the mockup has none, so updates stay with admins, on the console), and **browser Web
+Bluetooth** (the browser has no passkey entry UI; phone app pairing uses the native bridge).
 
 ## Accounts
 
@@ -256,8 +263,18 @@ authorization. Do not count a simulator run as an end-to-end claim test.
    non-production real board, perform the actual factory reset as the final hardware check; verify claim,
    cross-account denial, reset retention and unclaim before considering the flow verified.
 
-The simulator cannot prove possession of the handoff code or Bluetooth proximity. Only the real-board handoff checks
-those operational steps; this code design still does not attest radio proximity.
+5. In the iPhone and Android app simulations, scan, choose a board, complete the OS passkey prompt, read status, close the
+   Bluetooth window, and verify the customer page shows only the signed-in account's board data. Reject malformed status,
+   a wrong passkey, a board without the offline service, and a disconnect during the session. Verify closing the dialog
+   releases the radio. Repeat with Ada and Ben: a local pairing by Ben must never change the API's 404 response for Ada's
+   board id.
+6. On a provisioned non-production real board, confirm the button-opened window and native passkey prompt on both phone
+   platforms, pair, read status, close, reopen and pair again (bonds are not kept). Perform factory reset only after the
+   account ownership checks above; verify ownership persists until unclaim/reassignment, then verify a fresh claim and
+   pairing. This real-board run is the final hardware check.
+
+The simulator cannot prove possession of the handoff code, Bluetooth proximity or the native OS pairing dialog. Only the
+real-board checks exercise those operational steps; the customer API remains the authority for board ownership.
 
 What a customer is sent of a board: its name, its own device name, online/offline/updating/restarting, the firmware
 version and whether it is on trial, when it was last heard from, the update's step, progress and last result, the Wi-Fi

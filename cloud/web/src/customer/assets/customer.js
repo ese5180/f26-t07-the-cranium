@@ -123,6 +123,9 @@ const state = {
   // A customer's changes (docs/customer-site.md, "Customer actions"): the rename dialog, and their e-mails.
   boardDialog: null,
   claimForm: { code: '', busy: false, problem: null },
+  // A nearby board is a local Bluetooth connection. Account data still comes only from the
+  // customer API, which checks ownership on every request.
+  pairing: { step: 'start', boards: [], board: null, status: null, problem: null },
   preferences: resource(),
   preferencesSave: { busy: false, problem: null, done: false },
   account: {
@@ -914,6 +917,7 @@ function context() {
       board: boardActions,
       claim: claimActions,
       preferences: preferenceActions,
+      pairing: pairingActions,
       ...appActions,
     },
     now: Date.now(),
@@ -1295,6 +1299,7 @@ const mixActions = {
   },
   close() {
     if (mixes.dialog === null) return;
+    if (mixes.dialog.kind === 'connect') pairingActions.close();
     mixes.dialog = null;
     draw();
   },
@@ -1384,6 +1389,74 @@ const mixActions = {
   },
 };
 
+function pairingStatus(payload) {
+  if (typeof payload !== 'string' || payload.length > 64) return null;
+  try {
+    const raw = atob(payload);
+    if (raw.length < 20 || raw.charCodeAt(0) !== 1) return null;
+    const byte = (at) => raw.charCodeAt(at);
+    const u16 = (at) => byte(at) | (byte(at + 1) << 8);
+    const u32 = (at) => (u16(at) + u16(at + 2) * 65536) >>> 0;
+    return {
+      wifi: ['No Wi-Fi', 'Wi-Fi disconnected', 'Wi-Fi connected'][byte(1)] ?? 'Wi-Fi status unknown',
+      cloud: ['No cloud connection', 'Cloud disconnected', 'Cloud connected'][byte(2)] ?? 'Cloud status unknown',
+      running: `${byte(6)}.${byte(7)}.${u16(8)}+${u32(10)}`,
+    };
+  } catch {
+    return null;
+  }
+}
+
+const pairingActions = {
+  async scan() {
+    if (!appBridge?.has('bleOffline')) return;
+    state.pairing = { step: 'scanning', boards: [], board: null, status: null, problem: null };
+    draw();
+    try {
+      await appBridge.call('ble.scan', { on: true });
+    } catch (error) {
+      state.pairing = { ...state.pairing, step: 'failed', problem: error?.message || 'Bluetooth could not scan.' };
+      draw();
+    }
+  },
+  async connect(board) {
+    if (!appBridge?.has('bleOffline') || typeof board?.id !== 'string') return;
+    state.pairing = { ...state.pairing, step: 'connecting', board, problem: null };
+    draw();
+    try {
+      const result = await appBridge.call('ble.offline.connect', { id: board.id });
+      const status = pairingStatus(result?.payload);
+      if (!status) throw new Error('The board sent a status this app cannot read.');
+      state.pairing = {
+        ...state.pairing,
+        step: 'connected',
+        board: { ...board, name: result.name || board.name },
+        status,
+      };
+    } catch (error) {
+      state.pairing = {
+        ...state.pairing,
+        step: 'failed',
+        problem: error?.message || 'The board could not be connected.',
+      };
+    }
+    draw();
+  },
+  async close() {
+    const wasConnected = ['connecting', 'connected'].includes(state.pairing.step);
+    if (appBridge?.has('bleOffline')) {
+      await appBridge.call('ble.scan', { on: false }).catch(() => {});
+      if (wasConnected) await appBridge.call('ble.offline.disconnect').catch(() => {});
+    }
+    state.pairing = { step: 'start', boards: [], board: null, status: null, problem: null };
+  },
+  async disconnect() {
+    await appBridge?.call('ble.offline.disconnect').catch(() => {});
+    state.pairing = { step: 'start', boards: [], board: null, status: null, problem: null };
+    draw();
+  },
+};
+
 // The phone app's own controls on the Account page: the biometric of this sign-in, and the app's settings.
 const appActions = {
   appSettings: () => appBridge?.call('app.settings').catch(() => toast('The app could not show its settings.')),
@@ -1448,6 +1521,34 @@ async function fromApp() {
   };
   appBridge.on('auth.locked', () => window.location.reload());
   appBridge.on('app.bundleReady', () => toast('The app has new pages from Cranium. They show the next time it opens.'));
+  if (appBridge.has('bleOffline')) {
+    appBridge.on('ble.boards', ({ boards }) => {
+      if (state.pairing.step !== 'scanning') return;
+      state.pairing = {
+        ...state.pairing,
+        boards: (Array.isArray(boards) ? boards : []).filter(
+          (board) => typeof board?.id === 'string' && /^Cranium-[0-9A-F]{4}$/.test(board?.name ?? '')
+        ),
+      };
+      draw();
+    });
+    appBridge.on('ble.offline.status', ({ payload }) => {
+      if (state.pairing.step !== 'connected') return;
+      const status = pairingStatus(payload);
+      if (!status) return;
+      state.pairing = { ...state.pairing, status };
+      draw();
+    });
+    appBridge.on('ble.offline.link', ({ error }) => {
+      if (!['connecting', 'connected'].includes(state.pairing.step)) return;
+      state.pairing = {
+        ...state.pairing,
+        step: 'failed',
+        problem: error || 'The board closed its Bluetooth window. Hold Button 1 for 5 seconds to reopen it.',
+      };
+      draw();
+    });
+  }
   return true;
 }
 
