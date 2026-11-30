@@ -45,7 +45,7 @@ BOARD_PORT="${BOARD_PORT:-}"
 
 # Run something on the Pi as the cranium user, with its desktop session's environment (for systemctl --user).
 on_pi() {
-  [ -n "$PI" ] || { echo "set PI=cranium@<the Pi's address> (the Pi's desktop shows it in the Wi-Fi menu)" >&2; return 1; }
+  [ -n "$PI" ] || { echo "set PI=cranium@<the Pi's address>, for example: PI=cranium@192.0.2.10 $0 status (the Pi's desktop shows its address in the Wi-Fi menu)" >&2; return 1; }
   ssh -o ConnectTimeout=10 "$PI" "export XDG_RUNTIME_DIR=/run/user/1000; $1"
 }
 
@@ -65,7 +65,7 @@ print((\"ON TRIAL: \" + p[\"version\"] if p else \"idle\")
 
 case "${1:-}" in
   status|ready|watch|plays-on|plays-off)
-    [ -n "$PI" ] || { echo "set PI=cranium@<the Pi's address> (the Pi's desktop shows it in the Wi-Fi menu)" >&2; exit 2; } ;;
+    [ -n "$PI" ] || { echo "set PI=cranium@<the Pi's address>, for example: PI=cranium@192.0.2.10 $0 status (the Pi's desktop shows its address in the Wi-Fi menu)" >&2; exit 2; } ;;
 esac
 
 case "${1:-}" in
