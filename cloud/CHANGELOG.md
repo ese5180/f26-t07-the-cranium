@@ -7,6 +7,12 @@ everything, the middle only for something big, never the first (docs/versions.md
 have been 1.11.0. The first paragraph of an entry is what the console shows under "What's new". Versions before 1.9.1
 were given later, from the history; each names its commit.
 
+## 2.31.17
+
+Customers tap Pair on Devices and scan the QR code on their board's printed label. The site checks account ownership before connecting and confirms the board's identity over Bluetooth.
+
+Closes #435
+
 ## 2.31.16
 
 Pi play messages now carry the Mixxx key and original play age through the SPI queue (Mixxx's history time is read as UTC, as SQLite stores it), and the Pi shortens a play's texts so it always fits the board's 255 bytes. The cloud combines the Pi and board ages so customer Mixes show keys and preserve the order and time played when messages were queued.
@@ -18,12 +24,6 @@ Closes #425
 Customers can claim a board with a one-time code handed to them by a release manager, and unclaim it from its page. The console prepares customer-bound codes that expire after 24 hours; the shared customer site works on desktop and in the iPhone and Android apps.
 
 Closes #434
-
-## 2.31.17
-
-Customers tap Pair on Devices and scan the QR code on their board's printed label. The site checks account ownership before connecting and confirms the board's identity over Bluetooth.
-
-Closes #435
 
 ## 2.31.14
 

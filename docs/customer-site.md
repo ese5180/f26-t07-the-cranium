@@ -280,10 +280,10 @@ authorization. Do not count a simulator run as an end-to-end claim test.
 
 ### PR #437 operator checklist
 
-Before the hands-on run, use a non-production stack that includes this PR's customer API, and build the iPhone app from
-this PR with that stack's settings. The nRF DK must run firmware 1.20.1 or later and be registered to the same stack.
-Production does not yet have `/api/c/pairing`; a production login/app will not test this branch. The QR is a selector only;
-the API and passkey-protected BLE identity remain the authorization checks. Do not use production for this test.
+After this PR is merged and the owner deploys it, build/install the iPhone app from `main` with the production app
+configuration. Sign in with the owner's customer account. The nRF DK must run firmware 1.20.1 or later and be registered
+to production. Until that deploy, production does not have `/api/c/pairing`. The QR is a selector only; the API and
+passkey-protected BLE identity remain the authorization checks.
 
 - [x] Add a **Pair** action to the signed-in customer's Devices page and scan the printed board label in the iPhone app.
 - [x] Confirm a scanned label only selects a `cranium-<16 lowercase hex>` board; the app does not open the encoded URL.
@@ -292,8 +292,8 @@ the API and passkey-protected BLE identity remain the authorization checks. Do n
 - [x] Match the Bluetooth advertiser to the scanned label, then compare the board's passkey-authenticated hardware id
   with the scanned id before confirming pairing.
 - [x] Pass API ownership/passkey tests, the customer Pair flow test, the console scan test, and iOS QR parser tests.
-- [ ] Create/sign in to a non-production customer account and assign the test nRF DK to it. Confirm the PR app is
-  configured for that same customer pool/API and the DK runs firmware 1.20.1 or later.
+- [ ] Sign in to the owner's production customer account and confirm the nRF DK is assigned to it, registered to
+  production and running firmware 1.20.1 or later. Confirm the iPhone app uses the production customer pool/API.
 - [ ] Press Button 1 for 5 seconds, tap **Pair**, scan the QR label, enter the passkey in the phone's system prompt, and
   confirm the board status and account data appear.
 - [ ] Try the same QR while signed in to a second customer account; confirm the API refuses it and no board data appears.
@@ -302,7 +302,7 @@ the API and passkey-protected BLE identity remain the authorization checks. Do n
 
 The local API/site/iPhone tests exercise the authorization and UI paths. Only the final checks with the owner's customer
 login and a real nRF DK prove camera, native passkey prompt, and BLE behavior. Do not mark this checklist verified until
-those checks pass on the PR's current build and a non-production API.
+those checks pass on the deployed API and the iPhone app built from `main`.
 Android verification is deferred to a later PR and is outside this checklist.
 
 The simulator cannot prove possession of the handoff code, Bluetooth proximity or the native OS pairing dialog. Only the
