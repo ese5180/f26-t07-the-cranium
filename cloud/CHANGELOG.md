@@ -7,6 +7,25 @@ everything, the middle only for something big, never the first (docs/versions.md
 have been 1.11.0. The first paragraph of an entry is what the console shows under "What's new". Versions before 1.9.1
 were given later, from the history; each names its commit.
 
+## 2.31.26
+
+The console and the customer site tell sooner that a board went offline. A page reads its boards again the moment the first of them would turn offline, instead of at its next half-minute, and once more 3 s after a live message about a board. A board on firmware 1.20.4, which sends a light heartbeat every 5 s, counts as offline 13 s after its last one; any other board, and one that is busy with an update, keeps 90 s.
+
+- **The board's time.** Each board in the API's answers says how many seconds it may stay silent (`window`) and how
+  many it had been when the answer was made (`silent`). Two paces and 3 s for a board whose last full report said its
+  pace (`"beat"`, firmware 1.20.4), but never less than 13 s; 90 s for a board that says none, for the golden image,
+  and while it downloads or checks an update, is in a Bluetooth window or has its Pi's card or update file written;
+  240 s after it said it restarts. The pace counts only with the stamp of the board's last report, so firmware the
+  board no longer runs never shortens its time.
+- **The pages.** The console and the customer site read their boards again a second after the first board's time
+  runs out, by their own clock from when the answer came; a board on the light heartbeat that just turned offline is
+  looked at every 5 s for two minutes; a read never follows another of the same boards within 2 s; a failed read is
+  tried again at the usual pace.
+- **The record.** The recorder keeps nothing of a light heartbeat: no event, no reading, no log line. The API keeps a
+  shadow for 2 s instead of 5.
+- With today's boards on firmware 1.20.3 a board that stops shows as offline about 90 s later, where it could take
+  125 s; with firmware 1.20.4 (#453, a draft until its board test), about 15 s.
+
 ## 2.31.25
 
 The Firmware page has two parts that look and work alike, "Board firmware (nRF)" and "Raspberry Pi OS": the same upload panel, the same open list of versions and releases with its timeline and search bar, the same release rows, three-step deploy dialog, deployment rows and deployment page. The Deployments page lists both kinds, each in its own part. Until now only the Pi OS list was open on the Firmware page, and each kind had a look of its own.
