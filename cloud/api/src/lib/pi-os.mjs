@@ -140,6 +140,10 @@ export function decodeUpdateManifest(text) {
   const parts = isObject(m.parts) ? m.parts : null;
   if (to === null || parts === null) throw new UpdateFileError('The manifest has no images or parts.');
   if (m.downgrade !== undefined && m.downgrade !== true) throw new UpdateFileError('"downgrade" is only ever true.');
+  // The anti-rollback floor (cranium_ota.py make --floor): a version, at most the release's own.
+  if (m.floor !== undefined && (versionKey(m.floor) === null || isNewer(m.floor, m.version))) {
+    throw new UpdateFileError('"floor" is a version no newer than the release itself.');
+  }
   if (m.downgrade === true && from === null) {
     throw new UpdateFileError('A downgrade is a delta from the release a Pi runs, never a full image.');
   }

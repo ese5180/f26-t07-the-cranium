@@ -554,6 +554,37 @@ class Downgrade(CardTest):
         with self.assertRaisesRegex(ota.UpdateError, "a downgrade is a delta to an older version"):
             self.make_down("1.1.0", self.new_version("1.1.0"))
 
+    def test_a_downgrade_below_the_kept_floor_is_refused_and_one_at_it_is_not(self):
+        state = self.card.load_state()
+        state["floor"] = "1.0.0"
+        self.card.save_state(state)
+        update = self.make_down("0.9.0", self.new_version("0.9.0"))
+        with self.assertRaisesRegex(ota.UpdateError, "below this Pi's floor 1.0.0"):
+            self.apply(update)
+        state["floor"] = "0.9.0"
+        self.card.save_state(state)
+        self.assertEqual(self.apply(update), "b")
+
+    def test_a_kept_release_raises_the_floor_and_nothing_lowers_it(self):
+        new = self.new_version("1.1.0")
+        out = self.path("1.1.0-floor.update")
+        with redirect_stdout(io.StringIO()):
+            ota.make_update("1.1.0", new["boot"], new["root"], self.key, out, old_boot=self.v1["boot"],
+                            old_root=self.v1["root"], old_version="1.0.0", floor="1.1.0")
+        self.apply(out)
+        self.assertEqual(self.card.load_state()["pending"]["floor"], "1.1.0")
+        state = {"floor": "1.0.5"}
+        ota.raise_floor(state, {"floor": "1.1.0"})
+        self.assertEqual(state["floor"], "1.1.0")
+        ota.raise_floor(state, {"floor": "1.0.0"})
+        ota.raise_floor(state, {})
+        self.assertEqual(state["floor"], "1.1.0", "a floor never goes down")
+
+    def test_make_refuses_a_floor_above_the_release(self):
+        new = self.new_version("1.1.0")
+        with self.assertRaisesRegex(ota.UpdateError, "above the release itself"):
+            ota.make_update("1.1.0", new["boot"], new["root"], self.key, self.path("x"), floor="1.2.0")
+
     def test_an_ordinary_update_has_no_downgrade_field(self):
         update = self.make("1.1.0", self.new_version("1.1.0"))
         with tarfile.open(update) as tar:

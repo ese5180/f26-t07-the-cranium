@@ -8664,7 +8664,7 @@ export function piOsImagesDialog(model) {
       { key: name, class: 'row' },
       h(
         'a',
-        { href: image.url, download: `cranium-os-${images.version}-${name}.img`, rel: 'noreferrer' },
+        { href: image.url, download: `cranium-os-${images.version}-${name}.img`, rel: 'noreferrer', target: '_blank' },
         `${name}.img`
       ),
       ' · ',

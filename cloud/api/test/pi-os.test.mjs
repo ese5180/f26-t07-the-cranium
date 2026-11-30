@@ -937,6 +937,8 @@ test('a manifest that says downgrade must go to an older version, from a release
     () => decodeUpdateManifest(JSON.stringify({ ...base, downgrade: false, from: { ...from, version: '1.4.0' } })),
     /only ever true/
   );
+  assert.throws(() => decodeUpdateManifest(JSON.stringify({ ...base, floor: '1.6.0' })), /no newer than the release/);
+  assert.throws(() => decodeUpdateManifest(JSON.stringify({ ...base, floor: 'x' })), /no newer than the release/);
 });
 
 test("the builder's copy of cranium_ota.py is the Pi's, byte for byte", () => {

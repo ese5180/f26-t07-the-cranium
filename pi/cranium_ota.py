@@ -283,7 +283,7 @@ def run(cmd):
 # ---- update files
 
 def make_update(version, new_boot, new_root, key, out_path, old_boot=None, old_root=None, old_version=None,
-                downgrade=False):
+                downgrade=False, floor=None):
     """Build and sign an update. With old_* it is a delta from that slot; without, a full image.
 
     With downgrade, the update goes back to an older release: a delta from exactly the running one (a Pi takes
@@ -293,6 +293,10 @@ def make_update(version, new_boot, new_root, key, out_path, old_boot=None, old_r
         raise UpdateError("a delta needs the old boot and root images and the old version")
     if downgrade and (old_boot is None or version_key(version) >= version_key(old_version)):
         raise UpdateError("a downgrade is a delta to an older version than the one it starts from")
+    # The anti-rollback floor: once a Pi keeps this release, it takes no downgrade below `floor` again (raise it
+    # in a release that fixes a hole, and every older downgrade file stops working). Signed with the rest.
+    if floor is not None and version_key(floor) > version_key(version):
+        raise UpdateError(f"the floor {floor} is above the release itself ({version})")
     version_key(version)
     for boot in (new_boot, old_boot):
         if boot is not None:
@@ -317,6 +321,8 @@ def make_update(version, new_boot, new_root, key, out_path, old_boot=None, old_r
         }
         if downgrade:
             manifest["downgrade"] = True
+        if floor is not None:
+            manifest["floor"] = floor
         body = json.dumps(manifest, indent=1, sort_keys=True).encode()
         with tarfile.open(out_path, "w") as tar:
             for name, data in (("manifest.json", body), ("manifest.sig", sign(body, key))):
@@ -548,11 +554,17 @@ def apply_update(card, conf, update_path, reboot=True, log=print):
         m = open_update(update_path, conf["CRANIUM_OTA_PUBKEY"], work)
         log(f"# update {m['version']} ({'delta from ' + m['from']['version'] if m['from'] else 'full image'}),"
             f" running slot {active} ({running})")
+        floor = state.get("floor")
+        if m.get("floor") is not None:
+            version_key(m["floor"])                 # a version, or the file is bad
         if m.get("downgrade") is True:
             # Signed as a way back: only from exactly the running release, and only to an older one.
             if not m["from"] or m["from"]["version"] != running or version_key(m["version"]) >= version_key(running):
                 raise UpdateError(f"a downgrade to {m['version']} must start from the running {running} "
                                   "and go to an older version")
+            if floor and version_key(m["version"]) < version_key(floor):
+                raise UpdateError(f"a downgrade to {m['version']} is below this Pi's floor {floor}: "
+                                  "a release it kept says no Pi goes back past that")
             log(f"# a downgrade, signed as one: back to {m['version']}")
         elif version_key(m["version"]) <= version_key(running):
             raise UpdateError(f"{m['version']} is not newer than the running {running}")
@@ -575,7 +587,8 @@ def apply_update(card, conf, update_path, reboot=True, log=print):
             if release_hash(card.part(spare, name), size, name) != m["to"][name]["sha256"]:
                 raise UpdateError(f"slot {spare}'s {name} partition does not match the update after writing")
         set_slot_letter(card.part(spare, "boot"), m["to"]["boot"]["size"], spare)
-    state["pending"] = {"slot": spare, "version": m["version"], "since": int(time.time())}
+    state["pending"] = {"slot": spare, "version": m["version"], "since": int(time.time()),
+                        **({"floor": m["floor"]} if m.get("floor") else {})}
     card.save_state(state)
     card.write_autoboot(default_slot=active, try_slot=spare)
     log(f"# slot {spare} holds {m['version']}; booting it once on trial")
@@ -583,6 +596,13 @@ def apply_update(card, conf, update_path, reboot=True, log=print):
         wait_until_quiet(conf, log=log)
         run(shlex.split(conf["CRANIUM_OTA_REBOOT_TRY"]))
     return spare
+
+
+def raise_floor(state, kept):
+    """A kept release's floor becomes this Pi's, if higher: it never goes down (cranium_ota.py make --floor)."""
+    new = kept.get("floor")
+    if new and (not state.get("floor") or version_key(new) > version_key(state["floor"])):
+        state["floor"] = new
 
 
 def health_commands(text):
@@ -629,6 +649,7 @@ def confirm(card, conf, reboot=True, log=print, check=None):
             # Kept, but the power went between making the slot the default and clearing the record.
             log(f"# slot {active} ({pending['version']}) was kept before the power went: confirmed")
             state["last"] = {**pending, "result": "confirmed", "at": int(time.time())}
+            raise_floor(state, pending)
             state["pending"] = None
             card.save_state(state)
             return "confirmed"
@@ -651,6 +672,7 @@ def confirm(card, conf, reboot=True, log=print, check=None):
     if (check or healthy)(conf, log=log):
         card.write_autoboot(default_slot=active, try_slot=card.other(active))
         state["last"] = {**pending, "result": "confirmed", "at": int(time.time())}
+        raise_floor(state, pending)
         state["pending"] = None
         card.save_state(state)
         log(f"# slot {active} ({pending['version']}) confirmed: it boots from now on")
@@ -697,7 +719,7 @@ def status(card):
     active = card.active()
     return {"slot": active, "version": card.running_version(), "trial": card.is_tryboot(),
             "pending": state.get("pending"),
-            "default": card.default_slot(), "last": state.get("last")}
+            "default": card.default_slot(), "last": state.get("last"), "floor": state.get("floor")}
 
 
 # ---- configuration and the command line
@@ -741,6 +763,7 @@ def main(argv=None):
     mk.add_argument("--key", default=os.path.join(HOME, ".cranium", "pi_os_signing_key.pem"))
     mk.add_argument("--downgrade", action="store_true",
                     help="back to an older release: a delta from the running one, signed as a downgrade")
+    mk.add_argument("--floor", help="the anti-rollback floor: once kept, no downgrade below this version")
     mk.add_argument("--out", required=True)
     ap_apply = sub.add_parser("apply", help="install an update into the spare slot and boot it on trial")
     ap_apply.add_argument("update")
@@ -756,7 +779,8 @@ def main(argv=None):
     try:
         if args.cmd == "make":
             m, blocks = make_update(args.version, args.boot, args.root, args.key, args.out,
-                                    args.from_boot, args.from_root, args.from_version, downgrade=args.downgrade)
+                                    args.from_boot, args.from_root, args.from_version, downgrade=args.downgrade,
+                                    floor=args.floor)
             kind = f"delta from {m['from']['version']}" if m["from"] else "full image"
             print(f"{args.out}: {m['version']}, {kind}, {blocks['boot']} + {blocks['root']} blocks of {BLOCK} "
                   f"bytes, {os.path.getsize(args.out)} bytes in all")
