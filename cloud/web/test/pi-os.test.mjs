@@ -714,6 +714,81 @@ test('the deploy dialog has the steps of a firmware deployment, and ticks only t
   assert.match(textOf(nobody), /No board reports a Raspberry Pi\./);
 });
 
+test('a board with an update that is not over cannot be ticked, in the words of a firmware deployment', () => {
+  const underWay = 'pi-os-1-2-9-20261129T100000Z-cafe';
+  const firmwareJob = 'cranium-1-20-1-b0-20261129T100000Z-0a0a';
+  const boards = [
+    { ...board(A, '1.20.0+0', card(os('1.2.1'))), online: true, lastSeen: at(20_000) },
+    { ...board(B, '1.20.0+0', card(os('1.2.1'))), online: true, lastSeen: at(20_000) },
+    { ...board(C, '1.20.0+0', card(os('1.2.1'))), online: true, lastSeen: at(20_000) },
+  ];
+  const model = deployModel({
+    boards,
+    chosen: new Set([A, B, C]),
+    busy: new Map([
+      [B, { deployment: underWay, version: '1.2.9', kind: 'Pi OS ' }],
+      [C, { deployment: firmwareJob, version: '1.20.1+0', kind: null }],
+    ]),
+  });
+  const box = draw(views.piOsDeployDialog(model, dialogCtx(boards)));
+  const boxes = all(box, 'input').filter((el) => el.getAttribute('type') === 'checkbox');
+  assert.deepEqual(
+    boxes.map((el) => [el.checked, el.disabled]),
+    [
+      [true, false],
+      [false, true],
+      [false, true],
+    ]
+  );
+  const warnings = all(box, 'span.choice-warning');
+  assert.deepEqual(
+    warnings.map((el) => textOf(el)),
+    [
+      'Has an unfinished update to Pi OS 1.2.9. Finish or cancel that deployment first.',
+      'Has an unfinished update to 1.20.1+0. Finish or cancel that deployment first.',
+    ]
+  );
+  assert.deepEqual(
+    warnings.map((el) => one(el, 'a').getAttribute('href')),
+    [`#/deployments/${underWay}`, `#/deployments/${firmwareJob}`]
+  );
+  // Select all counts the one board that is free, and so is not offered.
+  assert.equal(
+    all(box, 'button').some((el) => /^Select all|^Clear the selection/.test(textOf(el))),
+    false
+  );
+  // The review and the button count only the board that goes.
+  const review = draw(views.piOsDeployDialog({ ...model, step: 2 }, dialogCtx(boards)));
+  assert.equal(textOf(one(review, 'button.is-primary')), 'Deploy to 1 board');
+
+  // What the server says when it refuses busy boards: where each is held up, under its sentence.
+  const refused = new core.ApiError(
+    409,
+    'device_busy',
+    '2 boards have an unfinished update. Wait for it or cancel it first.',
+    {
+      requestId: 'req-1',
+      details: [
+        { thing: B, deployment: underWay },
+        { thing: C, deployment: firmwareJob },
+      ],
+    }
+  );
+  assert.deepEqual(core.busyBoards(refused), [
+    { thing: B, deployment: underWay },
+    { thing: C, deployment: firmwareJob },
+  ]);
+  const told = one(draw(views.piOsDeployDialog({ ...model, error: refused }, dialogCtx(boards))), 'div.dialog-error');
+  assert.match(textOf(told), /^The deployment was not started\. 2 boards have an unfinished update\./);
+  assert.deepEqual(
+    all(one(told, 'ul.notice-more'), 'li').map((el) => [textOf(el), one(el, 'a').getAttribute('href')]),
+    [
+      [`${B}: the deployment of Pi OS 1.2.9`, `#/deployments/${underWay}`],
+      [`${C}: the deployment of 1.20.1+0`, `#/deployments/${firmwareJob}`],
+    ]
+  );
+});
+
 test('its first step chooses among the releases that can be deployed, and its last says what will happen', () => {
   const first = deployModel({ step: 0 });
   const box = draw(views.piOsDeployDialog(first, dialogCtx()));

@@ -8056,6 +8056,27 @@ function willRefuse() {
   );
 }
 
+/**
+ * Said of a board that cannot be ticked because an update of it is not over: of what, and where to end it.
+ * `busy.kind` goes before the version where it is not the board's own firmware ("Pi OS ").
+ */
+function busyRemark(busy) {
+  return h(
+    'span',
+    { class: 'choice-warning' },
+    icon('lock', 'is-small'),
+    h(
+      'span',
+      null,
+      'Has an unfinished update',
+      busy.version ? [' to ', busy.kind ?? null, mono(busy.version)] : null,
+      '. Finish or cancel ',
+      linkTo(deploymentHref(busy.deployment), null, 'that deployment'),
+      ' first.'
+    )
+  );
+}
+
 /** Said of a board that is offline when it is chosen: when it will see the offer. */
 function offlineHint(device) {
   if (!device.online && !device.lastSeen) {
@@ -8099,20 +8120,7 @@ function wizardBoard(device, model, now) {
   // Said for every board, ticked or not: it is what the choice is made by.
   let remark = null;
   if (busy) {
-    remark = h(
-      'span',
-      { class: 'choice-warning' },
-      icon('lock', 'is-small'),
-      h(
-        'span',
-        null,
-        'Has an unfinished update',
-        busy.version ? [' to ', mono(busy.version)] : null,
-        '. Finish or cancel ',
-        linkTo(deploymentHref(busy.deployment), null, 'that deployment'),
-        ' first.'
-      )
-    );
+    remark = busyRemark(busy);
   } else if (alreadyRuns(device, model.version)) {
     remark = willRefuse();
   } else {
@@ -8318,11 +8326,12 @@ function wizardReview(model, release, chosen, now) {
 function heldBy(entries, devices) {
   const where = (entry) => {
     const version = versionOfDeployment(entry.deployment);
-    return linkTo(
-      deploymentHref(entry.deployment),
-      null,
-      version ? ['the deployment of ', mono(version)] : 'another deployment'
-    );
+    // A deployment of the Raspberry Pi's OS holds a board up as one of its own firmware does.
+    const pi = version ? null : piOsJobLabel(entry.deployment);
+    let told = 'another deployment';
+    if (version) told = ['the deployment of ', mono(version)];
+    else if (pi) told = `the deployment of ${pi}`;
+    return linkTo(deploymentHref(entry.deployment), null, told);
   };
   if (entries.length === 1) {
     const board = boardOf(entries[0].thing, devices);
@@ -9103,7 +9112,9 @@ export function piOsDeployDialog(model, ctx) {
   const { update } = model;
   const { step } = model;
   const releases = model.updates ?? [];
-  const able = (device) => update !== null && piOsRefusal(device, update) === null;
+  // Boards with an update that is not over, which the server would refuse: thing -> { deployment, version, kind }.
+  const busy = model.busy ?? new Map();
+  const able = (device) => update !== null && !busy.has(device.thing) && piOsRefusal(device, update) === null;
   const chosen = model.boards.filter((device) => model.chosen.has(device.thing) && able(device));
   const selectable = model.boards.filter(able);
   // The boards that report no Raspberry Pi are not offered it, and are counted.
@@ -9158,19 +9169,23 @@ export function piOsDeployDialog(model, ctx) {
           )
         : null,
       model.boards.map((device) => {
+        const held = busy.get(device.thing) ?? null;
         const refusal = piOsRefusal(device, update);
+        // What is said of it: that it is busy, as in a firmware deployment; else why its Pi cannot take this
+        // release, in the same place; else when it will see the offer.
+        let remark = offlineHint(device);
+        if (held) remark = busyRemark(held);
+        else if (refusal !== null) {
+          remark = h('span', { class: 'choice-warning' }, icon('lock', 'is-small'), h('span', null, sentence(refusal)));
+        }
         return boardChoice({
           device,
           name: 'board',
-          checked: refusal === null && model.chosen.has(device.thing),
-          disabled: refusal !== null || model.sending,
+          checked: able(device) && model.chosen.has(device.thing),
+          disabled: !able(device) || model.sending,
           onToggle: () => model.toggle(device.thing),
           runs: piOsRuns(device.pi?.os),
-          // Why a board cannot take it, in the place a firmware deployment says that a board is busy.
-          remark:
-            refusal === null
-              ? offlineHint(device)
-              : h('span', { class: 'choice-warning' }, icon('lock', 'is-small'), h('span', null, sentence(refusal))),
+          remark,
           now,
         });
       }),
@@ -9219,11 +9234,19 @@ export function piOsDeployDialog(model, ctx) {
   else if (step === 1 && model.boards.length > 0 && chosen.length === 0) {
     hint = selectable.length === 0 ? 'No board can take this release.' : 'Choose at least one board.';
   }
+  const refusedBoards = model.error ? busyBoards(model.error) : [];
   return deployFrame({
     title: 'New Pi OS deployment',
     model,
     body,
-    error: model.error ? failure('The deployment was not started.', model.error, null, model.signIn) : null,
+    error: model.error
+      ? failure(
+          'The deployment was not started.',
+          model.error,
+          refusedBoards.length > 0 ? heldBy(refusedBoards, model.boards) : null,
+          model.signIn
+        )
+      : null,
     hint,
     canGoOn,
     onGo: model.submit,
