@@ -2985,7 +2985,9 @@ test('a Pi OS release is deployed in the steps of a firmware deployment, and its
       if (method !== 'POST' || !url.startsWith('/api/pi-os')) return null;
       posted.push([url, body]);
       if (url.endsWith('/cancel')) {
-        return Response.json({ deployment: { ...started, status: 'CANCELED', counts: { canceled: 1 }, executions: [] } });
+        return Response.json({
+          deployment: { ...started, status: 'CANCELED', counts: { canceled: 1 }, executions: [] },
+        });
       }
       return Response.json({ deployments: [started] }, { status: 201 });
     },

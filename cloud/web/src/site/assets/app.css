@@ -5535,7 +5535,8 @@ body:has(.gate) .masthead:has(.nav[hidden]) {
 
 /*
  * The way back: an arc over the steps, from the step where the update stopped to the one
- * where it began. Its left end is an arrowhead coming down into the first mark.
+ * where it began. Its left end is an arrowhead coming down into the first mark. It is as wide
+ * as the steps it spans: of seven, a firmware update's, unless told another number (--steps).
  */
 .return-path {
   position: relative;
@@ -5549,7 +5550,7 @@ body:has(.gate) .masthead:has(.nav[hidden]) {
   top: 12px;
   bottom: 0;
   left: 19px;
-  width: calc(100% / 7 * var(--at));
+  width: calc(100% / var(--steps, 7) * var(--at));
   border: 2px solid var(--stop-fill);
   border-bottom: 0;
   border-radius: var(--radius-card) var(--radius-card) 0 0;
@@ -5572,7 +5573,7 @@ body:has(.gate) .masthead:has(.nav[hidden]) {
   gap: 8px;
   position: absolute;
   top: 0;
-  left: calc(19px + 100% / 14 * var(--at));
+  left: calc(19px + 100% / (2 * var(--steps, 7)) * var(--at));
   padding: 0 12px;
   transform: translateX(-50%);
   border-radius: var(--radius-small);
@@ -5596,7 +5597,7 @@ body:has(.gate) .masthead:has(.nav[hidden]) {
 }
 
 .return-path.is-short .return-label {
-  left: calc(100% / 7 * var(--at) + 34px);
+  left: calc(100% / var(--steps, 7) * var(--at) + 34px);
   transform: none;
 }
 

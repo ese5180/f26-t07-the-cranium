@@ -547,6 +547,12 @@ test('a Pi OS deployment is a row that opens its page, where each board has its 
   assert.equal(textOf(one(cards[0], 'p.execution-figure')), '46%');
   assert.equal(textOf(one(cards[1], 'span.badge')), 'Offline');
   assert.equal(textOf(one(cards[1], 'p.execution-title')), 'Refused by its Pi');
+  // The way back over its steps, as when a board declines its own firmware: from where it stopped, of six steps.
+  const back = one(cards[1], 'div.return-path');
+  assert.equal(back.className, 'return-path is-warn is-short');
+  assert.deepEqual([back.custom.get('--at'), back.custom.get('--steps')], ['2', '6']);
+  assert.equal(textOf(one(back, 'p.return-label')), 'Its Pi kept the slot it ran');
+  assert.equal(all(cards[0], 'div.return-path').length, 0, 'none while a board is at work');
   assert.equal(textOf(one(cards[1], 'p.execution-text')), 'Its Pi refused it (“1.3.0 is not newer than the runn”).');
   assert.match(
     textOf(one(cards[1], 'section.moments')),
@@ -947,6 +953,30 @@ test('each board of a Pi OS deployment shows its steps, as a firmware update doe
   );
   // One board alone is not counted: there is no bar of boards over it.
   assert.equal(all(box, 'div.deployment-summary').length, 0);
+
+  // A trial that was rolled back: the step it stopped at, and the way back from there.
+  const rolled = deploymentPage({
+    ...deployment,
+    status: 'COMPLETED',
+    counts: counts({ failed: 1 }),
+    executions: [
+      { thing: A, status: 'FAILED', step: 'result', reason: 'rolled_back', piReason: 'health check failed' },
+    ],
+  }).box;
+  assert.deepEqual(
+    all(one(rolled, 'ol.steps'), 'li.step').map((step) => step.className.replace(/^step /, '')),
+    [
+      'is-done is-on-return is-return-start',
+      'is-done is-on-return',
+      'is-done is-on-return',
+      'is-done is-on-return',
+      'is-failed is-on-return is-return-end',
+      'is-skipped',
+    ]
+  );
+  assert.equal(one(rolled, 'ol.steps').className, 'steps is-bad');
+  assert.equal(textOf(one(rolled, 'p.return-label')), 'Its Pi went back to the slot it ran before');
+  assert.equal(one(rolled, 'div.return-path').className, 'return-path is-bad');
 });
 
 test('where a board stands is told in the form of a firmware update: a tone, a mark, a title, a sentence', () => {
