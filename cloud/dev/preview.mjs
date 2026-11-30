@@ -702,6 +702,8 @@ function createBoard(fake, thing, version, say) {
     diag: null,
     diary: null,
     bt: null,
+    // A Pi build's Raspberry Pi (firmware 1.20.0 and later), sent with every heartbeat as the firmware does: or null.
+    pi: null,
     // How the signal and the heap move while time goes by: (board, at) => void, or null.
     wander: null,
   };
@@ -729,6 +731,7 @@ function createBoard(fake, thing, version, say) {
       },
       wifi: { rssi: board.rssi },
       ...(board.stuck === null ? {} : { stuck: board.stuck }),
+      ...(board.pi === null ? {} : { pi: board.pi }),
       ...extra,
     });
   }
@@ -1175,6 +1178,47 @@ function createStage({ fake, clock, boards, callApi, tick, say, customers = null
       await request('POST', `/api/deployments/${id}/cancel`, { force }, 'ok');
     },
 
+    /** What a Pi build's heartbeat says of its Raspberry Pi (firmware 1.20.0 and later): its card, and pi.os. */
+    reportPi(board, pi) {
+      board.pi = { ...(board.pi ?? {}), ...pi };
+      fake.device(board.thing).report({ pi: board.pi });
+    },
+
+    /**
+     * A Pi OS update file uploaded as the Firmware page does it (POST /api/pi-os, the file to S3, then the check), from
+     * api/test/fixtures/pi-os.json: `part` is "delta" (1.3.0 from 1.2.1) or "full". Signed with the fixture's key,
+     * which the "pi-os" scenario gives the stack.
+     */
+    async uploadPiOs(part, notes) {
+      const fixed = JSON.parse(fixture('pi-os.json').toString('utf8'))[part];
+      const bytes = Buffer.from(fixed.file, 'base64');
+      const members = piOsTarMembers(bytes);
+      const described = {
+        manifest: members[0].data.toString('utf8'),
+        signature: members[1].data.toString('hex'),
+        size: bytes.length,
+        sha256: fixed.sha256,
+        notes,
+      };
+      await request('POST', '/api/pi-os', described, 'ok');
+      // The PUT to the presigned URL, as the fake takes a Pi upload (api/test/fake-aws.mjs, piUploads).
+      const sent = fake.piUploads.receive(`firmware/pios-${fixed.version}-${fixed.sha256}.update`, bytes);
+      if (!sent.stored) throw new Error(`The scenario could not be built: S3 answered ${sent.status}`);
+      await request('POST', `/api/pi-os/${fixed.version}/verify`, {}, 'ok');
+    },
+
+    /** Deploy on the Firmware page's Pi OS section: the ids of the deployments made (one per starting version). */
+    async deployPiOs(version, targets, note) {
+      const things = targets.map((board) => board.thing);
+      const answer = await request('POST', `/api/pi-os/${version}/deploy`, { things, note }, 'ok');
+      return answer.deployments.map((deployment) => deployment.id);
+    },
+
+    /** What a board reports on its execution of a job: status and statusDetails, as the firmware writes them. */
+    jobReport(jobId, board, status, details) {
+      fake.execution(jobId, board.thing).update(status, details);
+    },
+
     /** A job made directly in AWS IoT, which ended before anyone looked: the console had no part in it. */
     async outsideJob(name, board, status, details) {
       const jobId = `cranium-bench-${name}`;
@@ -1261,6 +1305,97 @@ function createStage({ fake, clock, boards, callApi, tick, say, customers = null
 }
 
 /** One board, flashed with 1.2.3+4 three hours ago, and a newer release ready for it. */
+/** The first members of a tar (ustar, as cranium_ota.py make writes it): [{ name, data }]. */
+function piOsTarMembers(bytes, limit = 2) {
+  const out = [];
+  let at = 0;
+  while (out.length < limit && at + 512 <= bytes.length) {
+    const head = bytes.subarray(at, at + 512);
+    if (head.every((byte) => byte === 0)) break;
+    const name = head.subarray(0, 100).toString('latin1').replace(/\0.*$/s, '');
+    const size = Number.parseInt(head.subarray(124, 136).toString('latin1').replace(/\0.*$/s, '').trim() || '0', 8);
+    out.push({ name, data: bytes.subarray(at + 512, at + 512 + size) });
+    at += 512 + Math.ceil(size / 512) * 512;
+  }
+  return out;
+}
+
+/**
+ * Pi OS updates through the board (docs/pi-os-update.md), for the Firmware page's Raspberry Pi OS updates and each
+ * board's page: six boards on firmware 1.20.1, the streaming build (an empty card), whose Pis run 1.2.1 from slot b.
+ * 1.3.0 (a delta from 1.2.1) is uploaded and deployed to all six, and each board's report puts it at another stage,
+ * as the firmware writes them (pi_os_details_*() in firmware/app/src/pi/pi_os.c).
+ */
+async function piOsBoards(stage) {
+  stage.ago('2h');
+  const names = ['Offered', 'Reading', 'Writing', 'On trial', 'Kept', 'Rolled back'];
+  const boards = names.map((_, i) => stage.provision(20 + i, '1.20.1+0'));
+  for (const board of boards) {
+    board.connect();
+    stage.reportPi(board, {
+      card: 'empty',
+      version: '',
+      generation: 0,
+      step: 'idle',
+      done: 0,
+      total: 0,
+      os: { version: '1.2.1', slot: 'b', last: 'confirmed', file: 'none', result: 'none', done: 0, size: 0 },
+    });
+  }
+  stage.ago('40m');
+  await stage.uploadPiOs('delta', 'The minimal 1.3.0: /etc/cranium-os only, for the demo.');
+  stage.ago('25m');
+  const [jobId] = await stage.deployPiOs('1.3.0', boards, 'Pi OS 1.3.0 to every board with a Pi.');
+  const [offered, reading, writing, trial, kept, rolled] = boards;
+  const size = '10240';
+  stage.ago('24m');
+  for (const board of boards) {
+    stage.jobReport(jobId, board, 'IN_PROGRESS', { step: 'offered', generation: '1', read: '0', total: size });
+  }
+  stage.ago('20m');
+  stage.jobReport(jobId, kept, 'IN_PROGRESS', { step: 'fetched', generation: '1', read: size, total: size });
+  stage.jobReport(jobId, rolled, 'IN_PROGRESS', { step: 'fetched', generation: '1', read: size, total: size });
+  stage.ago('15m');
+  stage.jobReport(jobId, trial, 'IN_PROGRESS', { step: 'fetched', generation: '1', read: size, total: size });
+  stage.jobReport(jobId, kept, 'IN_PROGRESS', { step: 'applied', generation: '1', read: size, total: size });
+  stage.jobReport(jobId, rolled, 'IN_PROGRESS', { step: 'applied', generation: '1', read: size, total: size });
+  stage.ago('9m');
+  stage.jobReport(jobId, kept, 'SUCCEEDED', {
+    pi_version: '1.3.0',
+    generation: '1',
+    bytes: size,
+    read: size,
+    running: '1.20.1+0',
+  });
+  stage.reportPi(kept, {
+    os: {
+      version: '1.3.0',
+      slot: 'a',
+      last: 'confirmed',
+      file: 'ready',
+      result: 'confirmed',
+      done: 10240,
+      size: 10240,
+    },
+  });
+  stage.jobReport(jobId, rolled, 'FAILED', {
+    reason: 'rolled_back',
+    pi_reason: 'health check failed',
+    step: 'result',
+    running: '1.20.1+0',
+  });
+  stage.ago('6m');
+  stage.jobReport(jobId, trial, 'IN_PROGRESS', { step: 'applied', generation: '1', read: size, total: size });
+  stage.reportPi(trial, {
+    os: { version: '1.3.0', slot: 'a', last: 'confirmed', file: 'ready', result: 'applied', done: 10240, size: 10240 },
+  });
+  stage.ago('3m');
+  stage.jobReport(jobId, writing, 'IN_PROGRESS', { step: 'fetched', generation: '1', read: size, total: size });
+  stage.ago('20s');
+  stage.jobReport(jobId, reading, 'IN_PROGRESS', { step: 'fetched', generation: '1', read: '4320', total: size });
+  void offered;
+}
+
 async function oneBoard(stage) {
   stage.ago('3h');
   const board = stage.provision(1, '1.2.3+4');
@@ -1729,6 +1864,13 @@ export const SCENARIOS = Object.freeze({
       'The fleet, with customers: Ada has two boards, Ben one, Cleo an unused invitation, and the rest nobody has.',
     build: customerSite,
     env: keyEnv(FLEET_KEY),
+  },
+  'pi-os': {
+    summary:
+      'Six boards with a Raspberry Pi on firmware 1.20.1 (streaming, no SD card): Pi OS 1.3.0 is deployed, and each ' +
+      'board is at another stage, from offered to kept, with one rolled back.',
+    env: { PI_OS_PUBLIC_KEY_B64: JSON.parse(fixture('pi-os.json').toString('utf8')).publicKey },
+    build: piOsBoards,
   },
   revoked: {
     summary: 'Three boards and a longer history: 2.0.0+0 was revoked while it was being rolled out.',
