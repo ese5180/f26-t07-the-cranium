@@ -19,6 +19,23 @@
  *        were checked. Good, it is "active"; else "refused", and the bucket stops serving it.
  *        On record as firmware.pi_verify, with kind pi_os.
  *
+ *   POST /api/pi-os/releases               { "version", "boot": { "size" }, "root": { "size" }, "notes",
+ *                                            "parts": true }
+ *        A release's own boot and root partitions, for the console's builder to make its packages from. Without
+ *        "parts", one PUT each, up to 5 GB; with it, a multipart upload each, up to 64 GiB (a Pi's 6 GiB root),
+ *        under pi-os-sources/: the answer has a URL per part of PART_SIZE bytes (the last one shorter), and
+ *        POST /api/pi-os/releases/{version}/complete then joins them. scripts/console/upload-pi-os-images.py
+ *        sends the partitions straight from the Pi.
+ *
+ *   POST /api/pi-os/releases/{version}/complete   { "boot": { "uploadId", "parts": [{ "number", "etag" }] },
+ *                                                   "root": { ... } }
+ *        The parts of each image joined, "only if new"; then .../build as for a single PUT.
+ *
+ *   POST /api/pi-os/{version}/deltas      { "from": "<version>" }
+ *        A delta to an active built release from any older release whose images the console holds, made on
+ *        demand by the builder (PI_OS_FROM) and added to the release's packages: for a board whose Pi runs
+ *        a version no package starts from. Deploy starts these by itself for the boards it names.
+ *
  *   POST /api/pi-os/{version}/deploy       { "things": [...], "note": "..." }
  *        A pi_os job to boards whose Pi has told them what it runs (a Pi build of 1.20.0 or later, with a
  *        card): refused for a board whose Pi runs another version than the delta starts from, or one not
@@ -53,6 +70,7 @@ import {
   MAX_MANIFEST,
   MAX_UPDATE_SIZE,
   PI_OS_PK,
+  PI_OS_SOURCE_PREFIX,
   PI_OS_VERSION,
   UpdateFileError,
   buildPiOsJobDescription,
@@ -80,6 +98,10 @@ const CHUNK = 8 * 1024 * 1024;
 const HEX64 = /^[0-9a-f]{64}$/;
 const SIGNATURE_HEX = /^[0-9a-f]{128}$/;
 const MAX_SOURCE_SIZE = 5_000_000_000;
+// Sent in parts (pi-os-sources/): S3 takes at most 10,000 parts; 256 MiB each is room for 2.5 TB.
+const MAX_SOURCE_PARTS_SIZE = 64 * 1024 ** 3;
+const SOURCE_PART_SIZE = 256 * 1024 ** 2;
+const MAX_PART_ETAG = 200;
 
 function requireVersion(value) {
   if (typeof value !== 'string' || !PI_OS_VERSION.test(value)) {
@@ -151,9 +173,92 @@ export function createPiOsHandlers({ aws, config, now, randomHex, log }, { devic
     return { method: 'PUT', url: signed.url, headers: signed.headers, size: update.size, expiresAt: signed.expiresAt };
   }
 
-  async function uploadSource(key, size) {
-    const signed = await aws.presignPiUpload({ key, size, expiresIn: UPLOAD_EXPIRES_SEC });
-    return { method: 'PUT', url: signed.url, headers: signed.headers, size, expiresAt: signed.expiresAt };
+  async function uploadSource(key, size, uploadId = null) {
+    if (uploadId === null) {
+      const signed = await aws.presignPiUpload({ key, size, expiresIn: UPLOAD_EXPIRES_SEC });
+      return { method: 'PUT', url: signed.url, headers: signed.headers, size, expiresAt: signed.expiresAt };
+    }
+    const parts = [];
+    let expiresAt = null;
+    for (let number = 1, first = 0; first < size; number += 1, first += SOURCE_PART_SIZE) {
+      const partSize = Math.min(SOURCE_PART_SIZE, size - first);
+      const signed = await aws.presignSourcePart({
+        key,
+        uploadId,
+        partNumber: number,
+        size: partSize,
+        expiresIn: UPLOAD_EXPIRES_SEC,
+      });
+      expiresAt = signed.expiresAt;
+      parts.push({ number, first, size: partSize, url: signed.url });
+    }
+    return { method: 'parts', uploadId, partSize: SOURCE_PART_SIZE, size, parts, expiresAt };
+  }
+
+  /** New keys (and, sent in parts, new multipart uploads) for a release's two images. */
+  async function newSources(version, inParts) {
+    const attempt = String(randomHex(8)).slice(0, 16);
+    const base = inParts ? `${PI_OS_SOURCE_PREFIX}${version}-` : `firmware/pi-os-source-${version}-`;
+    const keys = { boot: `${base}${attempt}-boot.img`, root: `${base}${attempt}-root.img` };
+    const ids = inParts
+      ? {
+          boot: (await aws.createSourceUpload({ key: keys.boot })).uploadId,
+          root: (await aws.createSourceUpload({ key: keys.root })).uploadId,
+        }
+      : { boot: '', root: '' };
+    return { keys, ids };
+  }
+
+  /** The release's on-demand delta from `from` started (or already there, or being built). */
+  async function startDelta(update, from) {
+    if (!Array.isArray(update.variants)) {
+      throw conflict(
+        'pi_os_not_built',
+        `Pi OS update ${update.version} is an uploaded file; it has no images to build from.`
+      );
+    }
+    if (update.status !== 'active')
+      throw conflict('pi_os_not_active', `Pi OS update ${update.version} is ${update.status}.`);
+    if (update.variants.some((variant) => variant.from === from)) return { state: 'ready' };
+    if (!isNewer(update.version, from)) {
+      throw unprocessable('pi_os_not_newer', `${update.version} is not newer than ${from}.`);
+    }
+    const old = await find(from);
+    if (old === null || !Array.isArray(old.variants) || old.status !== 'active') {
+      throw conflict(
+        'pi_os_no_source',
+        `The console does not hold the images of Pi OS ${from}, so it cannot make a delta from it. ` +
+          `Upload ${from}'s boot and root partitions (scripts/console/upload-pi-os-images.py), or deploy a full package.`
+      );
+    }
+    if (config.piOsKey === null || !config.piOsBuilderEnabled) {
+      throw conflict(
+        'pi_os_builder_unavailable',
+        'The Pi OS builder is not set up on this stack (docs/pi-os-update.md).'
+      );
+    }
+    const building = update.deltaBuilds?.[from];
+    if (building?.status === 'building') {
+      const startedAt = Date.parse(building.startedAt ?? '');
+      if (Number.isFinite(startedAt) && now() - startedAt < PI_OS_BUILD_TIMEOUT_MS) return { state: 'building' };
+    }
+    const deltaBuilds = { ...(update.deltaBuilds ?? {}) };
+    deltaBuilds[from] = { status: 'building', startedAt: new Date(now()).toISOString(), failure: '' };
+    const changed = await aws.updateFleetItem({
+      pk: PI_OS_PK,
+      sk: update.version,
+      rev: update.rev,
+      set: { deltaBuilds },
+    });
+    if (!changed.ok) throw conflict('upload_conflict', 'The Pi OS release changed meanwhile. Try again.');
+    const started = await aws.startPiOsBuild({ version: update.version, from });
+    if (!started.ok) {
+      delete deltaBuilds[from];
+      await aws.updateFleetItem({ pk: PI_OS_PK, sk: update.version, rev: changed.item.rev, set: { deltaBuilds } });
+      throw conflict('pi_os_builder_unavailable', 'The Pi OS builder did not take the delta. Try again.');
+    }
+    listed = null;
+    return { state: 'started', update: piOsUpdateFromItem(changed.item) };
   }
 
   /** The SHA-256 of what S3 holds under key, size bytes, read a piece at a time; null if a piece is missing. */
@@ -242,6 +347,8 @@ export function createPiOsHandlers({ aws, config, now, randomHex, log }, { devic
         firstFirmware: PI_FIRST_FIRMWARE.replace(/\+0$/, ''),
         maxUpdateSize: MAX_UPDATE_SIZE,
         maxSourceSize: MAX_SOURCE_SIZE,
+        maxSourcePartsSize: MAX_SOURCE_PARTS_SIZE,
+        sourcePartSize: SOURCE_PART_SIZE,
         signatureKey: config.piOsKey !== null,
         builderReady: config.piOsKey !== null && config.piOsBuilderEnabled,
       };
@@ -334,6 +441,8 @@ export function createPiOsHandlers({ aws, config, now, randomHex, log }, { devic
       entry.detail.kind = 'pi_os';
       const version = requireVersion(field(body, 'version'));
       const notes = requireText(field(body, 'notes'), 'notes', { max: MAX_NOTES });
+      const inParts = requireBoolean(field(body, 'parts') ?? false, 'parts');
+      const max = inParts ? MAX_SOURCE_PARTS_SIZE : MAX_SOURCE_SIZE;
       const boot = field(body, 'boot');
       const root = field(body, 'root');
       for (const [name, image] of [
@@ -345,56 +454,67 @@ export function createPiOsHandlers({ aws, config, now, randomHex, log }, { devic
           typeof image !== 'object' ||
           Array.isArray(image) ||
           !Number.isSafeInteger(image.size) ||
-          image.size < 1 ||
-          image.size > MAX_SOURCE_SIZE
+          image.size < 1
         )
           throw badRequest('invalid_source_image', `The ${name} image needs its size in bytes.`);
+        if (image.size > max) {
+          throw unprocessable(
+            'pi_source_too_large',
+            `The ${name} image is ${image.size} bytes; the console takes at most ${max}` +
+              (inParts ? '.' : ' in one upload. Send it in parts (scripts/console/upload-pi-os-images.py).')
+          );
+        }
       }
       entry.target = version;
       entry.detail.version = version;
-      const existing = await find(version);
+      entry.detail.parts = String(inParts);
+      const raw = await aws.getFleetItem({ pk: PI_OS_PK, sk: version });
+      const existing = piOsUpdateFromItem(raw);
+      const uploadsFor = async (keys, ids) => ({
+        boot: await uploadSource(keys.boot, boot.size, inParts ? ids.boot : null),
+        root: await uploadSource(keys.root, root.size, inParts ? ids.root : null),
+      });
       if (existing !== null) {
-        if (
+        const sameUpload =
           existing.status === 'uploading' &&
           existing.sourceBootSize === boot.size &&
-          existing.sourceRootSize === root.size
-        ) {
-          return {
-            status: 201,
-            body: {
-              update: presentPiOsUpdate(existing),
-              uploads: {
-                boot: await uploadSource(existing.sourceBoot, boot.size),
-                root: await uploadSource(existing.sourceRoot, root.size),
+          existing.sourceRootSize === root.size &&
+          existing.sourceBoot.startsWith(PI_OS_SOURCE_PREFIX) === inParts;
+        if (sameUpload) {
+          const ids = { boot: raw.sourceBootUploadId ?? '', root: raw.sourceRootUploadId ?? '' };
+          if (!inParts || (ids.boot && ids.root)) {
+            return {
+              status: 201,
+              body: {
+                update: presentPiOsUpdate(existing),
+                uploads: await uploadsFor({ boot: existing.sourceBoot, root: existing.sourceRoot }, ids),
               },
-            },
-          };
+            };
+          }
         }
         if (existing.status === 'failed' || existing.status === 'uploading') {
           // A failed build may have found a wrong image, and an upload described with other sizes can never
           // be completed under its write-once keys. S3 objects are write-once, so a retry must
           // use fresh keys even when the corrected image has the same size.
-          const attempt = String(randomHex(8)).slice(0, 16);
-          const sourceBoot = `firmware/pi-os-source-${version}-${attempt}-boot.img`;
-          const sourceRoot = `firmware/pi-os-source-${version}-${attempt}-root.img`;
-          const uploads = {
-            boot: await uploadSource(sourceBoot, boot.size),
-            root: await uploadSource(sourceRoot, root.size),
-          };
+          const { keys, ids } = await newSources(version, inParts);
+          const uploads = await uploadsFor(keys, ids);
           const retried = await aws.updateFleetItem({
             pk: PI_OS_PK,
             sk: version,
             rev: existing.rev,
             set: {
               status: 'uploading',
-              sourceBoot,
-              sourceRoot,
+              sourceBoot: keys.boot,
+              sourceRoot: keys.root,
+              sourceBootUploadId: ids.boot,
+              sourceRootUploadId: ids.root,
               sourceBootSize: boot.size,
               sourceRootSize: root.size,
               sourceBootSha256: '',
               sourceRootSha256: '',
               variants: [],
               buildProgress: null,
+              deltaBuilds: {},
               failure: '',
               notes,
               uploadedBy: { sub: actor.sub, email: actor.email },
@@ -409,23 +529,21 @@ export function createPiOsHandlers({ aws, config, now, randomHex, log }, { devic
         }
         throw conflict('version_exists', `There is a Pi OS update ${version} already.`);
       }
-      const attempt = String(randomHex(8)).slice(0, 16);
-      const sourceBoot = `firmware/pi-os-source-${version}-${attempt}-boot.img`;
-      const sourceRoot = `firmware/pi-os-source-${version}-${attempt}-root.img`;
-      const uploads = {
-        boot: await uploadSource(sourceBoot, boot.size),
-        root: await uploadSource(sourceRoot, root.size),
-      };
+      const { keys, ids } = await newSources(version, inParts);
+      const uploads = await uploadsFor(keys, ids);
       const item = {
         version,
         status: 'uploading',
         variants: [],
-        sourceBoot,
-        sourceRoot,
+        sourceBoot: keys.boot,
+        sourceRoot: keys.root,
+        sourceBootUploadId: ids.boot,
+        sourceRootUploadId: ids.root,
         sourceBootSize: boot.size,
         sourceRootSize: root.size,
         sourceBootSha256: '',
         sourceRootSha256: '',
+        deltaBuilds: {},
         notes,
         uploadedBy: { sub: actor.sub, email: actor.email },
         uploadedAt: new Date(now()).toISOString(),
@@ -445,6 +563,76 @@ export function createPiOsHandlers({ aws, config, now, randomHex, log }, { devic
           uploads,
         },
       };
+    },
+
+    async completeSources({ params, json, entry }) {
+      const version = requireVersion(params.version);
+      entry.target = version;
+      entry.detail.kind = 'pi_os';
+      const body = json();
+      const raw = await aws.getFleetItem({ pk: PI_OS_PK, sk: version });
+      const update = piOsUpdateFromItem(raw);
+      if (update === null) throw unknownUpdate(version);
+      if (update.status !== 'uploading' || !update.sourceBoot.startsWith(PI_OS_SOURCE_PREFIX)) {
+        throw conflict('pi_os_not_in_parts', `Pi OS release ${version} is not waiting for images sent in parts.`);
+      }
+      for (const [name, key, uploadId, size] of [
+        ['boot', update.sourceBoot, raw.sourceBootUploadId, update.sourceBootSize],
+        ['root', update.sourceRoot, raw.sourceRootUploadId, update.sourceRootSize],
+      ]) {
+        if ((await aws.headFirmwareObject(key))?.size === size) continue; // joined already: a retry
+        const sent = field(body, name);
+        const parts = sent?.parts;
+        const expected = Math.ceil(size / SOURCE_PART_SIZE);
+        if (
+          sent === null ||
+          typeof sent !== 'object' ||
+          sent.uploadId !== uploadId ||
+          !Array.isArray(parts) ||
+          parts.length !== expected ||
+          !parts.every(
+            (part, i) =>
+              part !== null &&
+              typeof part === 'object' &&
+              part.number === i + 1 &&
+              typeof part.etag === 'string' &&
+              part.etag.length > 0 &&
+              part.etag.length <= MAX_PART_ETAG
+          )
+        ) {
+          throw badRequest(
+            'invalid_parts',
+            `The ${name} image's upload id and its ${expected} parts in order, each with the ETag S3 answered.`
+          );
+        }
+        const joined = await aws.completeSourceUpload({ key, uploadId, parts });
+        if (!joined.ok) {
+          throw conflict(
+            'pi_source_parts_refused',
+            `S3 did not join the ${name} image's parts (${joined.reason}): send them again, or start over.`
+          );
+        }
+        const arrived = await aws.headFirmwareObject(key);
+        if (arrived === null || arrived.size !== size) {
+          throw conflict('pi_source_not_uploaded', `The ${name} image did not arrive at its described size.`);
+        }
+      }
+      entry.detail.joined = 'true';
+      return { body: { update: presentPiOsUpdate(update) } };
+    },
+
+    async deltas({ params, json, entry }) {
+      const version = requireVersion(params.version);
+      entry.target = version;
+      entry.detail.kind = 'pi_os';
+      const from = requireVersion(field(json(), 'from'));
+      entry.detail.from = from;
+      const update = await find(version);
+      if (update === null) throw unknownUpdate(version);
+      const result = await startDelta(update, from);
+      if (result.state === 'started') change(entry, 'delta', null, from);
+      const shown = presentPiOsUpdate(result.update ?? update);
+      return { status: result.state === 'ready' ? 200 : 202, body: { update: shown, delta: result.state } };
     },
 
     async build({ params, entry }) {
@@ -608,6 +796,38 @@ export function createPiOsHandlers({ aws, config, now, randomHex, log }, { devic
           const key = variant.from ?? '';
           if (!groups.has(key)) groups.set(key, { variant, things: [] });
           groups.get(key).things.push(device.thing);
+        }
+      }
+      if (noPackage.length > 0 && Array.isArray(update.variants) && update.status === 'active') {
+        // A built release can make the delta each of these Pis needs, from its known version, on demand.
+        const froms = [...new Set(noPackage.map((d) => d.pi.os.version).filter((v) => v !== null))];
+        const started = [];
+        const unable = [];
+        let current = update;
+        for (const from of froms) {
+          try {
+            const result = await startDelta(current, from);
+            if (result.update) current = result.update;
+            if (result.state !== 'ready') started.push(from);
+          } catch (error) {
+            if (error?.status >= 500 || error?.status === undefined) throw error;
+            unable.push(`${from}: ${error.message}`);
+          }
+        }
+        if (started.length > 0 && unable.length === 0) {
+          entry.detail.deltas = started.join(' ');
+          throw conflict(
+            'pi_os_delta_building',
+            `The console is making the delta${started.length === 1 ? '' : 's'} from ${started.join(', ')} ` +
+              `to ${update.version} for ${noPackage.map((d) => d.thing).join(', ')}; it takes a few minutes. ` +
+              'Deploy again once it is listed with the release.',
+            { boards: noPackage.map((d) => d.thing), from: started }
+          );
+        }
+        if (unable.length > 0) {
+          throw conflict('pi_os_wrong_start', `No package for these Pis, and none can be made: ${unable.join(' ')}`, {
+            boards: noPackage.map((d) => d.thing),
+          });
         }
       }
       if (noPackage.length > 0) {

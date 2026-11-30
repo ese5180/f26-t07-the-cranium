@@ -321,6 +321,9 @@ function text(value, max) {
 }
 
 /** A stored Pi OS update, checked, or null if the item is not one. */
+/** Where source images sent in parts are kept: outside firmware/, whose write-once rule a part cannot meet. */
+export const PI_OS_SOURCE_PREFIX = 'pi-os-sources/';
+
 export function piOsUpdateFromItem(item) {
   if (!isObject(item)) return null;
   if (Array.isArray(item.variants)) {
@@ -357,14 +360,25 @@ export function piOsUpdateFromItem(item) {
       item.buildProgress.total >= item.buildProgress.done
         ? { done: item.buildProgress.done, total: item.buildProgress.total, from: text(item.buildProgress.from, 31) }
         : null;
-    const sourcePrefix = `firmware/pi-os-source-${item.version}-`;
-    const sourceKeysHold =
-      typeof item.sourceBoot === 'string' &&
-      item.sourceBoot.startsWith(sourcePrefix) &&
-      /^[0-9a-f]{16}-boot\.img$/.test(item.sourceBoot.slice(sourcePrefix.length)) &&
-      typeof item.sourceRoot === 'string' &&
-      item.sourceRoot.startsWith(sourcePrefix) &&
-      /^[0-9a-f]{16}-root\.img$/.test(item.sourceRoot.slice(sourcePrefix.length));
+    // Sources are kept under firmware/ (one PUT each, up to 5 GB) or, sent in parts, under pi-os-sources/.
+    const sourceKeyHolds = (key, name) =>
+      typeof key === 'string' &&
+      [`firmware/pi-os-source-${item.version}-`, `${PI_OS_SOURCE_PREFIX}${item.version}-`].some(
+        (prefix) => key.startsWith(prefix) && new RegExp(`^[0-9a-f]{16}-${name}\\.img$`).test(key.slice(prefix.length))
+      );
+    const sourceKeysHold = sourceKeyHolds(item.sourceBoot, 'boot') && sourceKeyHolds(item.sourceRoot, 'root');
+    // Deltas built on demand onto an active release (POST /api/pi-os/{version}/deltas): from -> its build.
+    const deltaBuilds = {};
+    if (isObject(item.deltaBuilds)) {
+      for (const [from, build] of Object.entries(item.deltaBuilds)) {
+        if (versionKey(from) === null || !isObject(build) || !['building', 'failed'].includes(build.status)) continue;
+        deltaBuilds[from] = {
+          status: build.status,
+          startedAt: ISO_TIME.test(build.startedAt ?? '') ? build.startedAt : null,
+          failure: text(build.failure, 240),
+        };
+      }
+    }
     if (
       versionKey(item.version) === null ||
       !PI_OS_STATUSES.includes(item.status) ||
@@ -392,6 +406,7 @@ export function piOsUpdateFromItem(item) {
       sourceRootSize: rootSize,
       signatureChecked: item.signatureChecked === true,
       buildProgress: progress,
+      deltaBuilds,
       notes: text(item.notes, 500),
       uploadedBy: { sub: text(item.uploadedBy?.sub, 128), email: text(item.uploadedBy?.email, 320) },
       uploadedAt: text(item.uploadedAt, 40),

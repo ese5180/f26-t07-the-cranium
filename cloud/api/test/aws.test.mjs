@@ -299,6 +299,14 @@ const REFERENCE = {
           'ExpectedBucketOwner',
         ],
       },
+      CreateMultipartUploadCommand: {
+        required: ['Bucket', 'Key'],
+        optional: ['ContentType', 'ChecksumAlgorithm', 'Metadata', 'ExpectedBucketOwner'],
+      },
+      CompleteMultipartUploadCommand: {
+        required: ['Bucket', 'Key', 'UploadId'],
+        optional: ['MultipartUpload', 'IfMatch', 'IfNoneMatch', 'ChecksumSHA256', 'ExpectedBucketOwner'],
+      },
       PutObjectTaggingCommand: {
         required: ['Bucket', 'Key'],
         optional: ['VersionId', 'ContentMD5', 'ChecksumAlgorithm', 'Tagging', 'ExpectedBucketOwner', 'RequestPayer'],
@@ -660,6 +668,10 @@ test('the adapter and the in-memory fake have the same methods', () => {
       // Raspberry Pi image packages (handlers/pi-images.mjs): a browser's PUT, what arrived, its header and table.
       'presignPiUpload',
       'headFirmwareObject',
+      // Pi OS source images sent in parts (handlers/pi-os.mjs): multipart under pi-os-sources/.
+      'createSourceUpload',
+      'presignSourcePart',
+      'completeSourceUpload',
       'getFirmwareRange',
       // The fleet (docs/fleet.md).
       'describeThing',
@@ -1162,6 +1174,47 @@ test('createJob makes a snapshot job on thing ARNs with a presigned URL role', a
     sdk.inputs('CreateJobCommand')[0].targets[0],
     `arn:aws-us-gov:iot:us-gov-west-1:999999999999:thing/${THING}`
   );
+});
+
+test('a Pi OS source image goes up in parts, joined only if new', async () => {
+  // Made-up credentials: the URLs are signed here, never sent.
+  const aws = createAws({ ...ENV, AWS_ACCESS_KEY_ID: 'ASIAFAKEFAKEFAKEFAKE', AWS_SECRET_ACCESS_KEY: 'made-up-secret' });
+  sdk.reply('CreateMultipartUploadCommand', { UploadId: 'up-1' });
+  assert.deepEqual(await aws.createSourceUpload({ key: 'pi-os-sources/1.5.0-00-root.img' }), { uploadId: 'up-1' });
+  const part = await aws.presignSourcePart({
+    key: 'pi-os-sources/1.5.0-00-root.img',
+    uploadId: 'up-1',
+    partNumber: 2,
+    size: 1024,
+    expiresIn: 3600,
+  });
+  const url = new URL(part.url);
+  assert.equal(url.searchParams.get('partNumber'), '2');
+  assert.equal(url.searchParams.get('uploadId'), 'up-1');
+  assert.match(url.searchParams.get('X-Amz-SignedHeaders'), /content-length/);
+  sdk.reply('CompleteMultipartUploadCommand', {});
+  assert.deepEqual(
+    await aws.completeSourceUpload({
+      key: 'pi-os-sources/1.5.0-00-root.img',
+      uploadId: 'up-1',
+      parts: [{ number: 1, etag: '"a"' }],
+    }),
+    { ok: true }
+  );
+  assert.equal(sdk.inputs('CompleteMultipartUploadCommand')[0].IfNoneMatch, '*');
+  assert.deepEqual(sdk.inputs('CompleteMultipartUploadCommand')[0].MultipartUpload, {
+    Parts: [{ PartNumber: 1, ETag: '"a"' }],
+  });
+  sdk.reply('CompleteMultipartUploadCommand', fails('PreconditionFailed', { status: 412 }));
+  assert.deepEqual(await aws.completeSourceUpload({ key: 'k', uploadId: 'u', parts: [] }), {
+    ok: false,
+    reason: 'exists',
+  });
+  sdk.reply('CompleteMultipartUploadCommand', fails('InvalidPart', { status: 400 }));
+  assert.deepEqual(await aws.completeSourceUpload({ key: 'k', uploadId: 'u', parts: [] }), {
+    ok: false,
+    reason: 'invalid',
+  });
 });
 
 test('startPiOsBuild runs one task in the configured builder network', async () => {

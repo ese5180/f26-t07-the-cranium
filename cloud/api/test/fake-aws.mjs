@@ -216,6 +216,16 @@ export function createFakeAws({
   const piUploads = {
     issued: [],
     ranges: [],
+    builds: [], // { version, from } per startPiOsBuild
+    multipart: new Map(), // uploadId -> { key, parts: Map(number -> Buffer) }
+    /** One part of a multipart source upload, as a client PUTs it to its presigned URL: its ETag back. */
+    receivePart(uploadId, number, body) {
+      const upload = piUploads.multipart.get(uploadId);
+      if (upload === undefined) return null;
+      const data = Buffer.from(body);
+      upload.parts.set(number, data);
+      return `"${createHash('md5').update(data).digest('hex')}"`;
+    },
     receive(key, body) {
       if (objects.has(key)) return { stored: false, status: 412 };
       objects.set(key, {
@@ -717,8 +727,50 @@ export function createFakeAws({
       };
     },
 
-    async startPiOsBuild({ version }) {
+    async startPiOsBuild({ version, from = null }) {
       if (typeof version !== 'string' || version === '') throw invalid('RunTask', 'version');
+      if (from !== null && (typeof from !== 'string' || from === '')) throw invalid('RunTask', 'from');
+      piUploads.builds.push({ version, from });
+      return { ok: true };
+    },
+
+    async createSourceUpload({ key }) {
+      if (typeof key !== 'string' || !key.startsWith('pi-os-sources/')) throw invalid('CreateMultipartUpload', 'key');
+      const uploadId = `upload-${piUploads.multipart.size + 1}`;
+      piUploads.multipart.set(uploadId, { key, parts: new Map() });
+      return { uploadId };
+    },
+
+    async presignSourcePart({ key, uploadId, partNumber, size, expiresIn }) {
+      const upload = piUploads.multipart.get(uploadId);
+      if (upload === undefined || upload.key !== key) throw invalid('PresignUploadPart', 'uploadId');
+      if (!Number.isInteger(partNumber) || partNumber < 1 || partNumber > 10000)
+        throw invalid('PresignUploadPart', 'partNumber');
+      if (!Number.isSafeInteger(size) || size <= 0) throw invalid('PresignUploadPart', 'size');
+      return {
+        url: `https://bucket.s3.example/${key}?partNumber=${partNumber}&uploadId=${uploadId}&size=${size}`,
+        expiresAt: new Date(clock() + expiresIn * 1000).toISOString(),
+      };
+    },
+
+    async completeSourceUpload({ key, uploadId, parts }) {
+      const upload = piUploads.multipart.get(uploadId);
+      if (upload === undefined || upload.key !== key) return { ok: false, reason: 'invalid' };
+      const bodies = [];
+      for (const [i, { number, etag }] of parts.entries()) {
+        const data = upload.parts.get(number);
+        if (number !== i + 1 || data === undefined) return { ok: false, reason: 'invalid' };
+        if (etag !== `"${createHash('md5').update(data).digest('hex')}"`) return { ok: false, reason: 'invalid' };
+        bodies.push(data);
+      }
+      if (objects.has(key)) return { ok: false, reason: 'exists' };
+      objects.set(key, {
+        body: Buffer.concat(bodies),
+        contentType: 'application/octet-stream',
+        sha256Base64: null,
+        tags: {},
+      });
+      piUploads.multipart.delete(uploadId);
       return { ok: true };
     },
 

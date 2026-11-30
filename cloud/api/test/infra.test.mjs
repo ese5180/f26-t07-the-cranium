@@ -325,6 +325,10 @@ test('the API role reads images for the phone apps, and the bucket still refuses
   const apks = ['CheckAndroidApks', 'ServeAndroidApks', 'CheckIphoneIpas', 'ServeIphoneIpas'].map((sid) =>
     statement(role, sid)
   );
+  // And a Pi OS release's own images, sent in parts, outside firmware/ (handlers/pi-os.mjs): never a board's.
+  const sources = statement(role, 'StorePiOsSources');
+  assert.ok(sources.includes("Resource: !Sub '${FirmwareBucket.Arn}/pi-os-sources/*'"));
+  apks.push(sources);
   assert.equal((apks.reduce((rest, part) => rest.replace(part, ''), role).match(/s3:GetObject/g) ?? []).length, 1);
   assert.ok(block(template, 'FirmwareBucketPolicy').includes('Sid: DenyDownloadingRevokedFirmware'));
 });
@@ -1299,7 +1303,12 @@ test('the Pi OS builder is an isolated on-demand Fargate task with scoped access
   assert.ok(!task.includes('SecretString'));
   assert.ok(block(template, 'PiOsBuilderRepository').includes('ImageTagMutability: IMMUTABLE'));
   const taskRole = block(template, 'PiOsBuilderTaskRole');
-  assert.ok(taskRole.includes("Resource: !Sub '${FirmwareBucket.Arn}/firmware/pi-os-source-*'"));
+  assert.ok(taskRole.includes("- !Sub '${FirmwareBucket.Arn}/firmware/pi-os-source-*'"));
+  assert.ok(taskRole.includes("- !Sub '${FirmwareBucket.Arn}/pi-os-sources/*'"));
+  // An image sent in parts and never joined is dropped by the bucket, not kept.
+  assert.ok(
+    block(template, 'FirmwareBucket').includes('AbortIncompleteMultipartUpload:\n              DaysAfterInitiation: 2')
+  );
   assert.ok(taskRole.includes("Resource: !Sub '${FirmwareBucket.Arn}/firmware/pi-os-built/*'"));
   assert.ok(taskRole.includes('dynamodb:GetItem, dynamodb:Query, dynamodb:UpdateItem'));
   assert.ok(taskRole.includes('dynamodb:LeadingKeys: [PIOS]'));

@@ -1,0 +1,175 @@
+#!/usr/bin/env python3
+"""Make the next Pi OS releases on this Pi, from the release it runs, and a delta for each step.
+
+    sudo pi/bin/cranium-make-release --from 1.4.0 --from-root-sha256 <sha> --out /data/releases \
+        [--install-ota] 1.5.0 [1.6.0 ...]
+
+Each release is the one before it with /etc/cranium-os saying its version; with --install-ota the first also
+gets the update services (bin/cranium-install-ota), which every later one then inherits. Nothing on the card
+changes: each release is a device-mapper snapshot of the one before (the running slot's root first), its
+changes kept in a small copy-on-write file in OUT, so no 6 GiB slot copy is made and several releases come
+out in a row. The boot partition of every release is the running slot's, with the slot letter "a", as a
+release's boot always has.
+
+For each step OLD -> NEW, OUT gets cranium-os-NEW-from-OLD.unsigned.update: a delta made by cranium_ota's own
+make_update, signed with a throwaway key made here and deleted after. The real signature is put on where the
+Pi OS signing key is kept (never on a Pi; docs/pi-os-update.md), over manifest.json exactly as it is.
+OUT/releases.json has the boot and root size and SHA-256 of each release, as the console's builder and the
+Pi's apply hash them. The snapshots are taken down at the end; with --keep they stay up as
+/dev/mapper/cranium-release-<version>-{boot,root}, to export a release from (cranium_ota.py export reads slots,
+so use dd), and the copy-on-write files stay in OUT.
+"""
+import argparse
+import json
+import os
+import subprocess
+import sys
+import tempfile
+
+PI = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+sys.path.insert(0, PI)
+import cranium_ota as ota  # noqa: E402
+
+COW_BYTES = 1 << 30          # sparse; a release step uses a few MiB of it
+SECTOR = 512
+
+
+def run(*cmd, **kw):
+    return subprocess.run(cmd, check=True, **kw)
+
+
+def out(*cmd):
+    return run(*cmd, capture_output=True, text=True).stdout.strip()
+
+
+class Snapshots:
+    """Device-mapper snapshots, each a copy-on-write view of a device, torn down in reverse order."""
+
+    def __init__(self, work, keep):
+        self.work, self.keep, self.made = work, keep, []
+
+    def snapshot(self, name, origin):
+        size = ota.device_size(origin)
+        if not origin.startswith("/dev/mapper/"):
+            # A mounted partition (the running root) cannot be a snapshot's origin: device-mapper opens it
+            # exclusively (EBUSY). A read-only loop device over it can, and nothing can write through it.
+            ro = out("losetup", "--find", "--show", "--read-only", origin)
+            self.made.append(("loop", ro, None))
+            origin = ro
+        if size % SECTOR:
+            raise ota.UpdateError(f"{origin} is not a whole number of sectors")
+        cow = os.path.join(self.work, f"{name}.cow")
+        with open(cow, "wb") as f:
+            f.truncate(COW_BYTES)
+        loop = out("losetup", "--find", "--show", cow)
+        self.made.append(("loop", loop, cow))
+        dm = f"cranium-release-{name}"
+        run("dmsetup", "create", dm, "--table", f"0 {size // SECTOR} snapshot {origin} {loop} N 8")
+        self.made.append(("dm", dm, None))
+        run("udevadm", "settle")
+        return f"/dev/mapper/{dm}"
+
+    def close(self, failed=False):
+        if self.keep and not failed:
+            return
+        for kind, name, cow in reversed(self.made):
+            if kind == "dm":
+                subprocess.run(["dmsetup", "remove", "--retry", name], check=False)
+            else:
+                subprocess.run(["losetup", "--detach", name], check=False)
+                if cow:
+                    os.remove(cow)
+        self.made = []
+
+
+def write_release(root_dev, version, install_ota, log):
+    mnt = tempfile.mkdtemp(prefix="cranium-release-", dir="/run")
+    run("mount", "-t", "ext4", root_dev, mnt)
+    try:
+        if install_ota:
+            # Through bash: the tools may sit on a noexec file system (/run, a USB stick).
+            run("bash", os.path.join(PI, "bin", "cranium-install-ota"), mnt)
+        with open(os.path.join(mnt, "etc/cranium-os"), "w") as f:
+            f.write(version + "\n")
+        os.sync()
+    finally:
+        run("umount", mnt)
+        os.rmdir(mnt)
+    log(f"# {version}: /etc/cranium-os written" + (", update services installed" if install_ota else ""))
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    p.add_argument("--from", dest="base", required=True, help="the version this Pi runs, idle")
+    p.add_argument("--from-root-sha256", required=True,
+                   help="that release's root SHA-256: a delta must start from it byte for byte")
+    p.add_argument("--out", required=True)
+    p.add_argument("--install-ota", action="store_true", help="install the update services in the first release")
+    p.add_argument("--keep", action="store_true", help="leave the snapshots up")
+    p.add_argument("versions", nargs="+")
+    a = p.parse_args(argv)
+    log = lambda s: print(s, flush=True)  # noqa: E731
+    if os.geteuid() != 0:
+        sys.exit("cranium-make-release: run it with sudo")
+    chain = [a.base] + a.versions
+    for older, newer in zip(chain, chain[1:]):
+        if ota.version_key(newer) <= ota.version_key(older):
+            sys.exit(f"cranium-make-release: {newer} is not newer than {older}")
+
+    conf = ota.load_conf()
+    card = ota.Card(conf)
+    st = ota.status(card)
+    if st["version"] != a.base or st["pending"] is not None:
+        sys.exit(f"cranium-make-release: this Pi is not idle on {a.base}: {st}")
+    boot_dev, root_dev = card.part(st["slot"], "boot"), card.part(st["slot"], "root")
+    sizes = {"boot": ota.device_size(boot_dev), "root": ota.device_size(root_dev)}
+    os.makedirs(a.out, exist_ok=True)
+
+    # make_update sizes its inputs with os.path.getsize, which says 0 for a block device.
+    getsize = os.path.getsize
+    os.path.getsize = lambda path: ota.device_size(path) if path.startswith("/dev/") else getsize(path)
+
+    snaps = Snapshots(a.out, a.keep)
+    try:
+        boot = snaps.snapshot(f"{a.base}-boot", boot_dev)
+        ota.set_slot_letter(boot, sizes["boot"], "a")
+        base_root_sha = ota.release_hash(root_dev, sizes["root"], "root")
+        if base_root_sha != a.from_root_sha256:
+            sys.exit(f"cranium-make-release: the running root is not the {a.base} release ({base_root_sha})")
+        releases = {a.base: {"boot": {"size": sizes["boot"], "sha256": ota.release_hash(boot, sizes["boot"], "boot")},
+                             "root": {"size": sizes["root"], "sha256": base_root_sha}}}
+        log(f"# {a.base} (running, slot {st['slot']}): root {base_root_sha[:12]}...")
+        key = os.path.join(a.out, "throwaway.pem")
+        run("openssl", "genpkey", "-algorithm", "ed25519", "-out", key)
+        updates = []
+        try:
+            prev, prev_root = a.base, root_dev
+            for i, version in enumerate(a.versions):
+                new_root = snaps.snapshot(f"{version}-root", prev_root)
+                write_release(new_root, version, a.install_ota and i == 0, log)
+                releases[version] = {
+                    "boot": releases[a.base]["boot"],
+                    "root": {"size": sizes["root"], "sha256": ota.release_hash(new_root, sizes["root"], "root")},
+                }
+                path = os.path.join(a.out, f"cranium-os-{version}-from-{prev}.unsigned.update")
+                manifest, blocks = ota.make_update(version, boot, new_root, key, path,
+                                                   old_boot=boot, old_root=prev_root, old_version=prev)
+                if manifest["from"]["root"] != releases[prev]["root"] or manifest["to"]["root"] != releases[version]["root"]:
+                    raise ota.UpdateError(f"{version}: the delta's hashes are not the releases'")
+                log(f"# {prev} -> {version}: {getsize(path)} bytes, blocks {blocks}")
+                updates.append({"from": prev, "version": version, "file": path, "bytes": getsize(path),
+                                "blocks": blocks})
+                prev, prev_root = version, new_root
+        finally:
+            os.remove(key)
+        with open(os.path.join(a.out, "releases.json"), "w") as f:
+            json.dump(releases, f, indent=1)
+        print(json.dumps({"updates": updates, "releases": releases}, indent=1))
+    except BaseException:
+        snaps.close(failed=True)
+        raise
+    snaps.close()
+
+
+if __name__ == "__main__":
+    main()

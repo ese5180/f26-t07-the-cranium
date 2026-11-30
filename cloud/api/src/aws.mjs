@@ -74,6 +74,15 @@
  *                                    package to (lib/pi-images.mjs): signed for exactly that size and
  *                                    "only if new", which the bucket demands under firmware/; `headers`
  *                                    are the ones the request must carry as they are
+ *   createSourceUpload({ key })   -> { uploadId }   a multipart upload of a Pi OS source image (boot or root
+ *                                    partition, up to 64 GiB) under pi-os-sources/, outside firmware/: S3
+ *                                    cannot hold a part upload to "only if new", which firmware/ demands.
+ *                                    Boards are never sent these; the builder reads them.
+ *   presignSourcePart({ key, uploadId, partNumber, size, expiresIn })
+ *                                 -> { url, expiresAt }   a URL to PUT one part to, signed for that size
+ *   completeSourceUpload({ key, uploadId, parts: [{ number, etag }] })
+ *                                 -> { ok: true } | { ok: false, reason: "exists" | "invalid" }
+ *                                    the parts joined, "only if new"; invalid: a part is missing or wrong
  *   headFirmwareObject(key)       -> { size } | null   what S3 holds under that key, null for nothing
  *   getFirmwareRange(key, first, last)
  *                                 -> Buffer | null   bytes first to last (both kept) of an object; null
@@ -237,6 +246,8 @@ import {
 } from '@aws-sdk/client-iot';
 import { GetThingShadowCommand, IoTDataPlaneClient } from '@aws-sdk/client-iot-data-plane';
 import {
+  CompleteMultipartUploadCommand,
+  CreateMultipartUploadCommand,
   GetObjectCommand,
   HeadObjectCommand,
   PutObjectCommand,
@@ -909,7 +920,57 @@ export function createAws(env) {
       return { url: signed.url, headers: { 'if-none-match': '*' }, expiresAt: signed.expiresAt };
     },
 
-    async startPiOsBuild({ version }) {
+    async createSourceUpload({ key }) {
+      try {
+        const out = await s3.send(
+          new CreateMultipartUploadCommand({ Bucket: bucket, Key: key, ContentType: 'application/octet-stream' })
+        );
+        return { uploadId: out.UploadId };
+      } catch (cause) {
+        throw failure('CreateMultipartUpload', cause);
+      }
+    },
+
+    async presignSourcePart({ key, uploadId, partNumber, size, expiresIn }) {
+      const { AWS_ACCESS_KEY_ID: accessKeyId, AWS_SECRET_ACCESS_KEY: secretAccessKey } = env;
+      if (typeof accessKeyId !== 'string' || accessKeyId === '' || typeof secretAccessKey !== 'string') {
+        throw failure('PresignUploadPart', new Error('the function has no credentials to sign with'));
+      }
+      const signed = presignUrl({
+        method: 'PUT',
+        host: `${bucket}.s3.${region}.amazonaws.com`,
+        key,
+        region,
+        credentials: { accessKeyId, secretAccessKey, sessionToken: env.AWS_SESSION_TOKEN },
+        at: Date.now(),
+        expiresIn,
+        headers: { 'content-length': String(size) },
+        query: { partNumber: String(partNumber), uploadId },
+      });
+      return { url: signed.url, expiresAt: signed.expiresAt };
+    },
+
+    async completeSourceUpload({ key, uploadId, parts }) {
+      try {
+        await s3.send(
+          new CompleteMultipartUploadCommand({
+            Bucket: bucket,
+            Key: key,
+            UploadId: uploadId,
+            IfNoneMatch: '*',
+            MultipartUpload: { Parts: parts.map(({ number, etag }) => ({ PartNumber: number, ETag: etag })) },
+          })
+        );
+        return { ok: true };
+      } catch (cause) {
+        if (nameOf(cause) === 'PreconditionFailed' || statusOf(cause) === 412) return { ok: false, reason: 'exists' };
+        if (['InvalidPart', 'InvalidPartOrder', 'NoSuchUpload', 'EntityTooSmall'].includes(nameOf(cause)))
+          return { ok: false, reason: 'invalid' };
+        throw failure('CompleteMultipartUpload', cause);
+      }
+    },
+
+    async startPiOsBuild({ version, from = null }) {
       const { cluster, taskDefinition, subnets, securityGroup } = builderSettings;
       if (!cluster || !taskDefinition || subnets.length === 0 || !securityGroup) return { ok: false };
       try {
@@ -924,7 +985,16 @@ export function createAws(env) {
               awsvpcConfiguration: { subnets, securityGroups: [securityGroup], assignPublicIp: 'ENABLED' },
             },
             overrides: {
-              containerOverrides: [{ name: 'pi-os-builder', environment: [{ name: 'PI_OS_VERSION', value: version }] }],
+              containerOverrides: [
+                {
+                  name: 'pi-os-builder',
+                  // PI_OS_FROM: build only the delta from that release, on demand, onto an active release.
+                  environment: [
+                    { name: 'PI_OS_VERSION', value: version },
+                    ...(from === null ? [] : [{ name: 'PI_OS_FROM', value: from }]),
+                  ],
+                },
+              ],
             },
           })
         );

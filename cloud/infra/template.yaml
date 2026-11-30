@@ -1154,6 +1154,15 @@ Resources:
               - if-none-match
               - content-type
             MaxAge: 600
+      # A Pi OS release's boot and root partitions sent in parts (handlers/pi-os.mjs) under pi-os-sources/: an
+      # upload left unfinished is dropped after two days, so its parts are not kept, and paid for, forever.
+      LifecycleConfiguration:
+        Rules:
+          - Id: AbortUnfinishedPiOsSources
+            Status: Enabled
+            Prefix: pi-os-sources/
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 2
 
   FirmwareBucketPolicy:
     Type: AWS::S3::BucketPolicy
@@ -1290,7 +1299,10 @@ Resources:
             Statement:
               - Effect: Allow
                 Action: [s3:GetObject]
-                Resource: !Sub '${FirmwareBucket.Arn}/firmware/pi-os-source-*'
+                Resource:
+                  - !Sub '${FirmwareBucket.Arn}/firmware/pi-os-source-*'
+                  # Images over 5 GB, sent in parts: outside firmware/, whose write-once rule a part cannot meet.
+                  - !Sub '${FirmwareBucket.Arn}/pi-os-sources/*'
               - Effect: Allow
                 Action: [s3:PutObject]
                 Resource: !Sub '${FirmwareBucket.Arn}/firmware/pi-os-built/*'
@@ -1885,6 +1897,14 @@ Resources:
                 Effect: Allow
                 Action: s3:GetObject
                 Resource: !Sub '${FirmwareBucket.Arn}/firmware/*'
+              # A Pi OS release's images sent in parts: start, presign the parts of, join and check one. No
+              # delete; an unfinished one is dropped by the bucket's lifecycle rule. Boards never read these.
+              - Sid: StorePiOsSources
+                Effect: Allow
+                Action:
+                  - s3:PutObject
+                  - s3:GetObject
+                Resource: !Sub '${FirmwareBucket.Arn}/pi-os-sources/*'
               - Sid: StartPiOsBuilder
                 Effect: Allow
                 Action: ecs:RunTask

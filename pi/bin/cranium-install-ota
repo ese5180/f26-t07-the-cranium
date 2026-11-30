@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Installs the Pi OS update services into a root file system (docs/pi-tryboot.md): what makes a Pi take
+# updates from the nRF on its own. cranium-ab-setup runs it on a new card's slot A, and
+# cranium-make-release on every release it makes, as the root is read-only on a running Pi (overlayroot):
+# anything installed there by hand is gone at the next boot, so the services must be in the release itself.
+#
+#   sudo pi/bin/cranium-install-ota ROOT        (ROOT: the mounted root file system, / for this Pi)
+#
+# It installs, root:root:
+#   - /usr/local/lib/cranium-ota: a copy of the OTA code (cranium_ota.py, cranium_fetch.py, cranium_link.py,
+#     bin/cranium-update, cranium-env, cranium-link), the default settings, the public key, and a root-owned
+#     cranium.conf. The services run only this copy, never code, settings or keys from /home.
+#   - cranium-update-confirm.service, enabled: it keeps or rolls back a slot on trial at boot.
+#   - cranium-update-fetch.timer, enabled: every minute, takes an update the nRF offers over SPI.
+# A cranium.conf already in ROOT's copy is kept (its settings are the Pi owner's); the rest is replaced.
+set -euo pipefail
+
+PI="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+die() { echo "cranium-install-ota: $*" >&2; exit 1; }
+[ $# -eq 1 ] || die "usage: cranium-install-ota ROOT (the mounted root file system)"
+root="${1%/}"
+[ -d "$root/etc/systemd/system" ] || die "$root/etc/systemd/system is missing: is $1 a root file system?"
+[ "$(id -u)" -eq 0 ] || [ -n "${CRANIUM_ASSUME_ROOT:-}" ] || die "run it with sudo"
+[ -f "$PI/ota/pi_os_signing_pub.pem" ] ||
+    die "$PI/ota/pi_os_signing_pub.pem is missing: the Pi would take no update (docs/pi-tryboot.md, Step 0)"
+
+owner=(-o root -g root)
+[ -z "${CRANIUM_ASSUME_ROOT:-}" ] || owner=()
+dest="$root/usr/local/lib/cranium-ota"
+install -d -m 755 "${owner[@]}" "$dest" "$dest/bin" "$dest/ota"
+for f in cranium_ota.py cranium_fetch.py cranium_link.py cranium.conf.default; do
+    install -m 644 "${owner[@]}" "$PI/$f" "$dest/$f"
+done
+for f in cranium-update cranium-env cranium-link; do
+    install -m 755 "${owner[@]}" "$PI/bin/$f" "$dest/bin/$f"
+done
+install -m 644 "${owner[@]}" "$PI/ota/pi_os_signing_pub.pem" "$dest/ota/pi_os_signing_pub.pem"
+if [ ! -f "$dest/cranium.conf" ]; then
+    # Settings of the OTA services (not the user's cranium.conf). Edit it with sudo.
+    cat > "$dest/cranium.conf" <<'CONF'
+# Settings for cranium-update when it runs as root (docs/pi-tryboot.md). Sourced by bin/cranium-env;
+# owned by root. Defaults are in cranium.conf.default. For example:
+#CRANIUM_OTA_CONFIRM_SECONDS=300
+CONF
+fi
+[ -n "${CRANIUM_ASSUME_ROOT:-}" ] || chown root:root "$dest/cranium.conf"
+chmod 644 "$dest/cranium.conf"
+
+units="$root/etc/systemd/system"
+for unit in cranium-update-confirm.service cranium-update-fetch.service cranium-update-fetch.timer; do
+    install -m 644 "${owner[@]}" "$PI/ota/$unit" "$units/$unit"
+done
+mkdir -p "$units/multi-user.target.wants" "$units/timers.target.wants"
+ln -sfn ../cranium-update-confirm.service "$units/multi-user.target.wants/cranium-update-confirm.service"
+ln -sfn ../cranium-update-fetch.timer "$units/timers.target.wants/cranium-update-fetch.timer"
+echo "# update services installed in $root (confirm at boot, fetch every minute)"

@@ -553,6 +553,190 @@ test('an upload described with other sizes gets fresh keys and the new sizes', a
   assert.equal(item.sourceRootSize, 48);
 });
 
+// --- images over 5 GB in parts, and deltas made on demand ------------------------------------------------
+
+test("a Pi's 6 GiB root goes up in parts, under pi-os-sources/; in one PUT it is refused, in words", async () => {
+  const { world, manager } = setup();
+  const sizes = { version: '1.5.0', boot: { size: 536870912 }, root: { size: 6442450944 }, notes: '' };
+  const single = await world.call('POST', '/api/pi-os/releases', { as: manager, body: sizes });
+  assert.equal(single.status, 422, JSON.stringify(single.body));
+  assert.equal(single.body.error.code, 'pi_source_too_large');
+  assert.match(single.body.error.message, /in parts/);
+  const created = await world.call('POST', '/api/pi-os/releases', { as: manager, body: { ...sizes, parts: true } });
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  assert.match(created.body.update.sourceRoot, /^pi-os-sources\/1\.5\.0-[0-9a-f]{16}-root\.img$/);
+  const { root, boot } = created.body.uploads;
+  assert.equal(root.method, 'parts');
+  assert.equal(root.parts.length, 24);
+  assert.deepEqual(
+    root.parts.map((part) => part.number),
+    Array.from({ length: 24 }, (_, i) => i + 1)
+  );
+  assert.equal(
+    root.parts.reduce((sum, part) => sum + part.size, 0),
+    6442450944
+  );
+  assert.equal(root.parts[1].first, 256 * 1024 ** 2);
+  assert.equal(boot.parts.length, 2);
+  const listed = (await world.call('GET', '/api/pi-os', { as: manager })).body;
+  assert.equal(listed.maxSourcePartsSize, 64 * 1024 ** 3);
+  // Asking again for the same sizes hands out the same uploads, so a broken send can carry on.
+  const again = await world.call('POST', '/api/pi-os/releases', { as: manager, body: { ...sizes, parts: true } });
+  assert.equal(again.body.uploads.root.uploadId, root.uploadId);
+});
+
+/** A release sent in parts, joined, as scripts/console/upload-pi-os-images.py does it. */
+async function sentInParts(world, manager, version, bytes = { boot: Buffer.alloc(16, 1), root: Buffer.alloc(16, 2) }) {
+  const created = await world.call('POST', '/api/pi-os/releases', {
+    as: manager,
+    body: { version, boot: { size: bytes.boot.length }, root: { size: bytes.root.length }, notes: '', parts: true },
+  });
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  const done = {};
+  for (const name of ['boot', 'root']) {
+    const upload = created.body.uploads[name];
+    done[name] = {
+      uploadId: upload.uploadId,
+      parts: upload.parts.map((part) => ({
+        number: part.number,
+        etag: world.fake.piUploads.receivePart(
+          upload.uploadId,
+          part.number,
+          bytes[name].subarray(part.first, part.first + part.size)
+        ),
+      })),
+    };
+  }
+  return { created, done };
+}
+
+test('the parts are joined only when every one is named in order with its ETag; then the build starts', async () => {
+  const { world, manager } = setup();
+  const { created, done } = await sentInParts(world, manager, '1.5.0');
+  const path = '/api/pi-os/releases/1.5.0/complete';
+  const wrong = await world.call('POST', path, {
+    as: manager,
+    body: { ...done, root: { ...done.root, parts: [{ number: 1, etag: '"nope"' }] } },
+  });
+  assert.equal(wrong.status, 409, JSON.stringify(wrong.body));
+  assert.equal(wrong.body.error.code, 'pi_source_parts_refused');
+  const missing = await world.call('POST', path, { as: manager, body: { boot: done.boot, root: { uploadId: 'x' } } });
+  assert.equal(missing.status, 400);
+  const joined = await world.call('POST', path, { as: manager, body: done });
+  assert.equal(joined.status, 200, JSON.stringify(joined.body));
+  assert.equal(world.fake.piUploads.object(created.body.update.sourceRoot).size, 16);
+  // A retry after a lost answer is fine: both images are there.
+  assert.equal((await world.call('POST', path, { as: manager, body: {} })).status, 200);
+  const started = await world.call('POST', '/api/pi-os/1.5.0/build', { as: manager, body: {} });
+  assert.equal(started.status, 202, JSON.stringify(started.body));
+});
+
+/** A release as the builder leaves it: active, images hashed, and its packages. */
+async function built(world, version, variants = []) {
+  const { created, done } = await sentInParts(world, world.manager, version);
+  assert.equal(
+    (await world.call('POST', `/api/pi-os/releases/${version}/complete`, { as: world.manager, body: done })).status,
+    200
+  );
+  const item = await world.fake.getFleetItem({ pk: 'PIOS', sk: version });
+  const changed = await world.fake.updateFleetItem({
+    pk: 'PIOS',
+    sk: version,
+    rev: item.rev,
+    set: {
+      status: 'active',
+      variants,
+      sourceBootSha256: 'a'.repeat(64),
+      sourceRootSha256: 'b'.repeat(64),
+      signatureChecked: true,
+    },
+  });
+  assert.equal(changed.ok, true);
+  return created;
+}
+
+const variantOf = (part) => {
+  const [manifest, signature] = tarMembers(fileOf(part));
+  const from = decodeUpdateManifest(manifest.data.toString('utf8')).from?.version ?? null;
+  return {
+    from,
+    object: `firmware/pi-os-built/pi-os-${part.version}-${from === null ? 'full' : `from-${from}`}-${part.sha256}.update`,
+    size: part.size,
+    sha256: part.sha256,
+    manifest: manifest.data.toString('utf8'),
+    signature: signature.data.toString('hex'),
+  };
+};
+
+test("a delta from a board's known version is made on demand, and Deploy starts it by itself", async () => {
+  const env = {
+    SIGNING_PUBLIC_KEY_B64: FW_KEY,
+    PI_OS_PUBLIC_KEY_B64: FIXTURE.publicKey,
+    PI_OS_BUILDER_ENABLED: 'true',
+  };
+  const world = createTestConsole({ env });
+  world.manager = world.addUser('manager', ['release-managers']);
+  for (const [thing, os] of [
+    [BOARD, '1.2.1'],
+    [BEHIND, '1.1.0'],
+  ]) {
+    world.fake.addThing(thing);
+    world.fake.device(thing).report({
+      fw: { version: '1.20.0+0', confirmed: true },
+      uptime: 60,
+      pi: {
+        card: 'ready',
+        version: '',
+        generation: 1,
+        step: 'idle',
+        done: 0,
+        total: 0,
+        os: { version: os, slot: 'a', last: 'confirmed', file: 'none', result: 'none', done: 0, size: 0 },
+      },
+    });
+  }
+  await built(world, '1.1.0');
+  await built(world, '1.3.0', [variantOf(FIXTURE.delta)]); // from 1.2.1 only
+  const deploy = (things) =>
+    world.call('POST', '/api/pi-os/1.3.0/deploy', { as: world.manager, body: { things, note: '' } });
+
+  const first = await deploy([BOARD, BEHIND]);
+  assert.equal(first.status, 409, JSON.stringify(first.body));
+  assert.equal(first.body.error.code, 'pi_os_delta_building');
+  assert.match(first.body.error.message, /from 1\.1\.0 to 1\.3\.0/);
+  assert.deepEqual(world.fake.piUploads.builds, [{ version: '1.3.0', from: '1.1.0' }]);
+  const listed = (await world.call('GET', '/api/pi-os', { as: world.manager })).body.updates;
+  assert.equal(listed.find((u) => u.version === '1.3.0').deltaBuilds['1.1.0'].status, 'building');
+  // Asked again while it builds: no second task.
+  assert.equal((await deploy([BEHIND])).body.error.code, 'pi_os_delta_building');
+  const asked = await world.call('POST', '/api/pi-os/1.3.0/deltas', { as: world.manager, body: { from: '1.1.0' } });
+  assert.equal(asked.status, 202);
+  assert.equal(asked.body.delta, 'building');
+  assert.equal(world.fake.piUploads.builds.length, 1);
+  // The board whose package is there still deploys on its own.
+  assert.equal((await deploy([BOARD])).status, 201);
+
+  // Not from a release the console has no images of, nor from a newer one.
+  const none = await world.call('POST', '/api/pi-os/1.3.0/deltas', { as: world.manager, body: { from: '1.0.0' } });
+  assert.equal(none.body.error.code, 'pi_os_no_source');
+  const newer = await world.call('POST', '/api/pi-os/1.1.0/deltas', { as: world.manager, body: { from: '1.3.0' } });
+  assert.equal(newer.body.error.code, 'pi_os_not_newer');
+  // A delta that is there already is ready, with no build.
+  const ready = await world.call('POST', '/api/pi-os/1.3.0/deltas', { as: world.manager, body: { from: '1.2.1' } });
+  assert.equal(ready.status, 200);
+  assert.equal(ready.body.delta, 'ready');
+});
+
+test('without the builder on the stack, a delta on demand is a clear refusal', async () => {
+  const { world, manager } = setup();
+  world.manager = manager;
+  await built(world, '1.1.0');
+  await built(world, '1.3.0');
+  const asked = await world.call('POST', '/api/pi-os/1.3.0/deltas', { as: manager, body: { from: '1.1.0' } });
+  assert.equal(asked.status, 409, JSON.stringify(asked.body));
+  assert.equal(asked.body.error.code, 'pi_os_builder_unavailable');
+});
+
 test("the builder's copy of cranium_ota.py is the Pi's, byte for byte", () => {
   const read = (path) => readFileSync(new URL(path, import.meta.url));
   assert.ok(read('../../pi-os-builder/cranium_ota.py').equals(read('../../../pi/cranium_ota.py')));
