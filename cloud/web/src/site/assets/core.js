@@ -21,6 +21,8 @@ const THING = /^cranium-[0-9a-f]{16}$/;
 const BOARD_NAME = /^[A-Za-z0-9]{1,32}$/;
 const DEPLOYMENT = /^cranium-(\d{1,3})-(\d{1,3})-(\d{1,5})-b(\d{1,10})-\d{8}T\d{6}Z-[0-9a-f]{4}$/;
 const CURSOR = /^[A-Za-z0-9_-]{1,512}$/;
+// A Pi OS deployment's id (buildPiOsJobId() in the API's lib/pi-os.mjs), in the letters an address can carry.
+const PI_OS_DEPLOYMENT = /^pi-os-[0-9A-Za-z-]{1,57}$/;
 
 /** Parse "major.minor.revision+build"; null for anything else. */
 export function parseVersion(text) {
@@ -69,6 +71,11 @@ export function isThing(text) {
 
 export function isDeploymentId(text) {
   return typeof text === 'string' && DEPLOYMENT.test(text);
+}
+
+/** A Raspberry Pi OS deployment, which has a page of its own as a firmware deployment has. */
+export function isPiOsDeploymentId(text) {
+  return typeof text === 'string' && PI_OS_DEPLOYMENT.test(text);
 }
 
 // Boards by name. A board's thing name (cranium-…) is its identity in AWS IoT: it is in every
@@ -221,6 +228,8 @@ function routeOf(section, item) {
   if (item === undefined) return SECTIONS.includes(section) ? { view: section } : null;
   if (section === 'devices' && isThing(item)) return { view: 'device', thing: item };
   if (section === 'deployments' && isDeploymentId(item)) return { view: 'deployment', id: item };
+  // One Raspberry Pi OS deployment: its boards, each at its step (views.js piOsDeploymentView).
+  if (section === 'deployments' && isPiOsDeploymentId(item)) return { view: 'pi-os-deployment', id: item };
   // One board's diagnostics, when there are too many boards for a card each.
   if (section === 'diagnostics' && isThing(item)) return { view: 'diagnostics', thing: item };
   // One staged rollout: its canary, its waves, and why it stopped (fleet.js).
@@ -244,6 +253,7 @@ function routeOf(section, item) {
 export function routeHash(route) {
   if (route?.view === 'device' && isThing(route.thing)) return `#/devices/${route.thing}`;
   if (route?.view === 'deployment' && isDeploymentId(route.id)) return `#/deployments/${route.id}`;
+  if (route?.view === 'pi-os-deployment' && isPiOsDeploymentId(route.id)) return `#/deployments/${route.id}`;
   if (route?.view === 'diagnostics' && isThing(route.thing)) return `#/diagnostics/${route.thing}`;
   if (route?.view === 'rollout' && isRolloutId(route.id)) return `#/rollouts/${route.id}`;
   if (route?.view === 'issue' && /^[1-9]\d{0,15}$/.test(route.id ?? '')) return `#/memfault/${route.id}`;
@@ -264,7 +274,7 @@ export function deviceHref(thing) {
 }
 
 export function deploymentHref(id) {
-  return isDeploymentId(id) ? `#/deployments/${id}` : null;
+  return isDeploymentId(id) || isPiOsDeploymentId(id) ? `#/deployments/${id}` : null;
 }
 
 // Search and filters (docs/search-filters.md). A list that can grow long has a search box and the filters that
@@ -1578,6 +1588,8 @@ export const PI_OS_STAGES = Object.freeze([
   'On trial',
   'Kept',
 ]);
+// What each stage is drawn with while it is not done, in the same order (views.js stepList).
+export const PI_OS_STAGE_ICONS = Object.freeze(['download', 'send', 'file', 'chip', 'pulse', 'check-circle']);
 
 /**
  * Where one board is in PI_OS_STAGES: { at, failed, percent }. `at` is the stage reached (-1 before the board
@@ -1630,6 +1642,125 @@ export function piOsProgressWords(row) {
   return row.status.toLowerCase().replaceAll('_', ' ');
 }
 
+/** The steps of one board's Pi OS update, as stepList() draws a firmware update's: PI_OS_STAGES, each in its state. */
+function piOsSteps(at, { failed = false, stopped = false, over = false } = {}) {
+  return PI_OS_STAGES.map((label, index) => {
+    let state = 'upcoming';
+    if (over || index < at) state = 'done';
+    else if (index === at && failed) state = 'failed';
+    else if (index === at && stopped) state = 'stopped';
+    else if (index === at) state = 'current';
+    else if (failed || stopped) state = 'skipped';
+    return { label, state };
+  });
+}
+
+/**
+ * One board's part in a Pi OS deployment, in the shape describeExecution() gives a firmware update, so that the
+ * same card and the same steps draw both: { tone, icon, title, said, text, steps, progress, code }. The title is
+ * the step the board is at, `progress` the download or how much of the file its Pi has read, and `code` the
+ * board's own reason where this console has no words for it.
+ */
+export function describePiOsExecution(row) {
+  const { at, percent } = piOsStage(row);
+  const shape = (tone, icon, title, text, steps, extra = {}) => ({
+    tone,
+    icon,
+    title,
+    text,
+    brief: text,
+    steps,
+    progress: null,
+    code: null,
+    next: null,
+    retry: false,
+    ...extra,
+  });
+  switch (row?.status) {
+    case 'SUCCEEDED':
+      return shape(
+        'good',
+        'check-circle',
+        'Kept',
+        `Its Pi runs ${row.piVersion ?? 'the new release'}, kept after its trial.`,
+        piOsSteps(at, { over: true })
+      );
+    case 'QUEUED':
+      return shape('wait', 'clock', 'Waiting for the board', 'The board has not taken the update yet.', piOsSteps(at));
+    case 'IN_PROGRESS': {
+      const steps = piOsSteps(at);
+      const atWork = (icon, title, text, extra) => shape('live', icon, title, text, steps, extra);
+      switch (row.step) {
+        case 'download': {
+          const progress = row.progress ?? null;
+          return atWork(
+            'download',
+            progress === null ? 'Downloading' : `Downloading ${progress}%`,
+            'The board is downloading the update, to offer it to its Pi.',
+            { progress, said: 'Downloading' }
+          );
+        }
+        case 'verify':
+          return atWork('shield', 'Checking the download', 'The board is checking what it downloaded.');
+        case 'offered':
+          return atWork('send', PI_OS_STAGES[at], 'Its Pi asks the board about once a minute.');
+        case 'fetched':
+          // All of it read: the longest, quietest part, as the board hears nothing new until the Pi restarts on trial.
+          if (at === 3) {
+            return atWork(
+              'chip',
+              PI_OS_STAGES[at],
+              `Its Pi has all ${fileSize(row.total)} and is writing its spare slot (about 15 min), then restarts on trial.`
+            );
+          }
+          if (percent === null) return atWork('file', PI_OS_STAGES[at], 'Its Pi is reading the update.');
+          return atWork(
+            'file',
+            `${PI_OS_STAGES[at]} ${percent}%`,
+            `Its Pi has read ${fileSize(row.read)} of ${fileSize(row.total)}.`,
+            { progress: percent, said: PI_OS_STAGES[at] }
+          );
+        case 'applied':
+          return atWork('pulse', PI_OS_STAGES[at], 'Its Pi applied it and waits for its health check.');
+        case 'result':
+          return atWork('pulse', 'Its Pi answered', 'The board has its Pi’s answer, which ends the update.');
+        default:
+          return atWork('restart', 'Started', 'The board has taken the update.');
+      }
+    }
+    case 'FAILED':
+    case 'REJECTED': {
+      const steps = piOsSteps(at, { failed: true });
+      const known = row.reason && Object.hasOwn(PI_OS_REASON_WORDS, row.reason) ? PI_OS_REASON_WORDS[row.reason] : null;
+      const why = known ?? (row.reason ? 'the board gave a reason this console has no words for' : 'no reason given');
+      const text = `${why.charAt(0).toUpperCase()}${why.slice(1)}${row.piReason ? ` (“${row.piReason}”)` : ''}.`;
+      const extra = { code: known === null ? (row.reason ?? null) : null };
+      if (row.reason === 'rolled_back') return shape('bad', 'undo', 'Rolled back', text, steps, extra);
+      if (row.reason === 'refused') return shape('warn', 'ban', 'Refused by its Pi', text, steps, extra);
+      return shape('bad', 'x-circle', 'Failed', text, steps, extra);
+    }
+    case 'TIMED_OUT':
+      return shape(
+        'bad',
+        'hourglass',
+        'Ran out of time',
+        'The update ran out of time.',
+        piOsSteps(at, { failed: true })
+      );
+    case 'CANCELED':
+      // Cancelled before the board said anything of it: it stopped nowhere in particular.
+      return shape(
+        'idle',
+        'stop',
+        'Cancelled',
+        'The deployment was cancelled.',
+        piOsSteps(row.step === null || row.step === undefined ? -1 : at, { stopped: true })
+      );
+    default:
+      return shape('idle', 'minus', 'Unknown', sentence(piOsProgressWords(row)), piOsSteps(at));
+  }
+}
+
 function readPiOsUpdate(raw) {
   const item = record(raw);
   if (!isPiOsVersion(item.version)) return null;
@@ -1674,6 +1805,9 @@ function readPiOsUpdate(raw) {
         : null,
     sourceBootSize: whole(item.sourceBootSize, 1, Number.MAX_SAFE_INTEGER),
     sourceRootSize: whole(item.sourceRootSize, 1, Number.MAX_SAFE_INTEGER),
+    // The digests of a held release's own images, for its Details.
+    sourceBootSha256: /^[0-9a-f]{64}$/.test(item.sourceBootSha256 ?? '') ? item.sourceBootSha256 : '',
+    sourceRootSha256: /^[0-9a-f]{64}$/.test(item.sourceRootSha256 ?? '') ? item.sourceRootSha256 : '',
     size: whole(item.size, 1, Number.MAX_SAFE_INTEGER),
     sha256: /^[0-9a-f]{64}$/.test(item.sha256 ?? '') ? item.sha256 : '',
     signatureChecked: item.signatureChecked === true,
@@ -1703,6 +1837,8 @@ function readPiOsExecution(raw) {
     piReason: text(item.piReason, 64) || null,
     running: versionOrNull(item.running),
     lastUpdatedAt: instant(item.lastUpdatedAt),
+    // How long the job still gives the board, while it is at work.
+    secondsLeft: whole(item.secondsLeft, 0, Number.MAX_SAFE_INTEGER),
   };
 }
 
@@ -1717,6 +1853,7 @@ export function readPiOsDeployment(raw) {
     version: isPiOsVersion(item.version) ? item.version : '',
     status: text(item.status, 24),
     createdAt: instant(item.createdAt),
+    completedAt: instant(item.completedAt),
     createdBy: item.createdBy ? person(item.createdBy) : null,
     note: text(item.note, 200),
     things: list(item.things).filter(isThing),
