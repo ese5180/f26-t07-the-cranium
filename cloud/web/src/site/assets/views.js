@@ -6012,8 +6012,9 @@ function piOsDetails(update) {
   let packages = [];
   if (update.variants?.length) packages = update.variants;
   else if (update.size) packages = [{ from: update.from, size: update.size, sha256: update.sha256 }];
+  // In the words of the row: a release the console built holds packages, an uploaded file is an image or a delta.
   const called = (item) => {
-    if (item.from === null) return 'Full image';
+    if (item.from === null) return update.variants?.length ? 'Full package' : 'Full image';
     return update.downgrade ? `Way back from ${item.from}` : `Delta from ${item.from}`;
   };
   const image = (label, size, sha256) =>

@@ -1375,7 +1375,7 @@ test('a release the console holds the images of: Make golden, its images, and a 
   const held = Object.fromEntries(
     all(one(rows[0], 'details.more'), 'div.fact').map((fact) => [textOf(one(fact, 'dt')), textOf(one(fact, 'dd'))])
   );
-  assert.match(held['Full image'], /^1 bytes File SHA-256 a{64}/);
+  assert.match(held['Full package'], /^1 bytes File SHA-256 a{64}/);
   assert.match(held['Images held'], /^The console holds its boot and root images\./);
   assert.match(held['Delta from 1.6.0'], /^Being made\. Made on demand by the builder/);
   assert.match(textOf(one(rows[2], 'details.more')), /Golden New Pis start from this release\./);
