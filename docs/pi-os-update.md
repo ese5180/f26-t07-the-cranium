@@ -206,6 +206,21 @@ console keeps it under `1.5.0-from-1.8.0` (a version is used once) and deploys i
 to boards whose Pi runs 1.8.0. The nRF needs no change: it checks that the Pi reports the job's version, never
 that it is newer. A Pi's running OTA code must know downgrades (cranium_ota.py from console 2.31.22's PR on).
 
+**On the console.** The Firmware page has a part for each kind of update, "Board firmware (nRF)" and "Raspberry
+Pi OS", in the same order inside: upload, versions and releases, deployments. At its top each kind says what is
+current of it: its newest release that can be deployed and how many boards, or Pis, run it. A Pi OS release is
+drawn as a firmware release is: its version and state (Active, Images uploading, Building packages, Build failed,
+Refused), what it holds in the place of a firmware release's board type (Full image, Delta from 1.2.1, the number
+of deltas with a full package), its size, who uploaded it, its SHA-256 with a copy button, its buttons (Deploy,
+Make golden, Images, Delta from…) and its Details: each package's size and digest, its own images, the
+signature. Golden, Way back, Images held and a delta being built are badges on the row. Deploy opens the three
+steps of a firmware deployment (Release, Boards, Review): a board is listed with what its Pi runs and, where it
+cannot take the release, why not. A deployment is a row with its state, who started it and its boards by how
+each went, and it opens a page of its own (`#/deployments/pi-os-…`): a card for each board, as for a firmware
+update, with the six steps the job's reports tell apart (Board has it, Offered to the Pi, Pi reading, Pi writing
+its slot, On trial, Kept), the bar while the board downloads or its Pi reads, the way back when it stopped, and
+Cancel deployment. The older Pi image packages stay under "Raspberry Pi images", inside the Raspberry Pi's part.
+
 ## The download
 
 `pi_os.c`, on the delta updates' thread, through their TLS client (`pi_delta_ota.c`). Every call starts from
