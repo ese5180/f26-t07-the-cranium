@@ -116,11 +116,16 @@ The board writes its state to its classic shadow when something changes and, as 
     "ota":  { "state": "idle", "job": null, "progress": 0, "last": "succeeded", "error": "" },
     "wifi": { "rssi": -52 },
     "stuck": { "count": 0, "reason": "none" },
+    "beat": 5,
     "uptime": 1234 } } }
 ```
 
 `stuck` is there from firmware 1.7.2 on: how many restarts in a row [the board's timers](../firmware/README.md#when-the-board-is-stuck)
 have come to, and the last reason. The Diagnostics page shows it.
+
+`beat` is there from firmware 1.20.4 on: the pace, in seconds, of [the light heartbeat](#the-light-heartbeat), which
+carries the uptime between two of these reports. Older firmware, the golden image and a build with the light
+heartbeat off (`CONFIG_APP_BEAT_INTERVAL_SECONDS=0`) say no `beat`.
 
 `ota.state` is `idle`, `awaiting_user`, `downloading`, `verifying`, `rebooting` or
 `testing`. A build for firmware update over Bluetooth can also report `bluetooth`. Everything in a shadow
@@ -139,7 +144,8 @@ While a phone is pairing, the shadow also holds the pairing passkey (`btpair`); 
 
 ### The heartbeat
 
-This report is the heartbeat. There is no second message, and no last will: the device policy allows a board to
+This report is the heartbeat. Up to firmware 1.20.3 there is no second message; from 1.20.4 there is one,
+[the light heartbeat](#the-light-heartbeat), below. There is no last will: the device policy allows a board to
 publish to its own shadow, jobs and board-log topics only, and a connection that announces any other topic is refused. AWS IoT
 stamps the time at which it received `uptime`, and a board is online when that is less than 90 seconds ago
 (`ONLINE_WINDOW_MS` in `cloud/api/src/lib/shadow.mjs`). A board that dies counts as offline in the API after 90
@@ -157,12 +163,48 @@ says Restarting for up to 240 seconds. The API sends the
 flag and the time, and the page shows them, as `Online, heartbeat 6 s ago` or `Offline, last heartbeat 3 min ago`,
 without working out the flag again.
 
-A heartbeat costs 2,880 messages a day per board.
+A heartbeat costs 2,880 messages a day per board. With the light heartbeat, from firmware 1.20.4, the uptime goes
+17,280 times a day: [its cost](#the-light-heartbeat) is below.
 
 Nothing else goes out with it, and nothing comes back: the board subscribes to its jobs topics only, so it gets no
 `update/accepted` for it. It goes out from the main loop on the MQTT connection, which a download does not use: a
 download has a thread and a TLS connection of its own. While a download runs, the same report also goes out at every
 10% of it, and that starts the 30 seconds over. Jobs have their own messages, which do not depend on it.
+
+### The light heartbeat
+
+From firmware 1.20.4 a board also sends its uptime alone, between two reports, so that the console can tell an
+online board from an offline one in about 15 seconds instead of 90 (`publish_beat()` in `firmware/app/src/main.c`):
+
+```json
+{ "state": { "reported": { "uptime": 1239 } } }
+```
+
+- **When.** While the cloud is connected, when `CONFIG_APP_BEAT_INTERVAL_SECONDS` (5) have passed since the last
+  message that carried the uptime. A report carries it too and starts the count again, so five of these go between
+  two reports, and the reports go exactly as they did: every 30 seconds, and at once when something changes.
+  Offline, nothing is sent. One that does not get out is not sent again: the next goes a pace later. A build with
+  the option at 0 sends none.
+- **What it changes in the shadow.** The uptime, and the time AWS IoT stamps on it
+  (`metadata.reported.uptime.timestamp`), which is what the console reads. Every other member keeps its value and
+  its own stamp. So the uptime's stamp no longer says when the last report came: the stamp of `fw` does, as of every
+  member that only a report carries.
+- **`beat`.** A report says the pace, `"beat": 5`, and the console goes by it. A board whose last report said
+  `"beat": N`, and which is not updating, is online while its uptime's stamp is under 2 x N + 3 seconds old (13 s for
+  5): two heartbeats missed, and 3 s for the way there. A board that does not say it, the golden image and a board
+  that is updating keep 90 s, and `rebooting` keeps 240 s. The console's side of this is PR #452. AWS IoT keeps a
+  member until it is set to null, so a board that goes back to firmware without the light heartbeat leaves its old
+  `beat` in the shadow, with an old stamp: what counts is the last report, the stamp of `beat` against the stamp of
+  `fw`.
+- **Late.** It goes from the main loop's tick, and by the uptime, not by a count of ticks: a main loop that was held
+  up sends it at the first tick it gets to. What holds the loop for seconds belongs to a firmware update (the check
+  of a downloaded image, and the erase of the slot after an image that is refused or withdrawn, or after an upload
+  over Bluetooth), which is why a board that is updating keeps 90 s.
+  [`firmware/README.md`](../firmware/README.md#the-light-heartbeat) has the list.
+- **Cost.** Six times as many shadow updates carry the uptime: 17,280 a day per board instead of 2,880. Each is a
+  message and a shadow operation for AWS IoT, which meters shadow operations by the kilobyte of the whole document,
+  and each also passes the events rule, for one invocation of the recorder and one sample written
+  ([The event log](#the-event-log), Cost). A pace of 10 s halves it, for about 25 s to tell.
 
 ## An update, message by message
 
@@ -547,6 +589,12 @@ console's own reads. The recorder's log names the board and the kinds it recorde
 10 to 20 US cents a month per board, and the table holds a few megabytes. The Events page asks every 15 seconds while
 its range ends now, one query per board; the Diagnostics page asks for each board's last day of samples once a minute
 while it is open. Check the bill once boards report through the rules.
+
+A board on firmware 1.20.4 sends about 17,600 a day: [the light heartbeat](#the-light-heartbeat) adds 14,400 shadow
+updates that change the uptime alone, and the rule passes every one of them on. That is about 530,000 a month per
+board for the rule, the recorder and the samples, five and a half times the above, and as many more samples in the
+table for the 7 days they are kept, each of them the signal and the heap of the last report again with a newer
+uptime. Nothing in the recorder leaves them out today.
 
 **What has been checked, and what only a deployment can.** The rule SQL, the document and presence shapes and the
 fact that AWS IoT publishes presence messages without being asked come from AWS's documentation and have been tested
@@ -1226,3 +1274,9 @@ console's functions and tables see a few thousand requests. The event log adds i
 share, of the order of 10 to 20 US cents a month per board, and the board log a little more for a board that is
 well: see [The event log](#the-event-log) and [The board log](#the-board-log). The `cranium-budget` stack
 sends an e-mail when the monthly cost passes its thresholds.
+
+That was written for a report a minute. A board on firmware 1.20.4 sends its uptime every 5 seconds
+([the light heartbeat](#the-light-heartbeat)), about 520,000 shadow updates a month, each of them a message, a
+shadow operation metered by the kilobyte of the document, and one pass through the event log. PR #453 estimates the
+shadow operations alone at roughly 2 US dollars a month per board, from AWS's list prices; nothing of it has been
+checked against a bill.

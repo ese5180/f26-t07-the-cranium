@@ -59,7 +59,8 @@ board (Memfault SDK 1.40.0)                       AWS                           
   application, so no Wi-Fi password, key or certificate, none of which is in the application's RAM anyway: they are in
   TF-M.
 - **Heartbeat metrics, every hour:** the heap (`Heap_BytesFree`, `memory_pct_max`), the time connected to AWS IoT
-  (`connectivity_connected_time`), the shadow reports that got out or not (`sync_successful`, `sync_failure`), the boot
+  (`connectivity_connected_time`), the shadow reports that got out or not (`sync_successful`, `sync_failure`; from
+  1.20.4 the light heartbeats, every 5 s, count among them), the boot
   time, Wi-Fi (`wifi_connected_time_ms`, `wifi_disconnect_count`, `wifi_sta_rssi`, `wifi_primary_channel`),
   `mqtt_reconnect_count`, `ota_attempt_count`, `ota_failure_count`, `ota_refusal_count`, `stuck_restart_count` and
   `memfault_chunk_retry_count`.

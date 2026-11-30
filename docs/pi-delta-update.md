@@ -232,6 +232,10 @@ A Pi build reports its card with every heartbeat, as `pi` after the uptime in th
   whose `reported.pi` came with its uptime: AWS IoT's timestamps for the two within 90 s. A board that
   goes back to a build without Pi updates stops sending `pi`, and so stops counting as one with a
   card.
+- **Not with the light heartbeat:** from firmware 1.20.4 the board also sends its uptime alone every
+  5 s ([`aws-iot.md`](aws-iot.md#the-light-heartbeat)). That message never carries `pi` and does not
+  ask for the card's lock. It moves the uptime's timestamp while `pi`'s stays that of the last report,
+  so the two are up to 30 s apart, inside the 90 s.
 - **Threads:** the card's state, version and generation change under the card's lock, on the
   update's thread and on the link's queue. The report takes that lock, waiting 500 ms at most
   (`pi_card_disk_lock_within()`). A card that holds it longer (one that fails, inside the SD stack's
