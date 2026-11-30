@@ -103,9 +103,9 @@ job_paths() {
   case "$1" in
     scan | lint | codeql) echo "*" ;;
     host-tests) echo "firmware/* .github/workflows/ci.yml" ;;
-    # These Python tests exercise Pi and board-setup tooling. The broad firmware/* path ran
-    # the Pi fetch suite for unrelated app/firmware edits; track its Pi harness and consumers.
-    python-tests) echo "firmware/tests/host/pi_delta_harness.c firmware/tests/host/pi_delta_fakes.* firmware/tests/host/test_pi_*.c firmware/app/src/pi/* tools/* scripts/board/* scripts/firmware/* scripts/tests/build-without-key-test.sh pi/* .github/workflows/ci.yml" ;;
+    # These Python tests exercise Pi and board-setup tooling. Track the Pi tools they consume
+    # directly; a broad tools/* path ran Pi-only tests for unrelated firmware-budget changes.
+    python-tests) echo "firmware/tests/host/pi_delta_harness.c firmware/tests/host/pi_delta_fakes.* firmware/tests/host/test_pi_*.c firmware/app/src/pi/* tools/provision_device.py tools/pi_delta_sim.py tools/pi_image.py tools/pi_os_sim.py scripts/board/* scripts/firmware/* scripts/tests/build-without-key-test.sh pi/* .github/workflows/ci.yml" ;;
     closed-loop) echo "closed-loop/* .github/workflows/ci.yml" ;;
     cloud-tests)
       echo "cloud/* apps/* firmware/* tools/* scripts/* binaries/golden/* docs/* .prettierrc* .prettierignore"
