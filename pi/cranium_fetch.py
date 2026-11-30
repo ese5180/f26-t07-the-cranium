@@ -56,6 +56,10 @@ BUSY_TRIES = 40              # ERROR 5 for a busy card (state 0, generation 0): 
 # so while those bytes come from the server. Rounds with nothing new, BUSY_WAIT apart, before giving up.
 BUSY_READS = 600
 BUSY_WAIT = 0.1
+# How long fetch waits for READY before a transfer. A streaming board can hold READY low for longer than
+# cranium-link's 0.5 s while it fetches from the server (TLS runs in the secure firmware), and a transfer
+# with no READY counts as "busy" in a file read, not as a lost answer.
+FETCH_READY_TIMEOUT = 3.0
 BURST = 64                   # FILE_READs between releases of the SPI lock (about 30 KB)
 LOCAL_TRIES = 3              # runs an error of the Pi's own is tried before the offer is refused
 SHA_TRIES = 3                # whole reads that may come out wrong before the offer is refused
@@ -228,6 +232,9 @@ class Client:
                     if e.code in (4, 5):
                         raise OfferChanged(str(e)) from None
                     raise
+                if got is None and raw == bytes(cl.FRAME_SIZE):
+                    self._busy = True                # no READY: a streaming board still at work
+                    return at
                 if got is None or len(got.payload) < 16:
                     return at
                 g, off, n = struct.unpack_from("<IIH", got.payload, 0)
@@ -494,7 +501,7 @@ def main(argv=None):
     bus_no, dev_no = (int(x) for x in args.spi.split("."))
     bus = cl.SpidevBus(bus_no, dev_no, args.hz)
     ready = cl.NoReady() if args.no_ready else cl.GpiodReady(args.gpiochip, args.ready_gpio)
-    client = Client(spi_transfer(bus, ready), lock=cl.SpiLock(args.lock))
+    client = Client(spi_transfer(bus, ready, ready_timeout=FETCH_READY_TIMEOUT), lock=cl.SpiLock(args.lock))
     reboot = (lambda: print("# --no-reboot: restart later with: reboot '0 tryboot'")) if args.no_reboot else None
     try:
         print(f"cranium-update fetch: {Fetch(client, card, conf, state, reboot=reboot).run()}")
