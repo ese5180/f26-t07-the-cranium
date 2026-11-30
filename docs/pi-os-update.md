@@ -188,8 +188,23 @@ step signed with a throwaway key; the real signature goes on where the Pi OS key
 and the card is not changed. With `--keep` the snapshots stay up as `/dev/mapper/cranium-release-*`, the release
 images that `scripts/console/upload-pi-os-images.py` can send to the console.
 
-**A new Pi.** Give it the golden release's card (cranium-ab-setup from a Pi on 1.5.0, or the golden images once
-the console holds them), then deploy the releases after it, in order; each is a delta of a few blocks.
+**A new Pi.** The console holds a release's own images (sent in parts by `scripts/console/upload-pi-os-images.py`)
+and one release is **golden** (Make golden on the Firmware page, `POST /api/pi-os/{version}/golden`).
+`scripts/console/golden-images.py --out images.json` fetches hour-long links to the golden images
+(`GET /api/pi-os/golden/images`); on a Pi with the new card in a reader,
+`sudo pi/bin/cranium-flash-golden --device /dev/sda --erase /dev/sda --from-console images.json` streams them
+into slot A, checks each SHA-256 on the way and as a release hash on the card, and lays out the rest as
+`cranium-ab-setup` does, with a fresh data partition (no Wi-Fi, no keys). `--boot`/`--root` take image files
+instead (the golden images on a USB drive), and a file `--device` makes a card image. The new Pi then takes any
+later release from the console: a delta from golden to it is made on demand when none is there.
+
+**The way back.** A Pi takes no older version, unless the update is a **signed downgrade**: `"downgrade": true`
+in its signed manifest (`cranium_ota.py make --downgrade`), a delta from exactly the release the Pi runs to an
+older one; a full image is never one, so no old image can be replayed onto a Pi. `cranium-make-release --back-to
+1.5.0 --back-boot … --back-root … --back-root-sha256 …` makes one on the Pi from a slot or from image files. The
+console keeps it under `1.5.0-from-1.8.0` (a version is used once) and deploys it, as "Way back from 1.8.0", only
+to boards whose Pi runs 1.8.0. The nRF needs no change: it checks that the Pi reports the job's version, never
+that it is newer. A Pi's running OTA code must know downgrades (cranium_ota.py from console 2.31.19's PR on).
 
 ## The download
 

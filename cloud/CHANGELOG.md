@@ -20,6 +20,12 @@ The console holds a Raspberry Pi OS release's own boot and root partitions, a 6 
   delta from any older release whose images the console holds, added to the active release's packages
   (`deltaBuilds` says how it goes). Deploy does it for the boards it names when no package fits.
 - **IAM.** The API may start, presign, join and read uploads under `pi-os-sources/`; the builder reads them.
+- **Golden and new Pis.** `POST /api/pi-os/{version}/golden` makes one release the one new Pis start from;
+  `GET /api/pi-os/{version|golden}/images` gives hour-long links to its images (release managers, on record).
+  `pi/bin/cranium-flash-golden` writes them onto a new Pi's card; `scripts/console/golden-images.py` fetches them.
+- **The way back.** A signed downgrade update (`"downgrade": true`, from exactly the running release) is kept as
+  `<version>-from-<from>` and deploys only to a Pi on that release.
+- **The page.** Images held, Golden, Make golden, Images, "Delta from…", and "Way back from X" on each release.
 
 Tests: `cloud/api/test/pi-os.test.mjs` (parts, joining, deltas on demand and from Deploy), `aws.test.mjs`,
 `infra.test.mjs`, `apps-infra.test.mjs`, `mobile.test.mjs`. Not deployed; the builder runs only where
