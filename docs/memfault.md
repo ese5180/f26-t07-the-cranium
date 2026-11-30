@@ -390,7 +390,7 @@ The default build leaves 13,084 bytes more flash and 7,868 more RAM free than `m
 (`CONFIG_ARCH_STACKWALK`) and with it `-funwind-tables`, 23 KB of `.ARM.exidx` and `.ARM.extab`; it is off, as the SDK
 has it, since the record finds its return addresses itself. RAM: the application's region is 3,964 bytes larger
 (409,468, up to the record, as Memfault's two regions are its own again) and uses 3,904 bytes less (399,748: the SDK's
-event storage, its coredump bookkeeping, its metrics and the thread names it turned on). Of our own, the second red-team
+event storage, its coredump bookkeeping, its metrics and the thread names it turned on). Of our own, the second review
 pass added 432 bytes of flash and 36 of RAM: the wrapper of `z_arm_fault()`, TF-M's copy, the record kept until it is
 acknowledged (4 bytes more of it), the acknowledged send and CPU from the kernel's statistics. The `--memfault` build was
 `main`'s image of 1.19.7 in RAM and within 16 bytes in flash (LTO lays out `on_tick()` and `golden_promote_on_job()`
