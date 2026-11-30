@@ -3491,6 +3491,26 @@ static void test_the_light_heartbeat_goes_by_the_uptime(void)
 	ticks(1);
 	CHECK(board.beats == 4);
 	CHECK(board.longest_quiet_ms == 9 * MSEC_PER_SEC);
+
+	/*
+	 * main.c keeps the time of the last one in 32 bits of milliseconds, which start again from 0
+	 * after 49.7 days of uptime: the pace holds across that, and the uptime it says is the whole one.
+	 */
+	board_on_the_cloud();
+	uptime_ms = (int64_t)UINT32_MAX + 1 - 12 * MSEC_PER_SEC;
+	ticks(1);
+	CHECK(board.beats == 1);
+	/* Three before the 32 bits start again, the fourth 4 s after, and two more to see it stay so. */
+	for (int beat = 2; beat <= 6; beat++) {
+		ticks(BEAT - 1);
+		CHECK(board.beats == beat - 1);
+		ticks(1);
+		CHECK(board.beats == beat);
+		CHECK(beat_says(uptime_ms / MSEC_PER_SEC));
+	}
+	CHECK(uptime_ms == (int64_t)UINT32_MAX + 1 + 14 * MSEC_PER_SEC);
+	CHECK_TEXT(board.last_beat, "{\"uptime\":4294981}");
+	CHECK(board.reboots == 0);
 }
 #else
 /* A build with the option at 0: the board of before 1.20.4, for which the console keeps its 90 s. */
