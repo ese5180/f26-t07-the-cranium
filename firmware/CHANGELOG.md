@@ -13,6 +13,8 @@ The customer's phone can confirm a QR-selected board over its passkey-authentica
 
 The identity is a read-only characteristic on the offline service and uses the same passkey-protected link as the status. No thing name, passkey or customer data is sent over Bluetooth.
 
+The default build leaves 32,690 bytes of app flash free. Its floor is lowered one 256-byte step to 32,512 for the temporary pairing-name report and cleanup path, leaving 178 bytes above the floor; the RAM and other image floors are unchanged.
+
 ## 1.20.0
 
 Raspberry Pi updates and plays, in the build for boards wired to a Pi only (build.sh --pi, no Bluetooth), on Demetrius's Pi message link, not yet tried on hardware: the Pi's image kept on an SD card and updated with only the blocks that changed, the Pi's own A/B updates with tryboot offered to it over the link, and each track it plays sent to the cloud. The default build is unchanged.
