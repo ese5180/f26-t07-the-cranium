@@ -103,7 +103,10 @@ job_paths() {
   case "$1" in
     scan | lint | codeql) echo "*" ;;
     host-tests) echo "firmware/* .github/workflows/ci.yml" ;;
-    python-tests) echo "firmware/* tools/* scripts/board/* scripts/firmware/* scripts/tests/build-without-key-test.sh pi/* .github/workflows/ci.yml" ;;
+    # These Python tests build the firmware host harness and exercise Pi and board-setup
+    # tooling. The broad firmware/* path ran the Pi fetch suite for unrelated app/firmware
+    # edits; track the harness and Python consumers directly instead.
+    python-tests) echo "firmware/tests/host/* tools/* scripts/board/* scripts/firmware/* scripts/tests/build-without-key-test.sh pi/* .github/workflows/ci.yml" ;;
     closed-loop) echo "closed-loop/* .github/workflows/ci.yml" ;;
     cloud-tests)
       echo "cloud/* apps/* firmware/* tools/* scripts/* binaries/golden/* docs/* .prettierrc* .prettierignore"
