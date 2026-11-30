@@ -9190,7 +9190,7 @@ export function piOsDeployDialog(model, ctx) {
       whatHappens([
         ['Each board gets Pi OS ', mono(update.version), ' and offers it to its Pi.'],
         update.variants?.length
-          ? 'Each Pi gets the delta from the release it runs where this release has one, and otherwise the full image.'
+          ? 'Each Pi gets the delta from the release it runs where this release has one, and otherwise the full package.'
           : null,
         'The Pi checks the signature, writes its spare slot and restarts into it once on trial, when no audio ' +
           'is playing.',

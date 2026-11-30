@@ -794,7 +794,7 @@ test('its first step chooses among the releases that can be deployed, and its la
   assert.match(textOf(built), /1 delta \+ full package · 4 KiB · SHA-256 aaaaaaaaaaaa…/);
   assert.match(
     textOf(built),
-    /Each Pi gets the delta from the release it runs where this release has one, and otherwise the full image\./
+    /Each Pi gets the delta from the release it runs where this release has one, and otherwise the full package\./
   );
 });
 
