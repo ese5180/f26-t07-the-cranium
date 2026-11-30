@@ -73,6 +73,9 @@ def names(board: str, version_name: str) -> tuple[str, str]:
 
 def has_bluetooth_update(config: Path) -> bool:
     text = config.read_text() if config.exists() else ""
+    # A build whose Bluetooth is for pairing only (the Pi build from 1.20.3) takes no firmware over it.
+    if re.search(r"^CONFIG_APP_BT_PAIR_ONLY=y$", text, re.MULTILINE) is not None:
+        return False
     return re.search(r"^CONFIG_APP_BT_OTA=y$", text, re.MULTILINE) is not None
 
 
