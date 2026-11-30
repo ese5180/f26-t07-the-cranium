@@ -28,11 +28,38 @@ so use dd), and the copy-on-write files stay in OUT.
 import argparse
 import json
 import os
+import signal
+import stat
 import subprocess
 import sys
 import tempfile
 
 PI = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+
+
+def root_owned_only(top):
+    """As root this runs only code that root alone can change (the rule cranium-env keeps): the tools' folder,
+    every folder above it, and what it runs from there. A checkout in /home could otherwise give its user root."""
+    paths = [os.path.join(top, name) for name in ("cranium_ota.py", "bin/cranium-make-release",
+                                                  "bin/cranium-install-ota", "ota")]
+    folder = top
+    while True:
+        paths.append(folder)
+        if folder == "/":
+            break
+        folder = os.path.dirname(folder)
+    for path in reversed(paths):            # from / down: the first folder that fails is the one named
+        try:
+            info = os.lstat(path)
+        except FileNotFoundError:
+            sys.exit(f"cranium-make-release: {path} is missing; run it from /usr/local/lib/cranium-ota")
+        if stat.S_ISLNK(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
+            sys.exit(f"cranium-make-release: {path} is not root's alone (owner {info.st_uid}, mode "
+                     f"{stat.S_IMODE(info.st_mode):o}); run it from /usr/local/lib/cranium-ota or a root-owned copy")
+
+
+if __name__ == "__main__" and os.geteuid() == 0:
+    root_owned_only(PI)
 sys.path.insert(0, PI)
 import cranium_ota as ota  # noqa: E402
 
@@ -65,10 +92,11 @@ class Snapshots:
         if size % SECTOR:
             raise ota.UpdateError(f"{origin} is not a whole number of sectors")
         cow = os.path.join(self.work, f"{name}.cow")
+        self.made.append(("file", cow, None))       # before losetup: a failed losetup leaves no stray file
         with open(cow, "wb") as f:
             f.truncate(COW_BYTES)
         loop = out("losetup", "--find", "--show", cow)
-        self.made.append(("loop", loop, cow))
+        self.made.append(("loop", loop, None))
         dm = f"cranium-release-{name}"
         run("dmsetup", "create", dm, "--table", f"0 {size // SECTOR} snapshot {origin} {loop} N 8")
         self.made.append(("dm", dm, None))
@@ -76,16 +104,33 @@ class Snapshots:
         return f"/dev/mapper/{dm}"
 
     def close(self, failed=False):
+        """Take down what was made, newest first. A device that will not go is reported and kept, and so is
+        everything it stands on: a copy-on-write file is deleted only once nothing uses it."""
         if self.keep and not failed:
             return
-        for kind, name, cow in reversed(self.made):
+        stuck = []
+        for kind, name, _ in reversed(self.made):
+            if stuck and kind == "file":
+                stuck.append(name)                      # a device above it is still up
+                continue
             if kind == "dm":
-                subprocess.run(["dmsetup", "remove", "--retry", name], check=False)
+                ok = subprocess.run(["dmsetup", "remove", "--retry", name], capture_output=True).returncode == 0
+            elif kind == "loop":
+                ok = subprocess.run(["losetup", "--detach", name], capture_output=True).returncode == 0
             else:
-                subprocess.run(["losetup", "--detach", name], check=False)
-                if cow:
-                    os.remove(cow)
+                try:
+                    os.remove(name)
+                    ok = True
+                except FileNotFoundError:
+                    ok = True
+                except OSError:
+                    ok = False
+            if not ok:
+                stuck.append(name)
         self.made = []
+        if stuck:
+            print(f"cranium-make-release: could not take down {', '.join(stuck)}; see dmsetup ls and losetup -a",
+                  file=sys.stderr, flush=True)
 
 
 def write_release(root_dev, version, install_ota, log):
@@ -94,7 +139,7 @@ def write_release(root_dev, version, install_ota, log):
     try:
         if install_ota:
             # Through bash: the tools may sit on a noexec file system (/run, a USB stick).
-            run("bash", os.path.join(PI, "bin", "cranium-install-ota"), mnt)
+            run("bash", os.path.join(PI, "bin", "cranium-install-ota"), mnt)  # a mounted release, never /
         with open(os.path.join(mnt, "etc/cranium-os"), "w") as f:
             f.write(version + "\n")
         os.sync()
@@ -128,12 +173,15 @@ def main(argv=None):
     log = lambda s: print(s, flush=True)  # noqa: E731
     if os.geteuid() != 0:
         sys.exit("cranium-make-release: run it with sudo")
+    # A dropped ssh session or a kill ends the run through the same cleanup as an error.
+    signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(KeyboardInterrupt("terminated")))
+    signal.signal(signal.SIGHUP, lambda *_: (_ for _ in ()).throw(KeyboardInterrupt("hung up")))
     chain = [a.base] + a.versions
     for older, newer in zip(chain, chain[1:]):
         if ota.version_key(newer) <= ota.version_key(older):
             sys.exit(f"cranium-make-release: {newer} is not newer than {older}")
 
-    conf = ota.load_conf()
+    conf = ota.load_conf({})            # the defaults: no CRANIUM_OTA_* from the caller's environment
     card = ota.Card(conf)
     st = ota.status(card)
     if st["version"] != a.base or st["pending"] is not None:

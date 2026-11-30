@@ -5842,6 +5842,7 @@ export const REFUSAL_WORDS = {
   pi_source_parts_refused: 'S3 did not join the parts of the image; send them again',
   pi_os_delta_building: 'The console is making the delta these Pis need; deploy again in a few minutes',
   pi_os_no_images: 'The console does not hold the boot and root images of that Pi OS release',
+  pi_os_delta_failed: 'The delta failed to build; make it again from the Firmware page once the cause is fixed',
   no_golden_pi_os: 'No Pi OS release is golden yet; make one golden first',
   pi_os_build_failed: 'The Pi OS package build did not finish',
   pi_os_build_invalid: 'The signed Pi OS packages failed validation',

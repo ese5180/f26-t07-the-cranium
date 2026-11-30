@@ -1191,6 +1191,17 @@ Resources:
             Condition:
               'Null':
                 s3:if-none-match: 'true'
+          # A Pi OS release's own images, sent in parts (handlers/pi-os.mjs): a part upload cannot carry
+          # "only if new", so the write-once rule above cannot cover them; the bucket is versioned, so an
+          # overwrite keeps the old bytes, and no one deletes them or an older version of them. The builder
+          # also checks their SHA-256 before every build.
+          - Sid: DenyDeletingPiOsSources
+            Effect: Deny
+            Principal: '*'
+            Action:
+              - s3:DeleteObject
+              - s3:DeleteObjectVersion
+            Resource: !Sub '${FirmwareBucket.Arn}/pi-os-sources/*'
           # A revoked image stops downloading at once, also through presigned URLs
           # that were issued before the revocation.
           - Sid: DenyDownloadingRevokedFirmware

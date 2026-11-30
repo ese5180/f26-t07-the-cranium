@@ -148,6 +148,50 @@ class Units(unittest.TestCase):
                 self.assertEqual(f.read().count("#owner's setting"), 2, "an existing cranium.conf is kept")
             with open(os.path.join(units, "cranium-update-fetch.service")) as f:
                 self.assertIn("ExecStart=/usr/local/lib/cranium-ota/bin/cranium-update fetch", f.read())
+            # Every unit runs only the root-owned copy, never code from /home.
+            for unit in ("cranium-update-confirm.service", "cranium-update-fetch.service"):
+                with open(os.path.join(units, unit)) as f:
+                    starts = [line for line in f.read().splitlines() if line.startswith("ExecStart=")]
+                self.assertTrue(starts, unit)
+                for line in starts:
+                    self.assertTrue(line.startswith("ExecStart=/usr/local/lib/cranium-ota/"), line)
+            # Nothing installed is group- or other-writable; the scripts are 0755, the rest 0644.
+            scripts = {os.path.join(dest, "bin", n) for n in ("cranium-update", "cranium-env", "cranium-link")}
+            for folder, _, files in os.walk(dest):
+                for name in files:
+                    path = os.path.join(folder, name)
+                    mode = os.stat(path).st_mode & 0o777
+                    self.assertEqual(mode, 0o755 if path in scripts else 0o644, path)
+            for unit in ("cranium-update-confirm.service", "cranium-update-fetch.service", "cranium-update-fetch.timer"):
+                self.assertEqual(os.stat(os.path.join(units, unit)).st_mode & 0o777, 0o644, unit)
+
+    def test_install_ota_refuses_the_running_system_unless_named(self):
+        import subprocess
+        import tempfile
+        env = dict(os.environ, CRANIUM_ASSUME_ROOT="1")
+        script = os.path.join(PI, "bin", "cranium-install-ota")
+        for target in ("/", "/.", "//"):
+            run = subprocess.run(["bash", script, target], env=env, capture_output=True, text=True)
+            self.assertNotEqual(run.returncode, 0, target)
+            self.assertIn("is the running system", run.stderr)
+        with tempfile.TemporaryDirectory() as d:
+            link = os.path.join(d, "root")
+            os.symlink("/", link)
+            run = subprocess.run(["bash", script, link], env=env, capture_output=True, text=True)
+            self.assertIn("is the running system", run.stderr)
+
+    def test_make_release_runs_only_code_root_alone_can_change(self):
+        import importlib.machinery
+        import importlib.util
+        import tempfile
+        path = os.path.join(PI, "bin", "cranium-make-release")
+        loader = importlib.machinery.SourceFileLoader("cranium_make_release", path)
+        module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+        loader.exec_module(module)
+        with tempfile.TemporaryDirectory() as d:   # this user's, as a checkout in /home is
+            with self.assertRaises(SystemExit) as stop:
+                module.root_owned_only(d)
+            self.assertIn("is not root's alone", str(stop.exception))
 
 if __name__ == "__main__":
     unittest.main()

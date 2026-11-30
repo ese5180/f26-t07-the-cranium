@@ -39,16 +39,25 @@ TOKEN_FILE = os.path.expanduser("~/.cranium/console-token")
 # standard input, PUTs each range to its URL, and answers {"number", "etag"} or {"number", "error"} per line.
 SENDER = r'''
 import http.client, json, sys, urllib.parse
+class Part:
+    # One part of the image, read as http.client sends it: never all 256 MiB in memory at once.
+    def __init__(self, f, size):
+        self.f, self.left = f, size
+    def read(self, n=-1):
+        n = self.left if n is None or n < 0 else min(n, self.left)
+        data = self.f.read(n)
+        if n and not data:
+            raise OSError("the image ended early")
+        self.left -= len(data)
+        return data
 def put(job):
     u = urllib.parse.urlsplit(job["url"])
     with open(job["source"], "rb") as f:
         f.seek(job["first"])
-        data = f.read(job["size"])
-    if len(data) != job["size"]:
-        raise OSError(f"{job['source']} ended early")
-    conn = http.client.HTTPSConnection(u.netloc, timeout=600)
-    conn.request("PUT", u.path + "?" + u.query, body=data, headers={"content-length": str(len(data))})
-    answer = conn.getresponse()
+        conn = http.client.HTTPSConnection(u.netloc, timeout=600)
+        conn.request("PUT", u.path + "?" + u.query, body=Part(f, job["size"]),
+                     headers={"content-length": str(job["size"])})
+        answer = conn.getresponse()
     body = answer.read()[:300]
     if answer.status != 200:
         raise OSError(f"S3 answered {answer.status}: {body!r}")
@@ -69,7 +78,13 @@ import json, os, sys
 out = {}
 for name, path in json.loads(sys.argv[1]).items():
     with open(path, "rb") as f:
+        head = f.read(2048)
         out[name] = f.seek(0, os.SEEK_END)
+    # The right kind of partition, before gigabytes go up: a FAT boot sector for boot, ext4 for root.
+    if name == "boot" and not (head[510:512] == b"\x55\xaa" and b"FAT" in head[0x36:0x5a]):
+        sys.exit(f"{path} is not a FAT boot partition: is it the boot image?")
+    if name == "root" and head[0x438:0x43a] != b"\x53\xef":
+        sys.exit(f"{path} is not an ext4 file system: is it the root image?")
 print(json.dumps(out))
 '''
 
@@ -139,7 +154,7 @@ def where(via, code, *args, stdin=None):
     """python3 -I -c code, here or (as root) on the --via host, its standard output."""
     if via:
         quoted = " ".join("'" + a.replace("'", "'\\''") + "'" for a in ("python3", "-I", "-c", code, *args))
-        cmd = ["ssh", "-o", "BatchMode=yes", via, "sudo " + quoted]
+        cmd = ["ssh", "-o", "BatchMode=yes", "--", via, "sudo " + quoted]
     else:
         cmd = [sys.executable, "-I", "-c", code, *args]
     return subprocess.run(cmd, input=stdin, capture_output=True, text=True)
@@ -157,9 +172,11 @@ def main():
     if not re.fullmatch(r"\d+(\.\d+)*", a.version):
         die("the version is whole numbers between dots, such as 1.5.0")
     sources = {"boot": a.boot, "root": a.root}
+    if a.via and a.via.startswith("-"):
+        die("--via is user@host, not an option")
     sized = where(a.via, SIZER, json.dumps(sources))
     if sized.returncode != 0:
-        die(f"could not read the images: {sized.stderr.strip()[-300:]}")
+        die(f"the images do not check out: {sized.stderr.strip()[-300:]}")
     sizes = json.loads(sized.stdout)
     print(f"# {a.version}: boot {sizes['boot']} bytes, root {sizes['root']} bytes" + (f", on {a.via}" if a.via else ""))
 

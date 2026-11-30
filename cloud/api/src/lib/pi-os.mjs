@@ -338,10 +338,10 @@ function text(value, max) {
   return typeof value === 'string' && value.length <= max ? value : '';
 }
 
-/** A stored Pi OS update, checked, or null if the item is not one. */
 /** Where source images sent in parts are kept: outside firmware/, whose write-once rule a part cannot meet. */
 export const PI_OS_SOURCE_PREFIX = 'pi-os-sources/';
 
+/** A stored Pi OS update, checked, or null if the item is not one. */
 export function piOsUpdateFromItem(item) {
   if (!isObject(item)) return null;
   if (Array.isArray(item.variants)) {

@@ -706,21 +706,22 @@ test("a delta from a board's known version is made on demand, and Deploy starts 
   const deploy = (things) =>
     world.call('POST', '/api/pi-os/1.3.0/deploy', { as: world.manager, body: { things, note: '' } });
 
+  // The board with a package goes now; the one on 1.1.0 waits for its delta, named in the answer.
   const first = await deploy([BOARD, BEHIND]);
-  assert.equal(first.status, 409, JSON.stringify(first.body));
-  assert.equal(first.body.error.code, 'pi_os_delta_building');
-  assert.match(first.body.error.message, /from 1\.1\.0 to 1\.3\.0/);
+  assert.equal(first.status, 201, JSON.stringify(first.body));
+  assert.deepEqual(first.body.waiting, [{ from: '1.1.0', boards: [BEHIND] }]);
+  assert.equal(JSON.parse(world.fake.calls.find((c) => c.method === 'createJob').args[0].document).pi.from, '1.2.1');
   assert.deepEqual(world.fake.piUploads.builds, [{ version: '1.3.0', from: '1.1.0' }]);
   const listed = (await world.call('GET', '/api/pi-os', { as: world.manager })).body.updates;
   assert.equal(listed.find((u) => u.version === '1.3.0').deltaBuilds['1.1.0'].status, 'building');
-  // Asked again while it builds: no second task.
-  assert.equal((await deploy([BEHIND])).body.error.code, 'pi_os_delta_building');
+  // Asked again while it builds, alone: no second task, and a clear answer.
+  const again = await deploy([BEHIND]);
+  assert.equal(again.body.error.code, 'pi_os_delta_building');
+  assert.match(again.body.error.message, /from 1\.1\.0 to 1\.3\.0/);
   const asked = await world.call('POST', '/api/pi-os/1.3.0/deltas', { as: world.manager, body: { from: '1.1.0' } });
   assert.equal(asked.status, 202);
   assert.equal(asked.body.delta, 'building');
   assert.equal(world.fake.piUploads.builds.length, 1);
-  // The board whose package is there still deploys on its own.
-  assert.equal((await deploy([BOARD])).status, 201);
 
   // Not from a release the console has no images of, nor from a newer one.
   const none = await world.call('POST', '/api/pi-os/1.3.0/deltas', { as: world.manager, body: { from: '1.0.0' } });
@@ -731,6 +732,78 @@ test("a delta from a board's known version is made on demand, and Deploy starts 
   const ready = await world.call('POST', '/api/pi-os/1.3.0/deltas', { as: world.manager, body: { from: '1.2.1' } });
   assert.equal(ready.status, 200);
   assert.equal(ready.body.delta, 'ready');
+});
+
+async function builderWorld() {
+  const env = {
+    SIGNING_PUBLIC_KEY_B64: FW_KEY,
+    PI_OS_PUBLIC_KEY_B64: FIXTURE.publicKey,
+    PI_OS_BUILDER_ENABLED: 'true',
+  };
+  const world = createTestConsole({ env });
+  world.manager = world.addUser('manager', ['release-managers']);
+  world.fake.addThing(BEHIND);
+  world.fake.device(BEHIND).report({
+    fw: { version: '1.20.0+0', confirmed: true },
+    uptime: 60,
+    pi: {
+      card: 'ready',
+      version: '',
+      generation: 1,
+      step: 'idle',
+      done: 0,
+      total: 0,
+      os: { version: '1.1.0', slot: 'a', last: 'confirmed', file: 'none', result: 'none', done: 0, size: 0 },
+    },
+  });
+  await built(world, '1.1.0');
+  await built(world, '1.3.0', [variantOf(FIXTURE.delta)]);
+  return world;
+}
+
+test('a delta start that ECS throws on is not left building, so the next deploy tries again', async () => {
+  const world = await builderWorld();
+  const original = world.fake.startPiOsBuild;
+  world.fake.startPiOsBuild = async () => {
+    throw new Error('ThrottlingException');
+  };
+  const failed = await world.call('POST', '/api/pi-os/1.3.0/deltas', { as: world.manager, body: { from: '1.1.0' } });
+  assert.ok(failed.status >= 500, JSON.stringify(failed.body));
+  assert.deepEqual((await world.fake.getFleetItem({ pk: 'PIOS', sk: '1.3.0' })).deltaBuilds, {});
+  world.fake.startPiOsBuild = original;
+  const retried = await world.call('POST', '/api/pi-os/1.3.0/deltas', { as: world.manager, body: { from: '1.1.0' } });
+  assert.equal(retried.status, 202, JSON.stringify(retried.body));
+});
+
+test('a delta whose build failed is not restarted by Deploy, only when asked for again', async () => {
+  const world = await builderWorld();
+  const item = await world.fake.getFleetItem({ pk: 'PIOS', sk: '1.3.0' });
+  const failure = {
+    status: 'failed',
+    startedAt: '2026-11-30T00:00:00.000Z',
+    failure: 'the stored 1.1.0 root image failed its SHA-256 check',
+  };
+  assert.equal(
+    (
+      await world.fake.updateFleetItem({
+        pk: 'PIOS',
+        sk: '1.3.0',
+        rev: item.rev,
+        set: { deltaBuilds: { '1.1.0': failure } },
+      })
+    ).ok,
+    true
+  );
+  const deploy = await world.call('POST', '/api/pi-os/1.3.0/deploy', {
+    as: world.manager,
+    body: { things: [BEHIND], note: '' },
+  });
+  assert.equal(deploy.body.error.code, 'pi_os_wrong_start');
+  assert.match(deploy.body.error.message, /failed to build: the stored 1\.1\.0 root image/);
+  assert.equal(world.fake.piUploads.builds.length, 0);
+  const asked = await world.call('POST', '/api/pi-os/1.3.0/deltas', { as: world.manager, body: { from: '1.1.0' } });
+  assert.equal(asked.status, 202);
+  assert.equal(world.fake.piUploads.builds.length, 1);
 });
 
 test('without the builder on the stack, a delta on demand is a clear refusal', async () => {

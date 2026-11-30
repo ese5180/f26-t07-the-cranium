@@ -4,7 +4,10 @@
 # cranium-make-release on every release it makes, as the root is read-only on a running Pi (overlayroot):
 # anything installed there by hand is gone at the next boot, so the services must be in the release itself.
 #
-#   sudo pi/bin/cranium-install-ota ROOT        (ROOT: the mounted root file system, / for this Pi)
+#   sudo pi/bin/cranium-install-ota ROOT        (ROOT: a mounted root file system, such as a release's)
+#   sudo pi/bin/cranium-install-ota --into-running-system
+#        this Pi's own /: on an overlay root it lasts until the next boot (a test, or a Pi on a release
+#        from before the services were built in, until its next update)
 #
 # It installs, root:root:
 #   - /usr/local/lib/cranium-ota: a copy of the OTA code (cranium_ota.py, cranium_fetch.py, cranium_link.py,
@@ -17,8 +20,15 @@ set -euo pipefail
 
 PI="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
 die() { echo "cranium-install-ota: $*" >&2; exit 1; }
-[ $# -eq 1 ] || die "usage: cranium-install-ota ROOT (the mounted root file system)"
-root="${1%/}"
+[ $# -eq 1 ] || die "usage: cranium-install-ota ROOT | --into-running-system"
+if [ "$1" = --into-running-system ]; then
+    root=""
+else
+    root="${1%/}"
+    # Never this system by accident: / (or a path to it), or a symlink that leads to it.
+    [ -n "$root" ] && [ "$(readlink -f "$root")" != / ] ||
+        die "$1 is the running system; pass a mounted root file system, or --into-running-system"
+fi
 [ -d "$root/etc/systemd/system" ] || die "$root/etc/systemd/system is missing: is $1 a root file system?"
 [ "$(id -u)" -eq 0 ] || [ -n "${CRANIUM_ASSUME_ROOT:-}" ] || die "run it with sudo"
 [ -f "$PI/ota/pi_os_signing_pub.pem" ] ||

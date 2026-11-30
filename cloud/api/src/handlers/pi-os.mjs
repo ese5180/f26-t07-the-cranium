@@ -115,6 +115,8 @@ const SOURCE_PART_SIZE = 256 * 1024 ** 2;
 const MAX_PART_ETAG = 200;
 // A download link to a release's images: long enough for 6.5 GB over a slow link, short enough to be no standing key.
 const IMAGES_EXPIRES_SEC = 3600;
+// Delta builds one deploy may start: each downloads four multi-GB images into its own Fargate task.
+const MAX_DELTAS_PER_DEPLOY = 2;
 
 function requireVersion(value) {
   if (typeof value !== 'string' || !PI_OS_VERSION.test(value)) {
@@ -231,8 +233,12 @@ export function createPiOsHandlers({ aws, config, now, randomHex, log }, { devic
     return { keys, ids };
   }
 
-  /** The release's on-demand delta from `from` started (or already there, or being built). */
-  async function startDelta(update, from) {
+  /**
+   * The release's on-demand delta from `from` started (or already there, or being built). A delta whose build
+   * failed is not started again unless asked for explicitly (retryFailed: POST .../deltas), so a deploy does not
+   * start the same failing 6 GiB task each time.
+   */
+  async function startDelta(update, from, { retryFailed = false } = {}) {
     if (!Array.isArray(update.variants)) {
       throw conflict(
         'pi_os_not_built',
@@ -264,6 +270,13 @@ export function createPiOsHandlers({ aws, config, now, randomHex, log }, { devic
       const startedAt = Date.parse(building.startedAt ?? '');
       if (Number.isFinite(startedAt) && now() - startedAt < PI_OS_BUILD_TIMEOUT_MS) return { state: 'building' };
     }
+    if (building?.status === 'failed' && !retryFailed) {
+      throw conflict(
+        'pi_os_delta_failed',
+        `The delta from ${from} to ${update.version} failed to build: ${building.failure || 'see the builder log'}. ` +
+          'Make it again from the Firmware page once the cause is fixed.'
+      );
+    }
     const deltaBuilds = { ...(update.deltaBuilds ?? {}) };
     deltaBuilds[from] = { status: 'building', startedAt: new Date(now()).toISOString(), failure: '' };
     const changed = await aws.updateFleetItem({
@@ -272,8 +285,21 @@ export function createPiOsHandlers({ aws, config, now, randomHex, log }, { devic
       rev: update.rev,
       set: { deltaBuilds },
     });
-    if (!changed.ok) throw conflict('upload_conflict', 'The Pi OS release changed meanwhile. Try again.');
-    const started = await aws.startPiOsBuild({ version: update.version, from });
+    if (!changed.ok) {
+      // Another request (or the builder) changed the release meanwhile: most likely it started this delta.
+      const again = await find(update.version);
+      if (again?.deltaBuilds?.[from]?.status === 'building') return { state: 'building' };
+      throw conflict('upload_conflict', 'The Pi OS release changed meanwhile. Try again.');
+    }
+    let started;
+    try {
+      started = await aws.startPiOsBuild({ version: update.version, from });
+    } catch (error) {
+      // ECS failed (throttling, capacity, access): no task runs, so the delta must not read as building.
+      delete deltaBuilds[from];
+      await aws.updateFleetItem({ pk: PI_OS_PK, sk: update.version, rev: changed.item.rev, set: { deltaBuilds } });
+      throw error;
+    }
     if (!started.ok) {
       delete deltaBuilds[from];
       await aws.updateFleetItem({ pk: PI_OS_PK, sk: update.version, rev: changed.item.rev, set: { deltaBuilds } });
@@ -717,7 +743,7 @@ export function createPiOsHandlers({ aws, config, now, randomHex, log }, { devic
       entry.detail.from = from;
       const update = await find(version);
       if (update === null) throw unknownUpdate(version);
-      const result = await startDelta(update, from);
+      const result = await startDelta(update, from, { retryFailed: true });
       if (result.state === 'started') change(entry, 'delta', null, from);
       const shown = presentPiOsUpdate(result.update ?? update);
       return { status: result.state === 'ready' ? 200 : 202, body: { update: shown, delta: result.state } };
@@ -890,37 +916,57 @@ export function createPiOsHandlers({ aws, config, now, randomHex, log }, { devic
           groups.get(key).things.push(device.thing);
         }
       }
+      // A built release can make the delta a Pi needs from its known version, on demand. The boards that have a
+      // package go now; the others wait for their delta (at most MAX_DELTAS_PER_DEPLOY builds per deploy) and are
+      // named in the answer. A release with a full package never gets here: piOsVariantFor falls back to it.
+      const waiting = [];
       if (noPackage.length > 0 && Array.isArray(update.variants) && update.status === 'active') {
-        // A built release can make the delta each of these Pis needs, from its known version, on demand.
         const froms = [...new Set(noPackage.map((d) => d.pi.os.version).filter((v) => v !== null))];
-        const started = [];
         const unable = [];
         let current = update;
+        let startedHere = 0;
         for (const from of froms) {
+          const boardsOn = noPackage.filter((d) => d.pi.os.version === from).map((d) => d.thing);
+          if (startedHere >= MAX_DELTAS_PER_DEPLOY && current.deltaBuilds?.[from]?.status !== 'building') {
+            unable.push(
+              `${from}: no more than ${MAX_DELTAS_PER_DEPLOY} delta builds per deploy; deploy again after these.`
+            );
+            continue;
+          }
           try {
             const result = await startDelta(current, from);
             if (result.update) current = result.update;
-            if (result.state !== 'ready') started.push(from);
+            if (result.state === 'started') startedHere += 1;
+            if (result.state !== 'ready') waiting.push({ from, boards: boardsOn });
           } catch (error) {
             if (error?.status >= 500 || error?.status === undefined) throw error;
             unable.push(`${from}: ${error.message}`);
           }
         }
-        if (started.length > 0 && unable.length === 0) {
-          entry.detail.deltas = started.join(' ');
+        if (waiting.length > 0) entry.detail.deltas = waiting.map((w) => w.from).join(' ');
+        if (unable.length > 0) {
           throw conflict(
-            'pi_os_delta_building',
-            `The console is making the delta${started.length === 1 ? '' : 's'} from ${started.join(', ')} ` +
-              `to ${update.version} for ${noPackage.map((d) => d.thing).join(', ')}; it takes a few minutes. ` +
-              'Deploy again once it is listed with the release.',
-            { boards: noPackage.map((d) => d.thing), from: started }
+            'pi_os_wrong_start',
+            `No package for these Pis, and none can be made now: ${unable.join(' ')}`,
+            {
+              boards: noPackage.map((d) => d.thing),
+            }
           );
         }
-        if (unable.length > 0) {
-          throw conflict('pi_os_wrong_start', `No package for these Pis, and none can be made: ${unable.join(' ')}`, {
-            boards: noPackage.map((d) => d.thing),
-          });
+        if (groups.size === 0 && waiting.length > 0) {
+          throw conflict(
+            'pi_os_delta_building',
+            `The console is making the delta${waiting.length === 1 ? '' : 's'} from ` +
+              `${waiting.map((w) => w.from).join(', ')} to ${update.version} for ` +
+              `${noPackage.map((d) => d.thing).join(', ')}; it takes a few minutes. ` +
+              'Deploy again once it is listed with the release.',
+            { boards: noPackage.map((d) => d.thing), from: waiting.map((w) => w.from) }
+          );
         }
+        // The boards waiting on a delta are left out of this deployment, and named in the answer.
+        const later = new Set(waiting.flatMap((w) => w.boards));
+        noPackage.splice(0, noPackage.length, ...noPackage.filter((d) => !later.has(d.thing)));
+        things.splice(0, things.length, ...things.filter((thing) => !later.has(thing)));
       }
       if (noPackage.length > 0) {
         throw conflict(
@@ -1047,7 +1093,15 @@ export function createPiOsHandlers({ aws, config, now, randomHex, log }, { devic
       const bodies = deploymentsCreated.map(
         (deployment, index) => deployment ?? { id: createdIds[index], version: update.version }
       );
-      return { status: 201, body: { ...(bodies.length === 1 ? { deployment: bodies[0] } : {}), deployments: bodies } };
+      return {
+        status: 201,
+        body: {
+          ...(bodies.length === 1 ? { deployment: bodies[0] } : {}),
+          deployments: bodies,
+          // Boards left out while the console makes the delta their Pi needs: deploy them again once it is listed.
+          ...(waiting.length > 0 ? { waiting } : {}),
+        },
+      };
     },
 
     async cancel({ actor, params, json, entry }) {

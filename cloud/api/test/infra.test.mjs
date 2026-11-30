@@ -1305,6 +1305,10 @@ test('the Pi OS builder is an isolated on-demand Fargate task with scoped access
   const taskRole = block(template, 'PiOsBuilderTaskRole');
   assert.ok(taskRole.includes("- !Sub '${FirmwareBucket.Arn}/firmware/pi-os-source-*'"));
   assert.ok(taskRole.includes("- !Sub '${FirmwareBucket.Arn}/pi-os-sources/*'"));
+  // A release's images sent in parts are never deleted, nor an earlier version of one (the bucket is versioned).
+  const keep = statement(block(template, 'FirmwareBucketPolicy'), 'DenyDeletingPiOsSources');
+  assert.ok(keep.includes('Effect: Deny') && keep.includes('s3:DeleteObjectVersion'));
+  assert.ok(keep.includes("Resource: !Sub '${FirmwareBucket.Arn}/pi-os-sources/*'"));
   // An image sent in parts and never joined is dropped by the bucket, not kept.
   assert.ok(
     block(template, 'FirmwareBucket').includes('AbortIncompleteMultipartUpload:\n              DaysAfterInitiation: 2')
