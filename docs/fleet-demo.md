@@ -1,5 +1,8 @@
 # Fleet management demonstration (manual 3.11)
 
+This is the record of the demonstration for the 3.11 checkoff, which has passed (the project ended on 2026-12-01). The
+releases and versions below are those of that day; `scripts/fleet/fleet-check.sh` still checks them.
+
 What to show, in order, for the 3.11 checkoff, and where each requirement is met. The design is in
 [`memfault.md`](memfault.md) and [`fleet.md`](fleet.md); the README's "3.11 Fleet Management" section is the summary
 the manual asks for. The TA agreed that Memfault in nRF Cloud may get its data through AWS, as it does here.

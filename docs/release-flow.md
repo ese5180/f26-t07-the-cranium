@@ -4,7 +4,7 @@ Two long-lived branches:
 
 | Branch | What it holds | How it moves |
 | --- | --- | --- |
-| `main` | Reviewed work: every pull request that was reviewed "OK to merge" with `local-ci` green, rebase-merged | A merged pull request, never a direct push |
+| `main` | Reviewed work: every pull request that was reviewed, with `local-ci` green, rebase-merged | A merged pull request, never a direct push |
 | `prod` | What is live: the console, the customer site, the API and AWS stack, and the firmware and app releases | Only fast-forward to a commit of `main`, at a prod deploy |
 
 So `main` can run ahead of what is live, and a merge no longer means a deploy. `prod` is always a commit of `main`
@@ -204,21 +204,27 @@ the record.
 
 ## Open, for the owner to decide
 
-- **Protecting `prod` on GitHub.** The fast-forward rule is git's, on the client: `prod` has no branch protection or
-  ruleset on GitHub, so a force push or a delete would go through. A ruleset on `prod` that blocks force pushes and
-  deletion (free on a public repository) would hold it on the server as well. It is a repository setting, so the owner
-  decides it; until then, the checks in step 3 and in `cloud/deploy.sh` are what refuse a commit that is not on `main`.
-- **The Deploy console workflow.** GitHub Actions is off ([`docs/ci.md`](ci.md)). If the workflow is ever turned on
-  again, it has to follow the rules above: no start on a tag push or a merge, only a run on `prod` that the owner starts
-  after approving the package. That means removing its tag start under `.github/`, and adding `refs/heads/prod` to its
-  role's trust (`cloud/infra/github-deploy.yaml`, which trusts only `main` and `console-v*` tags) with the stack
-  updated. Both need the owner's approval.
-- **The Release the apps workflow.** As it stands, it starts on an `ios-v*`, `android-v*`, `desktop-windows-v*` or
-  `desktop-linux-v*` tag and publishes that app on the console's Apps page, where every device takes it. Before it is
-  turned on again it needs the same change as Deploy console: no start on a tag, only a run the owner starts. That is a
-  `.github/` change, for the owner to approve.
+These were left to the owner. None was decided before the project ended on 2026-12-01, so each stays as described. The
+last prod deploy, console 2.31.31 (`74107ba5`, tag `console-v2.31.31`, 2026-12-01), followed the flow above.
+
+- **Protecting `prod` on GitHub: not done.** The fast-forward rule is git's, on the client: `prod` has no branch
+  protection or ruleset on GitHub (the repository has no rulesets), so a force push or a delete would go through. A
+  ruleset on `prod` that blocks force pushes and deletion (free on a public repository) would hold it on the server as
+  well. It is a repository setting that needs an organization admin. The checks in step 3 and in `cloud/deploy.sh` are
+  what refuse a commit that is not on `main`.
+- **The Deploy console workflow: unchanged, and off.** GitHub Actions is off ([`docs/ci.md`](ci.md)), and the workflow
+  still starts on a `console-v*` tag push. Every prod deploy, the last included, was made from a laptop with
+  `cloud/deploy.sh`. If the workflow is ever turned on again, it has to follow the rules above: no start on a tag push or
+  a merge, only a run on `prod` that the owner starts after approving the package. That means removing its tag start
+  under `.github/`, and adding `refs/heads/prod` to its role's trust (`cloud/infra/github-deploy.yaml`, which trusts
+  only `main` and `console-v*` tags) with the stack updated. Both need the owner's approval.
+- **The Release the apps workflow: unchanged, and off.** As it stands, it starts on an `ios-v*`, `android-v*`,
+  `desktop-windows-v*` or `desktop-linux-v*` tag and publishes that app on the console's Apps page, where every device
+  takes it. Before it is turned on again it needs the same change as Deploy console: no start on a tag, only a run the
+  owner starts. That is a `.github/` change, for the owner to approve.
 
 ## Where it started
 
-`prod` was created on 2026-11-28 at `16c5ffb2`, the commit console 2.31.2 was deployed from (`console-v2.31.2`).
-The console 2.31.3 deploy of the same day moved it to `021d2209` (`console-v2.31.3`).
+This is history. `prod` was created on 2026-11-28 at `16c5ffb2`, the commit console 2.31.2 was deployed from
+(`console-v2.31.2`). The console 2.31.3 deploy of the same day moved it to `021d2209` (`console-v2.31.3`). It has
+moved only by fast-forward since: its last deploy, on 2026-12-01, is console 2.31.31 at `74107ba5`.

@@ -126,7 +126,7 @@ job could not run here (an iPhone change checked on Linux, say), or when `ci.yml
 this script does not (it says which: add it to the script in the branch that adds it).
 
 **Merging.** A pull request merges only when its head commit has a green `local-ci` status and the standing
-review has passed it ("OK to merge"). A status belongs to one commit: run `--post` again after every push.
+review has passed it. A status belongs to one commit: run `--post` again after every push.
 
 **Posting the status.** `--post` runs only on a clean tree whose HEAD is on GitHub (pushed), so that the status
 describes exactly that commit; not with `--job`, because a status describes a whole run; and only against
@@ -212,7 +212,8 @@ no second turn, which would wait for ever for the one it is inside.
 
 The nRF5340 DK is on ice ([docs/versions.md](versions.md#on-ice)): `ci.yml` still has its firmware configuration and
 `test_bt_only_check.py`, since `.github/` is never edited, but neither is on `main` any more, and local CI skips both.
-The open draft PR "Bring back the nRF5340 DK" has them.
+The pull request that was to bring the board back (#319) was closed unmerged on 2026-11-29; the work is kept as the tag
+`archive/nrf5340dk`.
 
 The last job is the only one that runs for a release, and it runs for nothing else: not for a release made for a phone
 app's tag (`android-v…`, `ios-v…`), which has no files. The phone apps are released by a workflow of their own,
@@ -246,7 +247,7 @@ takes the site's plain `.js` files as ES modules only by looking at them, which 
 options are in `.prettierrc.json` (single quotes, semicolons, 120 columns, trailing commas where ES5 allows them).
 
 Left out, in `.prettierignore`: everything outside `cloud/` for now (the firmware's C, the apps' Swift and Kotlin, the
-workflows, and all Markdown, whose line breaks are written by hand and whose README uses CRLF); the vendored Leaflet and
+workflows, and all Markdown, whose line breaks are written by hand); the vendored Leaflet and
 QR code files, kept as their authors ship them; generated files (`history.json`, `versions.json`, `cloud/.deploy/`);
 and the HTML pages, which the web function fills in by matching their exact text.
 

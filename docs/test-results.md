@@ -9,7 +9,17 @@ The first release with [what restarts a stuck board](../firmware/README.md#when-
 1.7.0. From 1.7.2 an update starts with no button. The latest with results recorded here is 1.14.0, sent to the board
 over Bluetooth from the iPhone app on 2026-11-05. Test images for the bench are numbered around them.
 
-**Since then, as of 2026-11-28.** The results below are from 1.14.0 and earlier. Firmware 1.19.0 (offline Bluetooth mode) runs
+**After 2026-11-28, as of 2026-12-01.** This page has no new measurements since the entries below: the project ended
+on 2026-12-01, and nothing newer was written up here. What git and the pull requests record: firmware 1.20.2's streamed
+Pi OS updates ran on hardware with Pi OS 1.3.0 (its changelog entry), and the Pi OS updates that ran after it are in
+[`pi-os-update.md`](pi-os-update.md#untested-on-hardware). Firmware 1.20.4's light heartbeat (#466) was tried on
+CRVIHAAN01 on 2026-11-30 with the live console 2.31.26: unplugged by hand, the board showed as offline 8 to 14 s after
+it lost power, and Online again once it was plugged back in (the record is on #453, which #466 replaced). The three
+over-the-air demo builds 1.22.1 to 1.22.3 (#474) are 1.20.4's code, and the boards run 1.22.5 for the final demo.
+Nothing records a hardware test of #447's pairing over Bluetooth with Pi updates, of the golden image promotion over
+the air, or of the nRF5340 DK, which is on ice. The closed-loop bench has no hardware run recorded.
+
+**Earlier, as of 2026-11-28.** The results below are from 1.14.0 and earlier. Firmware 1.19.0 (offline Bluetooth mode) runs
 on an nRF7002 DK, according to its changelog. On 2026-11-11 the owner's nRF7002 DK took 1.19.1 and then 1.19.2 over the
 air and confirmed each (#205, #207), and on 1.19.1 the iPhone app paired with it and read the Offline status card. 1.19.3
 has run on it, with its new bootloader, since 2026-11-12; the golden image promotion over the air that it adds has not been

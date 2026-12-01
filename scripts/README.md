@@ -8,7 +8,7 @@ The scripts are grouped by what they are for:
 | `board/` | `new-board.sh`, `flash-netcore.sh` | Setting up a new board, and its one USB step |
 | `fleet/` | `fleet-check.sh` | Checking that a fleet-management (3.11) demonstration is ready; it only reads |
 | `release/` | `github-release.sh`, `verify-github-release.sh`, `notes.sh`, `release-lib.sh` | Publishing a GitHub Release and checking one (`release-lib.sh` is shared by both) |
-| `console/` | `open-console.sh` | Signing in to AWS and opening the console |
+| `console/` | `open-console.sh`, `golden-images.py`, `upload-pi-os-images.py`, `upload-pi-os-update.sh` | Signing in to AWS and opening the console; the Pi OS releases and golden images on the console |
 | `ci/` | `local-ci.sh`, `heavy.sh`, `scan-tracked-files.sh`, `check-west-workspace.sh` | `local-ci.sh` runs the workflows' checks on your computer and sets the `local-ci` status (GitHub Actions is off: docs/ci.md, "Local CI"); `heavy.sh` runs a heavy job when it has its turn and the memory; the other two are checks CI runs, also by hand |
 | `pi/` | `demo-pi.sh` | Around a Pi OS update and plays demonstration: readies the Pi for an update deployed from the console, follows it, and turns the play link, collector and Mixxx on and off |
 | `docs/` | `render-diagrams.sh` | Redrawing the README's diagrams: each page in `pics/src/` becomes a PNG in `pics/`, at twice its size, through Chrome |
@@ -44,7 +44,7 @@ token is enough. Without one, `build.sh` says so and leaves the image in `binari
 
 ### `ota.sh` with an API token
 
-A release manager can let `ota.sh`, or an assistant that runs it for them, update the board without AWS
+A release manager can let `ota.sh` update the board without AWS
 credentials:
 
 1. On the console, open **Developer > API tokens**, choose **New token**, give it a name and a lifetime (1 to
@@ -80,7 +80,7 @@ Setting up a blank board is `scripts/board/new-board.sh`, and by hand [`docs/new
 
 | Folder | What's in it | In git? |
 | --- | --- | --- |
-| `binaries/` | Every build's signed image, and `latest.*` pointing at the newest | Yes, up to 1.15.0: the signed images and their records (later ones are on the console); only `latest.*` is ignored |
+| `binaries/` | Every build's signed image, and `latest.*` pointing at the newest | Yes: the signed images and their records that were committed, the newest 1.22.3 (the other releases are on the console); only `latest.*` is ignored |
 | `binaries/golden/` | The frozen golden image. Irreplaceable: see `binaries/README.md` | Yes (`cranium-1.5.0-0.signed.bin`) |
 | `build/` | The last build's working files, and `last-build.log` | No |
 | `build-bench/` | Test images and their builds | No |
@@ -110,9 +110,18 @@ Listed here only; each stays where it is. Paths are from the repository root.
 | `scripts/ci/scan-tracked-files.sh` | Fails if a tracked file holds a private key or Wi-Fi secrets |
 | `scripts/ci/check-west-workspace.sh` | Checks CI's cached SDK against the pinned version |
 | `scripts/ci/local-ci.sh` | Runs the workflows' checks on this computer and sets the `local-ci` commit status (`docs/ci.md`) |
+| `scripts/ci/cloud-tests.sh` | The cloud tests of local CI: Prettier on the changed files and the test files the changes reach (`docs/ci.md`, "Which cloud tests run") |
+| `scripts/ci/cloud-test-select.mjs` | Works out which cloud test files the changed files reach; run by `cloud-tests.sh` |
 | `scripts/ci/heavy.sh` | Runs a heavy command (a build, a whole suite) one at a time, and only when there is memory for it |
+| `scripts/console/golden-images.py` | Fetches the console's golden Pi OS images (links, sizes, SHA-256) for `pi/bin/cranium-flash-golden` |
+| `scripts/console/upload-pi-os-images.py` | Uploads a Pi OS release's boot and root partitions to the console, in parts, for its builder |
+| `scripts/console/upload-pi-os-update.sh` | Uploads a Pi OS update file to the console with an API token; `--deploy <thing>` then deploys it to one board |
+| `scripts/pi/demo-pi.sh` | For the Pi OS update and plays demonstration: `status`, `ready` and the play link, collector and Mixxx on and off |
 | `scripts/docs/render-diagrams.sh` | Renders the README diagrams from `pics/src/*.html` into `pics/*.png` (needs Chrome) |
 | `scripts/tests/notes-test.sh` | Tests `scripts/release/notes.sh` against a temporary repository |
+| `scripts/tests/cloud-test-select-test.sh` | Tests the choice of cloud test files on a small repository |
+| `scripts/tests/local-ci-reuse-test.sh` | Tests how local CI reuses a pass on the same inputs |
+| `scripts/tests/prod-note-test.sh` | Tests the note `build.sh` adds to a release not built from `prod` |
 | `scripts/tests/build-without-key-test.sh` | Tests that `scripts/firmware/build.sh --without-key` puts `binaries/` back when it stops part way |
 
 ### `tools/` (Python)

@@ -1,5 +1,8 @@
 # Code map for the 3.11 demo (what to point at)
 
+This map was written for the 3.11 checkoff, which has passed. The paths and function names were checked against main
+when the project ended on 2026-12-01 only in part; search a file for the name if a line has moved.
+
 Places are given by file and function name, which stay put as the code changes; search the file for the name. All paths are from the repository root.
 
 ## Memfault: from the board to Memfault's website
