@@ -56,7 +56,7 @@ copied as they are. A change to a workflow file calls for all of that workflow's
 | `host-tests` | `ci.yml` | `firmware/` | `make -C firmware/tests/host` | macOS, Linux |
 | `python-tests` | `ci.yml` | `firmware/`, `tools/`, `scripts/board/`, `scripts/firmware/`, `pi/` | The console simulator, `test_new_board.py`, then the tests the branch's own `ci.yml` lists (each `run_test`, and `python3 pi/tests/...` where it has one), failing on a skip ci.yml does not list; then `scripts/tests/build-without-key-test.sh` (local only) | macOS, Linux |
 | `closed-loop` | `ci.yml` | `closed-loop/` | `./bench test` in `closed-loop/.venv` | macOS, Linux |
-| `cloud-tests` | `ci.yml` | `cloud/`, `apps/`, `firmware/`, `tools/`, `scripts/`, `docs/`, the golden image, Prettier's files, `ci.yml` and `deploy-console.yml` | Prettier 3.3.3, then `node --test` in `cloud/api`, `cloud/web` and `cloud/dev` | With Node.js |
+| `cloud-tests` | `ci.yml` | `cloud/`, `apps/`, `firmware/`, `tools/`, `scripts/`, `docs/`, the golden image, Prettier's files, `ci.yml` and `deploy-console.yml` | `scripts/ci/cloud-tests.sh`: Prettier 3.3.3 on the changed files, then `node --test` in `cloud/api`, `cloud/web` and `cloud/dev` on the test files the changes reach (see Which cloud tests run), then `scripts/tests/cloud-test-select-test.sh`; all of it under `--whole` and `--all` | With Node.js |
 | `desktop-core` | `ci.yml` | `apps/desktop/`, the pages* | `npm ci`, `npm test`, the app started once offscreen until it draws the sign-in | macOS, Linux, Windows |
 | `android` | `ci.yml` | `apps/android/`, the pages* | `./gradlew testDebugUnitTest assembleDebug`, then `./gradlew --stop` | With JDK 17 and the Android SDK |
 | `ios` | `ci.yml` | `apps/ios/`, the pages* | `swift test`, then the XcodeGen project built for iPhone without signing; then `xcrun simctl shutdown all` | macOS |
@@ -228,10 +228,13 @@ its tests. The Python job builds both first, so on Actions it does not.
 ## Formatting
 
 The Cloud tests job first checks that `cloud/`'s JavaScript (`.js`, `.mjs`), CSS and JSON are as Prettier formats
-them: `npx --yes prettier@3.3.3 --check .`, from the repository's root. The version is pinned there and nowhere else:
-there is no `package.json` in the repository, on purpose, because Node then takes the site's plain `.js` files as ES
-modules only by looking at them, which the website's tests rely on. The options are in `.prettierrc.json` (single
-quotes, semicolons, 120 columns, trailing commas where ES5 allows them).
+them, from the repository's root: the changed files, with `npx --yes prettier@3.3.3 --check --ignore-unknown -- <files>`
+(which passes over a file `.prettierignore` leaves out or Prettier has no parser for), or every file, with
+`npx --yes prettier@3.3.3 --check .` as `ci.yml` has it, under `--whole` and `--all`, without a list of changed files,
+and when Prettier's configuration (`.prettierrc*`, `.prettierignore`, `.editorconfig`) or the runner changed. The
+version is pinned there and nowhere else: there is no `package.json` in the repository, on purpose, because Node then
+takes the site's plain `.js` files as ES modules only by looking at them, which the website's tests rely on. The
+options are in `.prettierrc.json` (single quotes, semicolons, 120 columns, trailing commas where ES5 allows them).
 
 Left out, in `.prettierignore`: everything outside `cloud/` for now (the firmware's C, the apps' Swift and Kotlin, the
 workflows, and all Markdown, whose line breaks are written by hand and whose README uses CRLF); the vendored Leaflet and
@@ -241,6 +244,42 @@ and the HTML pages, which the web function fills in by matching their exact text
 To format before a commit: `npx --yes prettier@3.3.3 --write .` The one commit that first formatted everything is in
 `.git-blame-ignore-revs`, so `git blame` (with `git config blame.ignoreRevsFile .git-blame-ignore-revs`, which GitHub
 does by itself) shows who wrote a line rather than the reformat.
+
+## Which cloud tests run
+
+Given the changed files (`local-ci.sh` hands the job the ones among its inputs), each suite runs only the test files
+the changes reach, as `scripts/ci/cloud-test-select.mjs` works it out, and the summary's note says how many, as in
+`23 of 149 test files, Prettier on 1 file`. `LOCALCI_CHANGED=<a file that lists them> scripts/ci/cloud-tests.sh --plan`
+prints the plan, with the first changed file behind each line, and runs nothing.
+
+The test files of a suite are what `node --test` finds there with no arguments, the helpers in `test/` among them. One
+runs when:
+
+- it changed;
+- what it imports, step by step, holds a changed file: `import` and `export ... from`, `import '...'`, `import('...')`
+  and `new URL('...', import.meta.url)`, relative ones, without `?query` or `#hash`; a deleted file counts by its path;
+- the text of those files names a changed file: its name, anywhere (`test/page.mjs` names every site script, so a site
+  script's change runs the tests that use it); its name without the extension in quotes, where they also put that
+  extension after a name (`${name}.json`); or the name of a file other than Markdown whose code, outside its comment
+  lines, names the changed file (one step: `apps/shared/pages.json`, a page template, a site script that imports it);
+- those files list or copy folders or start programs (`readdir`, `opendir`, `glob`, `cp`, `child_process`,
+  `worker_threads`), or import a file that is not there: these run whenever the job runs in part.
+
+More runs where a change can reach tests in a way none of that shows:
+
+- the runner (`local-ci.sh`, `cloud-tests.sh`, `cloud-test-select.mjs`, `ci.yml`) or Node's configuration (a
+  `package.json`, `package-lock.json`, `.npmrc`, `.nvmrc`, `.node-version` or `node.config.json`, at the root or under
+  `cloud/`): the whole job;
+- a helper or fixture in a suite's `test/` (a file there not named like a test file): that whole suite;
+- a changed file that none of the above ties to a test file: in a suite, that whole suite; elsewhere, the test files
+  whose text holds its top folder between quotes or slashes (`'docs'`, `/docs/`; for `cloud/<x>/...`, `<x>`), or every
+  whole suite when none does or the file is at the root.
+
+So a change to `cloud/api/src/locator.mjs` runs 83 of the 149 test files (most of the API's tests go through
+`src/app.mjs`, which imports it), one to `cloud/web/src/site/assets/fleet.js` 60, and one to `docs/feature-catalog.md`
+23: the 22 that always run, and one that names `docs`. `--whole` and `--all` run every test file and Prettier on every
+file; so does `cloud-tests.sh` without a list of changed files, or when the selection itself fails. The job ends with
+`scripts/tests/cloud-test-select-test.sh`, which checks these rules on a small repository.
 
 ## Repository tools
 
