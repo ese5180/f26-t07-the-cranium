@@ -99,7 +99,7 @@ function harness({ canWrite = true, share = null, inApp = false, route = { view:
       draws += 1;
     },
     inApp,
-    share: share ? async (file) => shared.push(file) : null,
+    share: typeof share === 'function' ? share : share ? async (file) => shared.push(file) : null,
   });
   const ctx = { state, actions: { refresh: () => {} } };
   return { asked, shared, state, ctx, draws: () => draws };
@@ -260,6 +260,19 @@ test('in an app without the share bridge the export buttons are off, and the pag
   const root = draw(db.databaseView(h.ctx));
   assert.match(textOf(root), /This app cannot save a file: export from the website/);
   assert.equal(one(root, 'button', 'CSV').disabled, true);
+});
+
+test('an export under way says so until it is done: the console then holds a new version back, on any page', async () => {
+  let saved;
+  const h = harness({ inApp: true, share: () => new Promise((resolve) => (saved = resolve)) });
+  await db.refreshDatabase(true);
+  assert.equal(db.exportUnderWay(), false);
+  click(one(draw(db.databaseView(h.ctx)), 'button', 'CSV'));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(db.exportUnderWay(), true, 'the share sheet is still open');
+  saved();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(db.exportUnderWay(), false);
 });
 
 test('the Database page is under Developer, and its words for the activity log and its refusals are there', () => {

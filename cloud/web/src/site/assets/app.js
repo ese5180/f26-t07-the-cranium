@@ -2053,7 +2053,8 @@ function checkSession() {
   if (renew) beginSignIn();
 }
 
-// Pages whose hold only keeps more rows loaded or a record open: it counts against a reload only while shown.
+// Pages whose hold only keeps more rows loaded or a record open: it counts against a reload only while shown
+// (the Database page's export, which goes on after the page is left, counts wherever the console is).
 const HOLDS_WHILE_SHOWN = new Set(['activity', 'events', 'database']);
 
 /**
@@ -2070,7 +2071,7 @@ function reloadWouldLose() {
     dialogOpen: dialogOpen(),
     uploadStage: state.upload.stage,
   });
-  if (!leaving || renewing !== null) return true;
+  if (!leaving || renewing !== null || dbScript?.exportUnderWay() === true) return true;
   return Object.entries(pages).some(
     ([view, page]) => (view === state.route.view || !HOLDS_WHILE_SHOWN.has(view)) && Boolean(page.holdStill?.())
   );
