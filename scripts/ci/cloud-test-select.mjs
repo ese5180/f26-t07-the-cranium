@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Which of the cloud tests a change reaches: scripts/ci/cloud-tests.sh runs what this prints (docs/ci.md, "Local CI").
-// Node's own modules only.
+// Which of the cloud tests a change reaches: scripts/ci/cloud-tests.sh runs what this prints. Node's own modules only.
+// docs/ci.md, "Which cloud tests run", says it in prose.
 //
 // Reads the changed files on stdin, one per line from the repository's root, and prints the plan, a line each:
 //

@@ -3,7 +3,7 @@
 # The cloud tests of local CI (the cloud-tests job of scripts/ci/local-ci.sh): Prettier 3.3.3, node --test in
 # cloud/api, cloud/web and cloud/dev, then scripts/tests/cloud-test-select-test.sh. Given the changed files,
 # Prettier checks only those and each suite runs only the test files the changes reach, as
-# scripts/ci/cloud-test-select.mjs plans it (docs/ci.md, "Local CI"); without them, everything runs.
+# scripts/ci/cloud-test-select.mjs plans it (docs/ci.md, "Which cloud tests run"); without them, everything runs.
 #
 # Usage: scripts/ci/cloud-tests.sh [--plan]
 #   --plan            print the plan and its note, and run nothing
