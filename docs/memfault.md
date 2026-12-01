@@ -6,6 +6,11 @@ itself, through AWS. The Memfault project is the team's, in nRF Cloud. Console 2
 in its secret, and the board runs 1.14.0: its first chunks reached Memfault on 2026-11-05. What has been shown and what
 has not: [What has run](#what-has-run).
 
+Memfault stays the boards' diagnostics. Our own crash record and hourly heartbeat line (firmware 1.22.0, console
+2.32.0, Memfault made opt-in; #469) was archived on 2026-12-01, unmerged, as the tag `archive/own-crash-record`. What
+is live of our own side is stages 1 and 2 of [own-observability.md](own-observability.md): Issues under Crashes and
+Vitals under Monitoring.
+
 ## How it works
 
 ```text

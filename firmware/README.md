@@ -10,6 +10,13 @@ Zephyr / nRF Connect SDK **v3.4.0** project for the nRF7002 DK
 | `hci_ipc` | network core | The Bluetooth LE controller, for [firmware update over Bluetooth](#firmware-update-over-bluetooth), in every build from 1.9.0. Flashed over the debug port only. |
 | `netcore_blinky` | network core | Only in a build with `no_bt_sysbuild.conf`, and in every build before 1.9.0: blinks LED2 once a second. No radio stack, no console, no keys. |
 
+**State on 2026-12-01.** `app/VERSION` on main is 1.22.3. 1.20.4 is the light heartbeat (#466); 1.22.1 to 1.22.3 are
+1.20.4's code under newer numbers, for the over-the-air demo (#474). Memfault stays the boards' diagnostics: our own
+crash record and hourly heartbeat line (1.22.0, #469) was archived as the tag `archive/own-crash-record`, and the
+Bluetooth relay (1.21.0, #407) as `archive/ble-relay-firmware`; neither is on main. The nRF5340 DK is on ice
+(`archive/nrf5340dk`; the PR to bring it back, #319, was closed). The memory numbers below are as measured for the
+version each paragraph names, with the floors in `tools/memory_budgets.json`.
+
 `app/` started as a copy of Nordic's `samples/net/aws_iot` from nRF Connect SDK v3.4.0;
 files derived from it keep Nordic's copyright notice and licence identifier.
 
@@ -1235,8 +1242,8 @@ serial console; only `[PI] link up` goes to the cloud's events. The wiring, the 
 
 ### The Raspberry Pi updates and plays (from 1.20.0)
 
-From 1.20.0, the build for a board wired to a Pi (`scripts/firmware/build.sh --pi`, `CONFIG_APP_PI_DELTA`, no
-Bluetooth) does three more things over the link above, which stays as it is (`docs/pi-link.md`, "In the build for a
+From 1.20.0, the build for a board wired to a Pi (`scripts/firmware/build.sh --pi`, `CONFIG_APP_PI_DELTA`, with Bluetooth
+for pairing only from 1.20.3, #447) does three more things over the link above, which stays as it is (`docs/pi-link.md`, "In the build for a
 board wired to a Pi"). The default build has none of them.
 
 - **Delta updates:** it keeps the Pi's image on an SD card and updates it with only the blocks that changed. The Pi

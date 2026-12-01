@@ -1,9 +1,17 @@
 # Our own Memfault
 
-What Memfault does for the boards today, built into our own firmware, cloud and console, so that the
-platform does it on its own. Memfault stays connected until ours covers each part (issue #236). This page is
-the design for every row of the gap table in #236 and the order the stages land in. Stage 1, **Issues**, is
-built (console 2.30.3), and stage 2, **Vitals** (console 2.31.0); the rest is the plan.
+**Status, 2026-12-01.** Stages 1 and 2 are live: Issues under Crashes (console 2.30.3) and Vitals under Monitoring
+(console 2.31.0), both read from the events the boards already send. Stage 3, the board side (a crash record in
+flash and an hourly heartbeat line, firmware 1.22.0, console 2.32.0, Memfault made opt-in), was built in #469 and
+archived on 2026-12-01, unmerged, as the tag `archive/own-crash-record` (the earlier copies #342, #405, #412, #418,
+#455 and #461 were closed too). It was not tried with a real CPU fault on a board. Memfault stays the boards'
+diagnostics, and issue #236 stays open. Nothing of stages 3 to 6 below is on main: stage 3 is the archived work,
+and the rest was never built.
+
+What Memfault does for the boards, designed to be built into our own firmware, cloud and console, so that the
+platform does it on its own. The design was that Memfault stays connected until ours covers each part (issue #236).
+This page is the design for every row of the gap table in #236 and the order the stages were to land in. Stage 1,
+**Issues**, is built (console 2.30.3), and stage 2, **Vitals** (console 2.31.0); the rest was the plan.
 
 Everything here lives in the stack we already run (`cloud/infra/template.yaml`): the events table, the state
 table and the firmware bucket, all pay-per-request, and the API function. No new service, and nothing a board
@@ -29,11 +37,11 @@ needs one, and the Database page, the backups and the permissions follow it with
   becomes `restart` events (`lib/events.mjs`, what `boot`, `restarted`, `stuck`).
 - **Build**: reboot reasons per board and for the fleet over time, by version. A read over the events table,
   like the Issues route; a chart on the Issues page (stage 4).
-- **Firmware later**: the Zephyr fatal reason (`K_ERR_*`) with the reset cause, as `reason` on the boot event.
+- **Firmware, archived design**: the Zephyr fatal reason (`K_ERR_*`) with the reset cause, as `reason` on the boot event.
 
 ### Coredumps with symbolication
 
-- **Firmware later** (stage 3): on a fault, Zephyr's coredump backend writes to a flash partition; after the
+- **Firmware, archived design** (stage 3): on a fault, Zephyr's coredump backend writes to a flash partition; after the
   reboot the board sends it in chunks of at most 4 KiB on `cranium/<thing>/coredump`
   (`{ id, seq, total, data }`, base64), the fault registers (`pc`, `lr`, `sp`, `xpsr`, `cfsr`, `hfsr`,
   `mmfar`, `bfar`) in the first chunk, then erases the partition once the cloud acknowledges. RAM: the chunks are
@@ -88,7 +96,7 @@ needs one, and the Database page, the backups and the permissions follow it with
 
 ### Heartbeat and custom metrics
 
-- **Firmware later** (stage 4): an hourly heartbeat on `cranium/<thing>/metrics`: `{ t, boot, m: { name: value } }`
+- **Firmware, archived design** (stage 4): an hourly heartbeat on `cranium/<thing>/metrics`: `{ t, boot, m: { name: value } }`
   with at most 32 integer metrics (heap least, Wi-Fi reconnects, MQTT drops, update bytes, uptime, CPU idle,
   battery or supply mV). Names are fixed in the firmware; the cloud keeps a list of known names and drops others.
 - **Cloud**: one item per heartbeat, `M#<ISO time>` in the events table, TTL 30 days. Charts per board and fleet
@@ -98,13 +106,13 @@ needs one, and the Database page, the backups and the permissions follow it with
 ### Device vitals
 
 - **Built** (stage 2, below): crash-free boards, connected time and the share on the newest release, per board,
-  per version and fleet-wide. **Later** (stage 4): crash-free hours, stable sessions (boots that reached the cloud and
+  per version and fleet-wide. **Not built** (stage 4): crash-free hours, stable sessions (boots that reached the cloud and
   lasted an hour), and supply voltage from the heartbeat metrics; the Fleet health score takes them as inputs instead
   of its own counts.
 
 ### Logs with crashes, periodic log upload
 
-- **Firmware later** (stage 3): a ring buffer of the last 2 KiB of log lines in no-init RAM, kept across a warm
+- **Firmware, archived design** (stage 3): a ring buffer of the last 2 KiB of log lines in no-init RAM, kept across a warm
   reboot, sent after a fault as ordinary board-log lines (`cranium/<thing>/events`, tag `crashlog`), and on
   demand with a `logs` command. Same rules as today's lines: printable, cut to 160 characters, never a secret.
 - **Cloud**: `crashlog` in `lib/lines.mjs` TAGS (kind `restart`), shown on the occurrence's page next to the
@@ -138,7 +146,7 @@ needs one, and the Database page, the backups and the permissions follow it with
 
 ### Custom data recordings
 
-- **Firmware later** (stage 6): a named blob (a capture, a trace) of at most 64 KiB, sent in chunks like a
+- **Firmware, not built** (stage 6): a named blob (a capture, a trace) of at most 64 KiB, sent in chunks like a
   coredump on `cranium/<thing>/recording`.
 - **Cloud**: kept in the firmware bucket under `recordings/<thing>/<name>/<id>`, 30 days; listed on the board's
   page with a download for release managers, on record.
@@ -150,7 +158,7 @@ needs one, and the Database page, the backups and the permissions follow it with
 
 ### Crash rate by version
 
-- **Built** (stage 2, below): crashes per 1,000 hours online by version, on the Vitals page. **Later** (stage 5): the
+- **Built** (stage 2, below): crashes per 1,000 hours online by version, on the Vitals page. **Not built** (stage 5): the
   rollout gate stops a rollout when the new version's rate passes a limit.
 
 ### Metrics and vitals (stage 2, built)
@@ -187,14 +195,14 @@ needs one, and the Database page, the backups and the permissions follow it with
   tiles, charts of connected time and restarts by day and of the signal and least free heap of the last 7 days, a table
   of its days and its versions. The pages read every 5 minutes.
 - **Cost**: reads only, as the Issues: one Query per board per view, of its events in the window.
-- **Gaps that need firmware** (stage 4's heartbeat): the board's own Wi-Fi reconnects and failed MQTT connects (AWS
+- **Gaps that need firmware, not built** (stage 4's heartbeat): the board's own Wi-Fi reconnects and failed MQTT connects (AWS
   IoT sees only the connections that succeed), time to connect, CPU load and stack high-water marks, supply voltage and
   temperature, update download speed, and a fault's reason and address (stage 3). Cloud only, also later: heap and
   signal kept longer than 7 days, as a daily summary the recorder writes, and the fleet's signal and memory from it.
 
 ## Stages
 
-| Stage | What | Products |
+| Stage | What (3 to 6: the archived design) | Products |
 | --- | --- | --- |
 | 1 | Issues from today's events: grouping, regressions, API, Issues page | console 2.30.3 |
 | 2 | Metrics and vitals from today's events and samples: fleet vitals, a board's days, cohorts and crash rate by version | console 2.31.0 |

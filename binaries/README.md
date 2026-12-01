@@ -11,14 +11,18 @@ board at provisioning, and no AWS address or account is in an image.
 | --- | --- |
 | `latest.signed.bin` | The newest build |
 | `latest.json` | Its version, size, SHA-256, git commit and build time |
-| `cranium-<version>-<build>.signed.bin` | Each version, the newest ten of them |
+| `cranium-<version>-<build>.signed.bin` | Each version kept in git (see above) |
 | `cranium-<version>-<build>.json` | Its record, the same as `latest.json` was for it. `scripts/firmware/check-image.sh` reads it |
 | `golden/cranium-<version>-<build>.signed.bin` | The frozen golden image. Only `tools/golden.py freeze` puts it there, and nothing removes it: a build never touches this folder |
 | `golden/mcuboot-before-golden.hex` | The bootloader that was on the board before the golden image, kept as the way back |
 
-The images kept here stop at 1.15.0. Later releases (1.18.0 to 1.19.3) are on the console's Firmware page, which is where
-the build uploads them. The golden image is 1.5.0; 1.19.3 can replace it over the air with a signed record, which has not been
-tried on a board ([`firmware/README.md`](../firmware/README.md#golden-image)).
+Git holds some of the images and records up to 1.15.0, and then 1.19.2, 1.19.3, 1.20.0, 1.20.3, 1.20.4 and 1.22.1 to 1.22.3
+(1.22.3 is the newest, and the firmware's version on main). Other releases are only on the console's Firmware page,
+which is where the build uploads them: the releases between those, and 1.22.4 to 1.22.7, which have no record in git.
+1.22.4 is the test build of the archived own crash record (`archive/own-crash-record`), and 1.22.5 to 1.22.7 are
+1.20.4's code again, demo builds. A build made here and not committed can sit in this folder too: `latest.json` is not
+in git. The golden image is 1.5.0; 1.19.3 can replace it over the air with a signed record, which has not been tried
+on a board ([`firmware/README.md`](../firmware/README.md#golden-image)).
 
 Three ways to put an image on a board over the air:
 
@@ -49,7 +53,7 @@ A published release on [GitHub](https://github.com/ese5180/f26-t07-the-cranium/r
 image, its `latest.json` and `SHA256SUMS`, made by whoever holds the signing key with
 `scripts/release/github-release.sh`. Firmware 1.19.2 and 1.19.3 were published this way on 2026-11-16 (`v1.19.2`,
 `v1.19.3`), each with its signed image, `latest.json` and `SHA256SUMS`; the firmware's other releases are on the
-console, and up to 1.15.0 in this folder too. Its git tags mark their source: `v<version>` from 1.19.2, `firmware-v<version>`
+console, and some in this folder too. Its git tags mark their source: `v<version>` from 1.19.2, `firmware-v<version>`
 up to 1.18.0. A board and the console take such an image like one from this folder. To fetch one, for example `v1.19.3`:
 
 ```sh
