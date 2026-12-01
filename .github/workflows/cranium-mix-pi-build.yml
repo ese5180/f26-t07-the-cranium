@@ -47,6 +47,7 @@ jobs:
           CRANIUM_NAUTIC_BUILD_ROOT: ${{ github.workspace }}/../out
         run: |
           set -euo pipefail
+          # shellcheck disable=SC2016 # the $ is literal on purpose: sed matches the script's own text
           sed -i 's/^if \[ "\$VERSION_ID" != 12 \]/if false/' pi/cranium-mix/tools/install-build-deps.sh
           bash pi/cranium-mix/tools/build-pi.sh
       - name: The packages its binaries need at run time
