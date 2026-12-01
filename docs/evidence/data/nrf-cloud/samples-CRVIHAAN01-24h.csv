@@ -1,5 +1,5 @@
 # GET /api/t/devices/<CRVIHAAN01>/samples?hours=24 on the live console (read only), fetched 2026-12-01T20:14:33Z; window 2026-11-30T20:14:33Z to 2026-12-01T20:14:33Z, as the console thins them (bucketSeconds 144).
-# Board CRVIHAAN01. at: UTC; rssi: Wi-Fi signal in dBm through the nRF7002; uptime: s since boot; heapFree and heapLeast: bytes of the board's heap free now and at its lowest. Gaps are times the board was off or offline.
+# Board CRVIHAAN01. Each row is one 144 s slot as thinSamples() in cloud/api/src/lib/events.mjs gives it. at: UTC; the time of the slot's last sample. rssi: Wi-Fi signal in dBm through the nRF7002; the mean of the slot's samples (rounded). uptime: s since boot; the slot's last. heapFree and heapLeast: bytes of the board's heap free now and at its lowest; the slot's lowest. Gaps are times the board was off or offline.
 at,rssi,uptime,heapFree,heapLeast
 2026-11-30T20:16:56.190Z,-65,8713,19576,14600
 2026-11-30T20:18:56.230Z,-64,8833,19576,14600

@@ -8,7 +8,7 @@ Power status: what the unit reports, and where, checked 2026-12-01 at commit 83b
    The Pi's heartbeat message (pi/cranium_collect.py, lines 17-25 and 260-266) has the fields
    up, mx, pl, bpm10, cpu10, cpux10, lat10, xr, xrd, tp and min10: uptime, Mixxx, decks, tempo, load, latency,
    overloads, tracks and minutes played. None is about power. Its pace is CRANIUM_HEARTBEAT=10 s
-   (pi/cranium.conf.default, line 35), and 2 s on the bench (docs/pi-link.md, line 175).
+   (pi/cranium.conf.default, line 35), and 2 s when run by hand with --heartbeat 2 (docs/pi-link.md, line 175).
 
 2. The board's own power status goes to Memfault, not over the Pi link, from firmware 1.15.0:
    firmware/app/src/mflt/mflt.c lines 136-215: power_usb_present = 1 when the USB regulator sees VBUS

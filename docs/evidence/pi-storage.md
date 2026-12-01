@@ -19,16 +19,17 @@ drive), on the build machine. Not a recorded run on the Pi with a physical USB d
 
 ### Data
 
-| Measure                                                 | Value                                                   | Where / when / how                                              | Source                                                                                                                  |
-| ------------------------------------------------------- | ------------------------------------------------------- | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| Tracks keeping exported key and grid after audio decode | 95                                                      | copy of the user's updated export, 2026-11-09, packaged-app run | [USB-DRAG-VALIDATION.md](../../pi/cranium-mix/cranium-nauticmixxx/cranium/USB-DRAG-VALIDATION.md) lines 23-33           |
-| Tracks carrying saved Hot Cues/Hot Loops                | 71                                                      | same run                                                        | same                                                                                                                    |
-| Hot Cues/Hot Loops retained after projection            | 180 of 180                                              | same run                                                        | same                                                                                                                    |
-| Playlist opened by one tap                              | 1 real exported playlist, 47 tracks                     | same run                                                        | same                                                                                                                    |
-| Songs and playlists detected                            | 9 songs, 1 playlist                                     | copy of a nine-track export, 800x480 window, 2026-11-09         | [SCALING-TRIAL-VALIDATION.md](../../pi/cranium-mix/cranium-nauticmixxx/cranium/SCALING-TRIAL-VALIDATION.md) lines 31-34 |
-| Original export database hashes                         | unchanged afterward                                     | same copy-based run                                             | USB-DRAG-VALIDATION.md                                                                                                  |
-| Native tests (historical run)                           | 211 passed of 221, 10 optional skipped, 0 failures      | ARM64 Bookworm builder, feature date 2026-11-16, not re-run     | [validation.json](../../pi/cranium-mix/docs/validation.json)                                                            |
-| Native checks, with the Rekordbox USB suite             | 250 checks, 233 passed, 17 optional skipped, 0 failures | ARM64 Bookworm build, 2026-11-22                                | [VALIDATION.md](../../pi/cranium-mix/docs/VALIDATION.md) lines 224-228                                                  |
+| Measure                                                 | Value                                                             | Where / when / how                                                   | Source                                                                                                                  |
+| ------------------------------------------------------- | ----------------------------------------------------------------- | -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Tracks keeping exported key and grid after audio decode | 95                                                                | copy of the user's updated export, 2026-11-09, packaged-app run      | [USB-DRAG-VALIDATION.md](../../pi/cranium-mix/cranium-nauticmixxx/cranium/USB-DRAG-VALIDATION.md) lines 23-33           |
+| Tracks carrying saved Hot Cues/Hot Loops                | 71                                                                | same run                                                             | same                                                                                                                    |
+| Hot Cues/Hot Loops retained after projection            | 180 of 180                                                        | same run                                                             | same                                                                                                                    |
+| Playlist opened by one tap                              | 1 real exported playlist, 47 tracks                               | same run                                                             | same                                                                                                                    |
+| Songs and playlists detected                            | 9 songs, 1 playlist                                               | copy of a nine-track export, 800x480 window, 2026-11-09              | [SCALING-TRIAL-VALIDATION.md](../../pi/cranium-mix/cranium-nauticmixxx/cranium/SCALING-TRIAL-VALIDATION.md) lines 31-34 |
+| Original export database hashes                         | unchanged afterward                                               | same copy-based run                                                  | USB-DRAG-VALIDATION.md                                                                                                  |
+| Native tests (historical run)                           | 211 passed of 221, 10 optional skipped, 0 failures                | ARM64 Bookworm builder, feature date 2026-11-16, not re-run          | [validation.json](../../pi/cranium-mix/docs/validation.json)                                                            |
+| Native checks, with the Rekordbox USB suite             | 250 checks, 233 passed, 17 optional skipped, 0 failures           | ARM64 Bookworm build, 2026-11-22                                     | [VALIDATION.md](../../pi/cranium-mix/docs/VALIDATION.md) lines 224-228                                                  |
+| Rekordbox USB tests in the build for the demo Pi        | 25 failed: they "check real mounts (they can't pass in a chroot)" | PR #471's build in a chroot of the demo Pi's OS, 2026-11-30 or 12-01 | [PR #471](https://github.com/ese5180/f26-t07-the-cranium/pull/471) gap 9                                                |
 
 Playlists and cue counts above come from the 2026-11-09 copy of the user's export. Physical incident: "an export that
 became unreadable after power was removed"; the two files macOS could not read were export.pdb and its backup
@@ -39,11 +40,12 @@ this is consistent with interrupted writes but does not establish whether the dr
 
 ### Result
 
-**Partly met: met on a copy, not shown on the Pi.** A library prepared on a USB export opens with its playlists and
-saved cue points intact (180 of 180 cues, a 47-track playlist), measured on a disposable copy on the build machine. Not
-recorded: a run on the Pi with a physical drive. PR #471 (the CRDEMI0001 hardware run), gap 10, says: "Tracks loaded by
-file path miss tags: the first play had no artist, BPM or key. Loading through the library or USB SOURCE reads them."
-PR #454 left on-device USB/Mac round-trip acceptance pending.
+**Partly met: met on a copy, not shown on the Pi.** A library prepared on a USB export opens with its saved cue points
+intact (180 of 180), and one tap opens a real exported playlist (47 tracks), measured on a disposable copy on the build
+machine. Not recorded: a run on the Pi with a physical drive. PR #471 (the CRDEMI0001 hardware run), gap 10, says:
+"Tracks loaded by file path miss tags: the first play had no artist, BPM or key. Loading through the library or USB
+SOURCE reads them." PR #454 left on-device USB/Mac round-trip acceptance pending. In PR #471's build for the demo Pi, 25
+Rekordbox USB tests that check real mounts failed in its chroot (gap 9).
 
 ### Raw data
 
@@ -68,27 +70,29 @@ PR #454 left on-device USB/Mac round-trip acceptance pending.
 
 ### Data
 
-| Measure                                                    | Value                                                                                                                  | Where / when / how                                                                                      | Source                                                                                  |
-| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| Storage helper tests                                       | 42 run, all OK, 5.512 s                                                                                                | a macOS laptop, 2026-12-01T20:40:07Z, command above (an earlier run that day: the same 42, OK, 5.552 s) | [test_storage-run.txt](data/pi-storage/test_storage-run.txt)                            |
-| Helper tests, group integration                            | 108 pass                                                                                                               | 2026-12-01                                                                                              | [VALIDATION.md](../../pi/cranium-mix/docs/VALIDATION.md) line 3                         |
-| Filesystems rejecting writes after protection              | FAT16, FAT32, exFAT disposable images; whole-image hashes unchanged                                                    | Linux, virtual block devices, USB-LIFECYCLE update                                                      | [VALIDATION.md](../../pi/cranium-mix/docs/VALIDATION.md) lines 57-59; PR #454           |
-| Two-tap SHUT DOWN                                          | first tap CONFIRM, second tap within 5 s starts shutdown that checks every USB partition is unmounted before power-off | software checks, builder never powered off                                                              | [PERFORMANCE-SHUTDOWN.md](../../pi/cranium-mix/docs/PERFORMANCE-SHUTDOWN.md) lines 7-11 |
-| MCU shutdown trigger or supply sensing in nRF Pi link code | none found                                                                                                             | grep on firmware/app/src/pi, pi/cranium_link.py, pi/cranium_collect.py                                  | [mcu-shutdown-grep.txt](data/pi-storage/mcu-shutdown-grep.txt)                          |
-| Physical power-cut test                                    | not recorded                                                                                                           |                                                                                                         |                                                                                         |
-| Battery                                                    | none fitted                                                                                                            | README                                                                                                  | [README.md](../../README.md) line 151                                                   |
+| Measure                                                    | Value                                                                                                                                                                                                                     | Where / when / how                                                                                      | Source                                                                                  |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Storage helper tests                                       | 42 run, all OK, 5.512 s                                                                                                                                                                                                   | a macOS laptop, 2026-12-01T20:40:07Z, command above (an earlier run that day: the same 42, OK, 5.552 s) | [test_storage-run.txt](data/pi-storage/test_storage-run.txt)                            |
+| Helper tests, group integration                            | 108 pass                                                                                                                                                                                                                  | 2026-12-01                                                                                              | [VALIDATION.md](../../pi/cranium-mix/docs/VALIDATION.md) line 3                         |
+| Filesystems rejecting writes after protection              | FAT16, FAT32, exFAT disposable images; whole-image hashes unchanged                                                                                                                                                       | Linux, virtual block devices, USB-LIFECYCLE update                                                      | [VALIDATION.md](../../pi/cranium-mix/docs/VALIDATION.md) lines 57-59; PR #454           |
+| Two-tap SHUT DOWN                                          | first tap CONFIRM, second tap within 5 s starts shutdown that checks every USB partition is unmounted before power-off; a drive still busy after 5 s but verified read-only can be confirmed past, and the OS unmounts it | software checks, builder never powered off                                                              | [PERFORMANCE-SHUTDOWN.md](../../pi/cranium-mix/docs/PERFORMANCE-SHUTDOWN.md) lines 7-21 |
+| MCU shutdown trigger or supply sensing in nRF Pi link code | none found                                                                                                                                                                                                                | grep on firmware/app/src/pi, pi/cranium_link.py, pi/cranium_collect.py                                  | [mcu-shutdown-grep.txt](data/pi-storage/mcu-shutdown-grep.txt)                          |
+| Physical power-cut test                                    | not recorded                                                                                                                                                                                                              |                                                                                                         |                                                                                         |
+| Battery                                                    | none fitted                                                                                                                                                                                                               | README                                                                                                  | [README.md](../../README.md) line 151                                                   |
 
 Names of the tests that cover protection, unmounting, eject and shutdown:
 [storage-test-names.txt](data/pi-storage/storage-test-names.txt).
 
 ### Result
 
-**Partly met.** Exists: a user-started two-tap shutdown on the Pi that verifies drives are unmounted before power-off;
-read-only protection tested on FAT16/FAT32/exFAT images; the test counts above. Missing: no trigger from the MCU (the
-board sends the Pi no shutdown), no supply sensing, no battery, no recorded physical power-cut test, and the software
-checks are explicitly not physical acceptance ([VALIDATION.md](../../pi/cranium-mix/docs/VALIDATION.md) line 62). The
-physical incident (unreadable export.pdb after power was removed) shows the risk was real; the fix is read-only mounting
-and moving history writes off the USB.
+**Partly met.** Exists: a user-started two-tap shutdown on the Pi that verifies drives are unmounted before power-off
+(a busy drive that is verified read-only can be confirmed past); read-only protection tested on FAT16/FAT32/exFAT
+images; the test counts above. Missing: no trigger from the MCU (the board sends the Pi no shutdown), no supply sensing,
+no battery, no recorded physical power-cut test, and the software checks are explicitly not physical acceptance
+([VALIDATION.md](../../pi/cranium-mix/docs/VALIDATION.md) line 62). Nor does the shutdown "protect the writable system
+card from pulling power" ([PI-TRIAL.md](../../pi/cranium-mix/cranium-nauticmixxx/cranium/PI-TRIAL.md) lines 141-142).
+The physical incident (unreadable export.pdb after power was removed) shows the risk was real; the fix is read-only
+mounting and moving history writes off the USB.
 
 ### Raw data
 

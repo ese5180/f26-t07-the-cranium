@@ -1,4 +1,4 @@
 command: grep -rniE 'shutdown|power ?off|volt|battery|supply' firmware/app/src/pi pi/cranium_link.py pi/cranium_collect.py
-run 2026-12-01 on the build machine at repo commit 83ba90ce
+run 2026-12-01 on a Mac at repo commit 83ba90ce
 output: (none)
 exit status: 1 (no match)

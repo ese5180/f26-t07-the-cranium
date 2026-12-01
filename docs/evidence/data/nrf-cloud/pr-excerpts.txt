@@ -10,7 +10,7 @@ Its clock times are US Eastern (UTC-5): 19:05 on 2026-11-30 is 00:05 UTC on 2026
   - The unplug fell between 19:05:02 and the heartbeat due at 19:05:07, so the console showed the board offline 8 to 14 s after it lost power.
   - Plugged in again, the board's page turned Online with "heartbeat just now" at 19:06:05.
   - The other boards, on 1.20.3, kept their 90 s; CRDEMI0001 stayed online throughout.
-  
+
   Not yet tried on the board: a firmware update, a Pi update and a Wi-Fi drop of about 30 s, each for a false offline.
 
 PR #466 "Firmware 1.20.4: a light heartbeat every 5 s ..." (merged 2026-12-01 00:30:17 UTC, merge commit 5ee7673b), body:
@@ -21,7 +21,7 @@ PR #466 "Firmware 1.20.4: a light heartbeat every 5 s ..." (merged 2026-12-01 00
 PR #471 "CRANIUM Mix on the Pi with over-the-air updates, golden card and demo setup guide" (merged 2026-12-01 17:45:07 UTC, merge commit 5861bb2f), body:
 
   ## Tested on hardware (CRDEMI0001 + its Pi 5, 2026-11-30 / 12-01)
-  
+
   | What | Result |
   | --- | --- |
   | CRANIUM Mix build on the Pi (chroot of Pi OS 1.6.0) | Builds. Engine, MIDI, controller and audio tests 103/103 pass. Staged package passes its check |
