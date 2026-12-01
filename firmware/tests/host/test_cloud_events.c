@@ -574,12 +574,13 @@ static void test_network_names_are_taken_out(void)
 	CHECK_TEXT(becomes("app", "a-x-b"), "athe networkb");
 
 	/*
-	 * The hourly line is digits, commas, a minus and a space: a network named with those only leaves it
-	 * as it is, and is still taken out of every other line.
+	 * The hourly line is digits, commas, a minus and a space: a network named with those only
+	 * leaves it as it is, and is still taken out of every other line.
 	 */
 	{
 		static const char *const numbers[] = { "1", "0", "302", "-58" };
-		static const char hourly[] = "1 3600000,3598012,3600000,0,0,120,0,-58,302,1024,5012,1,0,0,0,0,";
+		static const char hourly[] =
+			"1 3600000,3598012,3600000,0,0,120,0,-58,302,1024,5012,1,0,0,0,0,";
 
 		fake.now_ms += 5000;
 		for (size_t i = 0; i < sizeof(numbers) / sizeof(numbers[0]); i++) {
@@ -806,14 +807,14 @@ static void test_the_order_survives_a_failed_publish(void)
 }
 
 /*
- * The hourly line takes no count of the lines missing before it, as the cloud keeps its values alone:
- * the next line that is no hourly line says so, wherever the count comes from.
+ * The hourly line takes no count of the lines missing before it, as the cloud keeps its values
+ * alone: the next line that is no hourly line says so, wherever the count comes from.
  */
 static void test_the_hourly_line_takes_no_count(void)
 {
 	char text[32];
 
-	/* Lines the limit kept out, then an hourly line and a line: the line says they are missing. */
+	/* Lines the limit kept out, an hourly line, then a line: the line says they are missing. */
 	start_over();
 	proven_connection();
 	for (int i = 0; i < CLOUD_EVENTS_BURST + 3; i++) {
@@ -836,7 +837,7 @@ static void test_the_hourly_line_takes_no_count(void)
 	CHECK(last()->seq == CLOUD_EVENTS_BURST + 5);
 	CHECK(last()->dropped == 3);
 
-	/* Offline, the ring drops its oldest line: the hourly line right after it hands the count on. */
+	/* Offline, the ring drops its oldest line: the hourly line after it hands the count on. */
 	start_over();
 	fake.now_ms += 300;
 	add_line("app", "line 1");
@@ -876,7 +877,7 @@ static void test_the_hourly_line_takes_no_count(void)
 	CHECK_TEXT(last()->text, "line 33");
 	CHECK(last()->seq == CLOUD_EVENTS_RING + 1 && last()->dropped == 1);
 
-	/* A line that cannot go back to a full ring: the hourly line at its front hands the count on. */
+	/* A line that cannot go back to a full ring: the hourly line at the front hands it on. */
 	start_over();
 	add_line("app", "first");
 	add_line("metrics", "1 3600000,1,0");
