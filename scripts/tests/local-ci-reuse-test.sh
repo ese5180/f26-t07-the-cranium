@@ -1,0 +1,151 @@
+#!/usr/bin/env bash
+#
+# Tests scripts/ci/local-ci.sh's reuse of earlier passes in a temporary repository, whose host tests are a
+# stand-in Makefile that counts its runs outside the repository: a pass is kept, and reused while the job's
+# inputs stay the same; a change outside them keeps it reused; a change inside them, an uncommitted file, a
+# failure and --whole each run the job again. No real build runs. local-ci runs it in its lint job.
+#
+#   scripts/tests/local-ci-reuse-test.sh
+
+set -euo pipefail
+
+SCRIPT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../ci" && pwd)/local-ci.sh"
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+REPO="$WORK/repo"
+# One line per run of the stand-in host tests, with what local-ci handed them; while FAIL exists, they fail.
+COUNT="$WORK/runs"
+FAIL="$WORK/fail"
+fails=0
+checks=0
+
+check() { # description, output, text, want (yes|no)
+  local got=no
+  checks=$((checks + 1))
+  if grep -qF -- "$3" <<< "$2"; then got=yes; fi
+  if [ "$got" != "$4" ]; then
+    echo "FAIL: $1 (wanted '$3' to be present: $4)"
+    fails=$((fails + 1))
+  fi
+}
+
+same() { # description, got, want
+  checks=$((checks + 1))
+  if [ "$2" != "$3" ]; then
+    echo "FAIL: $1 (got '$2', wanted '$3')"
+    fails=$((fails + 1))
+  fi
+}
+
+g() { git -C "$REPO" "$@"; }
+
+commit() { # file, content
+  mkdir -p "$(dirname "$REPO/$1")"
+  printf '%s\n' "$2" >> "$REPO/$1"
+  g add "$1"
+  g commit -q -m "Change $1"
+}
+
+runs() { wc -l < "$COUNT" | tr -d ' '; }
+
+kept() {
+  local dir="$REPO/.local-ci/cache/passes/host-tests"
+  if [ -d "$dir" ]; then find "$dir" -type f ! -name '.*' | wc -l | tr -d ' '; else echo 0; fi
+}
+
+files() { (cd "$REPO" && find . -path ./.git -prune -o -print | sort); }
+
+# local-ci in the repository, without a memory gate: its output in OUT, its exit status in STATUS.
+ci() {
+  STATUS=0
+  OUT="$(CRANIUM_HEAVY=off "$REPO/scripts/ci/local-ci.sh" "$@" 2>&1)" || STATUS=$?
+}
+
+mkdir -p "$REPO/scripts/ci" "$REPO/scripts/firmware" "$REPO/firmware/tests/host"
+git init -q -b main "$REPO"
+g config user.email t@example.com
+g config user.name t
+g config commit.gpgsign false
+# The script finds its repository from its own place, so a copy sits in the temporary one.
+cp "$SCRIPT" "$REPO/scripts/ci/local-ci.sh"
+printf '/.local-ci/\n' > "$REPO/.gitignore"
+printf 'NCS_VERSION=v3.4.0\n' > "$REPO/scripts/firmware/build.sh"
+printf 'all:\n\t@echo "run whole=$$LOCALCI_WHOLE changed=$$(xargs < "$$LOCALCI_CHANGED")" >> "%s"\n\t@test ! -f "%s"\n' \
+  "$COUNT" "$FAIL" > "$REPO/firmware/tests/host/Makefile"
+printf '#!/bin/sh\nmkdir -p "$1/zephyr"\n' > "$REPO/firmware/tests/fetch-sdk-files.sh"
+chmod +x "$REPO/scripts/ci/local-ci.sh" "$REPO/firmware/tests/fetch-sdk-files.sh"
+: > "$COUNT"
+g add -A
+g commit -q -m Base
+g update-ref refs/remotes/origin/main HEAD
+commit firmware/app/main.c one
+first="$(g rev-parse --short=8 HEAD)"
+
+# The first run runs the tests, hands them the changed files, and keeps the pass.
+ci --job host-tests
+same "the first run passes" "$STATUS" 0
+same "the first run runs the tests" "$(runs)" 1
+same "the first pass is kept" "$(kept)" 1
+check "a clean tree reuses" "$OUT" "Reuse: on" yes
+same "the job is handed its changed files, not whole" "$(tail -n 1 "$COUNT")" "run whole=0 changed=firmware/app/main.c"
+
+# The same inputs again: reused, with the commit in the output and in the status.
+ci --job host-tests
+same "the second run passes" "$STATUS" 0
+same "the second run does not run the tests" "$(runs)" 1
+check "the output names the pass" "$OUT" "reused: passed on $first" yes
+check "the total counts it" "$OUT" "1 passed (1 reused), 0 failed" yes
+check "the status names it" "$(tail -n 1 "$REPO/.local-ci/latest/summary.txt")" \
+  "Status: success: 1 passed (1 reused from $first: host-tests)" yes
+
+# --list says so, and makes no file.
+before="$(files)"
+ci --list --job host-tests
+same "--list makes no file" "$(files)" "$before"
+check "--list shows the reuse" "$OUT" "reuse  passed on $first with the same inputs" yes
+
+# A change outside the job's inputs: still the first pass.
+commit docs/notes.md one
+ci --job host-tests
+same "a docs change does not run the tests" "$(runs)" 1
+check "a docs change reuses the first pass" "$OUT" "reused: passed on $first" yes
+
+# A change inside them: run again (and LOCALCI_WHOLE is never taken from outside).
+commit firmware/app/main.c two
+OUT="$(LOCALCI_WHOLE=1 CRANIUM_HEAVY=off "$REPO/scripts/ci/local-ci.sh" --job host-tests 2>&1)" || true
+same "a firmware change runs the tests" "$(runs)" 2
+same "its pass is kept" "$(kept)" 2
+same "LOCALCI_WHOLE from outside is not taken" "$(tail -n 1 "$COUNT")" "run whole=0 changed=firmware/app/main.c"
+
+# An untracked file: run, and nothing kept.
+printf 'x\n' > "$REPO/untracked.txt"
+ci --job host-tests
+same "an untracked file runs the tests" "$(runs)" 3
+same "an untracked file keeps nothing" "$(kept)" 2
+check "it says why" "$OUT" "Reuse: off (uncommitted changes: untracked.txt)" yes
+rm "$REPO/untracked.txt"
+
+# A failure is never kept: the next run runs again.
+commit firmware/app/main.c three
+touch "$FAIL"
+ci --job host-tests
+same "a failing run fails" "$STATUS" 1
+same "a failing run runs the tests" "$(runs)" 4
+same "a failure keeps nothing" "$(kept)" 2
+rm "$FAIL"
+ci --job host-tests
+same "after a failure the tests run again" "$(runs)" 5
+same "and pass" "$STATUS" 0
+same "and that pass is kept" "$(kept)" 3
+
+# --whole runs the job whole, with nothing reused; --all reuses nothing either.
+ci --job host-tests --whole
+same "--whole runs the tests" "$(runs)" 6
+check "--whole says so" "$OUT" "Reuse: off (--whole)" yes
+same "--whole hands the job LOCALCI_WHOLE=1" "$(tail -n 1 "$COUNT" | cut -d' ' -f2)" "whole=1"
+ci --list --all
+check "--all says so" "$OUT" "Reuse: off (--all)" yes
+check "--all lists no reuse" "$OUT" "reuse  passed on" no
+
+echo "$((checks - fails)) of $checks checks passed"
+[ "$fails" = 0 ]
