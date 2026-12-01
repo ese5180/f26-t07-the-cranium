@@ -1143,6 +1143,14 @@ export function holdStill() {
   return shared?.busy === true || (Boolean(shared?.board) && shared.current !== null) || bulkUi.queue?.busy === true;
 }
 
+/**
+ * True while the form for several boards shows a Wi-Fi network name or passphrase that the person typed: those
+ * fields are on the page only, never in the queue's state, so reloading the page would empty them.
+ */
+export function bulkWifiTyped() {
+  return bulkUi.on && bulkUi.typed && ['setup-ssid', 'setup-passphrase'].some((id) => Boolean(field(id)?.value));
+}
+
 const LEDE = 'Set up a board over USB and bring it online on the console.';
 const HOW = {
   title: 'How board setup works',
@@ -1512,6 +1520,8 @@ const bulkUi = {
   groups: [],
   settings: { pattern: 'Studio{n}', start: 1, count: 5, group: '', newest: true },
   queue: null,
+  // Whether the person typed into the Wi-Fi fields: the console's defaults fill them too, and those come back.
+  typed: false,
 };
 
 const BULK_STEP_WORDS = {
@@ -1578,6 +1588,7 @@ async function startBulk(flow) {
 
 function closeBulk(flow) {
   bulkUi.on = false;
+  bulkUi.typed = false;
   bulkUi.queue = null;
   bulkUi.load = 'idle';
   bulkUi.problem = null;
@@ -1682,6 +1693,7 @@ function bulkSettingsForm(flow) {
         autocomplete: 'off',
         autocapitalize: 'none',
         spellcheck: 'false',
+        onInput: () => (bulkUi.typed = true),
       })
     ),
     h(
@@ -1704,6 +1716,7 @@ function bulkSettingsForm(flow) {
         type: 'password',
         disabled: started,
         autocomplete: 'new-password',
+        onInput: () => (bulkUi.typed = true),
       }),
       h('p', { class: 'field-hint' }, `8 to 63 characters. ${WORDS.wifiOnly}`)
     ),
