@@ -573,6 +573,27 @@ static void test_network_names_are_taken_out(void)
 	strcpy(fake.ssid, "-x-");
 	CHECK_TEXT(becomes("app", "a-x-b"), "athe networkb");
 
+	/*
+	 * The hourly line is digits, commas, a minus and a space: a network named with those only leaves it
+	 * as it is, and is still taken out of every other line.
+	 */
+	{
+		static const char *const numbers[] = { "1", "0", "302", "-58" };
+		static const char hourly[] = "1 3600000,3598012,3600000,0,0,120,0,-58,302,1024,5012,1,0,0,0,0,";
+
+		fake.now_ms += 5000;
+		for (size_t i = 0; i < sizeof(numbers) / sizeof(numbers[0]); i++) {
+			strcpy(fake.ssid, numbers[i]);
+			CHECK_TEXT(becomes("metrics", hourly), hourly);
+		}
+		strcpy(fake.ssid, "1");
+		CHECK_TEXT(becomes("metrics", "1 3600000,1,0"), "1 3600000,1,0");
+		CHECK_TEXT(becomes("app", "joined 1 at last"), "joined the network at last");
+		strcpy(fake.ssid, "0");
+		CHECK_TEXT(becomes("metrics", "1 3600000,1,0"), "1 3600000,1,0");
+		CHECK_TEXT(becomes("app", "0 bars on 0"), "the network bars on the network");
+	}
+
 	/* No network stored: nothing is replaced but what the rules replace. */
 	fake.ssid[0] = '\0';
 	CHECK_TEXT(becomes("app", "joined MyNetwork"), "joined MyNetwork");
@@ -782,6 +803,97 @@ static void test_the_order_survives_a_failed_publish(void)
 	CHECK(fake.sent[0].seq == 2);
 	CHECK(fake.sent[0].dropped == 1);
 	CHECK(seq_adds_up(0, 1));
+}
+
+/*
+ * The hourly line takes no count of the lines missing before it, as the cloud keeps its values alone:
+ * the next line that is no hourly line says so, wherever the count comes from.
+ */
+static void test_the_hourly_line_takes_no_count(void)
+{
+	char text[32];
+
+	/* Lines the limit kept out, then an hourly line and a line: the line says they are missing. */
+	start_over();
+	proven_connection();
+	for (int i = 0; i < CLOUD_EVENTS_BURST + 3; i++) {
+		add_line("app", "chatty");
+	}
+	main_loop_runs();
+	CHECK(fake.sends == CLOUD_EVENTS_BURST);
+	CHECK(missing == 3);
+	fake.now_ms += 1000;
+	add_line("metrics", "1 3600000,1,0");
+	CHECK(missing == 3);
+	add_line("app", "after a second");
+	main_loop_runs();
+	cloud_events_send();
+	CHECK(fake.sends == CLOUD_EVENTS_BURST + 2);
+	CHECK_TEXT(fake.sent[CLOUD_EVENTS_BURST].tag, "metrics");
+	CHECK(fake.sent[CLOUD_EVENTS_BURST].seq == CLOUD_EVENTS_BURST + 4);
+	CHECK(fake.sent[CLOUD_EVENTS_BURST].dropped == 0);
+	CHECK_TEXT(last()->text, "after a second");
+	CHECK(last()->seq == CLOUD_EVENTS_BURST + 5);
+	CHECK(last()->dropped == 3);
+
+	/* Offline, the ring drops its oldest line: the hourly line right after it hands the count on. */
+	start_over();
+	fake.now_ms += 300;
+	add_line("app", "line 1");
+	fake.now_ms += 300;
+	add_line("metrics", "1 3600000,1,0");
+	for (int i = 3; i <= CLOUD_EVENTS_RING + 1; i++) {
+		fake.now_ms += 300;
+		snprintf(text, sizeof(text), "line %d", i);
+		add_line("app", text);
+	}
+	CHECK(waiting == CLOUD_EVENTS_RING);
+	proven_connection();
+	seconds_pass(1);
+	CHECK(fake.sends == CLOUD_EVENTS_RING);
+	CHECK_TEXT(fake.sent[0].tag, "metrics");
+	CHECK(fake.sent[0].seq == 2 && fake.sent[0].dropped == 0);
+	CHECK_TEXT(fake.sent[1].text, "line 3");
+	CHECK(fake.sent[1].seq == 3 && fake.sent[1].dropped == 1);
+	CHECK(fake.sent[2].dropped == 0);
+
+	/* Nothing but hourly lines after the one dropped: the next line to come says so. */
+	start_over();
+	fake.now_ms += 300;
+	add_line("app", "line 1");
+	for (int i = 2; i <= CLOUD_EVENTS_RING; i++) {
+		fake.now_ms += 300;
+		add_line("metrics", "1 3600000,1,0");
+	}
+	fake.now_ms += 300;
+	add_line("app", "line 33");
+	proven_connection();
+	seconds_pass(1);
+	CHECK(fake.sends == CLOUD_EVENTS_RING);
+	for (int i = 0; i < CLOUD_EVENTS_RING - 1; i++) {
+		CHECK(fake.sent[i].seq == i + 2 && fake.sent[i].dropped == 0);
+	}
+	CHECK_TEXT(last()->text, "line 33");
+	CHECK(last()->seq == CLOUD_EVENTS_RING + 1 && last()->dropped == 1);
+
+	/* A line that cannot go back to a full ring: the hourly line at its front hands the count on. */
+	start_over();
+	add_line("app", "first");
+	add_line("metrics", "1 3600000,1,0");
+	fake.fail_at = 0;
+	fake.lines_during_publish = CLOUD_EVENTS_RING - 1;
+	link.proven = true;
+	fake.connected = true;
+	cloud_events_on_cloud_up();
+	CHECK(fake.sends == 0);
+	CHECK(waiting == CLOUD_EVENTS_RING);
+	CHECK_TEXT(ring[oldest].tag, "metrics");
+	CHECK(ring[oldest].dropped == 0);
+	CHECK(ring[(oldest + 1) % CLOUD_EVENTS_RING].dropped == 1);
+	seconds_pass(5);
+	CHECK(fake.sends == CLOUD_EVENTS_RING);
+	CHECK(fake.sent[0].seq == 2 && fake.sent[0].dropped == 0);
+	CHECK(fake.sent[1].seq == 3 && fake.sent[1].dropped == 1);
 }
 
 /* ---- the connection ------------------------------------------------------------------- */
@@ -1047,6 +1159,7 @@ int main(void)
 	test_offline_the_ring_keeps_the_last_32();
 	test_the_rate_limit();
 	test_the_order_survives_a_failed_publish();
+	test_the_hourly_line_takes_no_count();
 	test_a_connection_proves_the_topic_first();
 	test_a_topic_the_policy_refuses();
 	test_the_main_loop_is_woken_once();

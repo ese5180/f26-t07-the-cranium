@@ -117,7 +117,7 @@ static struct event ring[CLOUD_EVENTS_RING];
 static size_t oldest;
 static size_t waiting;
 static uint32_t next_seq = 1;
-/* Lines lost since the last one that got into the ring: the next one says so. */
+/* Lines lost since the last one that got into the ring: the next one that is no hourly line says so. */
 static uint32_t missing;
 static int64_t tokens = (int64_t)CLOUD_EVENTS_BURST * MILLI;
 static int64_t refilled_at;
@@ -346,14 +346,41 @@ static void refill_locked(int64_t now)
 	}
 }
 
+/*
+ * From 1.22.0, the hourly heartbeat line (src/own/heartbeat_line.h), of which the cloud keeps the values
+ * alone: it takes no count of the lines missing before it, and no network name is taken out of it.
+ */
+static bool is_hourly_line(const struct event *event)
+{
+#if defined(CONFIG_APP_OWN_HEARTBEAT)
+	return strcmp(event->tag, "metrics") == 0;
+#else
+	(void)event;
+	return false;
+#endif
+}
+
+/*
+ * lost lines are missing right before the line at place at in the ring: it says so, or else the first
+ * after it that is no hourly line, or else the next to come.
+ */
+static void hand_on_locked(size_t at, uint32_t lost)
+{
+	while (at < waiting && is_hourly_line(&ring[(oldest + at) % CLOUD_EVENTS_RING])) {
+		at++;
+	}
+
+	if (at < waiting) {
+		ring[(oldest + at) % CLOUD_EVENTS_RING].dropped += lost;
+	} else {
+		missing += lost;
+	}
+}
+
 /* An event that will never go: the oldest that waits, or else the next to come, says so. */
 static void lose_locked(const struct event *event)
 {
-	if (waiting > 0) {
-		ring[oldest].dropped += event->dropped + 1;
-	} else {
-		missing += event->dropped + 1;
-	}
+	hand_on_locked(0, event->dropped + 1);
 }
 
 static bool is_update_tag(const char *tag)
@@ -370,7 +397,7 @@ static bool is_update_tag(const char *tag)
 /*
  * Room for one more in a full ring: the oldest line that is not about an update goes, or the oldest of
  * all if every one is. The lines before it move up one, so the order stays, and the line after it says
- * that one is missing.
+ * that one is missing (hand_on_locked()).
  */
 static void drop_one_locked(void)
 {
@@ -392,11 +419,7 @@ static void drop_one_locked(void)
 	waiting--;
 
 	/* What came right after it is at the same place now. */
-	if (at < waiting) {
-		ring[(oldest + at) % CLOUD_EVENTS_RING].dropped += lost;
-	} else {
-		missing += lost;
-	}
+	hand_on_locked(at, lost);
 }
 
 static bool nothing_waiting(void)
@@ -487,9 +510,13 @@ void cloud_events_add(const char *tag, const char *text, size_t length)
 	waiting++;
 	slot->t = now;
 	slot->seq = next_seq++;
-	slot->dropped = missing;
-	missing = 0;
 	strcpy(slot->tag, source->tag);
+	/* The lines missing before it: an hourly line leaves them for the next line to say. */
+	slot->dropped = 0;
+	if (!is_hourly_line(slot)) {
+		slot->dropped = missing;
+		missing = 0;
+	}
 	slot->keep = is_update_tag(source->tag);
 	keep_text(slot->text, text, length, source->rule);
 	k_spin_unlock(&lock, key);
@@ -552,7 +579,13 @@ static bool send_oldest(const char *network, int64_t now, struct event *sent)
 		return false;
 	}
 
-	take_out_network(sent->text, network);
+	/*
+	 * Not the hourly line (src/own/heartbeat_line.h): digits, commas, a minus and a space, which a
+	 * network named with those only would turn into words the cloud cannot read.
+	 */
+	if (!is_hourly_line(sent)) {
+		take_out_network(sent->text, network);
+	}
 
 	if (format_event(sent, boot_number(), now, json, sizeof(json)) < 0) {
 		/* One that cannot exist: the next one says it is missing. */
