@@ -174,9 +174,9 @@ without working out the flag again.
 A heartbeat costs 2,880 messages a day per board. With the light heartbeat, from firmware 1.20.4, the uptime goes
 17,280 times a day: [its cost](#the-light-heartbeat) is below.
 
-#### The light heartbeat (firmware 1.20.4)
+#### What the console makes of the light heartbeat (firmware 1.20.4)
 
-Between its reports a board sends an update that holds its uptime and nothing else, every 5 seconds
+The board's side, what it sends and when, is [The light heartbeat](#the-light-heartbeat) below. Between its reports a board sends an update that holds its uptime and nothing else, every 5 seconds
 (`CONFIG_APP_BEAT_INTERVAL_SECONDS`; 0 turns it off), and its report says the pace (`"beat": 5`). Such a board is
 online while the stamp of its uptime is less than two paces and 3 seconds old: 13 seconds for a pace of 5, so one
 heartbeat may be lost on the way, and the console shows a board that died within about 15 seconds instead of 90 to
@@ -253,7 +253,7 @@ online board from an offline one in about 15 seconds instead of 90 (`publish_bea
   to, and never less than 13 s: the console counts a pace under 5 as 5. A board that does not say it, the golden
   image and a board that is updating keep 90 s, where updating is
   `downloading`, `verifying` and, in a build that takes firmware over Bluetooth, `bluetooth`; `rebooting` keeps
-  240 s. The console's side of this is PR #452. AWS IoT keeps a member until it is set to null, so a board that goes
+  240 s. The console's side of this is [above](#what-the-console-makes-of-the-light-heartbeat-firmware-1204) (console 2.31.26, #460). AWS IoT keeps a member until it is set to null, so a board that goes
   back to firmware without the light heartbeat leaves its old `beat` in the shadow, with an old stamp: what counts
   is the last report, the stamp of `beat` against the stamp of `fw`.
 - **Late.** It goes from the main loop's tick, and by the uptime, not by a count of ticks: a main loop that was held
@@ -270,7 +270,7 @@ online board from an offline one in about 15 seconds instead of 90 (`publish_bea
 - **Cost.** Six times as many shadow updates carry the uptime: 17,280 a day per board instead of 2,880. Each is a
   message and a shadow operation for AWS IoT, which meters shadow operations by the kilobyte of the whole document,
   and each also passes the events rule, for one invocation of the recorder ([The event log](#the-event-log), Cost),
-  which writes a sample for it only in a console without PR #452. A pace of 10 s halves it, for about 25 s to tell.
+  which writes a sample for it only in a console before 2.31.26 (#460). A pace of 10 s halves it, for about 25 s to tell.
 
 ## An update, message by message
 
@@ -663,7 +663,7 @@ while it is open. Check the bill once boards report through the rules.
 A board on firmware 1.20.4 sends about 17,600 a day: [the light heartbeat](#the-light-heartbeat) adds 14,400 shadow
 updates that change the uptime alone, and the rule passes every one of them on. That is about 530,000 a month per
 board for the rule and for the recorder's invocations, five and a half times the above. The samples depend on the
-console. The recorder of PR #452 knows a light heartbeat by its stamps, which are those of the document before it
+console. The recorder of console 2.31.26 (#460) knows a light heartbeat by its stamps, which are those of the document before it
 but for the uptime's (`isBeat()` in `cloud/api/src/lib/events.mjs`), and writes nothing for it, so a board's samples
 stay one every 30 seconds. A console without that writes one for each: as many more samples in the table for the
 7 days they are kept, each of them the signal and the heap of the last report again with a newer uptime.
@@ -1349,6 +1349,6 @@ sends an e-mail when the monthly cost passes its thresholds.
 
 That was written for a report a minute. A board on firmware 1.20.4 sends its uptime every 5 seconds
 ([the light heartbeat](#the-light-heartbeat)), about 520,000 shadow updates a month, each of them a message, a
-shadow operation metered by the kilobyte of the document, and one pass through the event log. PR #453 estimates the
+shadow operation metered by the kilobyte of the document, and one pass through the event log. PR #466 estimates the
 shadow operations alone at roughly 2 US dollars a month per board, from AWS's list prices; nothing of it has been
 checked against a bill.

@@ -9,7 +9,7 @@ A version without an entry here still gets a note: the subjects of the firmware 
 
 ## 1.20.4
 
-The board tells the console it is there every 5 seconds, not every 30: its uptime alone between its full reports, which say the pace ("beat": 5). A console that reads it (PR #452) shows a board that lost power or Wi-Fi as offline in about 15 seconds, not 90. Six times the shadow updates, and a link that stalls for half a minute now ends the connection for about a minute. Pi build (build.sh --pi), for boards wired to a Raspberry Pi.
+The board tells the console it is there every 5 seconds, not every 30: its uptime alone between its full reports, which say the pace ("beat": 5). A console that reads it (PR #460) shows a board that lost power or Wi-Fi as offline in about 15 seconds, not 90. Six times the shadow updates, and a link that stalls for half a minute now ends the connection for about a minute. Pi build (build.sh --pi), for boards wired to a Raspberry Pi.
 
 `CONFIG_APP_BEAT_INTERVAL_SECONDS` (default 5, 0 to 60, 0 turns it off) and `publish_beat()` in `src/main.c`, in every
 build. While the cloud is connected, when that many seconds have passed since the last message that carried the uptime,
@@ -41,8 +41,7 @@ build's `.config`, not timed on a board; neither setting is changed here.
 
 Where a light heartbeat can be late, and what it costs in messages: [`README.md`](README.md#the-light-heartbeat) and
 [`docs/aws-iot.md`](../docs/aws-iot.md#the-light-heartbeat). Each one is a shadow update, 17,280 a day per board
-instead of 2,880, and each passes the events rule to the recorder, which writes a sample for it only in a console
-without PR #452.
+instead of 2,880, and each passes the events rule to the recorder, which writes a sample for it only in a console before 2.31.26 (#460).
 
 Memory, with every floor in `tools/memory_budgets.json` as it was. The default build (a check build of this version):
 the application has 32,554 bytes of flash and 1,844 bytes of RAM free, against floors of 32,512 and 900; the light

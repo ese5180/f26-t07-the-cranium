@@ -884,7 +884,7 @@ from an offline one in about 15 seconds instead of 90. The reported state is exa
   uptime's stamp is under 2 x N + 3 seconds old: 13 s for 5, never more than 90 s, which is what 44 and above come
   to, and never less than 13 s: the console counts a pace under 5 as 5. A board that does not say it, the golden
   image and a board that is updating keep 90 s, and `rebooting` keeps
-  240 s. The console's side is PR #452; [`docs/aws-iot.md`](../docs/aws-iot.md#the-light-heartbeat) has what the
+  240 s. The console's side is console 2.31.26 (#460); [`docs/aws-iot.md`](../docs/aws-iot.md#the-light-heartbeat) has what the
   shadow holds.
 - **By the uptime.** The count is the uptime's, not a count of ticks. The tick nearest to the pace sends: one that the
   main loop gets to a little early or late (half a second either way) does not put the heartbeat off by a second. And
@@ -915,7 +915,7 @@ answer goes again after 0.2 to 0.3 s, and then after half as long again each tim
 
 So with heartbeats 5 s apart and a window of 13 s, a board is called offline wrongly only when a heartbeat arrives more
 than 8 s late, or about 4.5 s when the rest is against it too: 5.5 s between two heartbeats, the stamp's whole seconds,
-and the 2 s for which the API of PR #452 may keep a shadow it has read. The holds that long are the slot's erase and,
+and the 2 s for which the API of console 2.31.26 (#460) may keep a shadow it has read. The holds that long are the slot's erase and,
 on a slow day, the image's check: both belong to a firmware update, with `downloading`, `verifying`, `rebooting` or
 `bluetooth` in the last report, which is why a board that is updating keeps 90 s, and the console's "updating" has to
 cover those four states. A Pi update runs with `ota.state` at `idle`, and holds the loop for half a second at most
