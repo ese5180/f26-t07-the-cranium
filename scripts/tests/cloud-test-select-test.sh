@@ -63,6 +63,22 @@ put cloud/api/src/mid.mjs "import { deep } from './deep.mjs';
 export const mid = deep;"
 put cloud/api/src/deep.mjs "export const deep = 1;"
 put cloud/api/src/orphan.mjs "export const orphan = 1;"
+# A data file that names h.mjs only by its stem, which handlers.test.mjs makes a module's name of (stack.test.mjs
+# reads it too, but makes no name ending in .mjs); h.test.mjs imports h.mjs and h2.mjs, so both are tied to a test
+# file and no whole suite runs for them.
+put cloud/api/src/h.mjs "export const handler = () => 1;"
+put cloud/api/src/h2.mjs "export const handler = () => 2;"
+put cloud/infra/template.yaml "# h2 is named in a comment only.
+Resources:
+  HFn:
+    Properties:
+      Handler: h.handler"
+put cloud/api/test/handlers.test.mjs "import { readFileSync } from 'node:fs';
+const template = readFileSync(new URL('../../infra/template.yaml', import.meta.url), 'utf8');
+for (const [, handler] of template.matchAll(/Handler: (\\w+)\\./g)) console.log(\`\${handler}.mjs\`);"
+put cloud/api/test/stack.test.mjs "const TEMPLATE = 'template.yaml';"
+put cloud/api/test/h.test.mjs "import { handler } from '../src/h.mjs';
+import { handler as other } from '../src/h2.mjs';"
 put cloud/api/test/a.test.mjs "import {
   a,
 } from '../src/a.mjs';
@@ -107,8 +123,24 @@ check "a module: not the others" "$out" "run cloud/api test/c.test.mjs" no
 check "a module: not the website's" "$out" "run cloud/web test/other.test.mjs" no
 check "a module: no whole suite" "$out" "suite * whole *" no
 check "a module: Prettier on it" "$out" "check cloud/api/src/b.mjs" yes
-check "a module: the note" "$out" "note 5 of 16 test files, Prettier given 1 changed file" yes
+check "a module: not a test that makes module names from a data file without its stem" "$out" \
+  "run cloud/api test/handlers.test.mjs" no
+check "a module: the note" "$out" "note 5 of 19 test files, Prettier given 1 changed file" yes
 check "a test that starts programs is always in" "$out" "run cloud/api test/run.test.mjs" yes
+
+out=$(plan 0 cloud/api/src/h.mjs)
+check "a module a data file names by its stem: the test that makes its name from that file" "$out" \
+  "run cloud/api test/handlers.test.mjs" yes
+check "a module a data file names by its stem: its own test" "$out" "run cloud/api test/h.test.mjs" yes
+check "a module a data file names by its stem: not a test that reads the file but makes no such name" "$out" \
+  "run cloud/api test/stack.test.mjs" no
+check "a module a data file names by its stem: no whole suite" "$out" "suite * whole *" no
+
+out=$(plan 0 cloud/api/src/h2.mjs)
+check "a stem in a comment of a data file only: not the test that reads that file" "$out" \
+  "run cloud/api test/handlers.test.mjs" no
+check "a stem in a comment of a data file only: its own test" "$out" "run cloud/api test/h.test.mjs" yes
+check "a stem in a comment of a data file only: no whole suite" "$out" "suite * whole *" no
 
 out=$(plan 0 cloud/api/test/helper.mjs)
 check "a helper: its suite whole" "$out" "suite cloud/api whole *" yes
