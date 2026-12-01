@@ -163,8 +163,12 @@ job_extra_inputs() {
     # The tests also read the rest of firmware/ (golden.json, README.md, the certificates), tools/, scripts/,
     # binaries/, and cloud/api/src/lib/shadow.mjs (test_board.py).
     python-tests) echo "firmware/* tools/* scripts/* binaries/* cloud/api/src/lib/shadow.mjs" ;;
-    # pi-os.test.mjs reads pi/cranium_ota.py, and Prettier reads .editorconfig.
-    cloud-tests) echo "pi/* .editorconfig" ;;
+    # pi-os.test.mjs reads pi/cranium_ota.py and setup.test.mjs binaries/cranium-1.14.5-0.signed.bin; Prettier
+    # reads .editorconfig and prettier.config.*, and Node its configuration at the root.
+    cloud-tests)
+      echo "pi/* .editorconfig prettier.config.* binaries/cranium-1.14.5-0.signed.bin"
+      echo "package.json package-lock.json .npmrc .nvmrc .node-version node.config.json"
+      ;;
     # The desktop app's scripts take the pages from cloud/web/, apps/config/, apps/shared/ and
     # apps/write-dist-index.py.
     desktop-core | desktop-linux | desktop-windows)
@@ -569,7 +573,7 @@ job_changed() {
 job_tools() {
   local py=""
   case "$1" in
-    codeql | cloud-tests | desktop-core | android | ios | cranium-mix | desktop-linux | desktop-windows)
+    codeql | cloud-tests | desktop-core | android | ios | macos | cranium-mix | desktop-linux | desktop-windows)
       echo "node $(node --version 2> /dev/null)"
       ;;
   esac
@@ -589,9 +593,18 @@ job_tools() {
   esac
   case "$1" in
     host-tests | python-tests) echo "cc $({ cc --version || gcc --version || clang --version; } 2> /dev/null | head -n 1)" ;;
-    ios | macos) echo "xcode $(xcodebuild -version 2> /dev/null | tr '\n' ' '), xcodegen $(xcodegen --version 2> /dev/null)" ;;
+    ios | macos)
+      echo "xcode $(xcodebuild -version 2> /dev/null | tr '\n' ' '), xcodegen $(xcodegen --version 2> /dev/null)"
+      # The iPhone project's team and bundle ID, which generate.sh takes from these and stops on a malformed
+      # one. The key only hashes them; nothing shows them.
+      [ "$1" != ios ] || echo "team ${CRANIUM_TEAM_ID:-} $(cat "$HOME/.cranium/apple-team-id" 2> /dev/null)," \
+        "bundle ${CRANIUM_BUNDLE_ID:-} $(cat "$HOME/.cranium/apple-bundle-id" 2> /dev/null)"
+      ;;
     android) echo "jdk ${JDK:-none}, android sdk ${ANDROID_SDK:-none}" ;;
     codeql) echo "codeql $(codeql version --format=terse 2> /dev/null)" ;;
+    # The tests start python3 (setup.test.mjs through CRANIUM_PYTHON) and openssl, and serial.test.mjs reads
+    # the firmware's source from CRANIUM_FIRMWARE_SRC if set.
+    cloud-tests) echo "python $("${CRANIUM_PYTHON:-python3}" --version 2>&1) ${CRANIUM_FIRMWARE_SRC:-}, openssl $(openssl version 2> /dev/null)" ;;
     lint)
       echo "shellcheck $(shellcheck --version 2> /dev/null | sed -n 's/^version: //p')"
       echo "actionlint $(actionlint -version 2> /dev/null | head -n 1)"
@@ -608,6 +621,9 @@ job_ignored_inputs() {
     python-tests) printf '%s\n' build/app/zephyr/zephyr.dts build/mcuboot/zephyr/zephyr.dts binaries/cranium-1.3.0-0.signed.bin ;;
     # The generated versions, history and release notes the tests read (folders such as node_modules are not).
     cloud-tests) git -C "$REPO" ls-files -o -i --exclude-standard --directory -- cloud | awk '!/\/$/' ;;
+    # The phone apps' and the Mac app's builds take apps/config/cranium.json (apps/configure.sh writes it) over
+    # the example, and stop on one that lacks a value (build.gradle.kts, apps/ios/scripts/copy-config.sh).
+    android | ios | macos) echo apps/config/cranium.json ;;
   esac | while IFS= read -r file; do
     if [ -f "$REPO/$file" ]; then
       hash="$(git -C "$REPO" hash-object --no-filters -- "$file")" || exit 1
@@ -648,7 +664,7 @@ job_key() {
 tree_is() {
   local status
   [ "$(git -C "$REPO" rev-parse HEAD 2> /dev/null)" = "$1" ] || return 1
-  status="$(git -C "$REPO" --no-optional-locks status --porcelain 2> /dev/null)" || return 1
+  status="$(git -C "$REPO" --no-optional-locks status --porcelain --untracked-files=normal 2> /dev/null)" || return 1
   [ -z "$status" ]
 }
 
@@ -658,15 +674,13 @@ reuse_state() {
   local dirty more
   CLEAN=0
   REUSE=off
-  if ! dirty="$(git -C "$REPO" --no-optional-locks status --porcelain)"; then
+  if ! dirty="$(git -C "$REPO" --no-optional-locks status --porcelain --untracked-files=normal)"; then
     REUSE_LINE="Reuse: off (git status failed)"
     return 0
   fi
   [ -n "$dirty" ] || CLEAN=1
-  if [ "$MODE" = all ]; then
-    REUSE_LINE="Reuse: off (--all)"
-  elif [ "$WHOLE" = 1 ]; then
-    REUSE_LINE="Reuse: off (--whole)"
+  if [ "$WHOLE" = 1 ]; then
+    REUSE_LINE="Reuse: off ($([ "$MODE" = all ] && echo --all || echo --whole))"
   elif [ "$CLEAN" = 0 ]; then
     more=$(($(grep -c . <<< "$dirty") - 3))
     REUSE_LINE="Reuse: off (uncommitted changes: $(head -n 3 <<< "$dirty" | cut -c4- | tr '\n' ' ' | sed 's/ $//')"
@@ -694,17 +708,28 @@ read_pass() {
   case "$PASS_COMMIT" in "" | *[!0-9a-f]*) return 1 ;; esac
 }
 
-# Keeps a pass of job $1 under key $2, with its note $3, written whole or not at all; the newest fifty stay.
+# Keeps a pass of job $1 under key $2, with its note $3, written whole or not at all, and beside it, in
+# <key>.d/, the job's log and memory tables, which outlive the run's folder (only twenty runs stay). The
+# newest fifty passes of a job stay.
 keep_pass() {
-  local dir="$PASSES/$1" new
+  local dir="$PASSES/$1" new file
   mkdir -p "$dir" && new="$(mktemp "$dir/.new.XXXXXX")" || return 0
+  rm -f "$dir/$2.d"/* 2> /dev/null
+  if mkdir -p "$dir/$2.d"; then
+    for file in "$RUN_DIR/$1.log" "$RUN_DIR/$1"-memory.*; do
+      [ ! -f "$file" ] || cp "$file" "$dir/$2.d/"
+    done
+  fi
   if printf 'commit=%s\ndate=%s\nrun=%s\nnote=%s\n' "$SHA" "$(date '+%Y-%m-%d %H:%M')" "$(basename "$RUN_DIR")" "$3" > "$new"; then
     mv -f "$new" "$dir/$2" || rm -f "$new"
   else
     rm -f "$new"
   fi
   # shellcheck disable=SC2012 # the keys are plain names
-  ls -1t "$dir" | tail -n +51 | while IFS= read -r old; do rm -f "$dir/$old"; done
+  ls -1tp "$dir" | awk '!/\/$/' | tail -n +51 | while IFS= read -r old; do
+    rm -f "$dir/$old" "$dir/$old.d"/*
+    rmdir "$dir/$old.d" 2> /dev/null
+  done
 }
 
 # ---------------------------------------------------------------------------------------------------------
@@ -1273,7 +1298,7 @@ print_doctor() {
 # Runs one job, gated when heavy, with its output in the log, and records "result|seconds|note". A pass kept
 # for the same inputs is reused instead, without a run or a turn of the gate; a new pass on a clean tree is kept.
 run_job() {
-  local job="$1" log="$RUN_DIR/$1.log" start status blocker result note="" key="" text
+  local job="$1" log="$RUN_DIR/$1.log" start status blocker result note="" key="" text table
   blocker="$(job_blocker "$job")"
   if [ -n "$blocker" ]; then
     # A job that the changes call for and that cannot run on this computer leaves the run incomplete,
@@ -1293,7 +1318,14 @@ run_job() {
       {
         echo "local-ci: $(job_title "$job") ($(job_workflow "$job")), commit $SHA, $(date)"
         echo "Reused, not run: it passed on $PASS_COMMIT at $PASS_DATE (run $PASS_RUN) with the same inputs (key $key)."
+        if [ -f "$PASSES/$job/$key.d/$job.log" ]; then
+          echo "Its log, kept with the pass: ${PASSES#"$REPO"/}/$job/$key.d/$job.log"
+        fi
       } > "$log"
+      # A firmware build's memory tables, as its run would have left them in the run's folder.
+      for table in "$PASSES/$job/$key.d/$job"-memory.*; do
+        [ ! -f "$table" ] || cp "$table" "$RUN_DIR/"
+      done
       echo "reused|0|$text" > "$RUN_DIR/$job.result"
       printf '%-31s %s\n' "$(job_title "$job")" "reused: $text"
       return 0
@@ -1397,7 +1429,7 @@ summarize() {
     [ "$skipped" -eq 0 ] || SUMMARY_TEXT="$SUMMARY_TEXT, $skipped skipped:$skipped_names"
   fi
   # A status holds 140 characters: the run's mode, time and system go first.
-  tail=" ($MODE, $(format_time "$total"), $OS)"
+  tail=" ($MODE$([ "$WHOLE" != 1 ] || [ "$MODE" = all ] || echo ", whole"), $(format_time "$total"), $OS)"
   if [ $((${#SUMMARY_TEXT} + ${#tail})) -le 140 ]; then
     SUMMARY_TEXT="$SUMMARY_TEXT$tail"
   else
@@ -1417,7 +1449,7 @@ check_postable() {
     die "--post compares with origin/main, so that the status covers the whole branch: leave out --base, or use --all"
   have gh || die "--post needs the GitHub CLI: install it, then gh auth login"
   gh auth token > /dev/null 2>&1 || die "--post needs gh to be signed in: gh auth login"
-  [ -z "$(git -C "$REPO" status --porcelain)" ] ||
+  [ -z "$(git -C "$REPO" status --porcelain --untracked-files=normal)" ] ||
     die "--post needs a clean tree, so that the status describes exactly HEAD: commit or stash first"
   [ -n "$(git -C "$REPO" branch -r --contains HEAD 2> /dev/null)" ] ||
     die "--post needs HEAD on GitHub: push it first (git push), then run again"
@@ -1430,7 +1462,7 @@ posted_status() {
   local changed
   POSTED_STATE="$SUMMARY_STATE"
   POSTED_TEXT="$SUMMARY_TEXT"
-  changed="$(git -C "$REPO" --no-optional-locks status --porcelain)"
+  changed="$(git -C "$REPO" --no-optional-locks status --porcelain --untracked-files=normal)"
   if { [ "$CLEAN" = 1 ] || [ "$POST" = 1 ]; } && [ -n "$changed" ]; then
     POSTED_STATE=error
     POSTED_TEXT="the run changed files in the tree: $(head -n 3 <<< "$changed" | awk '{ print $2 }' | tr '\n' ' ')"
