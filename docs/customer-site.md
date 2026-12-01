@@ -38,7 +38,7 @@ and **Connect device**; History combines sessions and transitions in collapsible
 sessions or, until it has sent one, the customer's journal; there is no demo to switch to (console 2.31.23). Up to
 860 px the sidebar gives way to a floating tab bar of four sections (Overview, Devices, History,
 Library), with a fifth Admin tab only for staff; Account is in the top bar. On the web, **Scan QR** opens the laptop
-camera on a secure browser origin. The scanner reads only this site's printed board-label URLs and asks the owner-checked
+camera on a secure browser origin. The scanner reads printed board-label URLs from this site or the console (any https address, as the phone apps do) and asks the owner-checked
 customer API before opening a board. The QR is a selector; it does not grant ownership or start Bluetooth pairing.
 As the console's from 2.28.0, the bar is glass, a pill a gap in
 from the sides and the foot, concentric with an iPhone 17 Pro's 55 pt corners (24 px in, radius 31; in a browser 12 px

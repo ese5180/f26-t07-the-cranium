@@ -7,6 +7,12 @@ everything, the middle only for something big, never the first (docs/versions.md
 have been 1.11.0. The first paragraph of an entry is what the console shows under "What's new". Versions before 1.9.1
 were given later, from the history; each names its commit.
 
+## 2.31.29
+
+On the customer site, the laptop camera's Scan a board label takes a label printed from the console as well as one from the customer site: it reads the board from any https address, as the phone apps do. Before, a console label was refused as "not a Cranium board label". The account's own check of the board still decides what opens.
+
+- `boardIdFromLabel` (customer-core.js) reads a label as the apps' BoardLink does: https at any address, or this site's own address for the preview on this computer; no user or password, no path but `/`, no query, and `#/devices/cranium-<16 hex>`.
+
 ## 2.31.26
 
 The console and the customer site tell sooner that a board went offline. A page reads its boards again the moment the first of them would turn offline, instead of at its next half-minute, and once more 3 s after a live message about a board. A board on firmware 1.20.4, which sends a light heartbeat every 5 s, counts as offline 13 s after its last one; any other board, and one that is busy with an update, keeps 90 s.

@@ -130,14 +130,19 @@ const ROUTE = /^#\/([a-z-]+)(?:\/([a-z0-9]+))?$/;
 export const BOARD_ID = /^[0-9a-f]{16}$/;
 const BOARD_LABEL = /^#\/devices\/(cranium-[0-9a-f]{16})$/;
 
-/** Read only this site's printed board label; never treat a QR value as a navigation target. */
+/**
+ * Read a printed board label, from this site or the console: its link is a board's page, `#/devices/<thing>`, at
+ * any https address (or at this site's own, for the preview on this computer), with no user, no path and no query,
+ * as the phone apps read it (BoardLink). Only the board's id is taken from it, and the account's own check of the
+ * board decides what opens: a QR value is never a navigation target.
+ */
 export function boardIdFromLabel(value, home) {
   if (typeof value !== 'string' || value.length > 2048 || typeof home !== 'string') return null;
   try {
     const url = new URL(value);
     const own = new URL(home);
     if (
-      url.origin !== own.origin ||
+      (url.protocol !== 'https:' && url.origin !== own.origin) ||
       url.username !== '' ||
       url.password !== '' ||
       !['', '/'].includes(url.pathname) ||

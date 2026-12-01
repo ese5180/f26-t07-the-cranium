@@ -484,13 +484,26 @@ test('routes: the pages of the site, a board by its assignment id, and nothing e
   assert.equal(site.parseRoute('#/admin-sign-in'), null);
 });
 
-test('printed board labels are accepted only from this site and only in its board-label format', () => {
+test('printed board labels are accepted from this site or the console, only in the board-label format', () => {
+  // This site's own labels, and the console's (another https address, as the phone apps' BoardLink takes them).
+  for (const value of [
+    'https://cranium.example/#/devices/cranium-0123456789abcdef',
+    'https://cranium.example#/devices/cranium-0123456789abcdef',
+    'https://console.cranium.example/#/devices/cranium-0123456789abcdef',
+    'https://console.cranium.example:8443/#/devices/cranium-0123456789abcdef',
+  ])
+    assert.equal(site.boardIdFromLabel(value, HOME), '0123456789abcdef', value);
+  // The preview on this computer reads its own plain-http labels, and no other plain-http address.
   assert.equal(
-    site.boardIdFromLabel('https://cranium.example/#/devices/cranium-0123456789abcdef', HOME),
+    site.boardIdFromLabel('http://localhost:8791/#/devices/cranium-0123456789abcdef', 'http://localhost:8791/'),
     '0123456789abcdef'
   );
   for (const value of [
-    'https://other.example/#/devices/cranium-0123456789abcdef',
+    'http://other.example/#/devices/cranium-0123456789abcdef',
+    'http://cranium.example/#/devices/cranium-0123456789abcdef',
+    'cranium-app://bundle/admin#/devices/cranium-0123456789abcdef',
+    'https://user:pw@console.cranium.example/#/devices/cranium-0123456789abcdef',
+    'https://cranium.example/#/deployments/cranium-0123456789abcdef',
     'https://cranium.example/other#/devices/cranium-0123456789abcdef',
     'https://cranium.example/?next=x#/devices/cranium-0123456789abcdef',
     'https://user@cranium.example/#/devices/cranium-0123456789abcdef',
