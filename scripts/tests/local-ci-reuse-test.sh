@@ -3,7 +3,8 @@
 # Tests scripts/ci/local-ci.sh's reuse of earlier passes in a temporary repository, whose host tests are a
 # stand-in Makefile that counts its runs outside the repository: a pass is kept, and reused while the job's
 # inputs stay the same; a change outside them keeps it reused; a change inside them, an uncommitted file, a
-# failure and --whole each run the job again. No real build runs. local-ci runs it in its lint job.
+# failure and --whole each run the job again; a moved file is handed under both its names. No real build runs.
+# local-ci runs it in its lint job.
 #
 #   scripts/tests/local-ci-reuse-test.sh
 
@@ -146,6 +147,15 @@ same "--whole hands the job LOCALCI_WHOLE=1" "$(tail -n 1 "$COUNT" | cut -d' ' -
 ci --list --all
 check "--all says so" "$OUT" "Reuse: off (--all)" yes
 check "--all lists no reuse" "$OUT" "reuse  passed on" no
+
+# A moved file is handed to the job under both its names, so that what read the old one is reached too.
+g update-ref refs/remotes/origin/main HEAD
+g mv firmware/app/main.c firmware/app/moved.c
+g commit -q -m "Move firmware/app/main.c"
+ci --job host-tests
+same "a moved file runs the tests" "$(runs)" 7
+same "a moved file is handed under both its names" "$(tail -n 1 "$COUNT")" \
+  "run whole=0 changed=firmware/app/main.c firmware/app/moved.c"
 
 echo "$((checks - fails)) of $checks checks passed"
 [ "$fails" = 0 ]
