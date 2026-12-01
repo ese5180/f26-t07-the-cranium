@@ -37,8 +37,10 @@ export const NEIGHBOURS = 'https://console.test/assets/build/';
  * @param {string} [mark]    makes the address differ, for a second copy of a module
  * @param {URL} [assets]     the folder the file is in: the customer site's own scripts are in
  *                           customer/assets (customer.test.mjs)
+ * @param {string} [neighbours] the folder the script is served from (what import.meta.url names): one under
+ *                           /assets/<12 hex>/ makes a page that knows its own build (core.js scriptBuild)
  */
-export function scriptAddress(name, imports = {}, mark = '', assets = ASSETS) {
+export function scriptAddress(name, imports = {}, mark = '', assets = ASSETS, neighbours = NEIGHBOURS) {
   let source = readFileSync(new URL(name, assets), 'utf8');
   for (const [file, address] of Object.entries(imports)) {
     const specifier = `from './${file}'`;
@@ -47,7 +49,7 @@ export function scriptAddress(name, imports = {}, mark = '', assets = ASSETS) {
     source = source.replaceAll(specifier, `from '${address}'`).replaceAll(onDemand, `import('${address}')`);
   }
   // A script looks for its neighbours at an address of the tests, not in the folder it is run from.
-  source = source.replaceAll('import.meta.url', `'${NEIGHBOURS}${name}'`);
+  source = source.replaceAll('import.meta.url', `'${neighbours}${name}'`);
   if (/from '\.\//.test(source)) throw new Error(`${name} imports a script it was not given an address for`);
   if (mark !== '') source += `\n// ${mark}\n`;
   const digest = createHash('sha256').update(source).digest('hex').slice(0, 16);

@@ -4571,6 +4571,104 @@ export function afterUnauthorized({ gate, fresh, holding = false }) {
   return fresh ? 'refused' : 'sign-in';
 }
 
+// An open page takes a new version by itself. Its scripts are served from a folder named by their build
+// (/assets/<12 hex>/, server.mjs): the page knows its own from its script's address, and the page now
+// deployed names the new one. In the apps, which run the pages from a copy of their own, the app says
+// when it has newer pages (app.bundleReady). Either way the page reloads, once nothing would be lost.
+
+/** A page asks for the page now deployed at most this often, and not before it has been open this long. */
+export const VERSION_CHECK_MS = 300000;
+
+const ASSET_FILE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+const ASSET_PATH = /^\/assets\/([0-9a-f]{12})\/([A-Za-z0-9][A-Za-z0-9._-]*)$/;
+
+/**
+ * The build that a script was served from, by its address (import.meta.url): { build, file }, or null
+ * for an address whose path is not exactly /assets/<12 lower-case hex>/<file>, as in the apps.
+ */
+export function scriptBuild(address) {
+  let path;
+  try {
+    path = new URL(address).pathname;
+  } catch {
+    return null;
+  }
+  const match = ASSET_PATH.exec(path);
+  return match ? { build: match[1], file: match[2] } : null;
+}
+
+/** The build that a page's text names for `file`, as /assets/<build>/<file>" with that very name, or null. */
+export function pageBuild(text, file) {
+  if (typeof text !== 'string' || typeof file !== 'string' || !ASSET_FILE.test(file)) return null;
+  const match = new RegExp(`/assets/([0-9a-f]{12})/${file.replaceAll('.', '\\.')}"`).exec(text);
+  return match ? match[1] : null;
+}
+
+/**
+ * Whether the page is still the one deployed, and the reload when it is not. `own` is the page's own
+ * build (scriptBuild; null in the apps, which are told instead), `page` the path to ask for (never the
+ * query, which can carry a sign-in code), `now()` the time in ms, `wouldLose()` whether reloading now
+ * would throw work away, and `reload()` what shows the new version.
+ *
+ * check() asks for the page now deployed, unless a newer build is known already, a check is under way,
+ * or the last check began, or the page was loaded, less than VERSION_CHECK_MS ago. A failed check counts
+ * as one; and as a reloaded page waits as long, a page that kept finding another build would reload no
+ * more often than that. A check that fails, or that finds no build named, changes nothing. ready() says that a newer build is
+ * there by other means. Either way settle() follows, which reloads once a newer build is known and
+ * nothing would be lost, and only ever once; the page calls it again whenever that may have changed.
+ * pending() is true while a newer build is known and the page has not been reloaded for it.
+ */
+export function createVersionWatch({ own, page, fetch, now, wouldLose, reload }) {
+  let last = now();
+  let checking = false;
+  let newer = false;
+  let reloaded = false;
+
+  function settle() {
+    if (!newer || reloaded) return;
+    let losing = true;
+    try {
+      losing = Boolean(wouldLose());
+    } catch {
+      // A question that cannot be answered is no reason to throw work away.
+    }
+    if (losing) return;
+    reloaded = true;
+    reload();
+  }
+
+  async function check() {
+    const at = now();
+    // A clock set back (the console's follows the server's) would otherwise hold the next check back as long.
+    if (at < last) last = at;
+    if (!own || newer || checking || !(at - last >= VERSION_CHECK_MS)) return;
+    checking = true;
+    last = at;
+    try {
+      const response = await fetch(page, { cache: 'no-store', credentials: 'same-origin' });
+      if (!response?.ok) return;
+      const build = pageBuild(await response.text(), own.file);
+      if (build === null || build === own.build) return;
+      newer = true;
+    } catch {
+      return;
+    } finally {
+      checking = false;
+    }
+    settle();
+  }
+
+  return {
+    check,
+    ready() {
+      newer = true;
+      settle();
+    },
+    settle,
+    pending: () => newer && !reloaded,
+  };
+}
+
 // Choosing boards for a deployment.
 
 /** True if a board reports that it runs this version or a newer one: it will refuse the offer. */
