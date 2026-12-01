@@ -77,22 +77,29 @@ skip is never counted as a pass. The exit status is 0 when nothing failed, 1 whe
 could not run here, and 3 when `--post` could not post. Logs are in `.local-ci/runs/<time>-<commit>/` (a second
 run in the same second adds `-2`; the newest also at `.local-ci/latest`): each job's log, `summary.txt`, which
 ends with the state and description `--post` posts (or would), and the firmware memory tables. Builds and
-caches are in `.local-ci/` too, which git ignores. The newest twenty runs are kept.
+caches are in `.local-ci/` too, which git ignores. The newest twenty runs are kept. A kept pass (below) keeps its
+job's log and memory tables beside it, in `.local-ci/cache/passes/<job>/<key>.d/`, so they outlive its run: a
+reused job's log names that kept log, and a reused firmware build's memory tables are copied into the new run.
 
 **Reuse.** A job that passed before on exactly the same inputs is not run again: its pass is reused, without a turn
 of the memory gate. A job's inputs are the files of the paths that call for it, as committed, and the files it
 reads beyond them: `scripts/ci/local-ci.sh` for every job; for `python-tests`, all of `firmware/`, `tools/`,
-`scripts/` and `binaries/`, and `cloud/api/src/lib/shadow.mjs`; for `cloud-tests`, `pi/` and `.editorconfig`
-(Prettier reads it); for `desktop-core`, `desktop-linux` and `desktop-windows`, the pages\* and
-`apps/write-dist-index.py`; for `macos`, `apps/ios/`; for the three firmware builds, the default build's paths (the
-Pi build is of the whole firmware too), `scripts/firmware/`, `cloud/api/verify-image.mjs`,
+`scripts/` and `binaries/`, and `cloud/api/src/lib/shadow.mjs`; for `cloud-tests`, `pi/`,
+`binaries/cranium-1.14.5-0.signed.bin` (`setup.test.mjs` reads it), `.editorconfig` and `prettier.config.*`
+(Prettier reads them), and Node's configuration at the root (`package.json`, `package-lock.json`, `.npmrc`,
+`.nvmrc`, `.node-version`, `node.config.json`); for `desktop-core`, `desktop-linux` and `desktop-windows`, the
+pages\* and `apps/write-dist-index.py`; for `macos`, `apps/ios/`; for the three firmware builds, the default
+build's paths (the Pi build is of the whole firmware too), `scripts/firmware/`, `cloud/api/verify-image.mjs`,
 `firmware/tests/requirements.txt`, and `binaries/` and `ota-demo/`, whose images set the build's version. The key
 is a hash (`git hash-object`) of the job's name, the system, the tools' versions where they are cheap to ask
-(Node.js, the Python, the SDK and nrfutil, the C compiler, Xcode and XcodeGen, the JDK and the Android SDK,
-shellcheck, actionlint and gitleaks, CodeQL), the inputs' blob ids (`git ls-files -s`), HEAD for `lint` (gitleaks
-reads the history), what the ignored files a job reads hold (the last build's device trees and an old image for
-`python-tests`; the generated versions, history and release notes under `cloud/` for `cloud-tests`), and which of
-the inputs the branch changes (they choose the cloud tests that run). A pass is kept in
+(Node.js, the Python, OpenSSL, the C compiler, Xcode and XcodeGen, shellcheck, actionlint and gitleaks, CodeQL;
+the SDK by its version and folder; nrfutil, the JDK and the Android SDK by their folders only, so an update in
+place keeps the key), for `ios` the iPhone project's team and bundle ID (hashed, never shown), for `cloud-tests`
+`CRANIUM_FIRMWARE_SRC` if set, the inputs' blob ids (`git ls-files -s`), HEAD for `lint` (gitleaks reads the
+history), what the ignored files a job reads hold (the last build's device trees and an old image for
+`python-tests`; the generated versions, history and release notes under `cloud/` for `cloud-tests`;
+`apps/config/cranium.json` for the phone and Mac apps), and which of the inputs the branch changes (they choose
+the cloud tests that run). A pass is kept in
 `.local-ci/cache/passes/<job>/<key>`, with its commit, time, run folder and note (the newest fifty for each job),
 and only when the tree was clean and still at the run's commit when the job ended. A run with anything uncommitted
 or untracked reuses nothing and keeps nothing (its header says `Reuse: off (uncommitted changes: ...)`), and a
@@ -136,7 +143,8 @@ commit of their pass, as in:
 9 passed (3 reused from 1a2b3c4d: host-tests firmware-default firmware-no-bt) (changed, 4:10, macos)
 ```
 
-A description longer than the 140 characters a status holds loses the mode, time and system first.
+A `--whole` run says so after the mode, as `(changed, whole, 4:10, macos)`; an `--all` run reads `(all, ...)`. A
+description longer than the 140 characters a status holds loses the mode, time and system first.
 
 **Memory.** Every job except `scan` and `lint` runs through a memory gate, one at a time, once at least 3 GB is
 free: `CRANIUM_HEAVY` names the gate (`off` for none), else `~/cranium-work/heavy.sh` if you have one, else
