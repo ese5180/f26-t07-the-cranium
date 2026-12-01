@@ -63,7 +63,7 @@ python tools/recover.py upload <image>          # after holding Button 1 and pre
 
 MCUboot checks the signature at the restart and won't start an image that fails. This path has no version check or revert.
 
-More detail: [test results](test-results.md), [firmware](../firmware/README.md), [cloud](aws-iot.md), [phone apps](mobile-apps.md), [binaries](../binaries/README.md) and [Raspberry Pi updates](raspberry-pi-ota.md).
+More detail: [test results](test-results.md), [firmware](../firmware/README.md), [cloud](aws-iot.md), [phone apps](mobile-apps.md), [binaries](../binaries/README.md) and [Raspberry Pi updates](pi-os-update.md).
 
 ## 3.6 Fleet Management
 

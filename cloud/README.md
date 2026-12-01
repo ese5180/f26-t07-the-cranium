@@ -10,7 +10,7 @@ image packages and deploys them as `pi_delta` jobs (`pi-*`) to the nRF7002 DKs w
 Pi, and the board passes on only the blocks that changed
 ([docs/aws-iot.md](../docs/aws-iot.md#the-raspberry-pi)). The board side, firmware 1.20.0
 built with `--pi`, is on main with the Pi link (#58)
-([docs/raspberry-pi-ota.md](../docs/raspberry-pi-ota.md)).
+([docs/pi-delta-update.md](../docs/pi-delta-update.md), [docs/pi-os-update.md](../docs/pi-os-update.md)).
 
 Console 2.31.31 is the version deployed (tag `console-v2.31.31`, 2026-12-01), and
 `cloud/VERSION` is 2.31.31. [docs/versions.md](../docs/versions.md) keeps which version is

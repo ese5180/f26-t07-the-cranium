@@ -1110,7 +1110,8 @@ list or thing registry of the Pi's own, and the package goes from the browser st
 hundreds of megabytes and the console's API takes at most 1.4 MB. The board fetches only the blocks that changed onto
 its SD card. What the console does is under "Raspberry Pi images" in
 [The fleet](#the-fleet-board-types-groups-and-staged-rollouts); the board's side is on main with the Pi link (#58),
-and the design is in [raspberry-pi-ota.md](raspberry-pi-ota.md).
+and is described in [pi-delta-update.md](pi-delta-update.md) and [pi-os-update.md](pi-os-update.md); the study that
+chose the Pi's design is kept in [archive/raspberry-pi-ota.md](archive/raspberry-pi-ota.md).
 
 ## Operating it
 

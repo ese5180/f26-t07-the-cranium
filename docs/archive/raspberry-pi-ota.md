@@ -1,5 +1,9 @@
 # Raspberry Pi: operating system and over-the-air updates
 
+**History.** The study that chose the Raspberry Pi's operating system and update design, kept here as a record; it is
+not kept up to date. What was built is in [pi-os-update.md](../pi-os-update.md), [pi-tryboot.md](../pi-tryboot.md) and
+[pi-delta-update.md](../pi-delta-update.md).
+
 The Raspberry Pi runs the DJ software, [Mixxx](https://github.com/mixxxdj/mixxx), and the
 screen; the nRF board handles the rest. This page lists the ways to run Linux on the Pi so
 that it can be updated over the air (OTA) as safely as the nRF board, checks each one
@@ -12,14 +16,14 @@ was built instead is in the note below. Boot time was never measured (see
 > **This page is the record of the choice, not of what was built.** The Pi has no Wi-Fi and never talks to the console:
 > its updates go through the nRF board, not over the Pi's own Wi-Fi. Console 2.30.0 (#288) added the Firmware page's Pi
 > image upload, deployed as a `pi_delta` job (`pi-*`) to the nRF7002 DK wired to the Pi
-> ([aws-iot.md](aws-iot.md#the-raspberry-pi)); later console versions added the Pi OS page, with releases, deltas made
+> ([aws-iot.md](../aws-iot.md#the-raspberry-pi)); later console versions added the Pi OS page, with releases, deltas made
 > on demand, and `pi_os` jobs. The board's side merged on 2026-11-29 with Demetrius's message link (#58, firmware
-> 1.20.0): only the changed blocks ([pi-delta-update.md](pi-delta-update.md), whose card path never ran on hardware) and
-> Demetrius's A/B slots with tryboot ([pi-tryboot.md](pi-tryboot.md), [pi-os-update.md](pi-os-update.md)). The Pi OS
+> 1.20.0): only the changed blocks ([pi-delta-update.md](../pi-delta-update.md), whose card path never ran on hardware) and
+> Demetrius's A/B slots with tryboot ([pi-tryboot.md](../pi-tryboot.md), [pi-os-update.md](../pi-os-update.md)). The Pi OS
 > updates ran on hardware (#445, #458, #471). The earlier drafts #321, #323 and #196 were closed and are not on main.
 > Where this page below says the Pi follows AWS IoT jobs itself, over Wi-Fi, with its own identity, that is the earlier
 > plan (P9, option 7 and the update agent): RAUC and the update agent were not built. What replaced them is the three
-> pages above, and [demo-pi-setup.md](demo-pi-setup.md) for the card that runs it.
+> pages above, and [demo-pi-setup.md](../demo-pi-setup.md) for the card that runs it.
 
 ## The problem
 
@@ -47,7 +51,7 @@ FOTA on the nRF board only; applying 3.5.5 to the Pi is our own choice.
 | P6 | Returns to the previous version by itself if a signed update fails to boot or start. | 3.5.5, faulty code with a valid signature |
 | P7 | A corrupted or interrupted download leaves the running system untouched. | 3.5.5, corrupted download |
 | P8 | Keeps the music library and settings across updates. | SRS 04 |
-| P9 | Updated over Wi-Fi, ideally from the same console as the nRF board. | [aws-iot.md](aws-iot.md) |
+| P9 | Updated over Wi-Fi, ideally from the same console as the nRF board. | [aws-iot.md](../aws-iot.md) |
 | P10 | Starts an update only after the user confirms it, and never while audio is playing. | SEC 04 |
 
 ## How an A/B update works
@@ -479,7 +483,7 @@ signed bundles.
   reboot. RAUC needs a small backend for this; U-Boot is the fallback if it proves awkward.
 - **Update agent.** A Python service using the AWS IoT Device SDK that follows the nRF
   board's job flow (`firmware/app/src/ota/ota.c`) with the same job states and shadow
-  fields ([aws-iot.md](aws-iot.md), "An update, message by message"):
+  fields ([aws-iot.md](../aws-iot.md), "An update, message by message"):
   1. The offer stays queued until the user confirms it on the screen and no deck is
      playing (P10).
   2. The agent downloads the bundle to the data partition and checks its SHA-256 before
@@ -550,7 +554,7 @@ except the Pi model: the demo guide takes a Pi 5 or a Pi 4B.
 ## Test plan
 
 This plan was not run as written, since RAUC was not built. The A/B and tryboot updates have their own tests
-(`pi/tests`) and the runs on hardware described in [pi-os-update.md](pi-os-update.md#untested-on-hardware).
+(`pi/tests`) and the runs on hardware described in [pi-os-update.md](../pi-os-update.md#untested-on-hardware).
 
 On the chosen option, repeat the failure tests used for the nRF board:
 
