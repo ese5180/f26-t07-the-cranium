@@ -35,7 +35,7 @@ the console. Everything reaches it through the nRF7002 DK, which downloads onto 
 - The board reports its card to the console with every heartbeat, as `pi` in the shadow
   ([The card in the shadow](#the-card-in-the-shadow)): the console offers Pi images only to boards
   that do.
-- **None of this has run on hardware** ([Untested on hardware](#untested-on-hardware)).
+- **The card path has not run on hardware** ([Untested on hardware](#untested-on-hardware)); what a Pi gets today, the streamed Pi OS updates, has.
 
 This replaces the firmware side of PR #196, where the board sent the whole image to the Pi, with
 the board as SPI controller.
@@ -688,7 +688,7 @@ In this order, each only after the one before passes:
 
 ## Untested on hardware
 
-None of this has run on a board, a card or a Pi:
+None of the card path has run on a board, a card or a Pi:
 
 - The SD card through Zephyr's SD host on SPIM2: its start at 400 kHz, 8 MHz, sizes over 32 GB, and
   taking it out and in again (`DISK_IOCTL_CTRL_DEINIT` then `INIT`).
