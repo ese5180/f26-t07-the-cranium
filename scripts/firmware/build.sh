@@ -288,8 +288,20 @@ cp "$log" "$BUILD_DIR/last-build.log"
 name="${name_prefix}${expected%+*}-${expected#*+}.signed.bin"
 file="$REPO_DIR/binaries/$name"
 [ -f "$file" ] || die "the build left no image at binaries/$name"
-cmp -s "$file" "$REPO_DIR/binaries/$latest.signed.bin" \
+cmp -s "$BUILD_DIR/app/zephyr/zephyr.signed.bin" "$REPO_DIR/binaries/$latest.signed.bin" \
   || die "binaries/$latest.signed.bin is not the image that was just built"
+if ! cmp -s "$file" "$REPO_DIR/binaries/$latest.signed.bin"; then
+  # tools/store_binary.py never replaces a released image that git keeps: a rebuild of that version goes only to
+  # latest.*. A check build (local CI's, on a head that keeps its own version's image) goes on with what it built;
+  # a release build of a version that is already released does not.
+  if [ "$without_key" = true ] && git -C "$REPO_DIR" ls-files --error-unmatch "binaries/$name" > /dev/null 2>&1; then
+    echo "binaries/$name is the released $expected, which git keeps; this check build goes on with binaries/$latest.signed.bin."
+    file="$REPO_DIR/binaries/$latest.signed.bin"
+  else
+    die "binaries/$latest.signed.bin is not binaries/$name" \
+      "A release build of a version that git already keeps: give it a new version (--version, or no --keep)."
+  fi
+fi
 
 # The board type and the flash layout, as the image itself says them, under its signature.
 # tools/store_binary.py, which the build runs, does not write them: this adds them to both records of
