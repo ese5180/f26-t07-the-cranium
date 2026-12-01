@@ -250,7 +250,7 @@ does by itself) shows who wrote a line rather than the reformat.
 
 Given the changed files (`local-ci.sh` hands the job the ones among its inputs, a moved file under its old name as
 well as its new), each suite runs only the test files the changes reach, as `scripts/ci/cloud-test-select.mjs` works
-it out, and the summary's note says how many, as in `23 of 149 test files, Prettier on 1 file`.
+it out, and the summary's note says how many, as in `23 of 149 test files, Prettier given 1 changed file`.
 `LOCALCI_CHANGED=<a file that lists them> scripts/ci/cloud-tests.sh --plan` prints the plan, with the first changed
 file behind each line, and runs nothing.
 
