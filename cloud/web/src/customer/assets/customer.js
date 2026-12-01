@@ -28,9 +28,11 @@ import {
   codeComplete,
   createAuth,
   createBoardsWatch,
+  createVersionWatch,
   enterCode,
   keyInCode,
   nextRead,
+  scriptBuild,
 } from './core.js';
 import { h, render, toastView } from './views.js';
 import {
@@ -102,6 +104,8 @@ let appBridge = null;
 let live = null;
 let liveQueued = false;
 let refreshing = 0;
+// Newer pages, once deployed (core.js createVersionWatch): made by fromApp, which knows whether this is the app.
+let versionWatch = null;
 
 function resource() {
   return { value: null, error: null, loadedAt: 0, loading: false };
@@ -453,6 +457,8 @@ async function refresh(full, boardsOnly = false) {
  * pages that show boards read them again at once. A board's page, only for its own board.
  */
 function liveChanged({ boards, what, resync }) {
+  // A moment to ask whether newer pages are deployed too (at most every 5 minutes, core.js).
+  if (document.visibilityState !== 'hidden') versionWatch.check();
   if (!state.customer || state.staffCustomer || document.visibilityState === 'hidden') return;
   const { view, id } = state.route;
   if (!['overview', 'devices', 'device'].includes(view)) return;
@@ -571,6 +577,9 @@ function adminEnded() {
 let renewing = false;
 
 function checkSessions() {
+  // Newer pages: asked for while the page is in view (at most every 5 minutes), taken once nothing would be lost.
+  if (document.visibilityState !== 'hidden') versionWatch.check();
+  versionWatch.settle();
   // The WebSocket follows the customer's sign-in: closed while signed out or hidden, opened again with a new token.
   live?.sync();
   // In the app, the app renews a session that is about to end; it is over only if the app cannot.
@@ -1741,6 +1750,48 @@ async function readBiometric() {
   }
 }
 
+// Newer pages. On the website the page asks for the page now deployed (core.js createVersionWatch) and reloads
+// itself when that names a newer build; in the app, the app says when it has newer pages (app.bundleReady) and
+// shows them at the page it is on. Either way, never while that would lose something.
+
+const typed = (field) => Boolean(field?.isConnected && field.value);
+
+/**
+ * Whether newer pages now would lose something: while the page is out of sight or a session is being renewed,
+ * a dialog or the camera is open, a board is being paired, a form has something typed or under way, or the
+ * journal holds what only this page has. A failed pairing holds them only while its words are on the page.
+ */
+function reloadWouldLose() {
+  const { view } = state.route;
+  const { signIn, forgot, claimForm, pairing, account: mine } = state;
+  const { journal } = mixes;
+  return (
+    document.visibilityState === 'hidden' ||
+    renewing ||
+    state.boardDialog !== null ||
+    mixes.dialog !== null ||
+    state.webScan !== null ||
+    (pairing.step !== 'start' && (pairing.step !== 'failed' || view === 'devices')) ||
+    claimForm.busy ||
+    claimForm.code !== '' ||
+    (signIn !== null &&
+      (signIn.step !== 'password' ||
+        signIn.busy ||
+        signIn.lead !== null ||
+        state.after !== null ||
+        signIn.email !== '' ||
+        typed(passwordField))) ||
+    (view === 'forgot' && (forgot.step !== 'email' || forgot.busy || forgot.email !== '')) ||
+    (view === 'account' && [currentField, newField, againField].some(typed)) ||
+    mine.password.busy ||
+    mine.authenticator.step !== 'idle' ||
+    mine.authenticator.busy ||
+    state.preferencesSave.busy ||
+    (['mixes', 'session'].includes(view) && (mixes.query !== '' || mixes.libraryQuery !== '')) ||
+    (!mixes.storage && journal.sessions.length + journal.moments.length > 0)
+  );
+}
+
 // Starting.
 
 /** In the app: the settings and the sessions from the app. False when the app has no customer side to show. */
@@ -1754,6 +1805,20 @@ async function fromApp() {
     site = null;
     return true;
   }
+  versionWatch = createVersionWatch({
+    // The app runs its own copy of the pages: it says when it has newer ones, so it is never asked.
+    own: appBridge ? null : scriptBuild(import.meta.url),
+    page: window.location.pathname,
+    fetch: common.fetch,
+    now: () => Date.now(),
+    wouldLose: reloadWouldLose,
+    reload: appBridge
+      ? () =>
+          appBridge
+            .call('app.reload')
+            .catch(() => toast('The app has new pages from Cranium. They show the next time it opens.'))
+      : () => window.location.reload(),
+  });
   if (!appBridge) return true;
   const config = bridgeScript.readAppConfig(await appBridge.call('app.config').catch(() => null));
   site = config ? bridgeScript.appSiteConfig(config, window.location.origin) : null;
@@ -1769,7 +1834,7 @@ async function fromApp() {
     offline: appBridge.has('bleOffline'),
   };
   appBridge.on('auth.locked', () => window.location.reload());
-  appBridge.on('app.bundleReady', () => toast('The app has new pages from Cranium. They show the next time it opens.'));
+  appBridge.on('app.bundleReady', () => versionWatch.ready());
   if (appBridge.has('bleOffline')) {
     appBridge.on('ble.boards', ({ boards }) => {
       if (state.pairing.step !== 'scanning') return;
@@ -1848,7 +1913,11 @@ async function start() {
   window.addEventListener('hashchange', follow);
   document.addEventListener('visibilitychange', () => {
     live?.sync();
-    if (document.visibilityState === 'visible') refresh(false);
+    if (document.visibilityState !== 'visible') return;
+    // Newer pages known while the page was out of sight are taken now, and whether there are any is asked again.
+    versionWatch.settle();
+    versionWatch.check();
+    refresh(false);
   });
   setInterval(checkSessions, SESSION_CHECK_MS);
   startLive();

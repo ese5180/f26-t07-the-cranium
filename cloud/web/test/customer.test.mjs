@@ -21,6 +21,7 @@ import {
   BRIDGE,
   CORE,
   LIVE,
+  NEIGHBOURS,
   VIEWS,
   all,
   click,
@@ -39,10 +40,11 @@ const SITE_DIR = new URL('../src/site/', import.meta.url);
 
 /**
  * One of the customer site's scripts as a module Node can import, its imports pointed at the given
- * addresses: written out as a file of this run, as page.mjs does the console's.
+ * addresses: written out as a file of this run, as page.mjs does the console's. `neighbours` is the folder it
+ * is served from: one under /assets/<12 hex>/ is a page that knows its own build.
  */
-function customerScript(name, imports = {}, mark = '') {
-  return scriptAddress(name, imports, mark, new URL('assets/', CUSTOMER_DIR));
+function customerScript(name, imports = {}, mark = '', neighbours = NEIGHBOURS) {
+  return scriptAddress(name, imports, mark, new URL('assets/', CUSTOMER_DIR), neighbours);
 }
 
 const SITE_CORE = customerScript('customer-core.js', { 'core.js': CORE });
@@ -1287,6 +1289,8 @@ async function openSite(
     sessions: sent = null,
     // (method, url) => Response, asked first: what it leaves unanswered is answered as below.
     answer: special = () => null,
+    // The build the site's script is served from (/assets/<build>/customer.js); none, a page that knows none.
+    build = null,
   } = {}
 ) {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: NOW });
@@ -1334,6 +1338,7 @@ async function openSite(
       for (const listener of [...(listeners.get('hashchange') ?? [])]) listener({ type: 'hashchange' });
     },
     assign: (url) => navigations.push(url),
+    reload: () => navigations.push('reload'),
   };
   const requests = [];
   const addresses = [];
@@ -1461,6 +1466,7 @@ async function openSite(
       },
       'app.config': APP_CONFIG,
       'app.ready': {},
+      'app.reload': {},
       'auth.session': { signedIn: false },
       'auth.store': { biometric: { available: true, kind: 'faceID', enabled: false } },
       'biometric.status': { available: true, kind: 'faceID', enabled: false },
@@ -1506,7 +1512,8 @@ async function openSite(
         'customer-mixes.js': SITE_MIXES,
         'live.js': LIVE,
       },
-      `tab ${copies}`
+      `tab ${copies}`,
+      build ? `https://cranium.example/assets/${build}/` : NEIGHBOURS
     )
   );
   await settle();
@@ -3009,4 +3016,202 @@ test('on the mixes, Sessions and Transitions fold with their counts, and the add
   tab.go('#/mixes/transitions');
   await until(() => foldNamed(tab, 'Transitions')?.hasAttribute('open'), 'Transitions open');
   assert.equal(foldNamed(tab, 'Sessions').hasAttribute('open'), false);
+
+// Newer pages (core.js createVersionWatch): an open page takes a new version by itself, once nothing would be lost.
+
+const OWN_BUILD = '0123456789ab';
+const NEW_BUILD = 'ba9876543210';
+const FIVE_MINUTES = 300000;
+const NEWER = { id: 'bundle-2', console: '2.31.27' };
+
+/**
+ * The answer to GET /, the page now deployed: the site's own index.html as the web function serves it for the
+ * build `deployed()` names, or the Response it returns instead, or the error it throws.
+ */
+function pageDeployed(deployed) {
+  const page = readFileSync(new URL('index.html', CUSTOMER_DIR), 'utf8');
+  return (method, url) => {
+    if (method !== 'GET' || url !== '/') return null;
+    const now = deployed();
+    return now instanceof Response
+      ? now
+      : new Response(page.replaceAll('%BUILD%', now), { headers: { 'content-type': 'text/html; charset=utf-8' } });
+  };
+}
+
+const pageReads = (tab) => tab.requests.filter((request) => request === 'GET /').length;
+const appReloads = (tab) => tab.appCalls.filter((call) => call.method === 'app.reload').length;
+
+test('newer pages: the page deployed is asked for every 5 minutes at most, and an idle page reloads itself once', async (t) => {
+  let deployed = OWN_BUILD;
+  const tab = await openSite(t, { build: OWN_BUILD, answer: pageDeployed(() => deployed) });
+  // Not before the page has been open 5 minutes.
+  t.mock.timers.tick(FIVE_MINUTES - 5000);
+  await settle();
+  assert.equal(pageReads(tab), 0);
+  t.mock.timers.tick(5000);
+  await until(() => pageReads(tab) === 1, 'the first look');
+  await settle();
+  assert.deepEqual(tab.navigations, [], 'the same build: nothing to take');
+
+  // A new version, while she has typed a password, which is in its field only: kept.
+  deployed = NEW_BUILD;
+  tab.go('#/sign-in');
+  await until(() => tab.document.getElementById('signin-password') !== null, 'the sign-in page');
+  tab.document.getElementById('signin-password').value = 'half of it';
+  t.mock.timers.tick(FIVE_MINUTES - 5000);
+  await settle();
+  assert.equal(pageReads(tab), 1, 'not asked again within 5 minutes');
+  t.mock.timers.tick(5000);
+  await until(() => pageReads(tab) === 2, 'the second look');
+  t.mock.timers.tick(30000);
+  await settle();
+  assert.deepEqual(tab.navigations, [], 'not over what she typed');
+
+  // Home again: nothing would be lost, and the new version is taken, once.
+  tab.go('#/');
+  t.mock.timers.tick(5000);
+  await until(() => tab.navigations.length > 0, 'the reload');
+  t.mock.timers.tick(2 * FIVE_MINUTES);
+  await settle();
+  assert.deepEqual(tab.navigations, ['reload']);
+  assert.equal(pageReads(tab), 2, 'a newer version known is not asked for again');
+});
+
+test('newer pages: a look at the page deployed that fails, or finds no version named, changes nothing', async (t) => {
+  const failures = [
+    () => new Response('Service Unavailable', { status: 503 }),
+    () => {
+      throw new TypeError('Failed to fetch');
+    },
+    () => new Response('<!doctype html><p>Back soon.</p>', { headers: { 'content-type': 'text/html' } }),
+  ];
+  let failing = failures[0];
+  const tab = await openSite(t, { build: OWN_BUILD, answer: pageDeployed(() => failing()) });
+  for (const [index, failure] of failures.entries()) {
+    failing = failure;
+    t.mock.timers.tick(FIVE_MINUTES - 5000);
+    await settle();
+    assert.equal(pageReads(tab), index, 'a look that failed waits its 5 minutes too');
+    t.mock.timers.tick(5000);
+    await until(() => pageReads(tab) === index + 1, `look ${index + 1}`);
+    await settle();
+  }
+  t.mock.timers.tick(30000);
+  await settle();
+  assert.deepEqual(tab.navigations, []);
+  assert.equal(tab.landing.hidden, false, 'the page goes on as it was');
+});
+
+test('newer pages wait while a dialog is open, the rename or the import, and are taken once it closes', async (t) => {
+  const tab = await openSite(t, { build: OWN_BUILD, answer: pageDeployed(() => NEW_BUILD) });
+  await signInAsCustomer(tab);
+  await until(() => /Hello, Ada\./.test(tab.text()), 'the overview');
+  tab.go(`#/devices/${BOARD.id}`);
+  await until(() => /How it is/.test(tab.text()), 'the board');
+  click(buttonNamed(tab, 'Rename'));
+  await until(() => tab.document.getElementById('board-name') !== null, 'the rename dialog');
+  t.mock.timers.tick(FIVE_MINUTES);
+  await until(() => pageReads(tab) === 1, 'the look');
+  t.mock.timers.tick(30000);
+  await settle();
+  assert.deepEqual(tab.navigations, [], 'not while she renames her board');
+  click(all(tab.app, 'button').find((button) => textOf(button) === 'Cancel'));
+  await until(() => all(tab.app, 'dialog').length === 0, 'the rename dialog to close');
+  await openImport(tab);
+  t.mock.timers.tick(30000);
+  await settle();
+  assert.deepEqual(tab.navigations, [], 'nor while she imports a file');
+  click(buttonNamed(tab, 'Cancel'));
+  await until(() => all(tab.app, 'dialog.cs-dialog').length === 0, 'the import dialog to close');
+  t.mock.timers.tick(5000);
+  await until(() => tab.navigations.length > 0, 'the reload');
+  assert.deepEqual(tab.navigations, ['reload']);
+});
+
+test('in the app, newer pages the app has are shown at the page it is on, once in sight; the page is never asked for', async (t) => {
+  const tab = await openSite(t, { app: {}, build: OWN_BUILD, answer: pageDeployed(() => NEW_BUILD) });
+  await until(() => tab.document.getElementById('signin-email') !== null, 'the sign-in page');
+  tab.document.visibilityState = 'hidden';
+  tab.document.dispatchEvent({ type: 'visibilitychange' });
+  tab.emit('app.bundleReady', NEWER);
+  t.mock.timers.tick(30000);
+  await settle();
+  assert.equal(appReloads(tab), 0, 'not while the app is out of sight');
+  tab.document.visibilityState = 'visible';
+  tab.document.dispatchEvent({ type: 'visibilitychange' });
+  await until(() => appReloads(tab) === 1, 'the newer pages');
+  t.mock.timers.tick(2 * FIVE_MINUTES);
+  await settle();
+  assert.equal(appReloads(tab), 1, 'once');
+  assert.equal(pageReads(tab), 0, 'the app says when it has newer pages');
+  assert.doesNotMatch(textOf(tab.document.getElementById('toasts')), /next time/);
+});
+
+test('in the app, newer pages wait while a board is being paired, and are shown once it is let go', async (t) => {
+  const bytes = new Uint8Array(20);
+  bytes.set([1, 2, 2, 0, 0, 0, 1, 20, 3]);
+  const tab = await signedInInApp(t, {
+    'app.hello': {
+      bridge: 1,
+      platform: 'ios',
+      shell: { version: '0.9.18', build: '57' },
+      bundle: {},
+      features: ['auth', 'biometric', 'ble', 'bleOffline', 'camera', 'clipboard', 'open', 'settings'],
+    },
+    'camera.scan': { thing: 'cranium-00000000000000aa' },
+    'ble.scan': {},
+    'ble.offline.connect': {
+      name: 'Cranium-3F9C',
+      payload: btoa(String.fromCharCode(...bytes)),
+      boardId: '00000000000000aa',
+    },
+    'ble.offline.disconnect': {},
+  });
+  tab.go('#/devices');
+  await until(() => buttonNamed(tab, 'Pair'), 'the Pair action');
+  click(buttonNamed(tab, 'Pair'));
+  await until(() => tab.appCalls.some((call) => call.method === 'ble.scan'), 'the Bluetooth scan');
+  tab.emit('app.bundleReady', NEWER);
+  t.mock.timers.tick(30000);
+  await settle();
+  assert.equal(appReloads(tab), 0, 'not while the app looks for her board');
+  tab.emit('ble.boards', { boards: [{ id: 'device-1', name: 'Cranium-3F9C', rssi: -41 }] });
+  await until(() => /Connected to Living room deck/.test(tab.text()), 'the paired board');
+  t.mock.timers.tick(30000);
+  await settle();
+  assert.equal(appReloads(tab), 0, 'nor while it is connected');
+  click(buttonNamed(tab, 'Disconnect'));
+  await until(() => !/Connected to/.test(tab.text()), 'the board let go');
+  t.mock.timers.tick(5000);
+  await until(() => appReloads(tab) === 1, 'the newer pages');
+});
+
+test('in an app that cannot keep the journal, newer pages wait while it holds what only the page has', async (t) => {
+  const tab = await signedInInApp(t, keepingApp(new Map(), [], ['auth', 'biometric', 'clipboard', 'open', 'settings']));
+  await importSet(tab);
+  click(buttonNamed(tab, 'See my journal'));
+  await until(() => all(tab.app, 'dialog.cs-dialog').length === 0, 'the import dialog to close');
+  tab.emit('app.bundleReady', NEWER);
+  t.mock.timers.tick(30000);
+  await settle();
+  assert.equal(appReloads(tab), 0, 'the session she imported is in the page only');
+  // Once she removes it, nothing would be lost.
+  const own = all(tab.app, 'a').find((link) => /^#\/sessions\//.test(link.getAttribute('href') ?? ''));
+  tab.go(own.getAttribute('href'));
+  await until(() => /A session of your journal/.test(tab.text()), 'the session');
+  click(buttonNamed(tab, 'Remove'));
+  await until(() => all(tab.app, 'dialog.cs-dialog').length === 1, 'the Remove dialog');
+  click(all(one(tab.app, 'dialog.cs-dialog'), 'button').find((button) => textOf(button).includes('Remove')));
+  await until(() => all(tab.app, 'dialog.cs-dialog').length === 0, 'the session to go');
+  t.mock.timers.tick(5000);
+  await until(() => appReloads(tab) === 1, 'the newer pages');
+});
+
+test('in an app too old to show newer pages at once, the page says they show the next time it opens', async (t) => {
+  const tab = await openSite(t, { app: { 'app.reload': undefined } });
+  await until(() => tab.document.getElementById('signin-email') !== null, 'the sign-in page');
+  tab.emit('app.bundleReady', NEWER);
+  await until(() => /next time it opens/.test(textOf(tab.document.getElementById('toasts'))), 'the words');
+  assert.equal(appReloads(tab), 1);
 });
