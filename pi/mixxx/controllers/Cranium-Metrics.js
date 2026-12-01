@@ -1,7 +1,8 @@
 // Cranium Metrics: reads Mixxx control objects once per second and writes one
-// JSON line to mixxx.log:
+// JSON line to mixxx.log, and one more each time a deck loads a track:
 //
 //   ... CRANIUM_METRICS {"t":...,"latency_usage_pct":2.4,"xruns":0,...}
+//   ... CRANIUM_LOADED {"t":...,"deck":1,"duration":231.6}
 //
 // It logs at WARNING level on purpose: Mixxx's default log level is Warning,
 // so the lines reach mixxx.log without --controller-debug (which would also
@@ -21,7 +22,33 @@ CraniumMetrics.round = function(value, places) {
 
 CraniumMetrics.init = function(id, debugging) {
     CraniumMetrics.timer = engine.beginTimer(CraniumMetrics.INTERVAL_MS, CraniumMetrics.report);
+    // Mixxx sets track_loaded on every load, even of the track already there. The log line that
+    // names the file comes from a reader thread, which does not say which deck it serves: this
+    // line does, so cranium_collect.py can tell which deck plays a USB stick's track.
+    CraniumMetrics.loadConnections = [];
+    for (var i = 1; i <= CraniumMetrics.MAX_DECKS; i++) {
+        CraniumMetrics.loadConnections.push(
+            engine.makeConnection("[Channel" + i + "]", "track_loaded", CraniumMetrics.loadedCallback(i)));
+    }
     console.warn("CRANIUM_METRICS_START " + id);
+};
+
+CraniumMetrics.loadedCallback = function(deck) {
+    return function(value, group) {
+        if (value > 0) {
+            CraniumMetrics.reportLoaded(deck, group);
+        }
+    };
+};
+
+CraniumMetrics.reportLoaded = function(deck, group) {
+    var duration = engine.getValue(group, "duration");
+    if (!(duration > 0)) {
+        var rate = engine.getValue(group, "track_samplerate");
+        duration = rate > 0 ? engine.getValue(group, "track_samples") / rate / 2 : 0;
+    }
+    console.warn("CRANIUM_LOADED " + JSON.stringify({t: Date.now(), deck: deck,
+        duration: CraniumMetrics.round(duration, 1)}));
 };
 
 CraniumMetrics.report = function() {
@@ -55,4 +82,9 @@ CraniumMetrics.shutdown = function() {
     if (CraniumMetrics.timer) {
         engine.stopTimer(CraniumMetrics.timer);
     }
+    (CraniumMetrics.loadConnections || []).forEach(function(connection) {
+        if (connection) {
+            connection.disconnect();
+        }
+    });
 };

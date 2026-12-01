@@ -10,8 +10,8 @@ instructions are also in [`cranium-mix/`](cranium-mix/README.md).
 
 | File | What it is |
 | --- | --- |
-| `mixxx/controllers/Cranium-Metrics.midi.xml`, `.js` | A Mixxx mapping with no controls, loaded on the Midi Through port. Once a second it logs one `CRANIUM_METRICS {...}` line to `mixxx.log`. |
-| `cranium_collect.py` | Reads those lines, and the play history in `mixxxdb.sqlite`, and writes the `np`/`hb` messages. |
+| `mixxx/controllers/Cranium-Metrics.midi.xml`, `.js` | A Mixxx mapping with no controls, loaded on the Midi Through port. Once a second it logs one `CRANIUM_METRICS {...}` line to `mixxx.log`, and a `CRANIUM_LOADED {...}` line each time a deck loads a track. |
+| `cranium_collect.py` | Reads those lines, the play history in `mixxxdb.sqlite` and the files the decks load, and writes the `np`/`hb` messages. |
 | `cranium_stats.py`, `bin/cranium-stats` | An HTML dashboard of the play history. `cranium-stats --serve` serves a live one at http://127.0.0.1:8080, on the Pi only; `--host 0.0.0.0` opens it to the Pi's networks, with no password. |
 | `cranium_mixxxdb.py` | Mixxx's play-history queries, shared by the collector and the dashboard. |
 | `bin/cranium-mixxx` | Starts Mixxx with the arguments the metrics need. |
@@ -35,9 +35,17 @@ a key ending in `10` is in tenths:
 
 The full list of keys is at the top of `cranium_collect.py`. `np.ky` is Mixxx's key when known; `np.ageS` is optional and says how many whole seconds passed since Mixxx added that play to its history. The nRF forwards the message unchanged, and the cloud adds the board's own waiting time when it dates the play. A few things to know:
 
-- `np` comes from Mixxx's History, which records a track when it becomes the main track. If a track was
-  played within Mixxx's last 6 history entries, Mixxx does not record it again, so it gets no `np`. An
-  untagged track takes its file name as its title.
+- `np` for a track in Mixxx's library comes from Mixxx's History, which records a track when it becomes
+  the main track. If a track was played within Mixxx's last 6 history entries, Mixxx does not record it
+  again, so it gets no `np`. An untagged track takes its file name as its title.
+- A track loaded from a USB stick through SOURCE, on screen or from the FLX4, is not in the library, and
+  Mixxx's History never records it. Its `np` comes from `mixxx.log` instead: the file a deck loaded, sent
+  once that deck has played for two metrics lines in a row (so a tap of CUE is not a play), with the
+  file's tags (or the stick's `Contents/Artist/Album/` folders) and the deck's BPM. Each load sends one
+  `np`, including loading the same track again. `CRANIUM_LOADED` says which deck loaded, so a profile
+  needs this repository's `Cranium-Metrics.js` (`cranium-install` copies it). With an older one, the
+  log's reader-thread number stands in for the deck, which is usually but not always right. A
+  collector restarted while a USB track plays sends that track again.
 - `mx` is 1 while metrics lines arrive, and 0 within about 5 s of Mixxx quitting.
 - `xr` is Mixxx's `audio_latency_overload_count`. Mixxx counts at most one overload every 500 ms, so `xr` counts
   overload episodes, not raw xruns. `xrd` is how many are new since the last `hb` in which Mixxx was running:

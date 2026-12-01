@@ -2,8 +2,10 @@
 """Cranium step 1: collect Mixxx metrics and turn them into JSON.
 
 Reads (in Mixxx's settings folder, ~/.cranium-nauticmixxx unless --mixxx-dir says otherwise)
-  mixxx.log        CRANIUM_METRICS lines written by the Cranium Metrics mapping (1/s)
+  mixxx.log        CRANIUM_METRICS lines written by the Cranium Metrics mapping (1/s), and the file
+                   each deck loads
   mixxxdb.sqlite   Mixxx play history (title/artist of each new track)
+  the track file   its tags, for a track that is not in Mixxx's library (a USB stick's, from SOURCE)
 
 Writes (default folder ~/.cranium/, change with --out-dir)
   latest.json      snapshot, rewritten every heartbeat: health + now playing + raw metrics
@@ -14,6 +16,12 @@ Messages (integers only; keys ending in 10 are tenths, e.g. bpm10=1240 -> 124.0 
   {"t":"np","ti":"Title","ar":"Artist","ge":"House","bpm10":1240,"dur":312}
       when a new track becomes the main track. Mixxx does not log a track again that was played
       within its last 6 history entries, so replaying one of those gives no "np".
+      Mixxx's history holds only tracks in its library. A track loaded from a USB stick through
+      SOURCE (on screen or from the FLX4) is not, so its "np" comes from the log instead: once a
+      deck has played a file it loaded for two metrics lines in a row (a tap of CUE is not a
+      play), with the file's tags (or the stick's Contents/Artist/Album/ folders) and the deck's
+      BPM. The Cranium Metrics mapping's CRANIUM_LOADED line says which deck loaded; with an
+      older mapping that lacks it, the reader thread's number stands in for the deck.
   {"t":"hb","up":600,"mx":1,"pl":1,"bpm10":1240,"cpu10":24,"cpux10":31,"lat10":213,
    "xr":0,"xrd":0,"tp":7,"min10":315}
       every --heartbeat seconds (default 10):
@@ -30,7 +38,7 @@ Usage:
   python3 cranium_collect.py                 # run until Ctrl+C
   python3 cranium_collect.py --heartbeat 2   # faster updates while testing
   python3 cranium_collect.py --mixxx-dir DIR # Mixxx started with --settings-path DIR
-Standard library only.
+Standard library only; mutagen, when installed (Raspberry Pi OS has it), reads the tags of USB tracks.
 """
 import argparse
 import datetime
@@ -44,6 +52,13 @@ import cranium_mixxxdb
 
 HOME = os.path.expanduser("~")
 METRICS_RE = re.compile(r"CRANIUM_METRICS (\{.*\})\s*$")
+# A deck's reader opening its track. Reader threads are numbered in the order they start, which
+# is not always the deck order. (Analysis opens files too, from AnalyzerThread: not a deck.)
+LOADED_RE = re.compile(r'\[CachingReaderWorker (\d+)\] SoundSourceProxy - .*created a SoundSource for file "(.*)" of type')
+# The Cranium Metrics mapping's line when a deck has loaded a track: which deck, and how long.
+DECK_LOADED_RE = re.compile(r"CRANIUM_LOADED (\{.*\})\s*$")
+STARTUP_LOG_BYTES = 8 * 1024 * 1024  # how much of an existing log is read at startup for loaded decks
+TRACK_NUMBER_RE = re.compile(r"^\d{1,3}[ ._-]+")
 TEXT_MAX = 40
 KEY_MAX = 12
 NP_MAX_BYTES = 255  # the board forwards a play only if its whole np fits PI_LINK_PLAY_NP_MAX
@@ -147,6 +162,161 @@ def fit_np(fields):
     return fields
 
 
+class DeckLoads:
+    """Which file each deck has loaded, from mixxx.log, and when a deck starts playing one."""
+
+    PLAYING_REPORTS = 2     # metrics lines in a row a deck must be playing: a tap of CUE is not a play
+    FALLBACK_REPORTS = 2    # metrics lines after a file with no CRANIUM_LOADED: an older mapping
+    PENDING_REPORTS = 30    # a file no deck claimed is dropped after this many metrics lines
+
+    def __init__(self, tags=None):
+        self.pending = []       # [reader number, file, metrics lines since]
+        self.decks = {}         # deck -> {"path", "sent", "streak"}
+        self.deck_events = False
+        self.tags = tags or file_tags
+
+    def line(self, line):
+        """Takes a load line; True when it was one."""
+        m = LOADED_RE.search(line)
+        if m:
+            self.pending.append([int(m.group(1)), m.group(2), 0])
+            return True
+        m = DECK_LOADED_RE.search(line)
+        if m:
+            try:
+                event = json.loads(m.group(1))
+                deck = int(event["deck"])
+            except (ValueError, KeyError, TypeError):
+                return True
+            self.deck_events = True
+            path = self.claim(event.get("duration"))
+            if path is not None:
+                self.decks[deck] = {"path": path, "sent": False, "streak": 0}
+            return True
+        return False
+
+    def claim(self, duration):
+        """The file a deck just loaded: the only one waiting, or the one whose length matches."""
+        if not self.pending:
+            return None
+        pick = self.pending[0]
+        if len(self.pending) > 1:
+            try:
+                want = float(duration or 0)
+            except (TypeError, ValueError):
+                want = 0
+            if want > 0:
+                def gap(entry):
+                    have = self.tags(entry[1]).get("duration") or 0
+                    return abs(have - want) if have else float("inf")
+                best = min(self.pending, key=gap)
+                if gap(best) < 2:
+                    pick = best
+        self.pending.remove(pick)
+        return pick[1]
+
+    def tick(self, metrics):
+        """One metrics line: the plays to send now, as (file, deck's BPM)."""
+        for entry in list(self.pending):
+            entry[2] += 1
+            if entry[2] >= self.FALLBACK_REPORTS and not self.deck_events:
+                self.pending.remove(entry)
+                self.decks[entry[0]] = {"path": entry[1], "sent": False, "streak": 0}
+            elif entry[2] >= self.PENDING_REPORTS:
+                self.pending.remove(entry)
+        plays = []
+        for deck in metrics.get("decks") or []:
+            try:
+                state = self.decks.get(int(deck.get("deck")))
+            except (TypeError, ValueError):
+                continue
+            if state is None:
+                continue
+            state["streak"] = state["streak"] + 1 if deck.get("playing") else 0
+            if state["streak"] >= self.PLAYING_REPORTS and not state["sent"]:
+                state["sent"] = True
+                plays.append((state["path"], deck.get("bpm")))
+        return plays
+
+    def replay(self, path):
+        """Reads the end of an existing log: what each deck has loaded already, none of it sent.
+        A collector restarted while a USB track plays then sends that track."""
+        try:
+            with open(path, "rb") as f:
+                f.seek(0, os.SEEK_END)
+                f.seek(max(0, f.tell() - STARTUP_LOG_BYTES))
+                text = f.read().decode("utf-8", errors="replace")
+        except OSError:
+            return
+        for line in text.split("\n"):
+            if self.line(line):
+                continue
+            m = METRICS_RE.search(line)
+            if m:
+                self.age_pending()
+        for entry in self.pending:      # loaded just before startup: let the next lines claim them
+            entry[2] = 0
+        for state in self.decks.values():
+            state["sent"], state["streak"] = False, 0
+
+    def age_pending(self):
+        """tick() without decks, for lines read at startup."""
+        self.tick({"decks": []})
+
+
+def file_tags(path):
+    """{title, artist, genre, key, duration} from the file's tags; empty where unreadable."""
+    try:
+        import mutagen
+    except ImportError:
+        return {}
+    try:
+        f = mutagen.File(path, easy=True)
+    except Exception:       # any file mutagen cannot parse: fall back to the path
+        return {}
+    if f is None:
+        return {}
+    def first(name):
+        try:
+            values = f.get(name) or []
+        except Exception:
+            return ""
+        return str(values[0]).strip() if values else ""
+    tags = {"title": first("title"), "artist": first("artist"), "genre": first("genre"),
+            "key": first("initialkey") if "initialkey" in getattr(f, "valid_keys", {}) else ""}
+    length = getattr(getattr(f, "info", None), "length", 0) or 0
+    tags["duration"] = int(round(length))
+    return tags
+
+
+def path_tags(path):
+    """Title from the file name less its track number; artist from a Rekordbox export's
+    Contents/Artist/Album/Track layout."""
+    title = TRACK_NUMBER_RE.sub("", os.path.splitext(os.path.basename(path))[0]).strip()
+    parts = path.replace("\\", "/").split("/")
+    artist = ""
+    if "Contents" in parts:
+        rest = parts[parts.index("Contents") + 1:]
+        if len(rest) >= 3:
+            artist = rest[0]
+    return {"title": title, "artist": artist}
+
+
+def file_np_fields(path, bpm, tags=None):
+    """The np of a track the log says a deck loaded and started; no ageS, as it is sent as it starts."""
+    tags = file_tags(path) if tags is None else tags
+    guess = path_tags(path)
+    fields = {
+        "ti": clip(tags.get("title") or guess["title"]) or "Untitled",
+        "ar": clip(tags.get("artist") or guess["artist"]) or "Unknown artist",
+        "ge": clip(tags.get("genre")),
+        "bpm10": x10(bpm),
+        "dur": int(tags.get("duration") or 0),
+        "ky": clip(tags.get("key"), KEY_MAX),
+    }
+    return fit_np(fields)
+
+
 def x10(value):
     try:
         return int(round(float(value or 0) * 10))
@@ -168,6 +338,8 @@ class Collector:
         self.history_read = False       # the history there was at startup has been seen
         self.last_np = None             # (row id, track id, time added) of the newest history row
         self.now_playing = None
+        self.loads = DeckLoads()        # the file each deck loaded, for tracks not in the library
+        self.loads.replay(args.log)
         self.last_hb = None
         self.log_lag = None             # seconds between the newest metrics line's "t" and reading it
         self.late_warned = False
@@ -185,6 +357,8 @@ class Collector:
             self.new_logs_seen = self.tail.new_logs
             self.xruns_at_last_hb = 0
         for line in lines:
+            if self.loads.line(line):
+                continue
             m = METRICS_RE.search(line)
             if not m:
                 continue
@@ -200,6 +374,31 @@ class Collector:
             self.latest, self.latest_at = metrics, now
             self.cpu_max = max(self.cpu_max, float(metrics.get("latency_usage_pct") or 0))
             self.check_lag(metrics)
+            self.check_loaded_plays(metrics)
+
+    def check_loaded_plays(self, metrics):
+        """A play for each deck that plays a file it loaded, once per load, when the file is not in
+        Mixxx's library: a library track reaches the history, and read_now_playing sends it."""
+        for path, bpm in self.loads.tick(metrics):
+            if self.in_library(path):
+                continue
+            self.tracks_played += 1
+            self.now_playing = file_np_fields(path, bpm)
+            self.emit({"t": "np", **self.now_playing})
+
+    def in_library(self, path):
+        """True when Mixxx's library has the file, so its history will hold the play."""
+        if not os.path.exists(self.args.db):
+            return False
+        try:
+            con = cranium_mixxxdb.connect(self.args.db, timeout=1)
+            try:
+                return con.execute("SELECT 1 FROM track_locations WHERE location = ? LIMIT 1",
+                                   (path,)).fetchone() is not None
+            finally:
+                con.close()
+        except sqlite3.Error:
+            return False
 
     def check_lag(self, metrics):
         """Says once when lines arrive late. Mixxx started without --log-flush-level warning (from the
