@@ -17,9 +17,12 @@
 //      and new URL('...', import.meta.url), relative ones only, without ?query or #hash; a file that is gone counts
 //      by its path;
 //  (c) the text of the files of (b) names a changed file: its name, anywhere; its name without the extension, in
-//      quotes, where they also put that extension after a name (`${name}.json`, name + '.json'); or the name of a
+//      quotes, where they also put that extension after a name (`${name}.json`, name + '.json'); the name of a
 //      file other than Markdown whose own text names the changed file outside its comment lines (one step, for
-//      apps/shared/pages.json, a page template, or a site script that imports the changed one);
+//      apps/shared/pages.json, a page template, or a site script that imports the changed one); or the name of a
+//      file that is neither code nor Markdown whose own text holds the changed file's name without the extension as
+//      a whole word outside its comment lines, where they also put that extension after a name (one step, for
+//      template.yaml's `Handler: live.handler`, which config-env-infra.test.mjs makes `${handler}.mjs`);
 //  (d) the files of (b) list or copy folders, start programs or import a file that is not there: these always run.
 // And more runs where a change can reach tests that none of that shows:
 //  - the runner (local-ci.sh, cloud-tests.sh, this file, ci.yml) or Node's configuration: the whole job;
@@ -137,30 +140,48 @@ if (whole) {
   process.exit(0);
 }
 
+// The files other than Markdown, tracked or not, that hold one of the words (git grep -F, with the flags given).
+function filesHolding(words, ...flags) {
+  if (!words.size) return [];
+  const patterns = [...words].flatMap((word) => ['-e', word]);
+  const notMarkdown = ['--', '.', ':!*.md', ':!*.markdown', ':!*.mdx'];
+  const args = ['grep', '-z', '-I', '-l', '-F', ...flags, '--untracked', ...patterns, ...notMarkdown];
+  const grep = spawnSync('git', args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 28 });
+  if (grep.status !== 0 && grep.status !== 1) throw new Error(`git grep failed: ${grep.stderr || grep.error}`);
+  return grep.stdout.split('\0').filter(Boolean);
+}
+
+// A file's text outside its whole lines of comment ('' when it cannot be read).
+function textOf(file) {
+  try {
+    return withoutComments(file, readFileSync(ROOT + file, 'utf8'));
+  } catch {
+    return '';
+  }
+}
+
 // One step out (c): the files other than Markdown that name a changed file, by their own names.
 const bases = new Set(changed.map(base));
 const hops = new Map(changed.map((path) => [path, new Set()]));
-const patterns = [...bases].flatMap((name) => ['-e', name]);
-const notMarkdown = ['--', '.', ':!*.md', ':!*.markdown', ':!*.mdx'];
-const grep = spawnSync('git', ['grep', '-z', '-I', '-l', '-F', '--untracked', ...patterns, ...notMarkdown], {
-  cwd: ROOT,
-  encoding: 'utf8',
-  maxBuffer: 1 << 28,
-});
-if (grep.status !== 0 && grep.status !== 1) throw new Error(`git grep failed: ${grep.stderr || grep.error}`);
-for (const file of grep.stdout.split('\0').filter(Boolean)) {
-  let text = '';
-  try {
-    text = readFileSync(ROOT + file, 'utf8');
-  } catch {
-    continue;
-  }
-  const named = namesIn(withoutComments(file, text), bases);
+for (const file of filesHolding(bases)) {
+  const named = namesIn(textOf(file), bases);
   for (const path of changed) if (named.has(base(path))) hops.get(path).add(base(file));
 }
 
-const wantedNames = new Set([...bases, ...[...hops.values()].flatMap((names) => [...names])]);
+// And by stems: the files that are neither code nor Markdown that hold a changed file's name without its extension
+// as a whole word (as git grep -w takes one), outside their comment lines.
 const wantedStems = new Set(changed.filter(extension).map(stem));
+const stemHops = new Map(changed.map((path) => [path, new Set()]));
+const stemWords = changed
+  .filter(extension)
+  .map((path) => [path, new RegExp(`(?<![A-Za-z0-9_])${stem(path).replace(/\W/g, '\\$&')}(?![A-Za-z0-9_])`)]);
+for (const file of filesHolding(wantedStems, '-w')) {
+  if (CODE.test(file)) continue;
+  const text = textOf(file);
+  for (const [path, word] of stemWords) if (word.test(text)) stemHops.get(path).add(base(file));
+}
+
+const wantedNames = new Set([...bases, ...[...hops.values(), ...stemHops.values()].flatMap((names) => [...names])]);
 const wantedExtensions = new Set(changed.map(extension).filter(Boolean));
 const wantedFolders = new Set(changed.map(topFolder).filter(Boolean));
 
@@ -240,7 +261,8 @@ for (const suite of SUITES) {
         closure.has(path) ||
         info.names.has(base(path)) ||
         [...hops.get(path)].some((name) => info.names.has(name)) ||
-        (info.stems.has(stem(path)) && info.ends.has(extension(path)));
+        (info.stems.has(stem(path)) && info.ends.has(extension(path))) ||
+        ([...stemHops.get(path)].some((name) => info.names.has(name)) && info.ends.has(extension(path)));
       if (reached) {
         tied.add(path);
         info.first = Math.min(info.first, index);
