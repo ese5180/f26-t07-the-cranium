@@ -26,8 +26,11 @@ Pi's apply hash them. The snapshots are taken down at the end; with --keep they 
 so use dd), and the copy-on-write files stay in OUT.
 
 What a new release holds beyond the one before (the first of the versions only, as --install-ota):
-    --packages FILE     Debian packages, one per line, installed with apt-get in a chroot of the release (the
-                        Pi's own sources; nothing starts: policy-rc.d says no)
+    --debs DIR          the .deb files in DIR, installed with dpkg in a chroot of the release (nothing starts:
+                        policy-rc.d says no). Prefer it to --packages: the delta grows only by the packages
+    --packages FILE     Debian packages, one per line, installed with apt-get in a chroot of the release. Its
+                        apt-get update rewrites the package lists (150 MB on Raspberry Pi OS), all in the delta,
+                        and a Pi OS delta streams through the board at about a kilobyte a second
     --add-tree SRC=DEST a folder copied into the release at DEST (an absolute path), owned by root, as CRANIUM
                         Mix's /opt/cranium/nauticmixxx
 OUT holds the copy-on-write files, which grow by what a release changes: on a USB drive for a big one.
@@ -159,9 +162,18 @@ def install_packages(mnt, packages, log):
         with open("/etc/resolv.conf", "rb") as src, open(resolv, "wb") as dst:
             dst.write(src.read())
         env = dict(os.environ, DEBIAN_FRONTEND="noninteractive", LC_ALL="C")
-        run("chroot", mnt, "apt-get", "update", "-qq", env=env)
-        run("chroot", mnt, "apt-get", "install", "-y", "-qq", "--no-install-recommends", *packages, env=env)
-        run("chroot", mnt, "apt-get", "clean", env=env)
+        debs = [p for p in packages if p.endswith(".deb")]
+        if debs:
+            inside = os.path.join(mnt, "tmp/cranium-debs")
+            os.makedirs(inside, exist_ok=True)
+            for deb in debs:
+                run("cp", deb, inside)
+            run("chroot", mnt, "dpkg", "-i", *["/tmp/cranium-debs/" + os.path.basename(d) for d in debs], env=env)
+            run("rm", "-rf", inside)
+        else:
+            run("chroot", mnt, "apt-get", "update", "-qq", env=env)
+            run("chroot", mnt, "apt-get", "install", "-y", "-qq", "--no-install-recommends", *packages, env=env)
+            run("chroot", mnt, "apt-get", "clean", env=env)
         log(f"#   {len(packages)} packages installed")
     finally:
         if os.path.lexists(saved_resolv):
@@ -212,6 +224,7 @@ def main(argv=None):
     p.add_argument("--install-ota", action="store_true", help="install the update services in the first release")
     p.add_argument("--keep", action="store_true", help="leave the snapshots up")
     p.add_argument("--packages", help="a file of Debian packages to install in the first new release")
+    p.add_argument("--debs", help="a folder of .deb files to install in the first new release, with dpkg")
     p.add_argument("--add-tree", action="append", default=[], metavar="SRC=DEST",
                    help="a folder to copy into the first new release at DEST (repeatable)")
     p.add_argument("--back-to", help="instead of new releases: a downgrade back to this older release")
@@ -237,6 +250,12 @@ def main(argv=None):
     if a.packages:
         with open(a.packages) as f:
             packages = [w for line in f for w in line.split("#")[0].split()]
+    if a.debs:
+        if a.packages:
+            sys.exit("cranium-make-release: --debs or --packages, not both")
+        packages = sorted(os.path.join(os.path.abspath(a.debs), n) for n in os.listdir(a.debs) if n.endswith(".deb"))
+        if not packages:
+            sys.exit(f"cranium-make-release: no .deb files in {a.debs}")
     if (packages or trees) and not a.versions:
         sys.exit("cranium-make-release: --packages and --add-tree go into a new release")
     log = lambda s: print(s, flush=True)  # noqa: E731
