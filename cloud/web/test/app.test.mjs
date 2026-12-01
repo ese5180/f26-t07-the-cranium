@@ -45,6 +45,7 @@ import {
   LIVE,
   MAP,
   MEMFAULT,
+  OFFLINE,
   PLAYS,
 } from './page.mjs';
 import {
@@ -71,7 +72,9 @@ import {
 // pages): read here first, each arrives at once, as from a browser's cache, and not part way through
 // a test's clock.
 await Promise.all(
-  [FLEET, MAP, ACCOUNT, SERIAL, HISTORY, TELEMETRY, BRIDGE, BLUETOOTH, MEMFAULT].map((address) => import(address))
+  [FLEET, MAP, ACCOUNT, SERIAL, HISTORY, TELEMETRY, BRIDGE, BLUETOOTH, MEMFAULT, OFFLINE].map(
+    (address) => import(address)
+  )
 );
 
 // The real timer, kept for waiting on work that is not on the test's clock (hashing).
@@ -309,8 +312,7 @@ async function openTab(t, options = {}) {
             const message = JSON.parse(text);
             appCalls.push(message);
             const reply = answers[message.method];
-            queueMicrotask(() => {
-              const result = typeof reply === 'function' ? reply(message.params) : reply;
+            const send = (result) => {
               let detail;
               if (result === undefined)
                 detail = { id: message.id, ok: false, error: { code: 'unknown_method', message: 'No such method.' } };
@@ -320,6 +322,12 @@ async function openTab(t, options = {}) {
               detail = JSON.stringify(detail);
               for (const listener of [...(listeners.get('cranium-native') ?? [])])
                 listener({ type: 'cranium-native', detail });
+            };
+            queueMicrotask(() => {
+              const result = typeof reply === 'function' ? reply(message.params) : reply;
+              // An answer may be a promise, so that a test can hold one back: the camera or Face ID still up.
+              if (typeof result?.then === 'function') result.then(send);
+              else send(result);
             });
           },
         },
@@ -347,6 +355,7 @@ async function openTab(t, options = {}) {
         'fleet.js': FLEET,
         'bridge.js': BRIDGE,
         'bluetooth.js': BLUETOOTH,
+        'offline.js': OFFLINE,
         'live.js': LIVE,
         'memfault-page.js': MEMFAULT,
         'labels.js': LABELS,
@@ -4094,6 +4103,8 @@ test('the page deployed is asked for at most every five minutes, however often t
 test('in the app, newer pages that the app has are shown at once by the app, and the console is never asked', async (t) => {
   const tab = await openTab(t, { session: null, app: {}, build: OWN_BUILD });
   await until(() => textOf(tab.main).includes('Overview'), 'the overview');
+  await tab.wait(2 * FIVE_MINUTES);
+  assert.equal(pageReads(tab), 0, 'the console is never asked');
   await tab.emit('app.bundleReady', { id: 'fedcba9876543210', console: '2.31.27' });
   assert.deepEqual(
     appReloads(tab).map((message) => message.params),
@@ -4104,6 +4115,17 @@ test('in the app, newer pages that the app has are shown at once by the app, and
   assert.equal(appReloads(tab).length, 1, 'once');
   assert.equal(pageReads(tab), 0);
   assert.deepEqual(tab.navigations, []);
+});
+
+test('in the app, newer pages wait while the app is out of sight, and show as it comes back', async (t) => {
+  const tab = await openTab(t, { session: null, app: {}, build: OWN_BUILD });
+  await until(() => textOf(tab.main).includes('Overview'), 'the overview');
+  await tab.hide(true);
+  await tab.emit('app.bundleReady', { id: 'fedcba9876543210', console: '2.31.27' });
+  await tab.wait(60_000);
+  assert.equal(appReloads(tab).length, 0, 'not while the app is out of sight');
+  await tab.hide(false);
+  assert.equal(appReloads(tab).length, 1, 'as it comes back');
 });
 
 test('in the app, newer pages wait while a dialog is open, and an app that cannot show them says when they will', async (t) => {
@@ -4128,4 +4150,217 @@ test('in the app, newer pages wait while a dialog is open, and an app that canno
       .some((text) => text.includes('The app has new pages from the console. They show the next time it opens.'))
   );
   assert.equal(pageReads(tab), 0);
+});
+
+test('in the Mac app, whose reload reloads every window, the page only says how to show the newer pages', async (t) => {
+  const hello = { ...APP_ANSWERS['app.hello'], platform: 'macos' };
+  const tab = await openTab(t, { session: null, app: { 'app.hello': hello }, build: OWN_BUILD });
+  await until(() => textOf(tab.main).includes('Overview'), 'the overview');
+  await tab.emit('app.bundleReady', { id: 'fedcba9876543210', console: '2.31.27' });
+  assert.ok(
+    tab
+      .toasts()
+      .some((text) =>
+        text.includes('The app has new pages from the console. Reload (Command-R) or its next start shows them.')
+      )
+  );
+  await tab.emit('app.bundleReady', { id: 'fedcba9876543211', console: '2.31.28' });
+  await tab.wait(2 * FIVE_MINUTES);
+  assert.equal(appReloads(tab).length, 0);
+  assert.equal(tab.toasts().length, 0, 'said once');
+  assert.deepEqual(tab.navigations, []);
+});
+
+test('in the app, newer pages wait while the app renews the sign-in', async (t) => {
+  // The app's first sign-in is good for two minutes; the second, the renewal, waits on Face ID.
+  let asked = 0;
+  let renew = null;
+  const tab = await openTab(t, {
+    session: null,
+    app: {
+      'auth.session': () => {
+        asked += 1;
+        if (asked === 1) return { ...APP_ANSWERS['auth.session'], expiresIn: 120 };
+        return new Promise((resolve) => (renew = () => resolve(APP_ANSWERS['auth.session'])));
+      },
+    },
+  });
+  await until(() => textOf(tab.main).includes('Overview'), 'the overview');
+  await tab.wait(65_000);
+  assert.notEqual(renew, null, 'the sign-in is being renewed');
+  await tab.emit('app.bundleReady', { id: 'fedcba9876543210', console: '2.31.27' });
+  await tab.wait(30_000);
+  assert.equal(appReloads(tab).length, 0, 'not while the sign-in is renewed');
+  renew();
+  await settle();
+  await tab.wait(5000);
+  assert.equal(appReloads(tab).length, 1);
+});
+
+test('in the app, newer pages wait while Scan board waits for the camera', async (t) => {
+  const hello = { ...APP_ANSWERS['app.hello'], features: [...APP_ANSWERS['app.hello'].features, 'camera'] };
+  let read = null;
+  const tab = await openTab(t, {
+    session: null,
+    // The camera stays up until a code is read.
+    app: { 'app.hello': hello, 'camera.scan': () => new Promise((resolve) => (read = resolve)) },
+    hash: '#/devices',
+  });
+  await until(() => controls(tab.main).includes('Scan board'), 'Scan board');
+  await tab.press(tab.main, 'button', 'Scan board');
+  assert.notEqual(read, null, 'the camera is up');
+  await tab.emit('app.bundleReady', { id: 'fedcba9876543210', console: '2.31.27' });
+  await tab.wait(60_000);
+  assert.equal(appReloads(tab).length, 0, 'not while the camera is up');
+  read({ thing: WAITING });
+  await until(() => tab.location.hash === `#/devices/${WAITING}`, "the board's page");
+  await tab.wait(5000);
+  assert.equal(appReloads(tab).length, 1, 'once the code has opened its board');
+});
+
+// A board in the radio's reach, and its status over Bluetooth as its firmware sends it (offline.js, format 1).
+const RADIO_BOARD = { id: 'AA:BB:CC:DD:EE:01', name: 'Cranium-1A2B', rssi: -58 };
+const OFFLINE_STATUS = Buffer.from([1, 2, 2, 0, 1, 0, 1, 19, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]).toString('base64');
+/** Press the button that says exactly this: a page may have other buttons that say more. */
+async function pressExactly(tab, words) {
+  click(all(tab.main, 'button').find((el) => textOf(el) === words));
+  await settle();
+}
+
+test('in the app, newer pages wait while a board is connected on the Offline page, and show once it is let go', async (t) => {
+  const hello = { ...APP_ANSWERS['app.hello'], features: [...APP_ANSWERS['app.hello'].features, 'bleOffline'] };
+  const tab = await openTab(t, {
+    session: null,
+    app: {
+      'app.hello': hello,
+      'ble.scan': {},
+      'ble.offline.connect': { payload: OFFLINE_STATUS },
+      'ble.offline.disconnect': {},
+    },
+    build: OWN_BUILD,
+    hash: '#/offline',
+  });
+  await until(() => controls(tab.main).includes('Look for boards'), 'the Offline page');
+  await pressExactly(tab, 'Look for boards');
+  await tab.emit('ble.boards', { boards: [RADIO_BOARD] });
+  await tab.press(tab.main, 'button.bt-board', RADIO_BOARD.name);
+  await until(() => controls(tab.main).includes('Another board'), 'the board connected');
+  await tab.emit('app.bundleReady', { id: 'fedcba9876543210', console: '2.31.27' });
+  await tab.wait(60_000);
+  assert.equal(appReloads(tab).length, 0, 'not while a board is connected');
+  // Leaving the Offline page lets go of the board.
+  await tab.goto('#/overview');
+  await tab.wait(5000);
+  assert.equal(appReloads(tab).length, 1);
+});
+
+test('in the app, newer pages wait while a board is linked over Bluetooth, and show once it is let go', async (t) => {
+  const tab = await openTab(t, {
+    session: null,
+    app: {
+      'ble.scan': {},
+      'ble.connect': {},
+      'ble.images': { images: [{ slot: 0, version: '1.2.3', active: true }] },
+      'ble.cancel': {},
+      'ble.disconnect': {},
+      'app.keepAwake': {},
+    },
+    build: OWN_BUILD,
+    hash: '#/bluetooth',
+  });
+  await until(() => controls(tab.main).includes('Look for boards'), 'the Bluetooth page');
+  await pressExactly(tab, 'Look for boards');
+  await tab.emit('ble.boards', { boards: [RADIO_BOARD] });
+  await tab.press(tab.main, 'button.bt-board', RADIO_BOARD.name);
+  await until(() => controls(tab.main).includes('Send'), 'the board linked');
+  await tab.emit('app.bundleReady', { id: 'fedcba9876543210', console: '2.31.27' });
+  await tab.wait(60_000);
+  assert.equal(appReloads(tab).length, 0, 'not while a board is linked');
+  await pressExactly(tab, 'Cancel');
+  await tab.wait(5000);
+  assert.equal(appReloads(tab).length, 1);
+});
+
+test('a new version waits while a message is on the page, and comes once it has gone', async (t) => {
+  const tab = await tabOfBuild(t, () => NEW_BUILD);
+  await tab.wait(FIVE_MINUTES - 5000);
+  await tab.goto('#/no-such-page');
+  assert.ok(tab.toasts().some((text) => text.includes('That address is not a page of this console.')));
+  await tab.wait(5000);
+  assert.equal(pageReads(tab), 1);
+  assert.deepEqual(tab.navigations, [], 'not while the message is shown');
+  await tab.wait(5000);
+  assert.deepEqual(tab.toasts(), []);
+  assert.deepEqual(tab.navigations, ['reload']);
+});
+
+test("a new version waits while a board's new name is typed", async (t) => {
+  const tab = await tabOfBuild(t, () => NEW_BUILD, { hash: `#/devices/${WAITING}` });
+  await until(() => controls(tab.main).includes('Rename'), 'Rename');
+  await pressExactly(tab, 'Rename');
+  await tab.type(tab.document.getElementById('board-label'), 'Stage left mixer');
+  await tab.wait(FIVE_MINUTES + 5000);
+  assert.equal(pageReads(tab), 1);
+  assert.deepEqual(tab.navigations, [], 'the name is still being typed');
+  // The form closed, the name not given: nothing is in hand any more.
+  await pressExactly(tab, 'Rename');
+  await tab.wait(5000);
+  assert.deepEqual(tab.navigations, ['reload']);
+});
+
+/** A Pi image package as far as the browser reads one: its 512-byte header (core.js readPiHeader). */
+function piPackage(version = '2026.12.01-1') {
+  const bytes = new Uint8Array(1024);
+  const view = new DataView(bytes.buffer);
+  bytes.set(new TextEncoder().encode('CPDM'), 0);
+  view.setUint16(4, 1, true);
+  view.setUint16(6, 512, true);
+  view.setUint32(8, 512, true);
+  view.setUint32(12, 1, true);
+  view.setBigUint64(16, 512n, true);
+  view.setBigUint64(32, 512n, true);
+  bytes.set(new TextEncoder().encode(version), 104);
+  return {
+    name: 'pi.cpd',
+    size: bytes.length,
+    slice: (start, end) => ({ arrayBuffer: async () => bytes.slice(start, end).buffer }),
+  };
+}
+
+test('a new version waits while a Pi image package is chosen and its note typed, not sent yet', async (t) => {
+  const tab = await tabOfBuild(t, () => NEW_BUILD, { hash: '#/firmware' });
+  const packageInput = () =>
+    all(tab.main, 'input').find((el) => el.getAttribute('accept') === '.cpd,application/octet-stream');
+  await until(() => packageInput() !== undefined, 'the Pi package form');
+  let form = packageInput();
+  while (form.localName !== 'form') form = form.parentNode;
+  packageInput().dispatchEvent({ type: 'change', target: { files: [piPackage()], value: 'pi.cpd' } });
+  await until(() => textOf(form).includes('2026.12.01-1'), 'the package read');
+  const note = all(form, 'input').find((el) => el.getAttribute('type') === 'text');
+  await tab.type(note, 'The new mixer');
+  await tab.wait(FIVE_MINUTES + 5000);
+  assert.equal(pageReads(tab), 1);
+  assert.deepEqual(tab.navigations, [], 'the package and its note are still in hand');
+  // No file any more, and no note: nothing is in hand.
+  packageInput().dispatchEvent({ type: 'change', target: { files: [], value: '' } });
+  await settle();
+  await tab.type(note, '');
+  await tab.wait(5000);
+  assert.deepEqual(tab.navigations, ['reload']);
+});
+
+test("the first look for a new version waits five minutes by the device's own clock, whatever the server's says", async (t) => {
+  const replies = repliesFor(WORLD, { viewer: false });
+  // Every reply of the API is dated 10 minutes ahead of the device's clock.
+  const ahead = () => new Date(Date.now() + 10 * 60_000).toUTCString();
+  const tab = await tabOfBuild(t, () => NEW_BUILD, {
+    answer: (method, url) =>
+      method === 'GET' && replies.has(url) ? Response.json(replies.get(url), { headers: { date: ahead() } }) : null,
+  });
+  await tab.wait(FIVE_MINUTES - 5000);
+  assert.equal(pageReads(tab), 0, 'not in its first five minutes');
+  assert.deepEqual(tab.navigations, []);
+  await tab.wait(5000);
+  assert.equal(pageReads(tab), 1);
+  assert.deepEqual(tab.navigations, ['reload']);
 });

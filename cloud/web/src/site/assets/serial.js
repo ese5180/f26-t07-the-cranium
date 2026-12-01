@@ -974,6 +974,11 @@ export function holdStill() {
   return shared !== null && shared.phase !== 'idle';
 }
 
+/** True while the lines of a board are kept, its port open or not: a board that dropped leaves them here. */
+export function hasTranscript() {
+  return shared !== null && shared.lines.length > 0;
+}
+
 const TRANSCRIPT_ID = 'serial-transcript';
 // Within this of the end counts as reading the end.
 const PINNED_WITHIN = 32;

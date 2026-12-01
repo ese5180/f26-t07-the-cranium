@@ -1466,6 +1466,7 @@ async function toggleLabel(thing) {
  */
 async function scanBoard() {
   if (!appBridge?.has('camera')) return;
+  scanning = true;
   try {
     const { thing } = await appBridge.call('camera.scan');
     if (typeof thing !== 'string' || !/^[A-Za-z0-9_:-]{1,128}$/.test(thing)) throw new Error('not a board');
@@ -1473,8 +1474,12 @@ async function scanBoard() {
   } catch (error) {
     if (error?.code === 'cancelled') return;
     notify(error?.code === 'not_allowed' || error?.message === 'not a board' ? SCAN_REFUSED : scanFailed(error), 'bad');
+  } finally {
+    scanning = false;
   }
 }
+// While the app's camera is up for Scan board: a new page would not know the code that comes back.
+let scanning = false;
 const SCAN_REFUSED = 'That code is not a valid Cranium board label. Scan the QR code printed from a board page.';
 const scanFailed = (error) =>
   error?.code === 'unavailable'
@@ -2060,8 +2065,10 @@ const HOLDS_WHILE_SHOWN = new Set(['activity', 'events', 'database']);
 /**
  * Whether reloading for a new version now would throw work away. What keeps the console from leaving for the
  * sign-in page keeps it from reloading too (a tab in the background, a message over the page, an open dialog,
- * a file in hand, and in the app a sign-in being renewed); and so does a page that holds still, shown or not,
- * since its work goes on after it is left (a Bluetooth send, a Pi package, a board's serial port, a typed invite).
+ * a file in hand, and in the app a sign-in being renewed or the camera up for Scan board); so do a toast still
+ * shown, words typed and not sent (a board's new name, a Pi file and its note, Board setup's Wi-Fi), a board's
+ * lines on the Serial console and a Bluetooth link; and so does a page that holds still, shown or not, since
+ * its work goes on after it is left (a Bluetooth send, a Pi package, a board's serial port, a typed invite).
  */
 function reloadWouldLose() {
   const leaving = shouldRenew({
@@ -2071,7 +2078,25 @@ function reloadWouldLose() {
     dialogOpen: dialogOpen(),
     uploadStage: state.upload.stage,
   });
-  if (!leaving || renewing !== null || dbScript?.exportUnderWay() === true) return true;
+  // A Pi image package, Pi OS images or a Pi OS update file chosen, or words typed for one, and not sent yet.
+  const piInHand = ({ stage, file = null, boot = null, root = null, version = '', notes = '' }) =>
+    stage !== 'done' && (file !== null || boot !== null || root !== null || version !== '' || notes !== '');
+  if ([state.piUpload, state.piOsUpload, state.piOsFile].some(piInHand)) return true;
+  if (!leaving || renewing !== null || scanning || dbScript?.exportUnderWay() === true) return true;
+  // What the page has just said is read first; a toast ends by itself within seconds.
+  if (toastsShown.size > 0) return true;
+  // A board's new name being typed or saved: the form stays open when its page is left.
+  const named = state.renaming;
+  if (named !== null && (named.busy || named.draft !== (knownBoard(named.thing)?.label ?? ''))) return true;
+  // A board's lines on the Serial console, its port open or not, and Wi-Fi typed into Board setup's form for
+  // several boards: both are on the page only.
+  if (state.route.view === 'serial' && serialScript?.hasTranscript() === true) return true;
+  if (setupScript?.bulkWifiTyped() === true) return true;
+  // A Bluetooth link ends with the page: a board paired, sent to or followed, or on the Offline page.
+  const bt = bluetoothFlow?.flow;
+  if (bt && ['pairing', 'ready', 'downloading', 'clearing', 'sending'].includes(bt.step)) return true;
+  if (bt?.step === 'following' && !bt.line?.finished) return true;
+  if (['boards', 'connecting', 'ready'].includes(offlineFlow?.flow.step)) return true;
   return Object.entries(pages).some(
     ([view, page]) => (view === state.route.view || !HOLDS_WHILE_SHOWN.has(view)) && Boolean(page.holdStill?.())
   );
@@ -3919,20 +3944,26 @@ async function boot() {
   }
   // A new version of the console is shown by itself, once nothing would be lost (core.js createVersionWatch).
   // The website looks at the page now deployed for the folder of its scripts; the app says when it has newer
-  // pages (app.bundleReady), and shows them at the page it is on (app.reload).
+  // pages (app.bundleReady), and shows them at the page it is on (app.reload). The Mac app's app.reload reloads
+  // every one of its windows, so there the page only says how to show them. Five minutes by this device's own
+  // clock: the console's follows the server's, and one ahead would bring the first look at once.
   versionWatch = createVersionWatch({
     own: appBridge ? null : scriptBuild(import.meta.url),
     page: location.pathname,
     fetch: window.fetch.bind(window),
-    now: () => clock.now(),
+    now: () => Date.now(),
     wouldLose: reloadWouldLose,
-    reload: appBridge
-      ? () =>
-          appBridge
-            .call('app.reload')
-            .catch(() => notify('The app has new pages from the console. They show the next time it opens.'))
-      : () => location.reload(),
+    reload: !appBridge
+      ? () => location.reload()
+      : appBridge.platform === 'macos'
+        ? () => notify('The app has new pages from the console. Reload (Command-R) or its next start shows them.')
+        : () =>
+            appBridge
+              .call('app.reload')
+              .catch(() => notify('The app has new pages from the console. They show the next time it opens.')),
   });
+  // At once, before the app's settings are asked for: the app tells of newer pages only once.
+  appBridge?.on('app.bundleReady', () => versionWatch.ready());
   let config;
   if (appBridge) {
     appConfig = bridgeScript.readAppConfig(await appBridge.call('app.config').catch(() => null));
@@ -3963,7 +3994,6 @@ async function boot() {
     appBridge.on('auth.locked', ({ pool }) => {
       if (pool === 'admin') window.location.reload();
     });
-    appBridge.on('app.bundleReady', () => versionWatch.ready());
   } else {
     config = readConfig(document.querySelector('meta[name="cranium-config"]')?.content);
   }
