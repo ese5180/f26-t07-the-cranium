@@ -4,7 +4,8 @@
 # stand-in Makefile that counts its runs outside the repository: a pass is kept, and reused while the job's
 # inputs stay the same; a change outside them keeps it reused; a change inside them, an uncommitted file, a
 # failure and --whole each run the job again; a moved file is handed under both its names; a change to the
-# script itself, another compiler and another base run it again; a job's note is kept with its pass; two
+# script itself, another compiler and another base run it again; a job's note, log and memory table are kept
+# with its pass, and a reuse names the log and copies the table, also once the pass's run folder is gone; two
 # commits are named in one status; a job that leaves a file in the tree keeps nothing. No real build runs.
 # Not tested here: that lint's key includes HEAD (its secret scan reads the history), which needs lint's tools.
 # local-ci runs it in its lint job.
@@ -54,7 +55,7 @@ runs() { wc -l < "$COUNT" | tr -d ' '; }
 
 kept() {
   local dir="$REPO/.local-ci/cache/passes/host-tests"
-  if [ -d "$dir" ]; then find "$dir" -type f ! -name '.*' | wc -l | tr -d ' '; else echo 0; fi
+  if [ -d "$dir" ]; then find "$dir" -maxdepth 1 -type f ! -name '.*' | wc -l | tr -d ' '; else echo 0; fi
 }
 
 files() { (cd "$REPO" && find . -path ./.git -prune -o -print | sort); }
@@ -89,6 +90,8 @@ printf '#!/bin/sh\necho "cloud whole=$LOCALCI_WHOLE" >> "%s"\necho "3 of 9 test 
   "$CLOUD" > "$REPO/scripts/ci/cloud-tests.sh"
 chmod +x "$REPO/scripts/ci/cloud-tests.sh"
 printf '\t@if [ -f "%s" ]; then touch "%s/made-by-the-job.txt"; fi\n' "$DIRTY" "$REPO" >> "$REPO/firmware/tests/host/Makefile"
+# A memory table in the run's folder, as a firmware build writes one.
+printf '\t@echo "| app | 1 KB free |" > "$$LOCALCI_RUN_DIR/host-tests-memory.md"\n' >> "$REPO/firmware/tests/host/Makefile"
 : > "$COUNT"
 g add -A
 g commit -q -m Base
@@ -112,6 +115,18 @@ check "the output names the pass" "$OUT" "reused: passed on $first" yes
 check "the total counts it" "$OUT" "1 passed (1 reused), 0 failed" yes
 check "the status names it" "$(tail -n 1 "$REPO/.local-ci/latest/summary.txt")" \
   "Status: success: 1 passed (1 reused from $first: host-tests)" yes
+
+# The pass keeps its log and memory table: a reuse names the log and copies the table into its run, also once
+# the folder of the run that passed is gone (only twenty runs stay).
+find "$REPO/.local-ci/runs" -mindepth 1 -maxdepth 1 -type d -exec rm -rf {} +
+ci --job host-tests
+same "a reuse after the runs are gone does not run the tests" "$(runs)" 1
+kept_log="$(sed -n 's/^Its log, kept with the pass: //p' "$REPO/.local-ci/latest/host-tests.log")"
+same "the reused log names a kept log that is there" "$([ -n "$kept_log" ] && [ -f "$REPO/$kept_log" ] && echo yes)" yes
+check "the kept log is a run's log" "$(cat "$REPO/$kept_log" 2> /dev/null)" "local-ci: Host tests" yes
+check "of the run that passed, not of a reuse" "$(cat "$REPO/$kept_log" 2> /dev/null)" "Reused, not run" no
+same "the memory table is copied into the run" "$(cat "$REPO/.local-ci/latest/host-tests-memory.md" 2> /dev/null)" \
+  "| app | 1 KB free |"
 
 # --list says so, and makes no file.
 before="$(files)"
@@ -146,6 +161,7 @@ printf 'x\n' > "$REPO/untracked.txt"
 before_kept="$(kept)"
 ci --job host-tests
 check "a hidden untracked file still turns reuse off" "$OUT" "Reuse: off (uncommitted changes: untracked.txt)" yes
+same "so the tests run" "$(runs)" 4
 same "and keeps nothing" "$(kept)" "$before_kept"
 rm "$REPO/untracked.txt"
 g config --unset status.showUntrackedFiles
@@ -155,17 +171,17 @@ commit firmware/app/main.c three
 touch "$FAIL"
 ci --job host-tests
 same "a failing run fails" "$STATUS" 1
-same "a failing run runs the tests" "$(runs)" 4
+same "a failing run runs the tests" "$(runs)" 5
 same "a failure keeps nothing" "$(kept)" 2
 rm "$FAIL"
 ci --job host-tests
-same "after a failure the tests run again" "$(runs)" 5
+same "after a failure the tests run again" "$(runs)" 6
 same "and pass" "$STATUS" 0
 same "and that pass is kept" "$(kept)" 3
 
 # --whole runs the job whole, with nothing reused; --all reuses nothing either.
 ci --job host-tests --whole
-same "--whole runs the tests" "$(runs)" 6
+same "--whole runs the tests" "$(runs)" 7
 check "--whole says so" "$OUT" "Reuse: off (--whole)" yes
 check "--whole is in the status line" "$OUT" "(chosen, whole, " yes
 same "--whole hands the job LOCALCI_WHOLE=1" "$(tail -n 1 "$COUNT" | cut -d' ' -f2)" "whole=1"
@@ -178,13 +194,13 @@ g update-ref refs/remotes/origin/main HEAD
 g mv firmware/app/main.c firmware/app/moved.c
 g commit -q -m "Move firmware/app/main.c"
 ci --job host-tests
-same "a moved file runs the tests" "$(runs)" 7
+same "a moved file runs the tests" "$(runs)" 8
 same "a moved file is handed under both its names" "$(tail -n 1 "$COUNT")" \
   "run whole=0 changed=firmware/app/main.c firmware/app/moved.c"
 
 # This script changed on main, the branch's changes the same: its passes no longer stand.
 ci --job host-tests
-same "the move's pass is reused" "$(runs)" 7
+same "the move's pass is reused" "$(runs)" 8
 g checkout -q -b runner refs/remotes/origin/main
 printf '# changed\n' >> "$REPO/scripts/ci/local-ci.sh"
 g commit -q -am "Change the runner"
@@ -192,18 +208,18 @@ g update-ref refs/remotes/origin/main HEAD
 g checkout -q main
 g rebase -q runner
 ci --job host-tests
-same "a change to this script on main runs the tests again" "$(runs)" 8
+same "a change to this script on main runs the tests again" "$(runs)" 9
 
 # Another C compiler, nothing else changed: the host tests run again.
 mkdir -p "$WORK/bin"
 printf '#!/bin/sh\necho "cc 99.0 (a stand-in)"\n' > "$WORK/bin/cc"
 chmod +x "$WORK/bin/cc"
 PATH="$WORK/bin:$PATH" ci --job host-tests
-same "another compiler runs the tests again" "$(runs)" 9
+same "another compiler runs the tests again" "$(runs)" 10
 
 # The same tree against another base, which changes other inputs of the job: run again.
 ci --job host-tests --base "$(g rev-list --max-parents=0 HEAD)"
-same "another set of changed inputs runs the tests again" "$(runs)" 10
+same "another set of changed inputs runs the tests again" "$(runs)" 11
 
 if command -v node > /dev/null && command -v npx > /dev/null; then
 # A job's own note goes into the summary, and stays with its pass.
@@ -219,6 +235,11 @@ check "the reused pass keeps its note" "$OUT" "; 3 of 9 test files" yes
 printf '{"v":2}\n' > "$REPO/cloud/api/src/versions.json"
 ci --job cloud-tests
 same "a changed generated file runs the cloud tests again" "$(cloud_runs)" 2
+
+# Node's configuration at the root is one of their inputs too, though no path of theirs takes it.
+commit package.json '{ "type": "commonjs" }'
+ci --job cloud-tests
+same "a root package.json runs the cloud tests again" "$(cloud_runs)" 3
 
 # Passes of two commits: the status names each commit with its jobs.
 commit firmware/app/moved.c three
