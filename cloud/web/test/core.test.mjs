@@ -1915,6 +1915,229 @@ test('a refused token leads back to sign-in, except where that would go round in
   assert.equal(core.afterUnauthorized({ gate: null, fresh: true, holding: true }), 'stay');
 });
 
+// An open page takes a new version by itself (createVersionWatch). The page deployed and the clock are the test's.
+const OWN_BUILD = '0123456789ab';
+const NEW_BUILD = 'ba9876543210';
+const servedPage = (build, file = 'app.js') =>
+  `<link rel="modulepreload" href="/assets/${build}/core.js">\n<script type="module" src="/assets/${build}/${file}"></script>`;
+const pageReply = (text, status = 200) => ({ ok: status >= 200 && status < 300, status, text: async () => text });
+
+/** A page of build OWN_BUILD whose checks get `replies` in turn: an answer, an Error to throw, or a function. */
+function versionWatch({ own = { build: OWN_BUILD, file: 'app.js' }, replies = [] } = {}) {
+  const tab = { at: 1_000_000, asked: [], reloads: 0, losing: false };
+  const watch = core.createVersionWatch({
+    own,
+    page: '/admin',
+    fetch: async (address, options) => {
+      tab.asked.push({ address, options });
+      const reply = replies.shift();
+      if (reply instanceof Error) throw reply;
+      return typeof reply === 'function' ? reply() : reply;
+    },
+    now: () => tab.at,
+    wouldLose: () => (typeof tab.losing === 'function' ? tab.losing() : tab.losing),
+    reload: () => {
+      tab.reloads += 1;
+    },
+  });
+  return { tab, watch };
+}
+
+test('an open page asks for the page deployed once it has been open five minutes, and then at most that often', async () => {
+  const { tab, watch } = versionWatch({
+    replies: [
+      pageReply(servedPage(OWN_BUILD)),
+      new Error('offline'),
+      pageReply('', 503),
+      pageReply(servedPage(OWN_BUILD)),
+    ],
+  });
+  const start = tab.at;
+  await watch.check();
+  tab.at = start + core.VERSION_CHECK_MS - 1;
+  await watch.check();
+  assert.equal(tab.asked.length, 0, 'not before the page has been open five minutes');
+  tab.at = start + core.VERSION_CHECK_MS;
+  await watch.check();
+  // The page's own path, past every cache.
+  assert.deepEqual(tab.asked, [{ address: '/admin', options: { cache: 'no-store', credentials: 'same-origin' } }]);
+  // Never again within five minutes of the last check, whether it failed (the second and third) or not.
+  for (let round = 2; round <= 4; round += 1) {
+    tab.at = start + round * core.VERSION_CHECK_MS - 1;
+    await watch.check();
+    assert.equal(tab.asked.length, round - 1, `round ${round}`);
+    tab.at = start + round * core.VERSION_CHECK_MS;
+    await watch.check();
+    assert.equal(tab.asked.length, round, `round ${round}`);
+  }
+  assert.equal(tab.reloads, 0);
+  assert.equal(watch.pending(), false);
+  // A clock set back an hour does not hold the next check back an hour.
+  tab.at -= 3_600_000;
+  await watch.check();
+  tab.at += core.VERSION_CHECK_MS;
+  await watch.check();
+  assert.equal(tab.asked.length, 5);
+});
+
+test('a check under way is not made again', async () => {
+  let answer;
+  const { tab, watch } = versionWatch({ replies: [() => new Promise((resolve) => (answer = resolve))] });
+  tab.at += core.VERSION_CHECK_MS;
+  const first = watch.check();
+  tab.at += core.VERSION_CHECK_MS;
+  await watch.check();
+  assert.equal(tab.asked.length, 1);
+  answer(pageReply(servedPage(NEW_BUILD)));
+  await first;
+  assert.equal(tab.reloads, 1);
+});
+
+test('an idle page that finds another build deployed reloads at once, and never twice', async () => {
+  const { tab, watch } = versionWatch({ replies: [pageReply(servedPage(NEW_BUILD))] });
+  tab.at += core.VERSION_CHECK_MS;
+  await watch.check();
+  assert.equal(tab.reloads, 1);
+  assert.equal(watch.pending(), false);
+  watch.settle();
+  watch.ready();
+  tab.at += core.VERSION_CHECK_MS;
+  await watch.check();
+  assert.equal(tab.reloads, 1, 'never twice');
+  assert.equal(tab.asked.length, 1, 'nor is the page deployed asked for again');
+});
+
+test('a page that would lose work by reloading waits, and reloads at the first settle once it would not', async () => {
+  const { tab, watch } = versionWatch({ replies: [pageReply(servedPage(NEW_BUILD))] });
+  tab.losing = true;
+  tab.at += core.VERSION_CHECK_MS;
+  await watch.check();
+  assert.equal(tab.reloads, 0);
+  assert.equal(watch.pending(), true);
+  watch.settle();
+  assert.equal(tab.reloads, 0);
+  // A question that cannot be answered is no reason to throw work away.
+  tab.losing = () => {
+    throw new Error('no such page');
+  };
+  watch.settle();
+  assert.equal(tab.reloads, 0);
+  tab.losing = false;
+  watch.settle();
+  assert.equal(tab.reloads, 1);
+  assert.equal(watch.pending(), false);
+  watch.settle();
+  assert.equal(tab.reloads, 1);
+});
+
+test('a check that finds the same build, fails, or finds no build named for the script changes nothing', async () => {
+  const unreadable = {
+    ok: true,
+    status: 200,
+    text: async () => {
+      throw new Error('cut off');
+    },
+  };
+  const nothing = [
+    pageReply(servedPage(OWN_BUILD)),
+    new Error('offline'),
+    pageReply(servedPage(NEW_BUILD), 500),
+    pageReply('<!doctype html><title>Back in a moment</title>'),
+    pageReply(servedPage(NEW_BUILD, 'customer.js')),
+    pageReply(servedPage(NEW_BUILD.toUpperCase())),
+    unreadable,
+    undefined,
+  ];
+  const { tab, watch } = versionWatch({ replies: [...nothing, pageReply(servedPage(NEW_BUILD))] });
+  for (let index = 0; index < nothing.length; index += 1) {
+    tab.at += core.VERSION_CHECK_MS;
+    await watch.check();
+    assert.equal(tab.reloads, 0, `reply ${index}`);
+    assert.equal(watch.pending(), false, `reply ${index}`);
+  }
+  assert.equal(tab.asked.length, nothing.length);
+  // The watch still works after all that.
+  tab.at += core.VERSION_CHECK_MS;
+  await watch.check();
+  assert.equal(tab.reloads, 1);
+});
+
+test('a page that does not know its own build never asks, and reloads when told of a newer one by the same rule', async () => {
+  const { tab, watch } = versionWatch({ own: null, replies: [pageReply(servedPage(NEW_BUILD))] });
+  for (let round = 0; round < 3; round += 1) {
+    tab.at += core.VERSION_CHECK_MS;
+    await watch.check();
+  }
+  assert.equal(tab.asked.length, 0);
+  assert.equal(watch.pending(), false);
+  tab.losing = true;
+  watch.ready();
+  assert.equal(tab.reloads, 0, 'not while work would be lost');
+  assert.equal(watch.pending(), true);
+  tab.losing = false;
+  watch.settle();
+  assert.equal(tab.reloads, 1);
+  watch.ready();
+  watch.settle();
+  assert.equal(tab.reloads, 1, 'only once');
+  const told = versionWatch({ own: null });
+  told.watch.ready();
+  assert.equal(told.tab.reloads, 1, 'an idle page at once');
+});
+
+test("a page's build is read from its script's address and from the page deployed, in exactly one form", () => {
+  assert.deepEqual(core.scriptBuild('https://console.example/assets/0123456789ab/app.js'), {
+    build: '0123456789ab',
+    file: 'app.js',
+  });
+  assert.deepEqual(core.scriptBuild('https://shop.example/assets/0123456789ab/customer.js?x=1#y'), {
+    build: '0123456789ab',
+    file: 'customer.js',
+  });
+  for (const address of [
+    'https://console.test/assets/build/app.js', // where the tests' scripts say they are: they never check
+    'https://console.example/assets/0123456789AB/app.js',
+    'https://console.example/assets/0123456789a/app.js',
+    'https://console.example/assets/0123456789abc/app.js',
+    'https://console.example/assets/0123456789ab/',
+    'https://console.example/assets/0123456789ab/js/app.js',
+    'https://console.example/admin/assets/0123456789ab/app.js',
+    'file:///bundle/assets/app.js',
+    'not an address',
+    undefined,
+  ]) {
+    assert.equal(core.scriptBuild(address), null, String(address));
+  }
+
+  const page =
+    '<link rel="modulepreload" href="/assets/aaaaaaaaaaaa/customer-core.js">\n' +
+    '<script type="module" src="/assets/0123456789ab/customer.js"></script>';
+  assert.equal(core.pageBuild(page, 'customer.js'), '0123456789ab');
+  assert.equal(core.pageBuild(page, 'customer-core.js'), 'aaaaaaaaaaaa');
+  assert.equal(core.pageBuild(page, 'core.js'), null, 'the very name, not one that ends with it');
+  assert.equal(core.pageBuild(page, 'app.js'), null);
+  for (const text of [
+    'src="/assets/0123456789AB/app.js"',
+    'src="/assets/0123456789a/app.js"',
+    'src="/assets/0123456789abc/app.js"',
+    'src="/assets/0123456789ab/app.js?v=2"',
+    'src="/assets/0123456789ab/appxjs"',
+    '',
+  ]) {
+    assert.equal(core.pageBuild(text, 'app.js'), null, text);
+  }
+  assert.equal(core.pageBuild(null, 'app.js'), null);
+  assert.equal(core.pageBuild('src="/assets/0123456789ab/a/b.js"', 'a/b.js'), null);
+  // The pages as the server makes them name their build for their own script.
+  for (const [index, file] of [
+    ['site/index.html', 'app.js'],
+    ['customer/index.html', 'customer.js'],
+  ]) {
+    const served = readFileSync(new URL(`../src/${index}`, import.meta.url), 'utf8').replaceAll('%BUILD%', OWN_BUILD);
+    assert.equal(core.pageBuild(served, file), OWN_BUILD, index);
+  }
+});
+
 test('a board that a cancellation found at work is followed until it has settled', () => {
   const id = 'cranium-1-1-0-b7-20261010T115900Z-0a0a';
   const at = Date.parse(NOON);
