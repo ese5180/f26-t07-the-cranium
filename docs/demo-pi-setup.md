@@ -70,8 +70,18 @@ pins are on the inner row, nearest the board's centre.
    to test it. The choice is kept on the card.
 5. Plug in the **USB stick of music** and choose it under **SOURCE**. Load a track to a deck with the FLX4.
 
-The board needs Wi-Fi for the console. If `STATUS` on its serial console (115200 baud) does not say
-`cloud connected`, set Wi-Fi there with `WIFI|<network>|<password>`. The Pi itself does not need Wi-Fi for the demo.
+The board needs Wi-Fi for the console (see **On the Penn campus network** below). The Pi does not.
+
+## On the Penn campus network
+
+- **The board** joins **AirPennNet-Device**: on its serial console (115200 baud), type
+  `WIFI|AirPennNet-Device|<password>`, then `STATUS` until it says `cloud connected`. The board remembers one network,
+  so do this whenever it last ran elsewhere. Its MAC address (`STATUS` shows it) is already registered for
+  AirPennNet-Device. A new board's MAC must be registered with Penn first.
+- **The demo Pi needs no network.** Plays and updates both go through the board.
+- **Write cards before you get to campus**, or give the helper Pi a phone hotspot or Ethernet. AirPennNet needs a
+  PennKey sign-in, and AirPennNet-Device needs the device registered.
+- **Use the Pi's own keyboard and screen**, not ssh. A laptop on AirPennNet cannot reach a Pi on AirPennNet-Device.
 
 ## 4. Check it end to end (2 minutes)
 
