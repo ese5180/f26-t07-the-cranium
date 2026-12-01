@@ -1122,20 +1122,28 @@ test('the Deployments page has the two parts of the Firmware page, each with its
   );
   const at0 = (el) => main.children.indexOf(el);
   for (const title of titles) assert.equal(main.children[at0(title) + 1].className, 'card-lede');
-  // Under each title the same things in the same order: the heading, the boards by how each went, the search bar,
-  // and the rows in their card.
+  // Under each title the same things in the same order: the fold of its deployments, and in it its heading, the
+  // boards by how each went, the search bar, and the rows in their card.
   const part = (title, next) =>
     main.children.slice(at0(title) + 2, next ? at0(next) : undefined).map((el) => `${el.localName}.${el.className}`);
-  assert.deepEqual(part(titles[0], titles[1]), [
-    'h2.section-title',
-    'section.deployments-panel jobs-panel',
-    'section.ui-filter-bar filter-bar has-controls',
-    'section.ui-card card is-flush',
-  ]);
+  assert.deepEqual(part(titles[0], titles[1]), ['details.ui-fold']);
   assert.deepEqual(part(titles[1]), part(titles[0], titles[1]));
-  const inPart = (index) => main.children.slice(at0(titles[index]) + 2, index === 0 ? at0(titles[1]) : undefined);
+  const inPart = (index) => main.children[at0(titles[index]) + 2].children;
   const [boardPart, piPart] = [inPart(0), inPart(1)];
-  assert.deepEqual([textOf(boardPart[0]), textOf(piPart[0])], ['Deployments', 'Deployments']);
+  assert.deepEqual(
+    boardPart.map((el) => `${el.localName}.${el.className}`),
+    [
+      'summary.ui-fold-head',
+      'section.deployments-panel jobs-panel',
+      'section.ui-filter-bar filter-bar has-controls',
+      'section.ui-card card is-flush',
+    ]
+  );
+  assert.deepEqual(
+    piPart.map((el) => `${el.localName}.${el.className}`),
+    boardPart.map((el) => `${el.localName}.${el.className}`)
+  );
+  assert.deepEqual([textOf(boardPart[0]), textOf(piPart[0])], ['Deployments (2)', 'Deployments (2)']);
   // The figures: the same panel, each of its own kind's boards.
   assert.deepEqual(
     [boardPart[1], piPart[1]].map((panel) => panel.getAttribute('aria-label')),
@@ -1251,6 +1259,97 @@ test('the Deployments page has the two parts of the Firmware page, each with its
   assert.equal(all(one0, 'li.deployment-row').length, 2);
   assert.equal(one(one0, 'section.jobs-panel').getAttribute('aria-label'), 'All deployments at a glance');
   assert.doesNotMatch(textOf(one(one0, 'details.page-how')), /Raspberry Pi/);
+});
+
+test('the Deployments page folds every update and each kind of deployment, open while a list is searched', () => {
+  const told = (index) =>
+    core.readUpdate({
+      id: `bluetooth:${A}:${index}:1.20.0+0:1.20.1+0`,
+      thing: A,
+      from: '1.20.0+0',
+      to: '1.20.1+0',
+      how: 'bluetooth',
+      who: { sub: 's', email: 'manager@example.invalid', name: 'Manager' },
+      outcome: 'kept',
+      startedAt: at(index * 60_000 + 30_000),
+      endedAt: at(index * 60_000),
+    });
+  const updates = (cursor = null) => ({ updates: loaded({ updates: [told(1), told(2)], cursor }) });
+  const world = {
+    view: views.deploymentsView,
+    route: { view: 'deployments' },
+    firmwareReleases: [release('1.20.0+0')],
+    firmwareDeployments: newestFirst(boardJob, 3),
+    deployments: newestFirst(piJob, 2),
+    overrides: updates(),
+  };
+  const folds = (box) => all(box, 'details.ui-fold');
+  const read = (box) => folds(box).map((el) => [textOf(el.children[0]), el.hasAttribute('open')]);
+  const opened = (box) => folds(box).map((el) => el.hasAttribute('open'));
+  // Every update, then each kind's deployments under its own title: open when the page opens, each named with how
+  // many it holds.
+  const { box } = page(world);
+  assert.deepEqual(read(box), [
+    ['Every update, newest first (2)', true],
+    ['Deployments (3)', true],
+    ['Deployments (2)', true],
+  ]);
+  const main = box.children[0];
+  const [every, boardJobs, piJobs] = folds(main);
+  const titles = all(main, 'h2.part-title').map((el) => main.children.indexOf(el));
+  assert.ok(main.children.indexOf(every) < titles[0]);
+  assert.deepEqual(
+    [boardJobs, piJobs].map((el) => main.children.indexOf(el)),
+    [titles[0] + 2, titles[1] + 2]
+  );
+  assert.equal(all(every, 'li.update-row').length, 2);
+  assert.deepEqual(
+    [boardJobs, piJobs].map((el) => all(el, 'li.deployment-row').length),
+    [3, 2]
+  );
+  // Where the server has older updates that it did not send, the count says so.
+  const cut = folds(page({ ...world, overrides: updates('older') }).box)[0];
+  assert.equal(textOf(cut.children[0]), 'Every update, newest first (2+)');
+  assert.match(textOf(cut), /The newest 2 are shown\./);
+
+  // Without storage, a fold the reader shut stays shut as the page refreshes.
+  toggleFold(every, false);
+  page({ ...world, now: NOW + 30_000, into: box });
+  assert.deepEqual(opened(box), [false, true, true]);
+
+  // In a browser that keeps them, what the reader shut is shut on the next visit, unless that list's search or
+  // filters are set, as an address with filters asks: that one stands open, and the others stay shut.
+  const kept = new Map();
+  withStorage(kept, () => {
+    for (const el of folds(page(world).box)) toggleFold(el, false);
+    assert.deepEqual([...kept].sort(), [
+      ['cranium.fold.deployments.board-firmware-deployments', 'shut'],
+      ['cranium.fold.deployments.every-update', 'shut'],
+      ['cranium.fold.deployments.pi-os-deployments', 'shut'],
+    ]);
+    assert.deepEqual(opened(page(world).box), [false, false, false]);
+    const filtered = (filters) => opened(page({ ...world, filters }).box);
+    assert.deepEqual(filtered({ deployments: { q: '', status: '' }, 'deployments.pi': { q: '', status: 'ended' } }), [
+      false,
+      false,
+      true,
+    ]);
+    assert.deepEqual(filtered({ deployments: { q: '', status: 'underway' } }), [false, true, false]);
+    assert.deepEqual(filtered({ deployments: { q: '1.20.3', status: '' } }), [false, true, false]);
+    // A console without the Raspberry Pi's OS has one list of deployments, the board firmware's, in the same fold.
+    const single = { ...world, overrides: { ...updates(), piOs: undefined } };
+    assert.deepEqual(read(page(single).box), [
+      ['Every update, newest first (2)', false],
+      ['Deployments (3)', false],
+    ]);
+    assert.deepEqual(opened(page({ ...single, filters: { deployments: { q: 'bench', status: '' } } }).box), [
+      false,
+      true,
+    ]);
+    const none = page({ ...single, firmwareDeployments: [] }).box;
+    assert.equal(textOf(folds(none)[1].children[0]), 'Deployments (0)');
+    assert.match(textOf(folds(none)[1]), /No deployments yet\./);
+  });
 });
 
 test('at the top of the Firmware page each kind says what is current of it, in the same card', () => {

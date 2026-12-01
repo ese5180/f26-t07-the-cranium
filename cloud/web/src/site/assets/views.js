@@ -7512,8 +7512,10 @@ function everyUpdateCard(ctx) {
   const resource = ctx.state.updates;
   const updates = resource?.value?.updates ?? null;
   if (updates === null) return resource?.error ? loadProblem(resource, 'the update history', ctx) : null;
-  return [
-    h('h2', { class: 'section-title', key: 'every-title' }, 'Every update, newest first'),
+  // A fold, open when the page opens: "n+" where the server has older ones that it did not send.
+  const count = resource.value.cursor ? `${updates.length}+` : updates.length;
+  return fold(
+    { page: 'deployments', list: 'every-update', title: 'Every update, newest first', count },
     card(
       { key: 'every', className: 'every-update' },
       updates.length === 0
@@ -7534,8 +7536,8 @@ function everyUpdateCard(ctx) {
         'Each says how it came: a deployment (its row opens the deployment), over Bluetooth from someone\u2019s phone, ',
         'or by USB or another tool.'
       )
-    ),
-  ];
+    )
+  );
 }
 
 /**
@@ -7617,7 +7619,6 @@ function deploymentsList(ctx, deployments, kind = null) {
  *   none         the empty state while the kind has none: { title, text }
  */
 function deploymentsPart(ctx, { kind, resource, problem = null, deployments, none }) {
-  const title = h('h2', { class: 'section-title', key: `${kind.id}-jobs-title` }, 'Deployments');
   let list;
   if (deployments === null) list = pending(resource, 'deployments');
   else if (deployments.length === 0) {
@@ -7628,9 +7629,27 @@ function deploymentsPart(ctx, { kind, resource, problem = null, deployments, non
   return [
     partTitle(kind.id, kind.title, kind.deployments),
     problem ? loadProblem(resource, problem, ctx) : null,
-    title,
-    list,
+    deploymentsFold(ctx, kind, deployments?.length ?? null, list),
   ];
+}
+
+/**
+ * A kind's deployments on the Deployments page as a fold (fold()), "Deployments (n)", open when the page opens: the
+ * board firmware's, or the Raspberry Pi OS's (`kind`, KINDS), or the one list of a console without parts, which is
+ * the board firmware's. It stands open while the list's search or filters are set, so that an address with filters
+ * never lands on a shut list.
+ */
+function deploymentsFold(ctx, kind, count, ...body) {
+  return fold(
+    {
+      page: 'deployments',
+      list: `${kind.id}-deployments`,
+      title: 'Deployments',
+      count,
+      force: narrowing(ctx, 'deployments', kind.filters),
+    },
+    ...body
+  );
 }
 
 export function deploymentsView(ctx) {
@@ -7696,8 +7715,12 @@ export function deploymentsView(ctx) {
       ctx.fleet?.schedulesPanel?.(ctx) ?? null,
       ctx.fleet?.rolloutsPanel(ctx) ?? null,
       everyUpdateCard(ctx),
-      h('h2', { class: 'section-title', key: 'jobs-title' }, 'Deployments'),
-      card({ key: 'none' }, empty({ iconName: 'send', title: 'No deployments yet.', text })),
+      deploymentsFold(
+        ctx,
+        KINDS.board,
+        0,
+        card({ key: 'none' }, empty({ iconName: 'send', title: 'No deployments yet.', text }))
+      ),
     ];
   } else {
     body = [
@@ -7706,10 +7729,14 @@ export function deploymentsView(ctx) {
       ctx.fleet?.schedulesPanel?.(ctx) ?? null,
       ctx.fleet?.rolloutsPanel(ctx) ?? null,
       everyUpdateCard(ctx),
-      h('h2', { class: 'section-title', key: 'jobs-title' }, 'Deployments'),
       // With the history at the top, the deployments' own figures lead their list.
-      leads ? deploymentsPanel(deployments, ctx) : null,
-      deploymentsList(ctx, deployments),
+      deploymentsFold(
+        ctx,
+        KINDS.board,
+        deployments.length,
+        leads ? deploymentsPanel(deployments, ctx) : null,
+        deploymentsList(ctx, deployments)
+      ),
     ];
   }
 
