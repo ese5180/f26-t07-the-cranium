@@ -70,7 +70,7 @@ function instant(value) {
   return typeof value === 'string' && Number.isFinite(Date.parse(value)) ? value : null;
 }
 
-// From firmware 1.22.0, a fault's registers and return addresses, from the board's own crash record.
+// From firmware 1.22.4, a fault's registers and return addresses, from the board's own crash record.
 const ADDRESS = /^0x[0-9a-f]{1,8}$/;
 const address = (value) => (typeof value === 'string' && ADDRESS.test(value) ? value : null);
 

@@ -67,7 +67,7 @@ struct tfm_ns_fault_service_handler_context *tfm_ns_fault_get_context(void);
 
 /*
  * The record of the last crash, in the RAM after the application's that nothing initialises:
- * CRASH_RECORD in the board's overlay, at the same address in every image from 1.22.0. Each boot's
+ * CRASH_RECORD in the board's overlay, at the same address in every image from 1.22.4. Each boot's
  * first crash takes its place once AWS IoT has acknowledged the one before (boot_diary.c, own_crash_sent());
  * until then a crash only counts itself in it as lost, so a crash loop before the board reaches the cloud
  * sends its first crash and how many came after. A fault while one is handled does neither.

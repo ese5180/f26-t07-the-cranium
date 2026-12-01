@@ -1,7 +1,7 @@
 /*
  * Memfault, from 1.14.0 (docs/memfault.md): the device ID, the chunks over AWS IoT
  * (src/mflt/mflt_link.h), this firmware's metrics and trace events, and why it restarts itself. From
- * 1.22.0 only in a build with Memfault (CONFIG_APP_MEMFAULT, firmware/app/memfault.conf).
+ * 1.22.4 only in a build with Memfault (CONFIG_APP_MEMFAULT, firmware/app/memfault.conf).
  *
  * The default build has our own instead (src/own/own.h): there, with CONFIG_APP_OWN_HEARTBEAT, the calls
  * that count what this firmware does go to src/own/own_heartbeat.c, for our own hourly heartbeat line.
@@ -109,7 +109,7 @@ static inline void mflt_reboot_mark(enum mflt_reboot why)
 
 #if defined(CONFIG_APP_OWN_HEARTBEAT)
 
-/* From 1.22.0 our own hourly heartbeat counts these: src/own/own_heartbeat.c. */
+/* From 1.22.4 our own hourly heartbeat counts these: src/own/own_heartbeat.c. */
 void mflt_on_net_up(void);
 void mflt_on_net_down(void);
 void mflt_on_tick(void);

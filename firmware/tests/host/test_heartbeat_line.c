@@ -1,5 +1,5 @@
 /*
- * Host-side tests of src/own/heartbeat_line.c, from 1.22.0: the line of our own hourly heartbeat,
+ * Host-side tests of src/own/heartbeat_line.c, from 1.22.4: the line of our own hourly heartbeat,
  * which src/own/own_heartbeat.c sends to the board log with the tag "metrics" and the cloud keeps as
  * a time series. The order of the values (the cloud reads them by position), an empty value for one
  * there is none of, signed and unsigned values, and that an hour's line fits the board log's longest

@@ -57,7 +57,7 @@ if(SB_CONFIG_APP_PI_DELTA AND SB_CONFIG_APP_BT_OTA)
   add_overlay_config(${DEFAULT_IMAGE} "${CMAKE_CURRENT_LIST_DIR}/pi_delta_bt.conf")
 endif()
 
-# Memfault, off unless SB_CONFIG_APP_MEMFAULT is given (scripts/firmware/build.sh --memfault): from 1.22.0
+# Memfault, off unless SB_CONFIG_APP_MEMFAULT is given (scripts/firmware/build.sh --memfault): from 1.22.4
 # the default application has our own crash record and heartbeat line instead (docs/memfault.md).
 if(SB_CONFIG_APP_MEMFAULT)
   add_overlay_config(${DEFAULT_IMAGE} "${CMAKE_CURRENT_LIST_DIR}/memfault.conf")

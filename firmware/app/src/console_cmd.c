@@ -1736,6 +1736,26 @@ static void cmd_test_wifi_dead(int argc, char **argv)
 }
 #endif /* CONFIG_APP_TEST_FAULT_WIFI_DEAD */
 
+#if defined(CONFIG_APP_OWN_CRASH_RECORD)
+/*
+ * A real CPU fault on purpose, to try our own crash record on a board (src/own/crash_record.h): USAGE runs an
+ * undefined instruction, BUS reads secure flash from the application. The board restarts, and its next report
+ * carries the record as "crash".
+ */
+static void cmd_test_fault(int argc, char **argv)
+{
+	bool usage = argc == 1 && console_equal_nocase(argv[0], "USAGE");
+
+	if (argc != 1 || (!usage && !console_equal_nocase(argv[0], "BUS"))) {
+		reply_err("usage: %s", find_command("TEST_FAULT")->usage);
+		return;
+	}
+
+	reply_ok("a %s fault now: the board restarts and reports it", usage ? "usage" : "bus");
+	console_port_fault(usage);
+}
+#endif
+
 /* ---- the table ------------------------------------------------------------------ */
 
 static const struct console_command commands[] = {
@@ -1820,6 +1840,10 @@ static const struct console_command commands[] = {
 #if defined(CONFIG_APP_TEST_FAULT_WIFI_DEAD)
 	{ "TEST_WIFI_DEAD", NULL, "TEST_WIFI_DEAD", "stop the Wi-Fi chip's power, until a restart",
 	  SECTION_TEST, false, 0, 0, cmd_test_wifi_dead },
+#endif
+#if defined(CONFIG_APP_OWN_CRASH_RECORD)
+	{ "TEST_FAULT", NULL, "TEST_FAULT|<USAGE or BUS>", "a real CPU fault on purpose: the board restarts",
+	  SECTION_TEST, false, 1, 1, cmd_test_fault },
 #endif
 };
 

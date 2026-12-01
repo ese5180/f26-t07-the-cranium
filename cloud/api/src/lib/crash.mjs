@@ -1,12 +1,12 @@
 /**
- * The boards' own record of their last crash (docs/own-observability.md, stage 3; firmware 1.22.0).
+ * The boards' own record of their last crash (docs/own-observability.md, stage 3; firmware 1.22.4).
  * On a fault the board keeps 60 bytes in RAM that outlive the reset (firmware/app/src/own/crash_record.h),
  * and after the restart sends them in the shadow with its boot diary, on every connection, as numbers:
  *
- *   "crash": { "f": 1, "boot": 12, "v": 18219008, "why": 4, "lost": 3, "r": [pc, lr, sp, psr, cfsr, far, f0, f1, f2, f3] }
+ *   "crash": { "f": 1, "boot": 12, "v": 18220032, "why": 4, "lost": 3, "r": [pc, lr, sp, psr, cfsr, far, f0, f1, f2, f3] }
  *
  * its format, the boot that crashed, the version as one number (major << 24 | minor << 16 | revision << 8 |
- * build: 18219008 is 1.22.0+0), the reason's number in CRASH_REASONS, how many later crashes found this
+ * build: 18220032 is 1.22.4+0), the reason's number in CRASH_REASONS, how many later crashes found this
  * record not yet sent and were not recorded (the board keeps a record until AWS IoT has acknowledged it,
  * and sends this every time, 0 too, since AWS IoT merges an update into the shadow key by key and a key
  * left out would keep the record before's), and ten words in decimal: the registers, then the return
@@ -174,7 +174,7 @@ export function faultAddress(cfsr, far, reason = null) {
 export const CRASH_TEXT_MAX = 200;
 
 /**
- * "Crashed: a usage fault (an undefined instruction) at 0x1a2b4 on 1.22.0+0, boot 12", and ", 3 more crashes
+ * "Crashed: a usage fault (an undefined instruction) at 0x1a2b4 on 1.22.4+0, boot 12", and ", 3 more crashes
  * before it was sent" when later ones were lost. At most CRASH_TEXT_MAX characters: the status register's
  * words give way first, so that where, on what and which boot always fit (the tail is at most about 110
  * characters, the head 54).

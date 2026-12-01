@@ -1,7 +1,7 @@
 /*
- * Host-side tests of src/own/crash_record.c, from 1.22.0: our own record of a crash, which Zephyr's
+ * Host-side tests of src/own/crash_record.c, from 1.22.4: our own record of a crash, which Zephyr's
  * fatal error hook (src/own/own_crash.c) fills in RAM that outlives the reset and the diary's report
- * sends to the shadow. Its layout (every image from 1.22.0 reads what another left), the check that
+ * sends to the shadow. Its layout (every image from 1.22.4 reads what another left), the check that
  * keeps an older image's leftovers from being taken for a record, which words of the stack are taken
  * for return addresses, why it says the board crashed, and the JSON the cloud reads. The real file is
  * included; the code it asks about is a fake.
@@ -76,7 +76,7 @@ static struct crash_input an_input(const uint32_t *stack, size_t words)
 {
 	struct crash_input input = {
 		.reason = CRASH_USAGEFAULT,
-		.version = (1u << 24) | (22u << 16) | (0u << 8) | 0u,
+		.version = (1u << 24) | (22u << 16) | (4u << 8) | 0u,
 		.boot = 12,
 		.pc = 0x1a2b4u,
 		.lr = 0x1a2a1u,
@@ -129,7 +129,7 @@ static void test_a_record_is_filled_in(void)
 	CHECK(record.magic == CRASH_RECORD_MAGIC);
 	CHECK(record.format == CRASH_RECORD_FORMAT);
 	CHECK(record.reason == CRASH_USAGEFAULT);
-	CHECK(record.version == 0x01160000u);
+	CHECK(record.version == 0x01160400u);
 	CHECK(record.boot == 12);
 	CHECK(record.pc == 0x1a2b4u);
 	CHECK(record.lr == 0x1a2a1u);
@@ -448,12 +448,12 @@ static void test_the_json(void)
 
 	crash_record_fill(&record, &input);
 	len = crash_record_json(&record, json, sizeof(json));
-	/* 1.22.0+0 is 0x01160000; pc, lr, sp, psr, cfsr, far, then the two frames found and two zeros. */
+	/* 1.22.4+0 is 0x01160400; pc, lr, sp, psr, cfsr, far, then the two frames found and two zeros. */
 	snprintf(want, sizeof(want),
 		 "{\"crash\":{\"f\":1,\"boot\":12,\"v\":%u,\"why\":4,\"lost\":0,\"r\":[%u,%u,%u,%u,%u,0,%u,%u,0,0]}}",
-		 0x01160000u, 0x1a2b4u, 0x1a2a1u, 0x2003f1c0u, 0x61000000u, 0x10000u, 0x1b001u, 0x1c011u);
+		 0x01160400u, 0x1a2b4u, 0x1a2a1u, 0x2003f1c0u, 0x61000000u, 0x10000u, 0x1b001u, 0x1c011u);
 	CHECK_TEXT(json, want);
-	CHECK_TEXT(json, "{\"crash\":{\"f\":1,\"boot\":12,\"v\":18219008,\"why\":4,\"lost\":0,\"r\":[107188,107169,"
+	CHECK_TEXT(json, "{\"crash\":{\"f\":1,\"boot\":12,\"v\":18220032,\"why\":4,\"lost\":0,\"r\":[107188,107169,"
 			 "537129408,1627389952,65536,0,110593,114705,0,0]}}");
 	CHECK(len == (int)strlen(json));
 

@@ -43,6 +43,13 @@ void console_port_before_init_flag(void);
  * been done, -ENOTSUP if the running image has no trailer, so that no revert could ever show.
  */
 int console_port_wifi_dead(void);
+
+/*
+ * TEST_FAULT (console_cmd.c), in an image with our own crash record: a real CPU fault on purpose, a moment
+ * after the reply has gone out. With usage true an undefined instruction, else a read of secure flash.
+ * Does not return: the fault restarts the board.
+ */
+void console_port_fault(bool usage);
 #endif
 
 int64_t console_port_uptime_ms(void);

@@ -54,7 +54,7 @@ export const TABLES = Object.freeze({
       { id: 'sample', label: 'Readings', prefix: 'S#', timed: true, board: true },
       { id: 'line', label: 'Log lines', prefix: 'L#', timed: true, board: true },
       { id: 'claim', label: 'Log line claims', prefix: 'K#', board: true },
-      // From firmware 1.22.0, each board's hourly heartbeat (lib/metrics.mjs).
+      // From firmware 1.22.4, each board's hourly heartbeat (lib/metrics.mjs).
       { id: 'metrics', label: 'Hourly metrics', prefix: 'M#', timed: true, board: true },
       { id: 'update', label: 'Update history', pkPrefix: 'UPD#', board: true },
       { id: 'LOC', label: 'Positions', pk: 'LOC' },

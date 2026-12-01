@@ -1,5 +1,5 @@
 /*
- * Our own hourly heartbeat, from 1.22.0 (docs/memfault.md, "Our own crash record and heartbeat"):
+ * Our own hourly heartbeat, from 1.22.4 (docs/memfault.md, "Our own crash record and heartbeat"):
  * stage 3 of our own diagnostics (docs/own-observability.md). src/own/own_heartbeat.c counts what this
  * firmware does, with no Memfault code, and once an hour sends it to the board log as one line with the
  * tag "metrics", which the cloud keeps as a time series of the board's:

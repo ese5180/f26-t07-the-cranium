@@ -318,7 +318,7 @@ $(BUILD)/reset_cause_tests: test_reset_cause.c $(SRC)/reset_cause.c $(SRC)/reset
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARNINGS) -o $@ test_reset_cause.c
 
-# From 1.22.0, our own record of a crash (src/own/crash_record.c) and the hourly heartbeat line
+# From 1.22.4, our own record of a crash (src/own/crash_record.c) and the hourly heartbeat line
 # (src/own/heartbeat_line.c): plain C, each included by its test. What the heartbeat counts
 # (src/own/own_heartbeat.c), included by its test against a fake clock, links, supply and board log.
 $(BUILD)/crash_record_tests: test_crash_record.c $(SRC)/own/crash_record.c $(SRC)/own/crash_record.h
@@ -332,7 +332,7 @@ $(BUILD)/own_crash_tests: test_own_crash.c $(SRC)/own/own_crash.c $(SRC)/own/cra
 	@mkdir -p $(BUILD)
 	$(CC) -Istubs/own_crash $(CFLAGS) $(WARNINGS) -o $@ test_own_crash.c
 
-# The boot diary (src/boot_diary.c), from 1.22.0 the one that numbers a crash from before main() and sends the
+# The boot diary (src/boot_diary.c), from 1.22.4 the one that numbers a crash from before main() and sends the
 # crash record, marking it sent once AWS IoT acknowledges it: included by its test, against fakes of storage,
 # the shadow and own.h's record.
 $(BUILD)/boot_diary_tests: test_boot_diary.c $(SRC)/boot_diary.c $(SRC)/boot_diary.h $(SRC)/own/own.h \

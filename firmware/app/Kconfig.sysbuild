@@ -54,7 +54,7 @@ config APP_PI_DELTA
 	  Bluetooth together, so with both on (pi_delta_sysbuild.conf) Bluetooth is for pairing only
 	  (pi_delta_bt.conf, CONFIG_APP_BT_PAIR_ONLY).
 
-# The Memfault SDK in the application, from 1.22.0 only when asked for (docs/memfault.md):
+# The Memfault SDK in the application, from 1.22.4 only when asked for (docs/memfault.md):
 # scripts/firmware/build.sh --memfault gives -DSB_CONFIG_APP_MEMFAULT=y.
 config APP_MEMFAULT
 	bool "Memfault in the application, for the course's Memfault demonstration"

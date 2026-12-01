@@ -1,5 +1,5 @@
 /*
- * Our own record of a crash, from 1.22.0 (docs/memfault.md, "Our own crash record and heartbeat"):
+ * Our own record of a crash, from 1.22.4 (docs/memfault.md, "Our own crash record and heartbeat"):
  * stage 3 of our own diagnostics (docs/own-observability.md), in a format of this firmware's and with
  * no Memfault code in it or under it.
  *
@@ -58,7 +58,7 @@ enum crash_reason {
 	CRASH_REASONS = 12,
 };
 
-/* 60 bytes, the size of its region: every image from 1.22.0 has the same layout there. */
+/* 60 bytes, the size of its region: every image from 1.22.4 has the same layout there. */
 struct crash_record {
 	uint32_t magic;
 	uint8_t format;
@@ -253,7 +253,7 @@ uint16_t crash_record_check(const struct crash_record *record);
 bool crash_record_valid(const struct crash_record *record);
 
 /*
- * The record as {"crash":{"f":1,"boot":12,"v":18219008,"why":4,"lost":0,"r":[pc,lr,sp,psr,cfsr,far,f0,f1,f2,f3]}},
+ * The record as {"crash":{"f":1,"boot":12,"v":18220032,"why":4,"lost":0,"r":[pc,lr,sp,psr,cfsr,far,f0,f1,f2,f3]}},
  * for the shadow: its format, the boot that crashed, the version as one number (major << 24 | minor << 16
  * | revision << 8 | build), the reason's number, how many later crashes were not recorded ("lost", 0 too:
  * AWS IoT merges an update into the shadow key by key, so a key left out keeps the record before's), and

@@ -1,6 +1,6 @@
 /*
  * The nRF7002 DK with Memfault (docs/memfault.md): after the board's overlay, with memfault.conf.
- * scripts/firmware/build.sh --memfault adds both. The default build, from 1.22.0, has neither.
+ * scripts/firmware/build.sh --memfault adds both. The default build, from 1.22.4, has neither.
  *
  * As from 1.14.0 to 1.21.x, the application has 396 KiB, and the next 4 KiB hold what the Memfault
  * SDK keeps across a reset: the reason of the reboot and the coredump of a crash. They are their own

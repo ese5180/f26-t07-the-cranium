@@ -4,8 +4,8 @@ What Memfault does for the boards today, built into our own firmware, cloud and 
 platform does it on its own. Memfault stays connected until ours covers each part (issue #236). This page is
 the design for every row of the gap table in #236 and the order the stages land in. Stage 1, **Issues**, is
 built (console 2.30.3), stage 2, **Vitals** (console 2.31.0), and stage 3, **the board's own crash record and hourly
-heartbeat** (firmware 1.22.0, console 2.32.0; what the board sends: [`memfault.md`](memfault.md#our-own-crash-record-and-heartbeat));
-the rest is the plan. From firmware 1.22.0 the board's side is ours: the default build has no Memfault SDK, and
+heartbeat** (firmware 1.22.4, console 2.32.0; what the board sends: [`memfault.md`](memfault.md#our-own-crash-record-and-heartbeat));
+the rest is the plan. From firmware 1.22.4 the board's side is ours: the default build has no Memfault SDK, and
 Memfault is in an image only when it is built for it (`scripts/firmware/build.sh --memfault`, the course's 3.11
 demonstration).
 
@@ -37,7 +37,7 @@ needs one, and the Database page, the backups and the permissions follow it with
 
 ### Coredumps with symbolication
 
-- **Built** (stage 3, firmware 1.22.0): not a whole coredump but the part of one that Issues need, in a format of
+- **Built** (stage 3, firmware 1.22.4): not a whole coredump but the part of one that Issues need, in a format of
   our own. On a fault the board keeps 60 bytes in RAM that outlives the reset: the reason (Zephyr's class of the
   fault), the version and boot that crashed, `pc`, `lr`, `sp`, `psr`, `cfsr` and the fault address as the fault came
   in (kept by a wrapper of `z_arm_fault()` before Zephyr clears them, or from TF-M's copy for a bus or secure fault
@@ -52,7 +52,7 @@ needs one, and the Database page, the backups and the permissions follow it with
   A flash partition for whole coredumps does not fit, and our cloud does not decode Memfault's coredumps: a board
   built with Memfault sends them to Memfault only ([`memfault.md`](memfault.md#our-own-crash-record-and-heartbeat)).
 - **Later** (stage 6): the 4 KiB that Memfault's coredump held in images up to 1.21.x went back to the application
-  in 1.22.0's default build; a whole coredump of our own (the stacks as well) would need RAM of its own like that, sent
+  in 1.22.4's default build; a whole coredump of our own (the stacks as well) would need RAM of its own like that, sent
   in chunks of at most 400 bytes on the board's own topic.
 - **Cloud** (console 2.32.0, `lib/crash.mjs`): a crash whose boot, version or pc differ from the shadow's before is
   one `restart` event, what `fault`, with `reason`, `pc`, `lr`, `sp`, `cfsr`, `far`, `frames`, `boot` and `version`,
@@ -105,7 +105,7 @@ needs one, and the Database page, the backups and the permissions follow it with
 
 ### Heartbeat and custom metrics
 
-- **Built** (stage 3, firmware 1.22.0): every hour the board counts 17 metrics itself, with no Memfault code
+- **Built** (stage 3, firmware 1.22.4): every hour the board counts 17 metrics itself, with no Memfault code
   (`firmware/app/src/own/own_heartbeat.c`), and sends them to its board log as one line with the tag `metrics`: a
   format number and the values by position, `1 3600000,3597000,3598000,1,1,3,1,-58,312,1024,5012,1,1,2,1,0,` (the
   heartbeat's length, the time on AWS IoT and on Wi-Fi, Wi-Fi drops, MQTT reconnects, reports sent and not, the
@@ -212,7 +212,7 @@ needs one, and the Database page, the backups and the permissions follow it with
   tiles, charts of connected time and restarts by day and of the signal and least free heap of the last 7 days, a table
   of its days and its versions. The pages read every 5 minutes.
 - **Cost**: reads only, as the Issues: one Query per board per view, of its events in the window.
-- **Gaps that need firmware**: stage 3's heartbeat (firmware 1.22.0) gives a board's own Wi-Fi drops and MQTT
+- **Gaps that need firmware**: stage 3's heartbeat (firmware 1.22.4) gives a board's own Wi-Fi drops and MQTT
   reconnects, CPU since the last heartbeat (Zephyr's run-time statistics, which `prj.conf` asks for), the system work
   queue's stack and the supply voltage, and its crash record a fault's reason and address.
   Still missing: failed MQTT connects (the board counts the ones that came back), time to connect, temperature (the
@@ -225,7 +225,7 @@ needs one, and the Database page, the backups and the permissions follow it with
 | --- | --- | --- |
 | 1 | Issues from today's events: grouping, regressions, API, Issues page | console 2.30.3 |
 | 2 | Metrics and vitals from today's events and samples: fleet vitals, a board's days, cohorts and crash rate by version | console 2.31.0 |
-| 3 | The board's own crash record into Issues, its hourly heartbeat on a board's Vitals | firmware 1.22.0, console 2.32.0 |
+| 3 | The board's own crash record into Issues, its hourly heartbeat on a board's Vitals | firmware 1.22.4, console 2.32.0 |
 | 4 | Symbol files per release, crash log ring buffer, fix marked by hand, the fleet's heartbeat charts, crash-free hours and sessions, one timeline, attribute search, reboot reasons over time | firmware, console |
 | 5 | Rollout abort and cohorts, alerts to webhooks and Slack, sampling settings, the rollout gate on crash rate | console |
 | 6 | Custom recordings, whole coredumps in Memfault's region; Memfault disconnected once each row is covered | firmware, console |

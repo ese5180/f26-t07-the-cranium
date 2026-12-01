@@ -53,7 +53,7 @@ if(CONFIG_CRANIUM_GOLDEN)
             -P ${CMAKE_CURRENT_LIST_DIR}/check_size.cmake)
 endif()
 
-# From 1.22.0 the application keeps its crash record across the restart in RAM this bootloader runs
+# From 1.22.4 the application keeps its crash record across the restart in RAM this bootloader runs
 # over first (crash_record_region.cmake, src/own/crash_record.h). MCUboot leaves it alone as long as
 # it does not clear its RAM before it starts the application, and its C library heap, which runs from
 # the end of its own data to the end of its RAM, keeps its end marker (the last 8 bytes) a margin

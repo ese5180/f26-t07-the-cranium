@@ -8,7 +8,7 @@
  *   what "stuck"                     the board restarted itself for being stuck: { reason }
  *   what "restarted" or "boot"       a reset whose cause has a bad bit (BAD_CAUSES): the
  *                                    watchdog, a brownout, a lockup, ...
- *   what "fault"                     a fault the firmware reports with its reboot (stage 3, firmware 1.22.0)
+ *   what "fault"                     a fault the firmware reports with its reboot (stage 3, firmware 1.22.4)
  *
  * A restart by the reset pin, by software (an update, a command) or by a loss of power is
  * not an issue. The same restart can be reported twice, as "restarted" and then as "boot" when
@@ -139,7 +139,7 @@ export function withVersions(events, current = null) {
       if (Date.parse(event.at) - restarted.at <= BOOT_AFTER_RESTART_MS) on = restarted.version ?? on;
       restarted = null;
     } else if (event.kind === 'restart' && event.what === 'fault' && typeof event.version === 'string') {
-      // The board's own crash record (firmware 1.22.0) names the image that crashed. It may come after
+      // The board's own crash record (firmware 1.22.4) names the image that crashed. It may come after
       // an update, or from an older image the bootloader put back, so it wins over what ran before.
       on = event.version;
     }
@@ -204,7 +204,7 @@ export function groupIssues(boards) {
         issues.set(id, { id, signature: made.signature, type: made.type, title: made.title, occurrences: [] });
       }
       const occurrence = { at: event.at, thing, version, text: event.text };
-      // A fault from the board's own crash record (firmware 1.22.0): its registers and return addresses.
+      // A fault from the board's own crash record (firmware 1.22.4): its registers and return addresses.
       if (event.what === 'fault') {
         const fault = {};
         for (const name of ['pc', 'lr', 'sp', 'psr', 'cfsr', 'far'])

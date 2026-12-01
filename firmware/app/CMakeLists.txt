@@ -146,7 +146,7 @@ if(CONFIG_APP_TEST_FAULT_WIFI_DEAD AND CONFIG_NRF_WIFI_RPU_RECOVERY)
   message(FATAL_ERROR "APP_TEST_FAULT_WIFI_DEAD needs -Dapp_CONFIG_NRF_WIFI_RPU_RECOVERY=n as well")
 endif()
 
-# Memfault, from 1.14.0 (docs/memfault.md), and from 1.22.0 only with memfault.conf and memfault.overlay
+# Memfault, from 1.14.0 (docs/memfault.md), and from 1.22.4 only with memfault.conf and memfault.overlay
 # (scripts/firmware/build.sh --memfault). The SDK looks for its three configuration files on the
 # include path of each of its libraries, so this directory goes on every one. What it keeps across a
 # reset has to be in the two memory regions of memfault.overlay, at the same address in every image;
@@ -155,7 +155,7 @@ if(CONFIG_MEMFAULT)
   zephyr_include_directories(config)
 endif()
 target_sources_ifdef(CONFIG_APP_MEMFAULT app PRIVATE src/mflt/mflt.c src/mflt/mflt_link.c)
-# From 1.22.0 the default build has our own instead, with no Memfault code (src/own/own.h).
+# From 1.22.4 the default build has our own instead, with no Memfault code (src/own/own.h).
 target_sources_ifdef(CONFIG_APP_OWN_CRASH_RECORD app PRIVATE
   src/own/crash_record.c
   src/own/own_crash.c

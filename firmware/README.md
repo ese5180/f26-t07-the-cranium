@@ -94,7 +94,7 @@ Internal flash (1 MiB) and the 8 MiB external SPI flash:
 | `golden_partition` (external flash, bootloader only) | `0x700000` | 912 KiB | the [golden image](#golden-image): the plain signed file, with no trailer |
 
 RAM of the application core (512 KiB): TF-M has the first 48 KiB, and the non-secure application the next 400 KiB
-but 132 bytes from 1.22.0. Those hold our own crash record (`CRASH_RECORD`, 60 bytes at `0x2006ff7c`), then 64 bytes
+but 132 bytes from 1.22.4. Those hold our own crash record (`CRASH_RECORD`, 60 bytes at `0x2006ff7c`), then 64 bytes
 kept free and the 8 where MCUboot's heap marks its end at every boot (`crash_record_region.cmake`; the bootloader's
 build checks that MCUboot leaves the record alone), and then come the 64 KiB the two cores share, from `0x20070000`. A build with Memfault
 (`scripts/firmware/build.sh --memfault`, `memfault.overlay`), as every image from 1.14.0 to 1.21.x, gives the
@@ -165,6 +165,7 @@ all start with `[BOOT]`.
 | `BT_PASSKEY\|CLEAR` | | erase the board's own passkey: each pairing then shows a new passkey on the console, as without one |
 | `BT_OFFLINE\|NEW` | | from 1.19.0, on a board built with `CONFIG_APP_BT_OFFLINE`: draw the board's own Bluetooth passkey and name for offline mode, store them, and show the passkey once in the reply (write it down; it is shown nowhere else). From then on the board pairs with that passkey and reports none to the console, so the console's Bluetooth page cannot show it: type it when the phone or Mac asks. Run it again for a new one. The Serial console page does not offer it; Board setup's command line does. See [docs/mobile-apps.md](../docs/mobile-apps.md#offline-mode) |
 | `TEST_WIFI_DEAD` | | only in a test image built with `APP_TEST_FAULT_WIFI_DEAD`, and every other image answers `ERR unknown command`: stops the Wi-Fi chip's power, once, until a restart. Refused during an update or a trial, and on an image with no trailer |
+| `TEST_FAULT\|<USAGE or BUS>` | | from 1.22.4, in an image with our own crash record (not the `--memfault` build): a real CPU fault on purpose, to try the record on a board. `USAGE` runs an undefined instruction and `BUS` reads secure flash from the application; the board restarts and its next report carries the record as `crash` |
 
 Only the commands marked * work in factory mode. `HELP` comes from the same table as the commands
 themselves, and within 80 columns. A row that is too long for its column goes on under it, and a line
@@ -1042,7 +1043,7 @@ them: they are for now. [`docs/fleet.md`](../docs/fleet.md), under Commands, has
   [location scan](#location-by-wi-fi), which that section's rules can hold: the 10-minute floor, an update, the
   Bluetooth window. From 1.14.0 it also sends what [Memfault](#memfault) data is waiting.
 - **memfault**, from 1.14.0, takes a heartbeat of Memfault's metrics now, instead of at the end of the hour, and
-  sends it with whatever else is waiting: `[CMD] memfault: heartbeat taken, sending (<id>)`. From 1.22.0 the
+  sends it with whatever else is waiting: `[CMD] memfault: heartbeat taken, sending (<id>)`. From 1.22.4 the
   default build, which has no Memfault, sends our own heartbeat line now instead, and the next an hour after it.
 - **memfault_ack**, `{"id": ..., "cmd": "memfault_ack", "seq": 4711}`, is not for people: the cloud's answer for one
   Memfault chunk ([Memfault](#memfault)). It goes past the one command that waits, and is never answered.
@@ -1187,7 +1188,7 @@ the guard. What a real scan does to a real link is for a board.
 
 ## Memfault
 
-From firmware 1.22.0 only in a build that asks for it: `scripts/firmware/build.sh --memfault`, for the course's
+From firmware 1.22.4 only in a build that asks for it: `scripts/firmware/build.sh --memfault`, for the course's
 Memfault demonstration (`SB_CONFIG_APP_MEMFAULT`, which adds `memfault.conf` and `memfault.overlay`). The default
 build has our own crash record and hourly heartbeat line instead, with no Memfault code (`src/own/`, `docs/memfault.md`
 "Our own crash record and heartbeat"). From firmware 1.14.0, in a build with it, the board keeps what Memfault needs,

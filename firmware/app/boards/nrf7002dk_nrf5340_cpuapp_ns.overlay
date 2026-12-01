@@ -129,9 +129,9 @@
 };
 
 /*
- * The application has the first 400 KiB of it but the last 132 bytes. From 1.22.0, 60 of those hold our
+ * The application has the first 400 KiB of it but the last 132 bytes. From 1.22.4, 60 of those hold our
  * own record of a crash (src/own/crash_record.h), in their own memory region at the same address in
- * every image from 1.22.0, so that it outlives the restart and a revert to another such image.
+ * every image from 1.22.4, so that it outlives the restart and a revert to another such image.
  * Nothing initialises it: the linker gives it a NOLOAD section, and the record carries a magic number
  * and a check, so what an older image left there is never taken for one.
  *
@@ -153,7 +153,7 @@
 };
 
 &sram0_ns {
-	/* 0x2006ff7c to 0x2006ffb8, from 1.22.0: crash_record_region.cmake has the same */
+	/* 0x2006ff7c to 0x2006ffb8, from 1.22.4: crash_record_region.cmake has the same */
 	sram0_ns_crash_record: sram@63f7c {
 		compatible = "zephyr,memory-region", "mmio-sram";
 		reg = <0x63f7c 0x3c>;

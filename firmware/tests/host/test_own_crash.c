@@ -1,5 +1,5 @@
 /*
- * Host-side tests of src/own/own_crash.c, from 1.22.0: Zephyr's fatal error hook that fills our own crash
+ * Host-side tests of src/own/own_crash.c, from 1.22.4: Zephyr's fatal error hook that fills our own crash
  * record, and the wrapper of z_arm_fault() that keeps the status registers before Zephyr clears them.
  * That each boot keeps its first crash, a fault while it is handled (the log's flush, the restart) going
  * straight to the restart; that a record AWS IoT has not acknowledged is kept, a later crash only counted
@@ -49,7 +49,7 @@
 
 #define APP_VERSION_MAJOR 1
 #define APP_VERSION_MINOR 22
-#define APP_PATCHLEVEL    0
+#define APP_PATCHLEVEL    4
 #define APP_TWEAK         0
 
 /* The overlay's record region and the application's RAM. */
@@ -285,7 +285,7 @@ static void test_a_fault_is_recorded_and_the_board_restarts(void)
 	CHECK(scb.CFSR == 0);
 	CHECK(crash_record_valid(&crash));
 	CHECK(crash.reason == CRASH_USAGEFAULT);
-	CHECK(crash.version == 0x01160000u);
+	CHECK(crash.version == 0x01160400u);
 	CHECK(crash.boot == 12);
 	CHECK(crash.pc == 0x1a2b4u);
 	CHECK(crash.lr == 0x1a2a1u);
@@ -299,7 +299,7 @@ static void test_a_fault_is_recorded_and_the_board_restarts(void)
 	CHECK(log_panics == 1);
 	CHECK(reboots == 1);
 	CHECK(own_crash_json(json, sizeof(json)) > 0);
-	CHECK(strstr(json, "\"boot\":12,\"v\":18219008,\"why\":4,\"lost\":0,\"r\":[") != NULL);
+	CHECK(strstr(json, "\"boot\":12,\"v\":18220032,\"why\":4,\"lost\":0,\"r\":[") != NULL);
 	CHECK(!own_crash_unnumbered());
 	CHECK(own_crash_unsent());
 	CHECK(stray_reads == 0);
@@ -478,7 +478,7 @@ static void test_an_unsent_crash_is_kept_and_the_next_ones_counted(void)
 	CHECK(crash.reason == CRASH_USAGEFAULT);
 	CHECK(crash.lost == 3);
 	CHECK(own_crash_json(json, sizeof(json)) > 0);
-	CHECK(strstr(json, "\"boot\":12,\"v\":18219008,\"why\":4,\"lost\":3,\"r\":[107188,") != NULL);
+	CHECK(strstr(json, "\"boot\":12,\"v\":18220032,\"why\":4,\"lost\":3,\"r\":[107188,") != NULL);
 
 	/* Sent at last: the next crash is recorded, and nothing lost. */
 	own_crash_sent();

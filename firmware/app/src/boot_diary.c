@@ -107,7 +107,7 @@ void boot_diary_report(void)
 
 #if defined(CONFIG_APP_OWN_CRASH_RECORD)
 	/*
-	 * From 1.22.0, the last crash right after it, in the same buffer (src/own/crash_record.h): on
+	 * From 1.22.4, the last crash right after it, in the same buffer (src/own/crash_record.h): on
 	 * every connection, as the diary is. The cloud makes one event of each crash, by its boot. Until
 	 * AWS IoT has acknowledged a record, the next crash only counts itself in it as lost: so the first
 	 * time it waits for that (BOOT_DIARY_CRASH_ACK_MS, on the main loop, once per crash), and a record

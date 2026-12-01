@@ -113,7 +113,7 @@ const FIELDS = Object.freeze({
   // the program counter in hex, and the function it was in. Read back and grouped now; sent later.
   pc: (value) => typeof value === 'string' && FAULT_PC.test(value),
   frame: (value) => typeof value === 'string' && FAULT_FRAME.test(value),
-  // From firmware 1.22.0, the rest of the board's own crash record (lib/crash.mjs): the registers, the
+  // From firmware 1.22.4, the rest of the board's own crash record (lib/crash.mjs): the registers, the
   // return addresses found on the stack, the boot that crashed, and how many later crashes were lost
   // while it waited to be sent.
   lr: (value) => typeof value === 'string' && FAULT_PC.test(value),
@@ -354,7 +354,7 @@ export function changesBetween(previousReported, currentReported) {
   }
   if (news !== null) changes.push(news);
 
-  // From firmware 1.22.0, the board's own record of its last crash (lib/crash.mjs). It comes with
+  // From firmware 1.22.4, the board's own record of its last crash (lib/crash.mjs). It comes with
   // every connection, so it is news only when it is another crash than the one before, or the same
   // record again with more crashes lost while its acknowledgement did not reach the board.
   const crash = now.crash ?? null;

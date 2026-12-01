@@ -1,5 +1,5 @@
 /**
- * The boards' own hourly heartbeat (docs/own-observability.md, stage 3; firmware 1.22.0): once an hour a
+ * The boards' own hourly heartbeat (docs/own-observability.md, stage 3; firmware 1.22.4): once an hour a
  * board without the Memfault SDK (the default build) sends what it counted to its board log as one line
  * with the tag `metrics` (firmware/app/src/own/heartbeat_line.h):
  *

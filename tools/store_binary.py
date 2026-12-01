@@ -18,7 +18,7 @@ DK can take it by mistake:
 
 Only a build of the checkout itself is kept: the test bench builds from scratch copies,
 which have no .git, and an image built with a test fault is refused. latest.json says whether
-the image has firmware update over Bluetooth, which every build has from 1.9.0, and from 1.22.0
+the image has firmware update over Bluetooth, which every build has from 1.9.0, and from 1.22.4
 whether it has the Memfault SDK ("memfault": the course's demonstration build, with no crash
 record or heartbeat line of our own). A signed image
 is not a secret, but it is large and can be rebuilt, so git ignores these files.

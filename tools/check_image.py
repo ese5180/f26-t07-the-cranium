@@ -315,7 +315,7 @@ def check_record(record, data: bytes):
                         "cloud update brings it back"))
     else:
         results.append((SKIP, "Bluetooth", "the record predates 1.9.0 and does not say"))
-    # From 1.22.0 (tools/store_binary.py): the Memfault SDK is only in the course's demonstration build.
+    # From 1.22.4 (tools/store_binary.py): the Memfault SDK is only in the course's demonstration build.
     if record.get("memfault") is True:
         results.append((WARN, "Memfault",
                         "built with --memfault, the course's demonstration: it sends no crash record and no "

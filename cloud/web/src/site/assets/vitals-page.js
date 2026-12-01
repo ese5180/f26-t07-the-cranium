@@ -3,7 +3,7 @@
  * from the events they already send. The fleet's page has the vitals Memfault shows (crash-free boards,
  * connected time, the share on the newest release), a chart a day, a row a board and a row a version; a
  * board's page has its days, with its Wi-Fi signal, lowest free heap and longest uptime from the last 7 days
- * of samples, and from firmware 1.22.0 what the board counts itself every hour (its own heartbeat). Memfault's own metrics stay on a board's page (memfault-page.js).
+ * of samples, and from firmware 1.22.4 what the board counts itself every hour (its own heartbeat). Memfault's own metrics stay on a board's page (memfault-page.js).
  *
  * Everything comes through the console's own API (cloud/api/src/handlers/vitals.mjs). Every answer of the
  * server is checked here, field by field, before it is drawn: a field of another type is left out. The charts
@@ -161,8 +161,8 @@ export function readVitals(raw) {
   };
 }
 
-// From firmware 1.22.0, a board's own hourly heartbeat (cloud/api/src/lib/metrics.mjs).
-export const HEARTBEAT_FIRMWARE = '1.22.0';
+// From firmware 1.22.4, a board's own hourly heartbeat (cloud/api/src/lib/metrics.mjs).
+export const HEARTBEAT_FIRMWARE = '1.22.4';
 const HOUR_MS = 3_600_000;
 const HEARTBEAT_COUNTS = Object.freeze([
   'intervalMs',
@@ -738,7 +738,7 @@ function hourChart(ctx, { key, title, points, value, unit, axisUnit, scale, form
 }
 
 /**
- * The board's own hourly heartbeat (firmware 1.22.0): what it adds up to over the window, and each hour of
+ * The board's own hourly heartbeat (firmware 1.22.4): what it adds up to over the window, and each hour of
  * the last 7 days as charts.
  */
 export function heartbeatCard(ctx, data, { thing, days }) {

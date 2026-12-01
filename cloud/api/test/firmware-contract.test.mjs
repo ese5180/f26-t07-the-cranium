@@ -33,7 +33,7 @@ function firmwareBtResults() {
 test('every tag the board may send its lines under is one the board log stores, or its hourly metrics', () => {
   const tags = firmwareTags();
   assert.ok(tags.includes('location'), 'the firmware sends location lines');
-  // From firmware 1.22.0 the heartbeat line (lib/metrics.mjs): kept as the board's metrics, never as a log line.
+  // From firmware 1.22.4 the heartbeat line (lib/metrics.mjs): kept as the board's metrics, never as a log line.
   assert.ok(tags.includes(METRICS_TAG), 'the firmware sends its hourly heartbeat line');
   assert.equal(TAGS.includes(METRICS_TAG), false);
   for (const tag of tags.filter((one) => one !== METRICS_TAG)) {

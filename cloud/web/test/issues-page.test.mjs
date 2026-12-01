@@ -254,7 +254,7 @@ test('the Crashes page has the same tabs to our own issues, and still draws as b
   assert.equal(one(tabs, 'a', 'Our issues').getAttribute('href'), '#/issues');
 });
 
-test("a fault from the board's own crash record (firmware 1.22.0) shows its registers and return addresses", () => {
+test("a fault from the board's own crash record (firmware 1.22.4) shows its registers and return addresses", () => {
   assert.equal(issues.readFault(null), null);
   assert.equal(issues.readFault({ pc: 'nonsense', frames: 'x' }), null);
   assert.deepEqual(issues.readFault({ pc: '0x1a2b4', lr: '0x1a2a1', frames: ['0x1b001', 'x', '0x1c011'] }), {
@@ -274,15 +274,15 @@ test("a fault from the board's own crash record (firmware 1.22.0) shows its regi
     issue: {
       ...ISSUE,
       type: 'fault',
-      signature: 'fault:usagefault@0x1a2b4/1.22.0+0',
+      signature: 'fault:usagefault@0x1a2b4/1.22.4+0',
       title: 'Fault: usagefault at 0x1a2b4',
-      perBoard: [{ thing: A, count: 1, firstSeen: ISSUE.lastSeen, lastSeen: ISSUE.lastSeen, versions: ['1.22.0+0'] }],
+      perBoard: [{ thing: A, count: 1, firstSeen: ISSUE.lastSeen, lastSeen: ISSUE.lastSeen, versions: ['1.22.4+0'] }],
       timeline: [
         {
           at: ISSUE.lastSeen,
           thing: A,
-          version: '1.22.0+0',
-          text: 'Crashed: a usage fault (an undefined instruction) at 0x1a2b4 on 1.22.0+0, boot 12',
+          version: '1.22.4+0',
+          text: 'Crashed: a usage fault (an undefined instruction) at 0x1a2b4 on 1.22.4+0, boot 12',
           fault: {
             pc: '0x1a2b4',
             lr: '0x1a2a1',
@@ -298,7 +298,7 @@ test("a fault from the board's own crash record (firmware 1.22.0) shows its regi
         {
           at: ISSUE.lastSeen,
           thing: A,
-          version: '1.22.0+0',
+          version: '1.22.4+0',
           text: 'Crashed: a secure fault',
           fault: { pc: '0x1a2b4', cfsr: '0x48', far: '0x4', frames: [], reason: 'securefault', lost: 3 },
         },

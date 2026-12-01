@@ -23,7 +23,7 @@
 #                                      so a check build never becomes a release (scripts/ci/local-ci.sh)
 #   scripts/firmware/build.sh --memfault       with the Memfault SDK, for the course's Memfault demonstration
 #                                      (firmware/app/memfault.conf and memfault.overlay, docs/memfault.md); from
-#                                      1.22.0 the default build has our own crash record and heartbeat instead
+#                                      1.22.4 the default build has our own crash record and heartbeat instead
 #
 # Each build starts clean, and stores binaries/cranium-<version>-0.signed.bin, along with
 # binaries/latest.signed.bin and binaries/latest.json. For a board type other than nrf7002dk the type

@@ -7,7 +7,7 @@ choosing a release, in at most 440 characters. Anything after it is detail for t
 
 A version without an entry here still gets a note: the subjects of the firmware commits since the previous version.
 
-## 1.22.0
+## 1.22.4
 
 The board's diagnostics are our own, not yet tried on a board: after a crash it sends why, where and the addresses it was called from with its boot diary, and every hour the metrics it counted itself as one board-log line, for the console's own Issues and Vitals (console 2.32.0). The Memfault SDK is no longer in the default build, which leaves about 13 KB more flash and 7.9 KB more RAM free, in the Pi build too.
 
@@ -23,6 +23,8 @@ The board's diagnostics are our own, not yet tried on a board: after a crash it 
 - Memfault is opt-in: `scripts/firmware/build.sh --memfault` (`SB_CONFIG_APP_MEMFAULT`) adds `memfault.conf`, the SDK's settings that were in `prj.conf`, and `memfault.overlay`, its reboot reason and coredump regions, for the course's demonstration. That image is 1.19.3's Memfault build, without our own record and line. Without it the application's RAM runs to 0x2006ff80: the 4 KiB of Memfault's regions are its own again (RAM only, the flash layout is unchanged).
 - Flash and RAM (`tools/memory_budget.py`): the default build leaves 51,622 bytes of flash and 8,828 of RAM free in the application, against 38,178 and 932 for 1.19.3 with Memfault; with `--memfault` it is 38,178 and 932 again. The crash record's `CONFIG_EXTRA_EXCEPTION_INFO` would have turned on Zephyr's stack walker (`CONFIG_ARCH_STACKWALK`) and its 23 KB of unwind tables: it is off, as the SDK had it. Design and sizes: `docs/memfault.md`, "Our own crash record and heartbeat".
 - Host tests: `crash_record_tests` (3,185 checks: why it crashed, an assert's site, the boot's number, where the frame is and the stack pointer before it), `own_crash_tests` (54, the hook itself: the first record kept through a fault in the panic path, two asserts at two pcs), `own_heartbeat_tests` (21), `heartbeat_line_tests` (33), and the `metrics` line in `cloud_events_tests`.
+`TEST_FAULT|USAGE` or `TEST_FAULT|BUS` on the serial console makes a real CPU fault on purpose, in an image with our own crash record, to try the record on a board.
+
 ## 1.22.3
 
 The same code as 1.20.4 under a newer number, for trying the over-the-air demo: the third of three (1.22.1, 1.22.2, 1.22.3). Deploy them in that order: a board takes no version older than the one it runs.
@@ -35,7 +37,7 @@ The same code as 1.20.4 under a newer number, for trying the over-the-air demo: 
 
 The same code as 1.20.4 under a newer number, for trying the over-the-air demo: the first of three (1.22.1, 1.22.2, 1.22.3). Deploy them in that order: a board takes no version older than the one it runs.
 
-Built as 1.20.4's release was, for an nRF7002 DK wired to a Raspberry Pi (`scripts/firmware/build.sh --pi`), from main with only `firmware/app/VERSION` changed (PR #472). As with 1.7.5 to 1.7.9, nothing else is in them. They are numbered after 1.22.0, which the open PR #469 holds, so that they come after every firmware version of 2026-12-01: the next release takes 1.22.4 or later, and #469 renumbers when it merges.
+Built as 1.20.4's release was, for an nRF7002 DK wired to a Raspberry Pi (`scripts/firmware/build.sh --pi`), from main with only `firmware/app/VERSION` changed (PR #472). As with 1.7.5 to 1.7.9, nothing else is in them. They were numbered after 1.22.0, which the open PR #469 held then; #469 took 1.22.4 when its board test came, and the next demo builds are 1.22.5 to 1.22.7.
 
 ## 1.20.4
 

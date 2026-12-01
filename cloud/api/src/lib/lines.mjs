@@ -211,7 +211,7 @@ export function recordsFromLine(message, { nowMs }) {
   if (!whole(seq, 1, MAX_COUNT) || !whole(boot, 0, MAX_COUNT) || !whole(dropped, 0, MAX_COUNT)) {
     return { ignored: 'bad_count' };
   }
-  // From firmware 1.22.0, the hourly heartbeat line (lib/metrics.mjs): kept as the board's metrics, under M#,
+  // From firmware 1.22.4, the hourly heartbeat line (lib/metrics.mjs): kept as the board's metrics, under M#,
   // and never as a log line. It has its claim like a line, so a line sent again is kept once.
   if (tag === METRICS_TAG) {
     const parsed = parseHeartbeatLine(own(message, 'text'));

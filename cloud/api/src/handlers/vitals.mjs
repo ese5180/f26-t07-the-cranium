@@ -23,7 +23,7 @@
  * offline before that connect counts; at 90 days nothing older is kept, and a cut board's window starts later. A
  * board whose events cannot be read is left out and counted in `unread`, so one board never fails the page.
  * Samples are read for one board's page only: about 2,900 a day at a report every 30 s. So are the board's own
- * hourly heartbeats (firmware 1.22.0, lib/metrics.mjs), 24 a day: `heartbeat` sums the window's, and
+ * hourly heartbeats (firmware 1.22.4, lib/metrics.mjs), 24 a day: `heartbeat` sums the window's, and
  * `heartbeats` lists the hours of the last 7 days.
  */
 
@@ -189,7 +189,7 @@ export function createVitalsHandlers({ aws, now, log }, { fleet }) {
               return null;
             }
           ),
-        // From firmware 1.22.0, the board's own hourly heartbeats (lib/metrics.mjs), over the whole window.
+        // From firmware 1.22.4, the board's own hourly heartbeats (lib/metrics.mjs), over the whole window.
         Promise.resolve()
           .then(() => aws.querySamples({ thing, ...metricsRange(fromMs, toMs + 60_000) }))
           .then(

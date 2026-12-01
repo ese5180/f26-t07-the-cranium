@@ -6,7 +6,7 @@ same numbers for the same features. The first paragraph of an entry is what the 
 
 ## 0.9.21
 
-Crashes and hourly metrics from the boards' own records (console 2.32.0 and later): a board on firmware 1.22.0 sends its last crash, and a crash is an issue under Crashes with its registers and the addresses it was called from; every hour it also sends what it counted itself, and a board's Vitals show it (time on AWS IoT and Wi-Fi, Wi-Fi drops, reconnects, reports not sent, CPU and supply voltage), with a chart of each hour of the last 7 days. (build 60)
+Crashes and hourly metrics from the boards' own records (console 2.32.0 and later): a board on firmware 1.22.4 sends its last crash, and a crash is an issue under Crashes with its registers and the addresses it was called from; every hour it also sends what it counted itself, and a board's Vitals show it (time on AWS IoT and Wi-Fi, Wi-Fi drops, reconnects, reports not sent, CPU and supply voltage), with a chart of each hour of the last 7 days. (build 60)
 
 Nothing of the app changed but its version and the web bundle it carries: the pages are the console's. The Android app has the same as 0.9.20: the iPhone app is one number ahead since 0.9.19, which was its own.
 

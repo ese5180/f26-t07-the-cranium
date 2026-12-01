@@ -64,7 +64,7 @@ static const struct source sources[] = {
 	/* command.c's answers to the console's commands, from 1.13.0. */
 	{ "CMD", RULE_AS_IS, NULL },
 #if defined(CONFIG_APP_OWN_HEARTBEAT)
-	/* From 1.22.0, the hourly heartbeat line of src/own/heartbeat_line.h: digits and commas. */
+	/* From 1.22.4, the hourly heartbeat line of src/own/heartbeat_line.h: digits and commas. */
 	{ "metrics", RULE_AS_IS, NULL },
 #endif
 	/* LOG_*() of this application's modules, by the name each one registers. */
@@ -350,7 +350,7 @@ static void refill_locked(int64_t now)
 }
 
 /*
- * From 1.22.0, the hourly heartbeat line (src/own/heartbeat_line.h), of which the cloud keeps the
+ * From 1.22.4, the hourly heartbeat line (src/own/heartbeat_line.h), of which the cloud keeps the
  * values alone: it takes no count of the lines missing before it, and no network name is taken out
  * of it.
  */

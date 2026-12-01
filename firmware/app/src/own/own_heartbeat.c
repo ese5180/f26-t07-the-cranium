@@ -4,7 +4,7 @@
  * The calls of mflt.h that a build with Memfault counts for its metrics, this counts itself, with no
  * Memfault code, and once every CONFIG_APP_OWN_HEARTBEAT_SECONDS it sends them to the board log as one
  * line with the tag "metrics": the same 17 values, in the same order and with the same meaning as the
- * SDK's heartbeat had them in 1.22.0's first version, with CPU from the kernel's run-time statistics. Each
+ * SDK's heartbeat had them in 1.22.4's first version, with CPU from the kernel's run-time statistics. Each
  * heartbeat starts at zero; the times are how long, of this heartbeat, the link was up. Everything is on
  * the main loop, except the connection's own two calls, which come from the MQTT library's thread: one
  * lock covers it all.

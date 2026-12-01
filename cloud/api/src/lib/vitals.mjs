@@ -156,7 +156,7 @@ export function boardVitals({ events, fromMs, toMs, onlineNow = false, current =
       add('lowMemory');
     }
     // A diary's boot takes the version of the restart it follows (withVersions), not the one that runs after it,
-    // and a fault the version that crashed (firmware 1.22.0), which may be reported after an update.
+    // and a fault the version that crashed (firmware 1.22.4), which may be reported after an update.
     if (event.kind === 'firmware' && typeof event.version === 'string') running = event.version;
     else if (!(event.kind === 'restart' && (event.what === 'boot' || event.what === 'fault')))
       running = version ?? running;

@@ -288,7 +288,7 @@ export function readReported(reported, metadata) {
   // From firmware 1.19.3, on a board that reports it (lib/golden.mjs): only then is it there at all.
   const golden = readGolden(reported);
   if (golden !== null) result.golden = golden;
-  // From firmware 1.22.0 (lib/crash.mjs): the board's own record of its last crash, only when it sent one.
+  // From firmware 1.22.4 (lib/crash.mjs): the board's own record of its last crash, only when it sent one.
   const crash = readCrash(reported);
   if (crash !== null) result.crash = crash;
   // A Pi build's SD card (console 2.30.0, lib/pi-images.mjs), from a board that reports it with its heartbeat:

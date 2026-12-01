@@ -1,5 +1,5 @@
 #
-# Where the application keeps its crash record across the restart, from 1.22.0 (src/own/crash_record.h):
+# Where the application keeps its crash record across the restart, from 1.22.4 (src/own/crash_record.h):
 # the board overlay's CRASH_RECORD region, 60 bytes. The application's build (CMakeLists.txt) checks
 # that its overlay has the region here, and the bootloader's (sysbuild/mcuboot/golden/CMakeLists.txt)
 # that MCUboot, which runs over that RAM before the application starts, leaves it alone. Moving it

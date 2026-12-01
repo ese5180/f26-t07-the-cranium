@@ -1,5 +1,5 @@
 /*
- * Our own diagnostics, from 1.22.0 (docs/memfault.md, "Our own crash record and heartbeat"): the default
+ * Our own diagnostics, from 1.22.4 (docs/memfault.md, "Our own crash record and heartbeat"): the default
  * build's, with no Memfault code. A build with Memfault (firmware/app/memfault.conf) has neither.
  *
  *   own_crash.c      CONFIG_APP_OWN_CRASH_RECORD: Zephyr's fatal error hook fills crash_record.h's record

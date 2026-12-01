@@ -18,7 +18,7 @@ for everybody who gets alerts.
 | Low supply voltage | a board's `supply_mv`, from its hourly Memfault heartbeat (firmware 1.15.0), is under the threshold | mV (1000 to 6000) | on, 3000 |
 
 The three rules that read Memfault (a new Memfault issue, a crash loop, low supply voltage) hear nothing from a board
-on firmware 1.22.0's default build, which has no Memfault SDK (only `scripts/firmware/build.sh --memfault` adds it);
+on firmware 1.22.4's default build, which has no Memfault SDK (only `scripts/firmware/build.sh --memfault` adds it);
 neither does a staged rollout's health gate. They do not read the boards' own crash record and hourly heartbeat yet
 (stage 5 of [own-observability.md](own-observability.md)).
 

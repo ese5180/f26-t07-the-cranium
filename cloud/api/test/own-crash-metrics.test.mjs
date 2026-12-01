@@ -1,4 +1,4 @@
-// Tests for stage 3 of our own Memfault (docs/own-observability.md, firmware 1.22.0): the board's own crash
+// Tests for stage 3 of our own Memfault (docs/own-observability.md, firmware 1.22.4): the board's own crash
 // record in the shadow (src/lib/crash.mjs) becomes one `fault` event per crash, which our Issues group by
 // its reason and pc with the version that crashed; and the board's hourly heartbeat line (src/lib/metrics.mjs)
 // becomes an M# item instead of a log line, which a board's Vitals sum and chart.
@@ -30,14 +30,14 @@ const DAY = 24 * HOUR;
 const BOARD_CRASH = {
   f: 1,
   boot: 12,
-  v: 18219008,
+  v: 18220032,
   why: 4,
   lost: 0,
   r: [107188, 107169, 537129408, 1627389952, 65536, 0, 110593, 114705, 0, 0],
 };
 const CRASH = {
   boot: 12,
-  version: '1.22.0+0',
+  version: '1.22.4+0',
   reason: 'usagefault',
   lost: 0,
   pc: '0x1a2b4',
@@ -81,7 +81,7 @@ test('the crash a board sends is read back in words and hex', () => {
   assert.equal(readCrash(null), null);
   // A reason number past the list is an unknown fault, not a refusal: a later board may have more.
   assert.equal(readCrash({ crash: { ...BOARD_CRASH, why: 99 } }).reason, 'unknown');
-  // The later crashes a record that waited to be sent counted (firmware 1.22.0 keeps an unsent one).
+  // The later crashes a record that waited to be sent counted (firmware 1.22.4 keeps an unsent one).
   assert.equal(readCrash({ crash: { ...BOARD_CRASH, lost: 3 } }).lost, 3);
   assert.equal(readCrash({ crash: { ...BOARD_CRASH, lost: 255 } }).lost, 255);
   // The board's list, by number (firmware/app/src/own/crash_record.h): 7 and 10 are numbers it never gives.
@@ -123,10 +123,10 @@ test('what the fault status register says, and the address it names', () => {
   assert.equal(faultAddress('0x82', '0x20001000'), '0x20001000');
   assert.equal(faultAddress('0x8200', '0x40000000'), '0x40000000');
   assert.equal(faultAddress('0x10000', '0x0'), null);
-  assert.equal(crashText(CRASH), 'Crashed: a usage fault (an undefined instruction) at 0x1a2b4 on 1.22.0+0, boot 12');
+  assert.equal(crashText(CRASH), 'Crashed: a usage fault (an undefined instruction) at 0x1a2b4 on 1.22.4+0, boot 12');
   assert.equal(
     crashText({ ...CRASH, reason: 'memmanage', cfsr: '0x82', far: '0x20001000' }),
-    'Crashed: a memory protection fault (a data access the MPU forbids) at 0x1a2b4, address 0x20001000 on 1.22.0+0, boot 12'
+    'Crashed: a memory protection fault (a data access the MPU forbids) at 0x1a2b4, address 0x20001000 on 1.22.4+0, boot 12'
   );
   // Every reason the board gives has its words.
   for (const reason of new Set(CRASH_REASONS)) {
@@ -141,12 +141,12 @@ test('what the fault status register says, and the address it names', () => {
   assert.equal(faultAddress('0x40', '0x4'), null);
   assert.equal(
     crashText({ ...CRASH, reason: 'securefault', cfsr: '0x48', far: '0x4' }),
-    'Crashed: a secure fault (an access of secure memory) (an access the attribution unit forbids) at 0x1a2b4, address 0x4 on 1.22.0+0, boot 12'
+    'Crashed: a secure fault (an access of secure memory) (an access the attribution unit forbids) at 0x1a2b4, address 0x4 on 1.22.4+0, boot 12'
   );
   // Crashes lost while it waited to be sent.
   assert.equal(
     crashText({ ...CRASH, lost: 3 }),
-    'Crashed: a usage fault (an undefined instruction) at 0x1a2b4 on 1.22.0+0, boot 12, 3 more crashes before it was sent'
+    'Crashed: a usage fault (an undefined instruction) at 0x1a2b4 on 1.22.4+0, boot 12, 3 more crashes before it was sent'
   );
   assert.match(crashText({ ...CRASH, lost: 1 }), /, 1 more crash before it was sent$/);
   // At most 200 characters, and the status register's words give way first: where, on what and which
@@ -182,8 +182,8 @@ test('what the fault status register says, and the address it names', () => {
 });
 
 test('a crash is one fault event, and the same crash sent again with the next connection is none', () => {
-  const diary = { boots: 13, log: ['1.22.0+0/1/4', '1.22.0+0/40/4'] };
-  const before = { uptime: 3600, diary: { boots: 12, log: ['1.22.0+0/1/4'] } };
+  const diary = { boots: 13, log: ['1.22.4+0/1/4', '1.22.4+0/40/4'] };
+  const before = { uptime: 3600, diary: { boots: 12, log: ['1.22.4+0/1/4'] } };
   const after = { uptime: 20, diary, crash: BOARD_CRASH };
   const changes = changesBetween(before, after);
   const fault = changes.find((change) => change.what === 'fault');
@@ -191,10 +191,10 @@ test('a crash is one fault event, and the same crash sent again with the next co
     kind: 'restart',
     what: 'fault',
     level: 'warn',
-    text: 'Crashed: a usage fault (an undefined instruction) at 0x1a2b4 on 1.22.0+0, boot 12',
+    text: 'Crashed: a usage fault (an undefined instruction) at 0x1a2b4 on 1.22.4+0, boot 12',
     fields: {
       boot: 12,
-      version: '1.22.0+0',
+      version: '1.22.4+0',
       reason: 'usagefault',
       pc: '0x1a2b4',
       lr: '0x1a2a1',
@@ -257,7 +257,7 @@ test('the fault event keeps its registers in the table and reads them back', () 
   const fault = items.map(eventFromItem).find((event) => event?.what === 'fault');
   assert.equal(fault.reason, 'usagefault');
   assert.equal(fault.pc, '0x1a2b4');
-  assert.equal(fault.version, '1.22.0+0');
+  assert.equal(fault.version, '1.22.4+0');
   assert.deepEqual(fault.frames, ['0x1b001', '0x1c011']);
   assert.equal(fault.boot, 12);
   assert.equal(fault.cfsr, '0x10000');
@@ -275,8 +275,8 @@ test('the fault event keeps its registers in the table and reads them back', () 
 test('a fault is an issue by its reason and pc, on the version that crashed even when it is reported later', () => {
   const at = (ms) => new Date(ms).toISOString();
   const fault = { kind: 'restart', what: 'fault', level: 'warn', text: 'x', at: at(NOW), id: '000002', ...CRASH };
-  assert.equal(occurrenceOf(fault, '1.22.0+0').signature, 'fault:usagefault@0x1a2b4/1.22.0+0');
-  // The board crashed on 1.22.0, was updated, and only then sent the crash: still 1.22.0's.
+  assert.equal(occurrenceOf(fault, '1.22.4+0').signature, 'fault:usagefault@0x1a2b4/1.22.4+0');
+  // The board crashed on 1.22.4, was updated, and only then sent the crash: still 1.22.4's.
   const update = {
     kind: 'firmware',
     what: 'changed',
@@ -284,17 +284,17 @@ test('a fault is an issue by its reason and pc, on the version that crashed even
     text: 'x',
     at: at(NOW - HOUR),
     id: '000001',
-    from: '1.22.0+0',
-    version: '1.22.1+0',
+    from: '1.22.4+0',
+    version: '1.22.5+0',
   };
-  const [, crashed] = withVersions([update, fault], '1.22.1+0');
-  assert.equal(crashed.version, '1.22.0+0');
-  const [issue] = groupIssues([{ thing: THING, current: '1.22.1+0', events: [update, fault] }], {
+  const [, crashed] = withVersions([update, fault], '1.22.5+0');
+  assert.equal(crashed.version, '1.22.4+0');
+  const [issue] = groupIssues([{ thing: THING, current: '1.22.5+0', events: [update, fault] }], {
     nowMs: NOW + HOUR,
     fromMs: NOW - DAY,
   });
   assert.equal(issue.type, 'fault');
-  assert.deepEqual(issue.versions, ['1.22.0+0']);
+  assert.deepEqual(issue.versions, ['1.22.4+0']);
   const detail = issue.occurrences ?? issue.timeline;
   assert.deepEqual(detail[0].fault, {
     pc: '0x1a2b4',
@@ -306,13 +306,13 @@ test('a fault is an issue by its reason and pc, on the version that crashed even
     frames: ['0x1b001', '0x1c011'],
     reason: 'usagefault',
   });
-  // Keyed by its pc on 1.22.0: the board runs 1.22.1 without it, and still it is not "fixed in 1.22.1",
+  // Keyed by its pc on 1.22.4: the board runs 1.22.5 without it, and still it is not "fixed in 1.22.5",
   // since the same bug there would have another pc.
   assert.equal(issue.byAddress, true);
   assert.equal(issue.status, 'open');
   assert.equal(issue.fixedIn, null);
   // Lost crashes are on the occurrence.
-  const [withLost] = groupIssues([{ thing: THING, current: '1.22.0+0', events: [{ ...fault, lost: 2 }] }]);
+  const [withLost] = groupIssues([{ thing: THING, current: '1.22.4+0', events: [{ ...fault, lost: 2 }] }]);
   assert.equal(withLost.occurrences[0].fault.lost, 2);
   // A stuck restart has its versions as before: fixed in the version that ran without it.
   const stuck = {
@@ -327,13 +327,13 @@ test('a fault is an issue by its reason and pc, on the version that crashed even
   const [stuckIssue] = groupIssues([
     {
       thing: THING,
-      current: '1.22.1+0',
-      events: [{ ...update, at: at(NOW - 3 * HOUR), from: '1.21.0+0', version: '1.22.0+0' }, stuck, update],
+      current: '1.22.5+0',
+      events: [{ ...update, at: at(NOW - 3 * HOUR), from: '1.21.0+0', version: '1.22.4+0' }, stuck, update],
     },
   ]);
   assert.equal(stuckIssue.byAddress, false);
   assert.equal(stuckIssue.status, 'fixed');
-  assert.equal(stuckIssue.fixedIn, '1.22.1+0');
+  assert.equal(stuckIssue.fixedIn, '1.22.5+0');
 });
 
 // The hourly heartbeat line.
@@ -463,16 +463,16 @@ test("a window's heartbeats in sum", () => {
 
 test("GET /api/vitals/{thing} has the board's own heartbeats, and the issue of its crash has the registers", async () => {
   const w = fleetConsole({ startMs: NOW - DAY });
-  await w.release('1.22.0+0');
+  await w.release('1.22.4+0');
   w.fake.addThing(A);
   w.fake.device(A).connect();
-  w.fake.device(A).report(report('1.22.0+0', { uptime: 3600 }));
+  w.fake.device(A).report(report('1.22.4+0', { uptime: 3600 }));
   w.advance(HOUR);
   w.fake.device(A).log('metrics', LINE);
   w.advance(HOUR);
   w.fake.device(A).log('metrics', '1 3600000,1800000,3600000,3,1,118,2,-61,900,1000,4990,1,0,0,0,0,');
   w.advance(10 * 60_000);
-  w.fake.device(A).report({ ...report('1.22.0+0', { uptime: 20 }), crash: BOARD_CRASH });
+  w.fake.device(A).report({ ...report('1.22.4+0', { uptime: 20 }), crash: BOARD_CRASH });
   w.advance(60_000);
 
   const response = await w.call('GET', `/api/vitals/${A}`, undefined, w.viewer);
@@ -499,7 +499,7 @@ test("GET /api/vitals/{thing} has the board's own heartbeats, and the issue of i
   assert.equal(issues.status, 200);
   const fault = issues.body.issues.find((issue) => issue.type === 'fault');
   assert.ok(fault, 'the crash is an issue');
-  assert.equal(fault.signature, 'fault:usagefault@0x1a2b4/1.22.0+0');
+  assert.equal(fault.signature, 'fault:usagefault@0x1a2b4/1.22.4+0');
   const page = await w.call('GET', `/api/issues/${fault.id}`, undefined, w.viewer);
   assert.equal(page.status, 200);
   assert.deepEqual(page.body.issue.timeline[0].fault.frames, ['0x1b001', '0x1c011']);
@@ -509,16 +509,16 @@ test("a later crash's lost count is its own, through the shadow's merge", async 
   // AWS IoT merges an update into the shadow key by key, so the board sends "lost" every time, 0 too: a
   // key it left out would keep the count of the record before (the review of #401).
   const w = fleetConsole({ startMs: NOW - DAY });
-  await w.release('1.22.0+0');
+  await w.release('1.22.4+0');
   w.fake.addThing(A);
   w.fake.device(A).connect();
-  w.fake.device(A).report(report('1.22.0+0', { uptime: 3600 }));
+  w.fake.device(A).report(report('1.22.4+0', { uptime: 3600 }));
   w.advance(HOUR);
   // Boot 12 crashed, and two more crashes came before it was sent.
-  w.fake.device(A).report({ ...report('1.22.0+0', { uptime: 20 }), crash: { ...BOARD_CRASH, lost: 2 } });
+  w.fake.device(A).report({ ...report('1.22.4+0', { uptime: 20 }), crash: { ...BOARD_CRASH, lost: 2 } });
   w.advance(HOUR);
   // AWS IoT acknowledged it, so boot 20's crash took its place, with none lost.
-  w.fake.device(A).report({ ...report('1.22.0+0', { uptime: 20 }), crash: { ...BOARD_CRASH, boot: 20 } });
+  w.fake.device(A).report({ ...report('1.22.4+0', { uptime: 20 }), crash: { ...BOARD_CRASH, boot: 20 } });
   w.advance(60_000);
   assert.equal((await w.fake.getShadow(A)).state.reported.crash.lost, 0);
 
@@ -537,7 +537,7 @@ test("a later crash's lost count is its own, through the shadow's merge", async 
   assert.equal(Object.hasOwn(later.fault, 'lost'), false);
 
   // Boot 20's record again, its acknowledgement lost, with one more crash: one more occurrence, at 1.
-  w.fake.device(A).report({ ...report('1.22.0+0', { uptime: 20 }), crash: { ...BOARD_CRASH, boot: 20, lost: 1 } });
+  w.fake.device(A).report({ ...report('1.22.4+0', { uptime: 20 }), crash: { ...BOARD_CRASH, boot: 20, lost: 1 } });
   w.advance(60_000);
   const again = await w.call('GET', `/api/issues/${fault.id}`, undefined, w.viewer);
   assert.equal(again.body.issue.count, 3);
@@ -547,10 +547,10 @@ test("a later crash's lost count is its own, through the shadow's merge", async 
 
 test('the hours listed are the last 7 days, the sum is the whole window', async () => {
   const w = fleetConsole({ startMs: NOW - 9 * DAY });
-  await w.release('1.22.0+0');
+  await w.release('1.22.4+0');
   w.fake.addThing(A);
   w.fake.device(A).connect();
-  w.fake.device(A).report(report('1.22.0+0', { uptime: 3600 }));
+  w.fake.device(A).report(report('1.22.4+0', { uptime: 3600 }));
   w.advance(HOUR);
   // 8 days before the end: in a 30-day window, not in the 7 days of hours.
   w.fake.device(A).log('metrics', '1 3600000,3600000,3600000,2,0,0,0,-60,,,,1,0,0,0,0,');
@@ -569,7 +569,7 @@ test('the hours listed are the last 7 days, the sum is the whole window', async 
 
 test('a board without heartbeats answers with none, and one whose heartbeats cannot be read says so', async () => {
   const w = fleetConsole({ startMs: NOW - DAY });
-  await w.release('1.22.0+0');
+  await w.release('1.22.4+0');
   w.fake.addThing(A);
   w.fake.device(A).connect();
   w.fake.device(A).report(report('1.21.0+0', { uptime: 60 }));
@@ -592,19 +592,19 @@ test('a crash reported after an update counts on the version that crashed, and t
       text: 'x',
       at: at(NOW - 6 * HOUR),
       id: '000002',
-      from: '1.22.0+0',
+      from: '1.22.4+0',
       version: '1.22.1+0',
     },
     { kind: 'restart', what: 'fault', level: 'warn', text: 'x', at: at(NOW - 5 * HOUR), id: '000003', ...CRASH },
   ];
   const vitals = boardVitals({ events, fromMs: NOW - DAY, toMs: NOW, onlineNow: true, current: '1.22.1+0' });
-  const crashed = vitals.versions.get('1.22.0+0');
+  const crashed = vitals.versions.get('1.22.4+0');
   const now = vitals.versions.get('1.22.1+0');
   assert.equal(crashed.unexpected, 1);
   assert.equal(now.unexpected, 0);
   // A fault is a crash, not one more restart.
   assert.equal(vitals.total.restarts, 0);
-  // Online from 10 hours ago: 4 hours on 1.22.0 until the update, then 6 on 1.22.1, the crash's report
+  // Online from 10 hours ago: 4 hours on 1.22.4 until the update, then 6 on 1.22.1, the crash's report
   // in between included (it does not move the time back to the version that crashed).
   assert.equal(crashed.onlineMs, 4 * HOUR);
   assert.equal(now.onlineMs, 6 * HOUR);

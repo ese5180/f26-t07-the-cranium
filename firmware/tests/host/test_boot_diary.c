@@ -1,5 +1,5 @@
 /*
- * Host-side tests of src/boot_diary.c, from 1.22.0 also the part of the crash record that is not the
+ * Host-side tests of src/boot_diary.c, from 1.22.4 also the part of the crash record that is not the
  * fault handler's: boot_diary_begin() numbers a crash from before main() with the boot that crashed and
  * counts this one after it, and boot_diary_report() sends the record after the diary, waiting for AWS
  * IoT's acknowledgement while the record is not yet sent, and marks it sent only once it has one. The
@@ -59,7 +59,7 @@ uint32_t console_last_reset_cause(void)
 
 const char *fw_version_running_string(void)
 {
-	return "1.22.0+0";
+	return "1.22.4+0";
 }
 
 /* What went to the shadow, in order, and whether each waited for its acknowledgement. */
@@ -164,7 +164,7 @@ static void test_no_crash_no_crash_sent(void)
 	CHECK(boot_diary_boots() == 1);
 	boot_diary_report();
 	CHECK(reports == 1);
-	CHECK(strncmp(sent[0], "{\"diary\":{\"boots\":1,\"log\":[\"1.22.0+0/4/1\"]}}", 480) == 0);
+	CHECK(strncmp(sent[0], "{\"diary\":{\"boots\":1,\"log\":[\"1.22.4+0/4/1\"]}}", 480) == 0);
 	CHECK(!waited[0]);
 	CHECK(marked_sent == 0);
 }

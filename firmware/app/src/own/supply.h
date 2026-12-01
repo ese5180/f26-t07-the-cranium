@@ -1,6 +1,6 @@
 /*
  * The board's power, for the hourly heartbeat: our own (own_heartbeat.c) and, in a build with Memfault,
- * Memfault's (src/mflt/mflt.c). From 1.22.0 here; before, in mflt.c.
+ * Memfault's (src/mflt/mflt.c). From 1.22.4 here; before, in mflt.c.
  *
  * The DK has no battery: it runs from USB. So in place of a state of charge, the heartbeat says
  * whether the USB regulator sees VBUS, and the supply voltage VDD in mV, one sample of the SAADC

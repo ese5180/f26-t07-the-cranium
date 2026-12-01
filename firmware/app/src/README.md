@@ -10,7 +10,7 @@ The application's sources. Every folder here is on the include path (`firmware/a
 | `cloud/` | AWS IoT: the connection, jobs and shadow (`cloud.c`), commands, events and location |
 | `ota/` | Firmware update over the air: the job, the download, the outcome after a restart, image compatibility and versions, and the golden image promotion job (`golden_promote.c`) |
 | `mflt/` | Memfault, in a build with it (`memfault.conf`): its hooks, and its chunks over AWS IoT |
-| `own/` | Our own diagnostics, the default build's from 1.22.0: the crash record, filled by Zephyr's fatal error hook, and the hourly heartbeat line; the supply readings both heartbeats use |
+| `own/` | Our own diagnostics, the default build's from 1.22.4: the crash record, filled by Zephyr's fatal error hook, and the hourly heartbeat line; the supply readings both heartbeats use |
 | `pi/` | The SPI link from the Raspberry Pi: its frames, the receiver and the SPI peripheral (`docs/pi-link.md`) |
 | `policy/` | Decisions kept apart from the hardware, so the host tests can run them: when to join Wi-Fi, when a board is stuck, what an update over Bluetooth may do, which passkey is allowed, which golden promotion job to take (`golden_job_policy`), what offline mode may do (`bt_offline_policy`) |
 

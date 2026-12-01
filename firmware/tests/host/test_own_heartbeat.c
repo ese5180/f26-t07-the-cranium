@@ -1,5 +1,5 @@
 /*
- * Host-side tests of src/own/own_heartbeat.c, from 1.22.0: what our own hourly heartbeat counts, with
+ * Host-side tests of src/own/own_heartbeat.c, from 1.22.4: what our own hourly heartbeat counts, with
  * no Memfault code, and the line it sends to the board log. The calls of mflt.h that count, how long
  * each link was up in the hour, that each heartbeat starts again at zero, the memfault command's
  * heartbeat now, and the readings that may be missing. The real file is included; the clock, the
@@ -145,7 +145,7 @@ static void test_an_hour_of_a_board(void)
 	mflt_note_update_end(MFLT_UPDATE_REFUSED, "incompatible_board", "job");
 	mflt_note_update_end(MFLT_UPDATE_FAILED, "digest_mismatch", "job");
 	mflt_note_update_end(MFLT_UPDATE_ROLLED_BACK, "rolled_back", "job");
-	mflt_note_update_end(MFLT_UPDATE_SUCCEEDED, "succeeded", "1.22.0+0");
+	mflt_note_update_end(MFLT_UPDATE_SUCCEEDED, "succeeded", "1.22.4+0");
 
 	tick_until(3599000);
 	CHECK(lines == 0);
@@ -290,7 +290,7 @@ static void test_an_update_that_restarts_counts_after_it(void)
 	mflt_heartbeat_now();
 	CHECK_TEXT(last_line, "1 1000,0,0,0,0,0,0,,,,5012,1,0,0,0,0,");
 	/* After the restart, its outcome: one update, not failed. */
-	mflt_note_update_end(MFLT_UPDATE_SUCCEEDED, "succeeded", "1.22.0+0");
+	mflt_note_update_end(MFLT_UPDATE_SUCCEEDED, "succeeded", "1.22.4+0");
 	now_ms += 1000;
 	mflt_heartbeat_now();
 	CHECK_TEXT(last_line, "1 1000,0,0,0,0,0,0,,,,5012,1,1,0,0,0,");

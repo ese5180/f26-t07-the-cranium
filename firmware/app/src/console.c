@@ -567,6 +567,23 @@ void console_port_reboot(void)
 	sys_reboot(SYS_REBOOT_COLD);
 }
 
+#if defined(CONFIG_APP_OWN_CRASH_RECORD)
+void console_port_fault(bool usage)
+{
+	/* Long enough for the reply to leave the UART, then the log as before a reboot. */
+	k_msleep(200);
+	LOG_PANIC();
+	if (usage) {
+		/* An undefined instruction: a usage fault. */
+		__builtin_trap();
+	}
+	/* Secure flash, read from the application: a secure fault, which TF-M hands on. */
+	(void)*(volatile uint32_t *)4;
+	/* Not reached; a restart all the same. */
+	sys_reboot(SYS_REBOOT_COLD);
+}
+#endif
+
 void console_port_before_init_flag(void)
 {
 	if (IS_ENABLED(CONFIG_APP_TEST_FAULT_INIT_POWER_LOSS)) {

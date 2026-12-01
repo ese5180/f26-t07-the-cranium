@@ -106,7 +106,7 @@ image on a board checks it. The board's own check is the last word.
     rollout with `health_unknown` and says why. Both stops raise the "rollout stopped by itself" alert
     ([alerts.md](alerts.md)). The create form has **Health gate** on, 10 minutes, by default; a request that gives no
     `healthGate` (a script, or a client from before 2.13.0) has none. The gate holds back the next stage: after the
-    last stage there is none, and the rollout is done when its job is. A board on firmware 1.22.0's default build sends
+    last stage there is none, and the rollout is done when its job is. A board on firmware 1.22.4's default build sends
     Memfault nothing (only a `scripts/firmware/build.sh --memfault` build has the SDK), so the gate finds nothing of it
     and passes: it does not read the boards' own crash records yet (stage 5 of [own-observability.md](own-observability.md)).
   - **Stops.** A canary that does not confirm, or not within its time limit, a stage whose failed, rejected or timed-out boards reach the failure
@@ -281,7 +281,7 @@ first), and from console 2.13.0 a toast on every open page of the console and of
 
 - a board offline for more than 15 minutes (a rule), and back again
 - a new Memfault issue, a crash loop, and low supply voltage (rules, from Memfault's data, so none for a board on
-  firmware 1.22.0's default build, which sends Memfault nothing)
+  firmware 1.22.4's default build, which sends Memfault nothing)
 - a staged rollout or deployment that stopped by itself, its health gate too (a rule)
 - an update that failed or rolled back
 - a restart for being stuck
