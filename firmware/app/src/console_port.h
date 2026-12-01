@@ -44,13 +44,14 @@ void console_port_before_init_flag(void);
  */
 int console_port_wifi_dead(void);
 
+#endif
+
 /*
  * TEST_FAULT (console_cmd.c), in an image with our own crash record: a real CPU fault on purpose, a moment
  * after the reply has gone out. With usage true an undefined instruction, else a read of secure flash.
  * Does not return: the fault restarts the board.
  */
 void console_port_fault(bool usage);
-#endif
 
 int64_t console_port_uptime_ms(void);
 size_t console_port_free_heap(void);
