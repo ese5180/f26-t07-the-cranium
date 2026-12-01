@@ -80,7 +80,7 @@ note() {
   done
   [ "$prettier_count" != 1 ] || files="file"
   case "$prettier_mode" in
-    some) echo "$ran of $all test files, Prettier on $prettier_count $files" ;;
+    some) echo "$ran of $all test files, Prettier given $prettier_count changed $files" ;;
     none) echo "$ran of $all test files, no file for Prettier" ;;
     *) echo "$ran of $all test files, Prettier on every file" ;;
   esac
