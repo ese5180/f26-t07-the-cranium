@@ -91,8 +91,8 @@ what the apps show without a new app version, and the app's settings say which c
 | 2026-12-01 | 2.31.31 | | | An open console or customer site takes a new version by itself, once nothing would be lost; in the phone and desktop apps the newer pages the app has show at once, and in the Mac app at its Reload (Command-R) (#462, which held 2.31.27). Live since 2026-12-01 |
 
 The console's 2.18.0 to 2.28.0 and 2.31.0 to 2.31.3 are tagged `console-v<version>`, except 2.25.7 and 2.27.4, which
-have no tag (2.26.x, 2.27.1 to 2.27.3, 2.30.2, 2.31.4, 2.31.6, 2.31.9, 2.31.27 and 2.31.28 have no entry; 2.29.x and
-2.30.x have no tags). From 2.31.3 a tag marks each prod deploy: `console-v2.31.11`, `.14`, `.18`, `.21`, `.22`, `.25`,
+have no tag (2.26.x, 2.27.1 to 2.27.3, 2.30.2, 2.31.4, 2.31.6 and 2.31.9 have no entry, nor have 2.31.27 and 2.31.28,
+which #462 and #464 held and which were never released; 2.29.x and 2.30.x have no tags). From 2.31.3 a tag marks each prod deploy: `console-v2.31.11`, `.14`, `.18`, `.21`, `.22`, `.25`,
 `.26` and `.31`, the last on 2026-12-01; the versions between them went live inside the next deploy and have no tag of
 their own. The apps' 0.8.17 to 0.8.20, 0.8.22 and 0.9.2 to 0.9.20, and the desktop app's 0.1.1 to 0.1.21 have no tags
 (the app tags are `ios-v0.8.21`, `ios-v0.9.0`, `ios-v0.9.1` and the same for Android).
