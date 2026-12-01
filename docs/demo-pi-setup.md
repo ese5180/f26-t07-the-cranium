@@ -1,6 +1,6 @@
 # Demo Pi setup
 
-Blank microSD card → a Pi 5 that plays on the FLX4, shows each track on the console, and takes over-the-air
+Blank microSD card → a Pi 5 or Pi 4B that plays on the FLX4, shows each track on the console, and takes over-the-air
 updates. About 45 minutes. The card gets **Pi OS 1.12.0**, with CRANIUM Mix and the Cranium plays link. This is
 the same software tested on CRDEMI0001's Pi.
 
@@ -8,7 +8,8 @@ the same software tested on CRDEMI0001's Pi.
 
 ## You need
 
-- **Demo Pi:** Raspberry Pi 5, power supply, HDMI screen, USB keyboard and mouse
+- **Demo Pi:** Raspberry Pi 5, or Pi 4B with 2 GB or more. Plus its power supply, an HDMI screen (micro-HDMI on
+  both), a USB keyboard and mouse
 - **microSD card, 16 GB or larger**, and a **USB card reader**
 - **Helper Pi with internet** (any Pi 4 or 5 on stock Raspberry Pi OS). The demo Pi can be the helper, booted from
   any stock card.
@@ -17,6 +18,10 @@ the same software tested on CRDEMI0001's Pi.
 - **DDJ-FLX4**, its USB cable, speakers, and a **USB stick of music**
 
 ## 1. Write the card (25 min, on the helper Pi)
+
+**Pi 4B only, once:** boot the demo Pi 4B from any stock Raspberry Pi OS card and run
+`sudo rpi-eeprom-update -a && sudo reboot`. An older Pi 4 bootloader can't do the A/B slots that updates use. A Pi 5
+needs nothing.
 
 Do this before campus, or give the helper Pi a phone hotspot or Ethernet: campus Wi-Fi needs a PennKey or a
 registered device.
@@ -53,7 +58,7 @@ sudo pi/bin/cranium-flash-golden --device /dev/sda --erase /dev/sda --from-conso
 | READY | pin 22 | D9 |
 | Ground | pin 25 | GND |
 
-Straight across, no resistors: both sides are 3.3 V. Pin 1 is the square pad.
+Same pins on a Pi 4B and a Pi 5. Straight across, no resistors: both sides are 3.3 V. Pin 1 is the square pad.
 
 ## 3. Start it
 
@@ -94,6 +99,7 @@ No play? Check the wiring. Then open a terminal on the Pi (Ctrl+Alt+T) and run
 
 | Problem | Fix |
 | --- | --- |
+| Pi 4B boots, but updates fail or stay *Offered* | Update its bootloader: step 1, Pi 4B only |
 | *No Output Devices* | Press **Continue**, then pick the DDJ-FLX4 in MENU → audio settings |
 | FLX4 does nothing | Unplug and replug it |
 | No plays on the console | Wiring; `cranium-link --status`; the board's `STATUS` says `cloud connected` |
