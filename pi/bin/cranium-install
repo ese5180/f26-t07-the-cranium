@@ -9,11 +9,22 @@
 #    update restarts the Pi. They live in ~/.config/systemd/user, on the data partition, which updates
 #    leave alone. --no-services leaves them out; `systemctl --user disable --now cranium-link
 #    cranium-collect` undoes them.
-# It does not change mixxx.cfg: the mapping is chosen in Mixxx's preferences (pi/README.md).
+#  - with CRANIUM Mix (MIXXX_BIN in /opt/cranium/nauticmixxx, Pi OS 1.11.0 and later): sets up its profile
+#    (cranium_mix_profile.py): the FLX4 mapping, the Cranium Metrics mapping on Midi Through, full screen.
+#    Run it with CRANIUM Mix closed. With a stock Mixxx, mixxx.cfg is left alone: the mapping is chosen in
+#    Mixxx's preferences (pi/README.md).
+#  - --autostart-mix: CRANIUM Mix (or Mixxx) also starts at login, through bin/cranium-mixxx, as on the
+#    demo Pi; deleting ~/.config/autostart/cranium-mix.desktop undoes it.
 set -euo pipefail
 . "$(dirname "$(readlink -f "$0")")/cranium-env"
-services=1
-[ "${1:-}" != --no-services ] || services=
+services=1 autostart=
+for arg in "$@"; do
+    case "$arg" in
+        --no-services) services= ;;
+        --autostart-mix) autostart=1 ;;
+        *) echo "cranium-install: unknown argument $arg (--no-services, --autostart-mix)" >&2; exit 2 ;;
+    esac
+done
 
 system_entry=/usr/share/applications/org.mixxx.Mixxx.desktop
 apps="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
@@ -33,6 +44,16 @@ mkdir -p "$controllers"
 cp "$CRANIUM_PI/mixxx/controllers/Cranium-Metrics.midi.xml" "$CRANIUM_PI/mixxx/controllers/Cranium-Metrics.js" "$controllers/"
 echo "mapping copied to $controllers (restart Mixxx if it is running)"
 
+# CRANIUM Mix: its profile, as its own Pi installer leaves it, with the Cranium Metrics mapping on Midi Through.
+case "$MIXXX_BIN" in
+    */nauticmixxx/bin/nauticmixxx)
+        if [ -x "$MIXXX_BIN" ]; then
+            python3 "$CRANIUM_PI/cranium_mix_profile.py" "$MIXXX_DIR" "$(dirname "$(dirname "$MIXXX_BIN")")"
+        else
+            echo "no CRANIUM Mix at $MIXXX_BIN (Pi OS 1.11.0 or later has it): its profile is left alone"
+        fi ;;
+esac
+
 if [ -f "$system_entry" ]; then
     mkdir -p "$apps"
     # Mixxx's own entry with its Exec line replaced. The launcher decides about pasuspender itself, so
@@ -46,6 +67,15 @@ if [ -f "$system_entry" ]; then
     echo "menu entry: $apps/org.mixxx.Mixxx.desktop starts $launcher"
 else
     echo "no $system_entry: start Mixxx with $launcher"
+fi
+
+if [ -n "$autostart" ]; then
+    autostart_dir="${XDG_CONFIG_HOME:-$HOME/.config}/autostart"
+    mkdir -p "$autostart_dir"
+    # Through XWayland (xcb): the way it was tested on the Pi 5 with labwc.
+    printf '[Desktop Entry]\nType=Application\nName=CRANIUM Mix\nExec=env QT_QPA_PLATFORM=xcb %s\nX-GNOME-Autostart-enabled=true\n' \
+        "$launcher" > "$autostart_dir/cranium-mix.desktop"
+    echo "autostart: $autostart_dir/cranium-mix.desktop starts $launcher at login"
 fi
 
 # The collector and the link as user services. Restart=always: the link waits out a board that is away

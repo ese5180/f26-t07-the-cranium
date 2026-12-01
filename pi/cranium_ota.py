@@ -497,7 +497,8 @@ def mixxx_running(proc="/proc"):
         if pid.isdigit():
             try:
                 with open(os.path.join(proc, pid, "comm"), encoding="utf-8", errors="replace") as f:
-                    if f.read().strip() in MIXXX_NAMES:
+                    # CRANIUM Mix's process is "NauticMixxx": its comm is the binary's name, capitals and all.
+                    if f.read().strip().lower() in MIXXX_NAMES:
                         return True
             except OSError:
                 pass

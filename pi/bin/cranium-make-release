@@ -25,6 +25,10 @@ Pi's apply hash them. The snapshots are taken down at the end; with --keep they 
 /dev/mapper/cranium-release-<version>-{boot,root}, to export a release from (cranium_ota.py export reads slots,
 so use dd), and the copy-on-write files stay in OUT.
 
+From a release's images instead of the running slot (--from-images BOOT ROOT, the golden images on a USB drive,
+say): the same releases and deltas, made on any Pi with the tools, whatever it runs; --from-root-sha256 is checked
+against ROOT. For the deltas a Pi imaged from that release takes.
+
 What a new release holds beyond the one before (the first of the versions only, as --install-ota):
     --debs DIR          the .deb files in DIR, installed with dpkg in a chroot of the release (nothing starts:
                         policy-rc.d says no). Prefer it to --packages: the delta grows only by the packages
@@ -223,6 +227,8 @@ def main(argv=None):
     p.add_argument("--out", required=True)
     p.add_argument("--install-ota", action="store_true", help="install the update services in the first release")
     p.add_argument("--keep", action="store_true", help="leave the snapshots up")
+    p.add_argument("--from-images", nargs=2, metavar=("BOOT", "ROOT"),
+                   help="start from these image files of the --from release, not from the running slot")
     p.add_argument("--packages", help="a file of Debian packages to install in the first new release")
     p.add_argument("--debs", help="a folder of .deb files to install in the first new release, with dpkg")
     p.add_argument("--add-tree", action="append", default=[], metavar="SRC=DEST",
@@ -269,12 +275,19 @@ def main(argv=None):
         if ota.version_key(newer) <= ota.version_key(older):
             sys.exit(f"cranium-make-release: {newer} is not newer than {older}")
 
-    conf = ota.load_conf({})            # the defaults: no CRANIUM_OTA_* from the caller's environment
-    card = ota.Card(conf)
-    st = ota.status(card)
-    if st["version"] != a.base or st["pending"] is not None:
-        sys.exit(f"cranium-make-release: this Pi is not idle on {a.base}: {st}")
-    boot_dev, root_dev = card.part(st["slot"], "boot"), card.part(st["slot"], "root")
+    if a.from_images:
+        boot_dev, root_dev = (os.path.abspath(x) for x in a.from_images)
+        for path in (boot_dev, root_dev):
+            if not os.path.isfile(path):
+                sys.exit(f"cranium-make-release: --from-images: {path} is not an image file")
+        st = {"slot": f"images {os.path.dirname(root_dev)}"}
+    else:
+        conf = ota.load_conf({})        # the defaults: no CRANIUM_OTA_* from the caller's environment
+        card = ota.Card(conf)
+        st = ota.status(card)
+        if st["version"] != a.base or st["pending"] is not None:
+            sys.exit(f"cranium-make-release: this Pi is not idle on {a.base}: {st}")
+        boot_dev, root_dev = card.part(st["slot"], "boot"), card.part(st["slot"], "root")
     sizes = {"boot": ota.device_size(boot_dev), "root": ota.device_size(root_dev)}
     os.makedirs(a.out, exist_ok=True)
 

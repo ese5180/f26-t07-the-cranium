@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Makes a card image a new demo Pi boots from ready to play: a golden card image (pi/bin/cranium-flash-golden
+# --device FILE) with this Pi's Cranium set-up copied into its data partition, for the cranium user:
+#   ~/cranium/pi                     the plays link, collector and tools (this Pi's copy)
+#   ~/.config/cranium/cranium.conf   the settings
+#   ~/.config/systemd/user           cranium-collect and cranium-link, enabled
+#   ~/.config/autostart              CRANIUM Mix at login (cranium-install --autostart-mix)
+#   ~/.cranium-nauticmixxx           CRANIUM Mix's profile: mixxx.cfg, mappings, effects (no library, no history)
+#   ~/Music                          MUSIC_DIR's audio files, if given
+# Nothing else of this Pi: no Wi-Fi networks, ssh keys, tokens, logs or play history. Then it is compressed to
+# IMAGE.xz, for Raspberry Pi Imager (docs/demo-pi-setup.md).
+#
+#   sudo pi/bin/cranium-make-demo-card /mnt/build/flash-test.img [MUSIC_DIR]
+set -euo pipefail
+image="${1:?the golden card image file}" music="${2:-}"
+[ "$(id -u)" -eq 0 ] || { echo "run it with sudo" >&2; exit 1; }
+[ -f "$image" ] || { echo "$image is not a file" >&2; exit 1; }
+home=/home/cranium
+[ -x "$home/cranium/pi/bin/cranium-install" ] || { echo "this Pi has no $home/cranium/pi: set it up first" >&2; exit 1; }
+
+loop=$(losetup --find --show --partscan "$image")
+mnt=$(mktemp -d)
+cleanup() { set +e; mountpoint -q "$mnt" && umount "$mnt"; rmdir "$mnt"; losetup -d "$loop"; }
+trap cleanup EXIT
+udevadm settle
+mount "${loop}p6" "$mnt"
+[ -d "$mnt/home/cranium" ] || { echo "${loop}p6 is not a Cranium data partition" >&2; exit 1; }
+dest="$mnt/home/cranium"
+
+rsync -a --delete --exclude '__pycache__/' --exclude 'pi.before*' "$home/cranium/pi/" "$dest/cranium/pi/"
+install -d "$dest/.config/cranium" "$dest/.config/systemd/user/default.target.wants" "$dest/.config/autostart" \
+    "$dest/.cranium-nauticmixxx" "$dest/.cranium"
+cp "$home/.config/cranium/cranium.conf" "$dest/.config/cranium/"
+for unit in cranium-collect cranium-link; do
+    cp "$home/.config/systemd/user/$unit.service" "$dest/.config/systemd/user/"
+    ln -sfn "../$unit.service" "$dest/.config/systemd/user/default.target.wants/$unit.service"
+done
+cp "$home/.config/autostart/cranium-mix.desktop" "$dest/.config/autostart/"
+rsync -a "$home/.cranium-nauticmixxx/mixxx.cfg" "$home/.cranium-nauticmixxx/effects.xml" \
+    "$home/.cranium-nauticmixxx/controllers" "$home/.cranium-nauticmixxx/effects" "$dest/.cranium-nauticmixxx/"
+if [ -n "$music" ]; then
+    install -d "$dest/Music"
+    find "$music" -maxdepth 1 -type f \( -iname '*.mp3' -o -iname '*.flac' -o -iname '*.m4a' -o -iname '*.wav' \) \
+        -exec cp {} "$dest/Music/" \;
+fi
+chown -R 1000:1000 "$dest"
+du -sh "$dest"
+sync
+umount "$mnt"
+losetup -d "$loop"
+trap - EXIT
+rmdir "$mnt"
+
+echo "# compressing to $image.xz"
+xz -T0 -6 -k -f -v "$image"
+ls -la "$image.xz"

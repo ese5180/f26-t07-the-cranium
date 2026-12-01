@@ -677,6 +677,9 @@ class Audio(CardTest):
                 f.write(comm + "\n")
         self.assertTrue(ota.mixxx_running(proc))
         with open(os.path.join(proc, "42", "comm"), "w") as f:
+            f.write("NauticMixxx\n")              # CRANIUM Mix's process, as the Pi shows it
+        self.assertTrue(ota.mixxx_running(proc))
+        with open(os.path.join(proc, "42", "comm"), "w") as f:
             f.write("mixxx-helper\n")
         self.assertFalse(ota.mixxx_running(proc))
 
