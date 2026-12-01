@@ -9,13 +9,13 @@ were given later, from the history; each names its commit.
 
 ## 2.31.28
 
-Lists on the console and the customer site now fold open and shut under a heading that names the list and its count, and each stays as you left it in this browser or app. On the Firmware page, each part folds its upload panel, its versions and releases, and its deployments, so the page no longer has to be scrolled to the foot to reach them. Each part's Deployments list now shows every deployment of its kind that the console reads, not only the newest five: every board firmware deployment, and the ten newest of the Pi OS.
+Lists on the console and the customer site now fold open and shut under a heading that names the list and its count, and each stays as you left it in this browser or app. On the Firmware page, each part folds its upload panel, its versions and releases, and its deployments, so the page no longer has to be scrolled to the foot to reach them. Each part's Deployments list now shows every deployment of its kind that the console reads, not only the newest five: the 25 newest of the board firmware, and the ten newest of the Pi OS.
 
-- **One fold everywhere.** A real disclosure heading, reachable by keyboard and screen reader, looks the same on every page. The choice is kept per page and list in the browser or app (the iPhone app keeps it while it runs). Without storage, a page draws each list as it was before.
+- **One fold everywhere.** A real disclosure heading, reachable by keyboard and screen reader, looks the same on every page. The choice is kept per page and list in the browser or app (the iPhone and Mac apps keep it while they run). Without storage, a page draws each list as it was before.
 - **Customer site, a board.** "What it did" folds, open at first, with its count.
 - **Customer site, Mixes.** Sessions and Transitions fold in the same look, with their counts; the tab in the address (Sessions or Transitions) opens its own list.
-- **A board, Map, Alerts, Customers.** The board's version timeline, update history and plays, the boards not on the map, the alerts sent lately and the boards nobody has fold, open at first.
-- **Deployments.** "Every update, newest first" and each kind's deployments fold; a list whose search or filters are set stays open.
+- **A board, Map, Alerts, Account, Customers.** The board's version timeline, update history and plays, the boards not on the map, the alerts sent lately (on Alerts and on Account, one choice for both) and the boards nobody has fold, open at first.
+- **Deployments.** The staged rollouts, "Every update, newest first" and each kind's deployments fold, open at first; a list whose search or filters are set stays open.
 - **Apps and History.** Older and earlier versions keep their fold, shut at first, in the same look, and now remembered.
 - **Not folded.** Overview, Devices, charts, a page's own list and the apps' own screens: they are what their page is for.
 ## 2.31.29

@@ -84,11 +84,11 @@ It is the same on every page of the console and the customer site. A list read o
 below what the page is for folds; a list of one or two items never folds, and neither does what a page is for. Each fold
 says how it stands until the reader chooses (open, or shut), and the reader's choice is kept by that browser or app, in
 `localStorage` under `cranium.fold.<page>.<list>` ("open" or "shut", and only while it differs from how the list stands
-by default). Without storage, as in a private window or the iPhone app between launches, each list stands as it does by
-default, and a refresh of the page keeps what the reader did either way. A list is held open (`force`) while its search
-or filters are set, or while an upload in it is under way. The fold is a real `<details>` and `<summary>`: the keyboard
-(Tab to the heading, then Enter or Space) and screen readers, which hear a button that is expanded or collapsed, have it
-from the browser. `cloud/web/test/fold.test.mjs` pins how it behaves.
+by default). Without storage, as in a private window or the iPhone and Mac apps between launches, each list stands as
+it does by default, and a refresh of the page keeps what the reader did either way. A list is held open (`force`)
+while its search or filters are set, or while an upload in it is under way. The fold is a real `<details>` and
+`<summary>`: the keyboard (Tab to the heading, then Enter or Space) and screen readers, which hear a button that is
+expanded or collapsed, have it from the browser. `cloud/web/test/fold.test.mjs` pins how it behaves.
 
 ## Where things are
 

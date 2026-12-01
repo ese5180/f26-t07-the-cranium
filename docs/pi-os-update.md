@@ -212,12 +212,13 @@ Pi OS", with the same things in the same order inside, each drawn by one functio
 upload, the versions and releases, the deployments. At its top each kind says what is current of it: its newest
 release that can be deployed and how many boards, or Pis, run it.
 
-- **The upload** is the board firmware's panel (`uploadFrame`): "Upload, verify, deploy", a strip of three stages, a
-  drop zone, and beside it what is checked where. The strip follows the Pi OS upload's own stages: choose a file or
-  images, the server checks or builds it, deploy it to boards. The `.update` file is dropped on the zone or chosen
-  in it; in hand it shows what was read of it (version, what it starts from, size, SHA-256), and once checked it
-  offers Deploy this release. Under it is the second way, a release built from its boot and root images, each in a
-  small drop zone of its own. The inputs, limits, progress and refusals are the ones the two forms had.
+- **The upload** is the board firmware's panel (`uploadFrame`), in a fold, "Upload, verify, deploy", open when the
+  page opens and held open while a file is in hand: a strip of three stages, a drop zone, and beside it what is
+  checked where. The strip follows the Pi OS upload's own stages: choose a file or images, the server checks or
+  builds it, deploy it to boards. The `.update` file is dropped on the zone or chosen in it; in hand it shows what
+  was read of it (version, what it starts from, size, SHA-256), and once checked it offers Deploy this release.
+  Under it is the second way, a release built from its boot and root images, each in a small drop zone of its own.
+  The inputs, limits, progress and refusals are the ones the two forms had.
 - **What is checked where** (`piOsTrustPanel`) says what is so of Pi OS, in the board firmware's form: signed when
   made, with the project's Pi OS key (`cranium_ota.py make`, or the console's builder for a release built from
   images); checked on upload by the server; checked by the Pi before it writes its spare slot. The server checks a
@@ -225,8 +226,9 @@ release that can be deployed and how many boards, or Pis, run it.
   the panel says that this console checks the file and no signature, and that the Pi does. A viewer has this panel
   to read, as in the board firmware's part.
 - **Versions and releases** is one list (`versionsAndReleases`), open when the page opens for both kinds: the
-  timeline card, "Releases", the search bar and the rows. A reader may fold either; it stays folded while the page
-  refreshes. The Pi OS bar searches by version, notes, who uploaded it, what the release holds and why it was
+  timeline card, "Releases", the search bar and the rows. A reader may fold either: it stays as they left it while
+  the page refreshes, and the browser keeps it for their next visit; it is held open while its search or filters
+  are set. The Pi OS bar searches by version, notes, who uploaded it, what the release holds and why it was
   stopped, and filters by state (active; uploading or building; failed or refused). Its filters are a named set
   beside the page's own, in the same address: `#/firmware?status=revoked&pi.status=active`
   ([search-filters.md](search-filters.md)).
@@ -238,11 +240,12 @@ release that can be deployed and how many boards, or Pis, run it.
 - **Deploy** opens the three steps of a firmware deployment (Release, Boards, Review): a board is listed with what
   its Pi runs and, where it cannot take the release, why not; one with an update that is not over is locked, with
   the way to that deployment, as in a firmware deployment.
-- **Deployments.** Each part lists its own newest deployments, five at most, in the same row (its state, who
-  started it and its boards by how each went), and ends in the same line that leads to all of them. The Firmware
-  page reads the board firmware's with everything else it reads: every 30 s, and every 15 s while a Pi OS
-  deployment is under way or a board is at work on one of board firmware. The Deployments page has the same two
-  titled parts, each with its deployments under a search bar of its own
+- **Deployments.** Each part lists the deployments the console reads of its kind (the 25 newest of board firmware,
+  the ten newest of the Pi OS) in a fold, "Deployments (n)", open when the page opens, in the same row (its state,
+  who started it and its boards by how each went), and ends in the same line, which leads to the Deployments page,
+  where they are searched and filtered. The Firmware page reads the board firmware's with everything else it reads:
+  every 30 s, and every 15 s while a Pi OS deployment is under way or a board is at work on one of board firmware.
+  The Deployments page has the same two titled parts, each with its deployments under a search bar of its own
   (`#/deployments?status=ended&pi.status=underway`); it reads `GET /api/pi-os` for the Pi OS ones, as seldom as the
   releases and every 15 s while one is under way. New deployment on that page is the board firmware's; a Pi OS
   deployment starts from its release.
