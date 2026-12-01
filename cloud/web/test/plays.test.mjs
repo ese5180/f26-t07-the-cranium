@@ -167,6 +167,7 @@ test("a board's page lists what it played in order: title, artist, BPM, key, tim
     plays.playsSection(A, { state: { now: NOW, plays: new Map([[A, loaded({ ...PLAYS_REPLY, more: true })]]) } })
   );
   assert.match(textOf(more), /The latest 3 are shown, oldest first/);
+  assert.equal(textOf(one(more, 'summary')), 'Plays (3+)');
 });
 
 test('the Plays card says what it is waiting for, what it could not read, and when nothing has played', () => {

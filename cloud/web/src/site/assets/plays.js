@@ -122,9 +122,11 @@ export function playsTable(thing, ctx) {
 
 /** The Plays card of a board's page, the width of the page. */
 export function playsSection(thing, ctx) {
-  const shown = ctx.state.plays?.get(thing)?.value?.plays?.length ?? null;
+  // "3+" where the server has older plays than it sent, as Update history and Version timeline say it.
+  const value = ctx.state.plays?.get(thing)?.value ?? null;
+  const shown = value?.plays?.length ?? null;
   return fold(
-    { page: 'device', list: 'plays', title: 'Plays', count: shown },
+    { page: 'device', list: 'plays', title: 'Plays', count: shown === null ? null : value.more ? `${shown}+` : shown },
     card(
       { key: 'plays', className: 'plays' },
       playsTable(thing, ctx),
