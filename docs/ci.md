@@ -36,8 +36,9 @@ job's result and time, keeps the logs, and can set the `local-ci` status on the 
 ```sh
 scripts/ci/local-ci.sh --doctor      # what this computer can run, and what to install for the rest
 scripts/ci/local-ci.sh --list        # which jobs the changes call for, and why; runs nothing
-scripts/ci/local-ci.sh               # those jobs
-scripts/ci/local-ci.sh --all         # every job
+scripts/ci/local-ci.sh               # those jobs (reusing a pass on the same inputs: see Reuse)
+scripts/ci/local-ci.sh --whole       # those jobs, each whole: every cloud test, Prettier on every file, nothing reused
+scripts/ci/local-ci.sh --all         # every job, each whole
 scripts/ci/local-ci.sh --job lint    # one job (repeat --job for more; --job firmware is all three builds)
 scripts/ci/local-ci.sh --post        # run, then set the commit status local-ci on HEAD
 ```
@@ -50,7 +51,7 @@ copied as they are. A change to a workflow file calls for all of that workflow's
 | Job (`--job`) | Workflow | Called for by | What runs | Where it can run |
 | --- | --- | --- | --- | --- |
 | `scan` | `ci.yml`, No private key in git | Every change | `scripts/ci/scan-tracked-files.sh` | Anywhere |
-| `lint` | `lint.yml` | Every change | actionlint, shellcheck on the tracked scripts, `scripts/tests/notes-test.sh`, `scripts/tests/prod-note-test.sh`, gitleaks on the history of HEAD | With shellcheck, actionlint and gitleaks |
+| `lint` | `lint.yml` | Every change | actionlint, shellcheck on the tracked scripts, `scripts/tests/notes-test.sh`, `scripts/tests/prod-note-test.sh`, `scripts/tests/local-ci-reuse-test.sh`, gitleaks on the history of HEAD | With shellcheck, actionlint and gitleaks |
 | `codeql` | `codeql.yml` | Every change | `codeql database create` and `analyze` for JavaScript/TypeScript, Python and the workflows, with the security-extended queries; fails on any result | Only with the CodeQL CLI; skipped otherwise |
 | `host-tests` | `ci.yml` | `firmware/` | `make -C firmware/tests/host` | macOS, Linux |
 | `python-tests` | `ci.yml` | `firmware/`, `tools/`, `scripts/board/`, `scripts/firmware/`, `pi/` | The console simulator, `test_new_board.py`, then the tests the branch's own `ci.yml` lists (each `run_test`, and `python3 pi/tests/...` where it has one), failing on a skip ci.yml does not list; then `scripts/tests/build-without-key-test.sh` (local only) | macOS, Linux |
@@ -68,13 +69,36 @@ copied as they are. A change to a workflow file calls for all of that workflow's
 
 \* The pages the apps carry: `apps/shared/`, `apps/config/`, `cloud/web/` and `cloud/VERSION`.
 
-**Results.** Each job ends `passed`, `failed`, `allowed-failure` (the Mac app, as on Actions), `skipped`
-(with its reason: a job never run locally, one for another system, or one not in this tree) or `not-run` (a
-job the changes call for that this computer cannot run, with what to install). A skip is never counted as a
-pass. The exit status is 0 when nothing failed, 1 when a job failed, 2 when a job could not run here, and 3
-when `--post` could not post. Logs are in `.local-ci/runs/<time>-<commit>/` (the newest also at
-`.local-ci/latest`): each job's log, `summary.txt` and the firmware memory tables. Builds and caches are in
-`.local-ci/` too, which git ignores. The newest twenty runs are kept.
+**Results.** Each job ends `passed`, `reused` (it passed before on the same inputs and was not run again; it
+counts as a pass, and its note names the commit and time of that pass), `failed`, `allowed-failure` (the Mac
+app, as on Actions), `skipped` (with its reason: a job never run locally, one for another system, or one not in
+this tree) or `not-run` (a job the changes call for that this computer cannot run, with what to install). A
+skip is never counted as a pass. The exit status is 0 when nothing failed, 1 when a job failed, 2 when a job
+could not run here, and 3 when `--post` could not post. Logs are in `.local-ci/runs/<time>-<commit>/` (a second
+run in the same second adds `-2`; the newest also at `.local-ci/latest`): each job's log, `summary.txt`, which
+ends with the state and description `--post` posts (or would), and the firmware memory tables. Builds and
+caches are in `.local-ci/` too, which git ignores. The newest twenty runs are kept.
+
+**Reuse.** A job that passed before on exactly the same inputs is not run again: its pass is reused, without a
+turn of the memory gate. A job's inputs are the files of the paths that call for it, as committed, and the
+files it reads beyond them: `scripts/ci/local-ci.sh` for every job; for `python-tests`, all of `firmware/`,
+`tools/`, `scripts/` and `binaries/`, and `cloud/api/src/lib/shadow.mjs`; for `cloud-tests`, `pi/`; for
+`desktop-core`, `desktop-linux` and `desktop-windows`, the pages\* and `apps/write-dist-index.py`; for `macos`,
+`apps/ios/`; for the three firmware builds, the default build's paths (the Pi build is of the whole firmware
+too), `scripts/firmware/`, `cloud/api/verify-image.mjs`, `firmware/tests/requirements.txt`, and `binaries/` and
+`ota-demo/`, whose images set the build's version. The key is a hash (`git hash-object`) of the job's name, the
+system, the tools' versions where they are cheap to ask (Node.js, the Python, the SDK and nrfutil, the C
+compiler, Xcode and XcodeGen, the JDK and the Android SDK, shellcheck, actionlint and gitleaks, CodeQL), the
+inputs' blob ids (`git ls-files -s`), HEAD for `lint` (gitleaks reads the history), what the ignored files a
+job reads hold (the last build's device trees and an old image for `python-tests`; the generated versions,
+history and release notes under `cloud/` for `cloud-tests`), and which of the inputs the branch changes (they
+choose the cloud tests that run). A pass is kept in `.local-ci/cache/passes/<job>/<key>`, with its commit, time,
+run folder and note (the newest fifty for each job), and only when the tree was clean and still at the run's
+commit when the job ended. A run with anything uncommitted or untracked reuses nothing and keeps nothing (its
+header says `Reuse: off (uncommitted changes: ...)`), and a failure, an allowed failure, a skip or a job that
+could not run is never kept. `--whole` runs the jobs the changes call for (or the `--job` ones) each whole, with
+nothing reused; `--all` is every job, whole, with nothing reused. `--list` shows `reuse` for a job it would
+reuse, with the commit. Each checkout keeps its own passes, in its own `.local-ci/`.
 
 **What is skipped, and why.**
 
@@ -103,7 +127,15 @@ stacked pull request's changes against main include its base branch's, so it is 
 rate limit first, then sets the status with `gh api repos/ese5180/f26-t07-the-cranium/statuses/<commit>`: the
 context `local-ci`, the state and a one-line description, with no link. That uses no Actions minutes. It needs
 the GitHub CLI signed in (`gh auth login`) as an account with write access to the repository. A worktree of the
-pull request's branch is a clean place to run it: `git worktree add ../pr-check <branch>`.
+pull request's branch is a clean place to run it: `git worktree add ../pr-check <branch>`. A `--post` run may
+reuse passes like any other: a reused job counts as passed, and the description names the reused jobs with the
+commit of their pass, as in:
+
+```text
+9 passed (3 reused from 1a2b3c4d: host-tests firmware-default firmware-no-bt) (changed, 4:10, macos)
+```
+
+A description longer than the 140 characters a status holds loses the mode, time and system first.
 
 **Memory.** Every job except `scan` and `lint` runs through a memory gate, one at a time, once at least 3 GB is
 free: `CRANIUM_HEAVY` names the gate (`off` for none), else `~/cranium-work/heavy.sh` if you have one, else
