@@ -219,6 +219,11 @@ export function holdStill() {
   return exporting.busy || opened !== null || [...views.values()].some((view) => view.more || view.rows.length > PAGE);
 }
 
+/** True while an export is under way: it goes on after the page is left, and a reload would cut it off. */
+export function exportUnderWay() {
+  return exporting.busy !== false;
+}
+
 async function apply(table) {
   const view = viewOf(table);
   const { query, problem } = filtersOf(view.form);

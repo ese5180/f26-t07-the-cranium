@@ -39,6 +39,7 @@ import {
   BRIDGE,
   COMPARE,
   CUSTOMERS,
+  DB,
   FLEET,
   LABELS,
   LIVE,
@@ -353,6 +354,7 @@ async function openTab(t, options = {}) {
         'customers.js': CUSTOMERS,
         'compare.js': COMPARE,
         'plays.js': PLAYS,
+        'db-page.js': DB,
       },
       `tab ${copies}`,
       undefined,
@@ -3998,6 +4000,38 @@ test('a new version waits for work in hand on a page that is not shown, such as 
   await tab.goto('#/customers');
   await until(() => tab.document.getElementById('customer-email') !== null, 'the invitation form');
   await tab.type(tab.document.getElementById('customer-email'), '');
+  await tab.wait(5000);
+  assert.deepEqual(tab.navigations, ['reload']);
+});
+
+test('a new version waits for an export from the Database page, which goes on while another page is shown', async (t) => {
+  let exported = null;
+  const tab = await tabOfBuild(t, () => NEW_BUILD, {
+    hash: '#/database',
+    answer(method, url) {
+      if (url === '/api/db/tables') {
+        const table = { name: 'state', label: 'State', about: '', items: 1, bytes: 1, kinds: [] };
+        return Response.json({ approximate: true, exportLimit: 10000, tables: [table] });
+      }
+      if (url.startsWith('/api/db/state/export')) {
+        const file = { name: 'cranium-state.csv', type: 'text/csv', content: 'pk,sk\r\n', count: 0, capped: null };
+        return new Promise((resolve) => (exported = () => resolve(Response.json(file))));
+      }
+      if (url.startsWith('/api/db/state')) {
+        return Response.json({ table: 'state', reading: 'scan', partition: null, rows: [], read: 0, cursor: null });
+      }
+      return null;
+    },
+  });
+  await until(() => all(tab.main, 'button').some((button) => textOf(button) === 'CSV'), 'the export buttons');
+  await tab.press(tab.main, 'button', 'CSV');
+  assert.notEqual(exported, null, 'the export was asked for');
+  await tab.goto('#/overview');
+  await tab.wait(FIVE_MINUTES);
+  assert.equal(pageReads(tab), 1);
+  assert.deepEqual(tab.navigations, [], 'the export is still under way');
+  exported();
+  await settle();
   await tab.wait(5000);
   assert.deepEqual(tab.navigations, ['reload']);
 });
