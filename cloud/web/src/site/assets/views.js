@@ -1215,6 +1215,73 @@ function card({ key, title, more, className = '' }, ...body) {
   );
 }
 
+// Which lists a reader has folded, kept by the browser so that the next visit draws them as they were left (fold):
+// only "open" or "shut", under the names of a page and a list, never a token or an address.
+const FOLD_KEY = 'cranium.fold';
+
+function foldChoice(foldKey) {
+  try {
+    const choice = globalThis.localStorage?.getItem(foldKey);
+    return choice === 'open' || choice === 'shut' ? choice : null;
+  } catch {
+    return null;
+  }
+}
+
+function keepFoldChoice(foldKey, choice) {
+  try {
+    if (choice === null) globalThis.localStorage?.removeItem(foldKey);
+    else globalThis.localStorage?.setItem(foldKey, choice);
+  } catch {
+    // A browser that keeps nothing still draws each list as it stands by default.
+  }
+}
+
+/**
+ * A list that opens and shuts under a heading that names it and its count, "Deployments (12)": the same on every page
+ * (docs/console-design.md, Components). It is a <details> whose <summary> is the heading, so the keyboard and screen
+ * readers have it from the browser.
+ *
+ *   page, list  whose list it is: the reader's choice is kept under cranium.fold.<page>.<list> while it differs from
+ *               `open`, and read again at each drawing
+ *   title       the list's name; `count`, a number or words such as "50+", follows it; null for none
+ *   open        how it stands until the reader chooses
+ *   force       open whatever was chosen: while its search or filters are set, or an upload in it is under way. What
+ *               the reader does to it meanwhile is not kept, so their choice stands again once it is let go.
+ *   key         its key among what is drawn beside it; className, classes of its own beside ui-fold
+ *
+ * Drawn again into the same page it keeps what the reader did: `open` is an attribute, set again only when the drawn
+ * value changes (setProp).
+ */
+function fold(
+  { page, list, title, count = null, open = true, force = false, key = `fold-${list}`, className = '' },
+  ...body
+) {
+  const foldKey = `${FOLD_KEY}.${page}.${list}`;
+  const byDefault = Boolean(open);
+  const choice = force ? null : foldChoice(foldKey);
+  return h(
+    'details',
+    {
+      key,
+      class: `ui-fold ${className}`.trim(),
+      open: force || (choice === null ? byDefault : choice === 'open'),
+      onToggle: (event) => {
+        if (force) return;
+        const now = event.currentTarget.hasAttribute('open');
+        keepFoldChoice(foldKey, now === byDefault ? null : now ? 'open' : 'shut');
+      },
+    },
+    h(
+      'summary',
+      { class: 'ui-fold-head' },
+      h('span', { class: 'ui-fold-title' }, title),
+      count === null || count === undefined ? null : h('span', { class: 'ui-fold-count' }, ` (${count})`)
+    ),
+    body
+  );
+}
+
 function presence(device, now) {
   // A board that is restarting is off for the moment, whatever its last connection says.
   if (isRestarting(device)) return badge('idle', 'restart', 'Restarting');
@@ -2236,6 +2303,7 @@ export {
   factNote,
   facts,
   failure,
+  fold,
   freshness,
   linkTo,
   loadProblem,

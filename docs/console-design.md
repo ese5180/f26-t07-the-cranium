@@ -78,6 +78,18 @@ notice, toast and dialog. A new page uses these names only. The older names (`bt
 both. Each page's redesign moves its own rules to the new names; then the older names go. A board is named by its label
 first and its ID second (`ui-board`). `cloud/web/test/site.test.mjs` pins the names, the aliases and their contrast.
 
+A list that may be folded away is drawn with `fold()` (`views.js`, console 2.31.28; `ui-fold` in `app.css`): a heading
+that names the list and its count, such as "Deployments (12)", with a chevron, which opens and shuts the list under it.
+It is the same on every page of the console and the customer site. A list read on every visit stays open; a long list
+below what the page is for folds; a list of one or two items never folds, and neither does what a page is for. Each fold
+says how it stands until the reader chooses (open, or shut), and the reader's choice is kept by that browser or app, in
+`localStorage` under `cranium.fold.<page>.<list>` ("open" or "shut", and only while it differs from how the list stands
+by default). Without storage, as in a private window or the iPhone app between launches, each list stands as it does by
+default, and a refresh of the page keeps what the reader did either way. A list is held open (`force`) while its search
+or filters are set, or while an upload in it is under way. The fold is a real `<details>` and `<summary>`: the keyboard
+(Tab to the heading, then Enter or Space) and screen readers, which hear a button that is expanded or collapsed, have it
+from the browser. `cloud/web/test/fold.test.mjs` pins how it behaves.
+
 ## Where things are
 
 | Part | Code |

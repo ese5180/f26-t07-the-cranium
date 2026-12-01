@@ -210,12 +210,15 @@ test('scripts set no inline styles: custom properties through setProperty only',
 });
 
 test('the access token is kept for the tab only, and randomness comes from the CSPRNG', () => {
+  // What is kept beyond the tab is the reader's own choices, never a token or an address: which range the Events page
+  // opens on (telemetry.js), and which lists the reader has folded (views.js fold). Only those calls are let through.
+  const choices = {
+    'telemetry.js': /globalThis\.localStorage\?\.(?:get|set)Item\(RANGE_KEY(?:, id)?\)/g,
+    'views.js':
+      /globalThis\.localStorage\?\.(?:getItem|removeItem)\(foldKey\)|globalThis\.localStorage\?\.setItem\(foldKey, choice\)/g,
+  };
   for (const [name, source] of sources) {
-    // The one thing kept beyond the tab is a choice of the Events page, which range it opens on: no token, no address.
-    const text =
-      name === 'telemetry.js'
-        ? code(source).replaceAll(/globalThis\.localStorage\?\.(?:get|set)Item\(RANGE_KEY(?:, id)?\)/g, '')
-        : code(source);
+    const text = Object.hasOwn(choices, name) ? code(source).replaceAll(choices[name], '') : code(source);
     assert.doesNotMatch(text, /localStorage|indexedDB|document\.cookie/, `${name} keeps something beyond the tab`);
     assert.doesNotMatch(text, /Math\.random/, `${name} uses Math.random`);
   }
@@ -998,9 +1001,22 @@ test('shared components: one ui-* name per piece, the older name its alias, the 
     assert.deepEqual(declared(now), declared(old), `${now} reads as ${old}`);
   }
   // Pieces that are new have rules of their own.
-  for (const piece of ['.ui-card-title', '.ui-table-wrap', '.ui-board', '.ui-steps', '.ui-step', '.ui-error']) {
+  for (const piece of [
+    '.ui-card-title',
+    '.ui-table-wrap',
+    '.ui-board',
+    '.ui-steps',
+    '.ui-step',
+    '.ui-error',
+    '.ui-fold',
+  ]) {
     assert.ok(declared(piece).size > 0, piece);
   }
+  // A fold's heading: the browser's own marker gone for the chevron, a finger's height on a phone, a button's ring.
+  assert.equal(declared('.ui-fold-head').get('list-style'), 'none');
+  assert.equal(declared('.ui-fold-head::-webkit-details-marker').get('display'), 'none');
+  assert.equal(declared('.ui-fold-head', '@media (max-width: 860px)').get('min-height'), 'var(--tap)');
+  assert.equal(declared('.ui-fold-head:focus-visible').get('outline'), '2px solid var(--accent)');
   // A board is its label first, its ID second: smaller, quieter, and never under 13 px.
   assert.equal(css.indexOf('.ui-board-label {') < css.indexOf('.ui-board-id {'), true);
   assert.equal(declared('.ui-board-id').get('font-size'), 'var(--type-small)');

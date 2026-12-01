@@ -9604,20 +9604,6 @@ body:has(.gate) .masthead:has(.nav[hidden]) {
   overflow-wrap: anywhere;
 }
 
-.whats-new-more > summary,
-.app-older > summary {
-  padding: 12px 0;
-  border-top: 1px solid var(--line);
-  color: var(--ink-2);
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.whats-new-more[open] > summary,
-.app-older[open] > summary {
-  color: var(--ink);
-}
-
 /* "This console is …" stays beside the title, and the link goes to the far end. */
 .whats-new > .card-head > .quiet {
   margin-right: auto;
@@ -11156,14 +11142,6 @@ body.console {
   margin-top: var(--space-6);
   padding-top: 0;
   border-top: 0;
-}
-
-.console .firmware-history > summary {
-  cursor: pointer;
-}
-
-.console .firmware-history[open] > summary {
-  margin-bottom: var(--space-3);
 }
 
 .console .timeline-panel.is-on-paper {
@@ -13109,6 +13087,7 @@ span.glance-item:hover {
  *   ui-empty, ui-loading, ui-error, ui-notice           empty, loading, (new), notice
  *   ui-toasts, ui-toast                                 toasts, toast
  *   ui-dialog and its parts                             dialog, dialog-head, dialog-body, dialog-foot …
+ *   ui-fold, ui-fold-head, -title, -count               (new: a list that opens and shuts under its heading)
  *
  * What follows sets the components' common rules (corners, heights, focus, motion) for the console only, at the
  * specificity of one class, so a page's own rules above still win where they place a piece.
@@ -13118,7 +13097,8 @@ span.glance-item:hover {
 .ui-btn:focus-visible,
 .btn:focus-visible,
 .ui-card-more:focus-visible,
-.card-more:focus-visible {
+.card-more:focus-visible,
+.ui-fold-head:focus-visible {
   border-radius: var(--radius-control);
   outline: 2px solid var(--accent);
   outline-offset: 2px;
@@ -13611,6 +13591,101 @@ span.glance-item:hover {
 :where(.console) .ui-dialog-foot,
 :where(.console) .dialog-foot {
   background: var(--sunken);
+}
+
+/*
+ * The fold (views.js fold): a list under a heading that names it and its count, opened and shut from the heading.
+ * It is a <details> whose <summary> is the heading, so the keyboard and screen readers have it from the browser.
+ * The customer site's pages fold their lists too, so these rules are not the console's alone. The heading is a row
+ * across the page in a section title's type, a finger's height on a phone; its chevron points right while the list
+ * is shut and down while it is open.
+ */
+.ui-fold {
+  min-width: 0;
+  margin-top: var(--space-6);
+}
+
+/* First in its box, or in a stack, whose gap is the room between its pieces: nothing more above it. */
+.ui-fold:first-child,
+.stack > .ui-fold {
+  margin-top: 0;
+}
+
+.ui-fold-head {
+  display: flex;
+  align-items: center;
+  gap: 0.3em;
+  min-height: 40px;
+  margin-inline: calc(-1 * var(--space-2));
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-control);
+  color: var(--ink);
+  cursor: pointer;
+  font-size: var(--type-large);
+  font-weight: 700;
+  letter-spacing: -0.018em;
+  line-height: var(--leading-title);
+  list-style: none;
+  touch-action: manipulation;
+  transition: background-color 0.15s ease;
+}
+
+.ui-fold-head::-webkit-details-marker {
+  display: none;
+}
+
+/* The chevron: two sides of a square, turned to point right, and down once the list is open. */
+.ui-fold-head::before {
+  content: "";
+  display: inline-block;
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin: 0 var(--space-1) 0 3px;
+  border-right: 2px solid var(--ink-2);
+  border-bottom: 2px solid var(--ink-2);
+  transform: rotate(-45deg);
+  transition: transform 0.15s var(--ease);
+}
+
+.ui-fold[open] > .ui-fold-head::before {
+  transform: rotate(45deg);
+}
+
+.ui-fold[open] > .ui-fold-head {
+  margin-bottom: var(--space-3);
+}
+
+/* The count is quieter than the name; its figures keep their width as it changes. */
+.ui-fold-count {
+  color: var(--ink-3);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Under a pointer the row is lit as a list's row is; a finger's press lights it until it lifts. */
+@media (hover: hover) {
+  .ui-fold-head:hover {
+    background-color: var(--sunken);
+  }
+}
+
+.ui-fold-head:active {
+  background-color: var(--sunken);
+}
+
+@media (max-width: 860px) {
+  .ui-fold-head {
+    min-height: var(--tap);
+  }
+}
+
+/* With reduced motion the chevron is simply turned, and the row simply lit. */
+@media (prefers-reduced-motion: reduce) {
+  .ui-fold-head,
+  .ui-fold-head::before {
+    transition: none;
+  }
 }
 
 /*
