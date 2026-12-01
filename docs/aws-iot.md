@@ -653,7 +653,7 @@ console's own reads. The recorder's log names the board and the kinds it recorde
 5 minutes, and the rest), so each rule, each invocation of the recorder and each sample written comes to about
 100,000 a month per board. At the prices AWS publishes for rules, Lambda and on-demand DynamoDB that is of the order of
 10 to 20 US cents a month per board, and the table holds a few megabytes. With the
-[light heartbeat](#the-light-heartbeat-firmware-1204) of firmware 1.20.4 a board sends about 17,600 updates a day, and
+[light heartbeat](#the-light-heartbeat) of firmware 1.20.4 a board sends about 17,600 updates a day, and
 the rule and the recorder run for every one of them: about 530,000 a month per board, five times as many. The samples
 written stay at about 100,000, because the recorder keeps nothing of a light heartbeat; it is still started for it.
 What that comes to has not been checked against a bill. The Events page asks every 15 seconds while
