@@ -7,7 +7,7 @@ everything, the middle only for something big, never the first (docs/versions.md
 have been 1.11.0. The first paragraph of an entry is what the console shows under "What's new". Versions before 1.9.1
 were given later, from the history; each names its commit.
 
-## 2.31.28
+## 2.31.30
 
 Lists on the console and the customer site now fold open and shut under a heading that names the list and its count, and each stays as you left it in this browser or app. On the Firmware page, each part folds its upload panel, its versions and releases, and its deployments, so the page no longer has to be scrolled to the foot to reach them. Each part's Deployments list now shows every deployment of its kind that the console reads, not only the newest five: the 25 newest of the board firmware, and the ten newest of the Pi OS.
 

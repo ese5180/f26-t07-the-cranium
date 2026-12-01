@@ -78,7 +78,7 @@ notice, toast and dialog. A new page uses these names only. The older names (`bt
 both. Each page's redesign moves its own rules to the new names; then the older names go. A board is named by its label
 first and its ID second (`ui-board`). `cloud/web/test/site.test.mjs` pins the names, the aliases and their contrast.
 
-A list that may be folded away is drawn with `fold()` (`views.js`, console 2.31.28; `ui-fold` in `app.css`): a heading
+A list that may be folded away is drawn with `fold()` (`views.js`, console 2.31.30; `ui-fold` in `app.css`): a heading
 that names the list and its count, such as "Deployments (12)", with a chevron, which opens and shuts the list under it.
 It is the same on every page of the console and the customer site. A list read on every visit stays open; a long list
 below what the page is for folds; a list of one or two items never folds, and neither does what a page is for. Each fold
