@@ -1555,6 +1555,11 @@
   border-color: currentColor;
 }
 
+/* The panel clips what overflows it, so the focus ring is drawn inside the heading. */
+.cs-history-group > .ui-fold-head:focus-visible {
+  outline-offset: -2px;
+}
+
 .cs-history-group > :not(summary) {
   margin: 12px 14px;
 }

@@ -9979,10 +9979,6 @@ body:has(.gate) .masthead:has(.nav[hidden]) {
   margin-top: 24px;
 }
 
-.app-older {
-  margin-top: 8px;
-}
-
 .app-older-list {
   display: grid;
 }
