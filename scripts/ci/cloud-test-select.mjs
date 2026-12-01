@@ -110,6 +110,41 @@ function namesIn(text, wanted) {
   return found;
 }
 
+// What finds the wanted words a text holds as whole words, as git grep -w takes one: with no letter, digit or _ just
+// before or after (live in `Handler: live.handler` and in `--bar-live`). In a run of [\w.-], a word starts where the
+// run does or after a . or -, and ends where it does or before one; that takes one pass over the text however many
+// words are wanted.
+function wholeWords(wanted) {
+  const longest = Math.max(0, ...[...wanted].map((word) => word.length));
+  const others = [...wanted]
+    .filter((word) => !NAME.test(word))
+    .map((word) => [word, new RegExp(`(?<![A-Za-z0-9_])${word.replace(/\W/g, '\\$&')}(?![A-Za-z0-9_])`)]);
+  return (text) => {
+    const found = new Set();
+    for (const [run] of text.matchAll(/[\w.-]+/g)) {
+      const starts = [0];
+      const ends = [];
+      for (let i = 0; i < run.length; i++) {
+        if (run[i] === '.' || run[i] === '-') {
+          starts.push(i + 1);
+          ends.push(i);
+        }
+      }
+      ends.push(run.length);
+      let next = 0;
+      for (const start of starts) {
+        while (ends[next] <= start) next++;
+        for (let k = next; k < ends.length && ends[k] - start <= longest; k++) {
+          const word = run.slice(start, ends[k]);
+          if (wanted.has(word)) found.add(word);
+        }
+      }
+    }
+    for (const [word, pattern] of others) if (pattern.test(text)) found.add(word);
+    return found;
+  };
+}
+
 // A file's text without its whole lines of comment.
 function withoutComments(file, text) {
   const comment = [SLASH_COMMENT, HASH_COMMENT].find(([kind]) => kind.test(file));
@@ -140,12 +175,12 @@ if (whole) {
   process.exit(0);
 }
 
-// The files other than Markdown, tracked or not, that hold one of the words (git grep -F, with the flags given).
-function filesHolding(words, ...flags) {
+// The files other than Markdown, tracked or not, that hold one of the words anywhere (git grep -F).
+function filesHolding(words) {
   if (!words.size) return [];
   const patterns = [...words].flatMap((word) => ['-e', word]);
   const notMarkdown = ['--', '.', ':!*.md', ':!*.markdown', ':!*.mdx'];
-  const args = ['grep', '-z', '-I', '-l', '-F', ...flags, '--untracked', ...patterns, ...notMarkdown];
+  const args = ['grep', '-z', '-I', '-l', '-F', '--untracked', ...patterns, ...notMarkdown];
   const grep = spawnSync('git', args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 28 });
   if (grep.status !== 0 && grep.status !== 1) throw new Error(`git grep failed: ${grep.stderr || grep.error}`);
   return grep.stdout.split('\0').filter(Boolean);
@@ -169,16 +204,16 @@ for (const file of filesHolding(bases)) {
 }
 
 // And by stems: the files that are neither code nor Markdown that hold a changed file's name without its extension
-// as a whole word (as git grep -w takes one), outside their comment lines.
-const wantedStems = new Set(changed.filter(extension).map(stem));
+// as a whole word outside their comment lines. git grep finds the stems anywhere and wholeWords keeps the whole
+// words: git grep -w takes far longer with many words (19 s against 0.4 s for the stems of 165 changed files).
+const stemPaths = new Map();
+for (const path of changed.filter(extension)) stemPaths.set(stem(path), [...(stemPaths.get(stem(path)) ?? []), path]);
+const wantedStems = new Set(stemPaths.keys());
+const stemsIn = wholeWords(wantedStems);
 const stemHops = new Map(changed.map((path) => [path, new Set()]));
-const stemWords = changed
-  .filter(extension)
-  .map((path) => [path, new RegExp(`(?<![A-Za-z0-9_])${stem(path).replace(/\W/g, '\\$&')}(?![A-Za-z0-9_])`)]);
-for (const file of filesHolding(wantedStems, '-w')) {
+for (const file of filesHolding(wantedStems)) {
   if (CODE.test(file)) continue;
-  const text = textOf(file);
-  for (const [path, word] of stemWords) if (word.test(text)) stemHops.get(path).add(base(file));
+  for (const word of stemsIn(textOf(file))) for (const path of stemPaths.get(word)) stemHops.get(path).add(base(file));
 }
 
 const wantedNames = new Set([...bases, ...[...hops.values(), ...stemHops.values()].flatMap((names) => [...names])]);

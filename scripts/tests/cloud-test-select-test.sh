@@ -64,10 +64,11 @@ export const mid = deep;"
 put cloud/api/src/deep.mjs "export const deep = 1;"
 put cloud/api/src/orphan.mjs "export const orphan = 1;"
 # A data file that names h.mjs only by its stem, which handlers.test.mjs makes a module's name of (stack.test.mjs
-# reads it too, but makes no name ending in .mjs); h.test.mjs imports h.mjs and h2.mjs, so both are tied to a test
-# file and no whole suite runs for them.
+# reads it too, but makes no name ending in .mjs). It holds h2 only on a comment line, and handle only inside a longer
+# word. h.test.mjs imports h.mjs, h2.mjs and handle.mjs, so all three are tied to a test file and no whole suite runs.
 put cloud/api/src/h.mjs "export const handler = () => 1;"
 put cloud/api/src/h2.mjs "export const handler = () => 2;"
+put cloud/api/src/handle.mjs "export const handle = 3;"
 put cloud/infra/template.yaml "# h2 is named in a comment only.
 Resources:
   HFn:
@@ -78,7 +79,8 @@ const template = readFileSync(new URL('../../infra/template.yaml', import.meta.u
 for (const [, handler] of template.matchAll(/Handler: (\\w+)\\./g)) console.log(\`\${handler}.mjs\`);"
 put cloud/api/test/stack.test.mjs "const TEMPLATE = 'template.yaml';"
 put cloud/api/test/h.test.mjs "import { handler } from '../src/h.mjs';
-import { handler as other } from '../src/h2.mjs';"
+import { handler as other } from '../src/h2.mjs';
+import { handle } from '../src/handle.mjs';"
 put cloud/api/test/a.test.mjs "import {
   a,
 } from '../src/a.mjs';
@@ -141,6 +143,11 @@ check "a stem in a comment of a data file only: not the test that reads that fil
   "run cloud/api test/handlers.test.mjs" no
 check "a stem in a comment of a data file only: its own test" "$out" "run cloud/api test/h.test.mjs" yes
 check "a stem in a comment of a data file only: no whole suite" "$out" "suite * whole *" no
+
+out=$(plan 0 cloud/api/src/handle.mjs)
+check "a stem inside a longer word of a data file only: not the test that reads that file" "$out" \
+  "run cloud/api test/handlers.test.mjs" no
+check "a stem inside a longer word of a data file only: its own test" "$out" "run cloud/api test/h.test.mjs" yes
 
 out=$(plan 0 cloud/api/test/helper.mjs)
 check "a helper: its suite whole" "$out" "suite cloud/api whole *" yes
