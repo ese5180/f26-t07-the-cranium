@@ -7057,12 +7057,13 @@ function versionsAndReleases(ctx, { id, resource, what, releases, none, timeline
 }
 
 /**
- * A kind's deployments on the Firmware page: every one the console has of it (the list GET /api/deployments or
- * GET /api/pi-os answers), newest first, as the rows of the Deployments page (deploymentFrame), and the closing line
- * that leads to that page, where they can be searched and filtered. They are a fold (fold()), "Deployments (n)",
- * open when the page opens; it stands while they are read, when that failed and while there are none, so that each
- * part has its three headings. One function for the board's firmware and for the Raspberry Pi's OS, so that the
- * two parts end alike.
+ * A kind's deployments on the Firmware page, every one the console reads of it: the 25 newest of board firmware
+ * (GET /api/deployments), the ten newest of the Pi OS (GET /api/pi-os). They are drawn newest first, as the rows of
+ * the Deployments page (deploymentFrame), with the closing line that leads to that page, where they can be searched
+ * and filtered. They are a fold (fold()), "Deployments (n)", open when the page opens; it stands while they are read,
+ * when that failed and while there are none, so that each part has its three headings. A reading that failed is said
+ * above the fold, as on the Deployments page, so that a reader who shut it still sees it. One function for the
+ * board's firmware and for the Raspberry Pi's OS, so that the two parts end alike.
  *
  *   id           the part's (BOARD_PART, PI_PART): the keys of what is drawn, and the fold's name
  *   resource     what the deployments are read with, for what is said until they have come
@@ -7092,11 +7093,14 @@ function deploymentsInPart(ctx, { id, resource, problem = null, deployments, row
       )
     );
   }
-  return fold(
-    { page: 'firmware', list: `${id}-deployments`, title: 'Deployments', count: deployments?.length ?? null },
+  return [
+    // Above the fold, as on the Deployments page: a reader who shut the list still sees that it could not be read.
     problem ? loadProblem(resource, problem, ctx) : null,
-    list
-  );
+    fold(
+      { page: 'firmware', list: `${id}-deployments`, title: 'Deployments', count: deployments?.length ?? null },
+      list
+    ),
+  ];
 }
 
 /** What is current of the board's own firmware: its newest release that can be deployed, and how many boards run it. */
@@ -7261,7 +7265,7 @@ export function firmwareView(ctx) {
         : { key: 'upload', part, side: trustPanel(ctx) }
     ),
     history,
-    // Every deployment of it, as the Raspberry Pi's part has its own: on a console that has both kinds.
+    // Its 25 newest deployments, as the Raspberry Pi's part has its own: on a console that has both kinds.
     parts
       ? deploymentsInPart(ctx, {
           id: BOARD_PART,

@@ -869,7 +869,7 @@ test('each part of the Firmware page lists every deployment of its kind in a fol
   assert.equal(none.flatMap((el) => all(el, 'p.rows-more')).length, 0);
 
   // Not read yet: each part's fold stands, with no count, and says that it is loading; a list that could not be
-  // read says so in its fold.
+  // read says so above its fold, where a reader who shut it still sees it.
   const unread = { value: null, error: null, loadedAt: 0, loading: true };
   const loading = deploymentFolds(
     page({
@@ -890,7 +890,10 @@ test('each part of the Firmware page lists every deployment of its kind in a fol
   }).box;
   const [failedFold] = deploymentFolds(failed);
   assert.equal(textOf(failedFold.children[0]), 'Deployments');
-  assert.match(textOf(failedFold), /Could not load the deployments\. No connection\./);
+  assert.match(textOf(failed), /Could not load the deployments\. No connection\./);
+  assert.doesNotMatch(textOf(failedFold), /Could not load/);
+  const beside = failedFold.parentNode.childNodes;
+  assert.match(textOf(beside[beside.indexOf(failedFold) - 1]), /^Could not load the deployments\./);
   assert.equal(all(failed, 'li.pi-os-deployment').length, 0);
 });
 
@@ -1055,6 +1058,28 @@ test('each part of the Firmware page folds its upload, versions and deployments,
     assert.equal(kept.get('cranium.fold.firmware.board-firmware-upload'), 'shut');
     toggleFold(folds(busy)[0], true);
     assert.equal(kept.get('cranium.fold.firmware.board-firmware-upload'), 'shut');
+    // A release being built from its images holds the Pi OS upload open as well.
+    const building = page({
+      ...world,
+      overrides: {
+        piOsUpload: {
+          stage: 'sending',
+          version: '1.5.0',
+          boot: { name: 'boot.img', size: 256 * 1024 ** 2 },
+          root: { name: 'root.img', size: 4 * 1024 ** 3 },
+          notes: '',
+          sent: 0.3,
+          error: null,
+          update: null,
+        },
+      },
+    }).box;
+    assert.deepEqual(
+      read(building)
+        .filter(([title]) => title === 'Upload, verify, deploy')
+        .map(([, open]) => open),
+      [false, true]
+    );
     // The versions and releases of a kind whose search or filters are set stand open, as an address with filters
     // asks; the other kind's stay as the reader left them.
     kept.set('cranium.fold.firmware.board-firmware-history', 'shut');
