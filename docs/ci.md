@@ -262,8 +262,12 @@ runs when:
   and `new URL('...', import.meta.url)`, relative ones, without `?query` or `#hash`; a deleted file counts by its path;
 - the text of those files names a changed file: its name, anywhere (`test/page.mjs` names every site script, so a site
   script's change runs the tests that use it); its name without the extension in quotes, where they also put that
-  extension after a name (`${name}.json`); or the name of a file other than Markdown whose code, outside its comment
+  extension after a name (`${name}.json`); the name of a file other than Markdown whose code, outside its comment
   lines, names the changed file (one step: `apps/shared/pages.json`, a page template, a site script that imports it);
+  or the name of a file that is neither code nor Markdown whose text, outside its comment lines, holds the changed
+  file's name without the extension as a whole word, where they also put that extension after a name (one step:
+  `cloud/infra/template.yaml` holds `Handler: live.handler`, which `config-env-infra.test.mjs` makes
+  `${handler}.mjs`, so a change to a Lambda handler runs that test);
 - those files list or copy folders or start programs (`readdir`, `opendir`, `glob`, `cp`, `child_process`,
   `worker_threads`), or import a file that is not there: these run whenever the job runs in part.
 
