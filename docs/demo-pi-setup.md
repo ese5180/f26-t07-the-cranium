@@ -1,38 +1,48 @@
 # Demo Pi setup: CRANIUM Mix, the nRF7002 DK and the console
 
-From a blank microSD card to a Pi that plays on the FLX4 and shows each track on the console, in about 30 minutes.
+From a blank microSD card to a Pi that plays on the FLX4 and shows each track on the console, in about 45 minutes.
 The card gets **Pi OS 1.12.0** (golden): Raspberry Pi OS trixie with CRANIUM Mix, the Cranium plays link and the
 over-the-air update services, the same software tested on CRDEMI0001's Pi on 2026-11-30.
 
 ## What you need
 
-- Raspberry Pi 5 (4 GB), its power supply, an HDMI display, a USB keyboard and mouse
-- A **16 GB or larger** microSD card, and a computer with a card reader
-- The **USB drive "cranium"**: it holds `cranium-os-1.12.0-card.img.xz`, the whole card in one file
+- The **demo Pi**: a Raspberry Pi 5 (4 GB), its power supply, an HDMI display, a USB keyboard and mouse
+- A **16 GB or larger** microSD card for it, and a **USB microSD card reader**
+- A **helper Pi** (any Pi 4 or 5) running ordinary Raspberry Pi OS with internet, to write the card. The demo Pi
+  itself can be the helper: boot it from any stock Raspberry Pi OS card, and put the new card in the reader.
+- A **console API token** (console, your account menu, API tokens). Its owner must be a release manager.
 - The **nRF7002 DK** with the Pi firmware, on the console as **CRDEMI0001**, and its USB cable
 - **6 female-to-female jumper wires**
-- The **Pioneer DDJ-FLX4** and its USB cable, plus speakers or headphones on the FLX4's output
+- The **Pioneer DDJ-FLX4** and its USB cable, speakers or headphones on its output, and a **USB stick of music**
 
-## 1. Write the card (about 10 minutes)
+**Shortcut:** Demetrius's Pi (CRDEMI0001's, on Pi OS 1.11.1) is already set up. If it comes to the demo, skip to
+step 2.
 
-1. Install [Raspberry Pi Imager](https://www.raspberrypi.com/software/) on any Mac or PC.
-2. **Choose Device:** Raspberry Pi 5. **Choose OS:** *Use custom*, then pick `cranium-os-1.12.0-card.img.xz` from
-   the USB drive. **Choose Storage:** the microSD card.
-3. When it asks about OS customisation, choose **No**. Customisation would change the card, and the Pi then
-   could not take later updates.
-4. Write. Imager checks the card when it is done.
+## 1. Write the card on the helper Pi (about 25 minutes)
 
-**No USB drive?** Build the card from the console instead, on any Linux computer or Pi with a card reader:
+Everything comes from this repository and the console. The card gets Pi OS **1.12.0**, the console's golden
+release: the partitions for over-the-air updates, CRANIUM Mix, and the update services. `--demo-home` also sets up
+the cranium user, so the Pi starts CRANIUM Mix and the plays link by itself.
 
 ```bash
-# On a computer with this repository and a console API token (scripts/README.md):
+sudo apt install -y git gdisk dosfstools
+git clone https://github.com/ese5180/f26-t07-the-cranium.git cranium && cd cranium
+git checkout build/cranium-mix-trixie                    # until the PR is merged; then main
+
+# The golden images' download links (they last an hour). Paste your API token when it asks:
+mkdir -p ~/.cranium && read -rs -p "API token: " t && printf '%s\n' "$t" > ~/.cranium/console-token && chmod 600 ~/.cranium/console-token; echo
 CRANIUM_CONSOLE_URL=https://craniumiot.com python3 scripts/console/golden-images.py --out images.json
-scp images.json cranium@<pi>:
-# On the Pi, with the new card in a USB reader. This ERASES the card it names: check with lsblk first.
-sudo ~/cranium/pi/bin/cranium-flash-golden --device /dev/sda --erase /dev/sda --from-console images.json
+
+# Put the new card in the USB reader, and find it: the ~15 GB disk that is NOT mmcblk0.
+lsblk -d -o NAME,SIZE,MODEL
+# Write it. This ERASES the card you name (here /dev/sda).
+sudo pi/bin/cranium-flash-golden --device /dev/sda --erase /dev/sda --from-console images.json --demo-home
 ```
 
-That downloads the golden images (6.5 GB) and checks every byte. It takes about 20 minutes on a good connection.
+It downloads 6.5 GB, checks every byte, and ends with `Done`. Most of the 25 minutes is the download.
+
+**With Demetrius's USB drive** (when he is there): Raspberry Pi Imager on any Mac or PC, *Use custom*,
+`cranium-os-1.12.0-card.img.xz` from the drive, **no** OS customisation. About 10 minutes, and no helper Pi.
 
 ## 2. Wire the Pi to the DK (power both off)
 
@@ -58,6 +68,7 @@ pins are on the inner row, nearest the board's centre.
 3. The Pi logs in on its own, and **CRANIUM Mix opens full screen**. The plays link and collector start with it.
 4. **First time only:** in CRANIUM Mix, **MENU → Audio Setup**, choose the **DDJ-FLX4** as the output, then **Play**
    to test it. The choice is kept on the card.
+5. Plug in the **USB stick of music** and choose it under **SOURCE**. Load a track to a deck with the FLX4.
 
 The board needs Wi-Fi for the console. If `STATUS` on its serial console (115200 baud) does not say
 `cloud connected`, set Wi-Fi there with `WIFI|<network>|<password>`. The Pi itself does not need Wi-Fi for the demo.

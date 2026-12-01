@@ -5,7 +5,10 @@
 #
 #   sudo pi/bin/cranium-flash-golden --device /dev/sda --erase /dev/sda --boot boot.img --root root.img \
 #        --boot-sha256 <sha> --root-sha256 <sha> --version 1.5.0
-#   sudo pi/bin/cranium-flash-golden --device /dev/sda --erase /dev/sda --from-console images.json
+#   sudo pi/bin/cranium-flash-golden --device /dev/sda --erase /dev/sda --from-console images.json [--demo-home]
+#
+# --demo-home also sets up the cranium user's home for the demo (pi/bin/cranium-seed-demo-home, from this
+# repository): CRANIUM Mix starts at login, the plays link and collector run. The release must have CRANIUM Mix.
 #
 # --from-console takes the answer of GET /api/pi-os/golden/images (scripts/console/golden-images.py fetches it
 # with your API token): the version, and an hour-long download link, size and SHA-256 for each image. The images
@@ -24,7 +27,7 @@
 set -euo pipefail
 
 PI="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
-device="" erase="" boot="" root="" boot_sha="" root_sha="" version="" console=""
+device="" erase="" boot="" root="" boot_sha="" root_sha="" version="" console="" demo=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --device) device="$2"; shift 2 ;;
@@ -35,7 +38,8 @@ while [ $# -gt 0 ]; do
         --root-sha256) root_sha="$2"; shift 2 ;;
         --version) version="$2"; shift 2 ;;
         --from-console) console="$2"; shift 2 ;;
-        -h|--help) sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --demo-home) demo=1; shift ;;
+        -h|--help) sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "unknown argument: $1 (see --help)" >&2; exit 2 ;;
     esac
 done
@@ -94,7 +98,7 @@ part() { if [[ "$disk" =~ [0-9]$ ]]; then echo "${disk}p$1"; else echo "${disk}$
 work=$(mktemp -d)
 cleanup() {
     set +e
-    for m in "$work/data" "$work/autoboot"; do mountpoint -q "$m" && umount "$m"; done
+    for m in "$work/root" "$work/data" "$work/autoboot"; do mountpoint -q "$m" && umount "$m"; done
     rm -rf "$work"
     [ -z "$loop" ] || losetup --detach "$loop"
 }
@@ -173,6 +177,12 @@ install -d -m 755 -o 1000 -g 1000 "$work/data/home/cranium"
 install -d -m 700 "$work/data/system-connections"
 install -d -m 755 "$work/data/cranium-ota"
 printf '{"last": null, "pending": null}\n' > "$work/data/cranium-ota/state.json"
+if [ -n "$demo" ]; then
+    mkdir -p "$work/root"
+    mount -o ro "$(part 4)" "$work/root"
+    bash "$PI/bin/cranium-seed-demo-home" "$work/data" "$work/root"
+    umount "$work/root"
+fi
 sync
 echo "Done. $device holds Pi OS $version (golden) in slot A and an empty slot B. Boot a new Pi from it, wired to"
 echo "its nRF7002 DK: it takes every later release from the console on its own. Its Wi-Fi and Mixxx are set up"

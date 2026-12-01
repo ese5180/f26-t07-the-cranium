@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# Sets up the cranium user's home on a card's data partition as a demo Pi needs it, from this repository alone:
+# the Pi boots, logs in, starts CRANIUM Mix full screen, and the plays link and collector run (docs/demo-pi-setup.md).
+#
+#   sudo pi/bin/cranium-seed-demo-home DATA ROOT
+#
+# DATA is the card's data partition, mounted (it has home/cranium); ROOT is its root_a, mounted, with CRANIUM Mix in
+# /opt/cranium/nauticmixxx (Pi OS 1.11.0 and later). cranium-flash-golden --demo-home runs it. What it writes, all
+# owned by uid 1000:
+#   ~/cranium/pi                     this repository's pi/ (without CRANIUM Mix's source)
+#   ~/.config/cranium/cranium.conf   the defaults: CRANIUM Mix's profile and binary
+#   ~/.config/systemd/user           cranium-collect and cranium-link, enabled (as cranium-install writes them)
+#   ~/.config/autostart              CRANIUM Mix at login (as cranium-install --autostart-mix)
+#   ~/.cranium-nauticmixxx           CRANIUM Mix's profile, seeded by the app itself, with the FLX4 and Cranium
+#                                    Metrics mappings (cranium_mix_profile.py)
+set -euo pipefail
+PI="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+data="${1:?the mounted data partition}" root="${2:?the mounted root_a}"
+[ "$(id -u)" -eq 0 ] || { echo "run it with sudo" >&2; exit 1; }
+home="$data/home/cranium"
+app="$root/opt/cranium/nauticmixxx"
+[ -d "$home" ] || { echo "$data has no home/cranium: is it the card's data partition?" >&2; exit 1; }
+[ -x "$app/bin/nauticmixxx" ] || { echo "$root has no CRANIUM Mix (Pi OS 1.11.0 or later has it)" >&2; exit 1; }
+on_pi=/home/cranium/cranium/pi        # where it is on the Pi, for the unit files and the autostart entry
+
+rm -rf --one-file-system "$home/cranium/pi"
+mkdir -p "$home/cranium/pi"
+for item in "$PI"/* "$PI"/.[!.]*; do
+    case "$(basename "$item")" in cranium-mix|__pycache__|pi.before*|'.[!.]*') continue ;; esac
+    [ -e "$item" ] && cp -a "$item" "$home/cranium/pi/"
+done
+find "$home/cranium/pi" -name __pycache__ -type d -prune -exec rm -rf {} +
+install -d "$home/.config/cranium" "$home/.config/systemd/user/default.target.wants" "$home/.config/autostart" \
+    "$home/.cranium"
+printf '# CRANIUM Mix: the defaults (MIXXX_DIR ~/.cranium-nauticmixxx, MIXXX_BIN %s)\n' \
+    /opt/cranium/nauticmixxx/bin/nauticmixxx > "$home/.config/cranium/cranium.conf"
+
+unit() {  # name what
+    cat > "$home/.config/systemd/user/$1.service" <<UNIT
+# Written by cranium-seed-demo-home, as $on_pi/bin/cranium-install writes it; running that again rewrites it.
+[Unit]
+Description=Cranium: $2
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=$on_pi/bin/$1
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target
+UNIT
+    ln -sfn "../$1.service" "$home/.config/systemd/user/default.target.wants/$1.service"
+}
+unit cranium-collect "Mixxx's metrics and plays to the messages file"
+unit cranium-link "the collector's messages to the nRF7002 DK over SPI"
+printf '[Desktop Entry]\nType=Application\nName=CRANIUM Mix\nExec=env QT_QPA_PLATFORM=xcb %s\nX-GNOME-Autostart-enabled=true\n' \
+    "$on_pi/bin/cranium-mixxx" > "$home/.config/autostart/cranium-mix.desktop"
+
+# The profile: the app's own seed, then the mappings. The paths written into mixxx.cfg are the Pi's own.
+profile="$home/.cranium-nauticmixxx"
+if [ ! -f "$profile/mixxx.cfg" ]; then
+    python3 -I - "$app" "$profile" <<'PY'
+import importlib.util, sys
+from pathlib import Path
+app, profile = Path(sys.argv[1]), Path(sys.argv[2])
+spec = importlib.util.spec_from_file_location("nautic_launch", app / "libexec/nauticmixxx/launch.py")
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+module.seed_profile(app / "share/mixxx", profile)
+PY
+    # seed_profile wrote this computer's paths into mixxx.cfg: make them the Pi's.
+    sed -i "s#$profile#/home/cranium/.cranium-nauticmixxx#g" "$profile/mixxx.cfg"
+fi
+cp "$PI/mixxx/controllers/Cranium-Metrics.midi.xml" "$PI/mixxx/controllers/Cranium-Metrics.js" "$profile/controllers/"
+python3 -I "$PI/cranium_mix_profile.py" "$profile" "$app" > /dev/null
+sed -i "s#$profile#/home/cranium/.cranium-nauticmixxx#g" "$profile/mixxx.cfg"
+
+chown -R 1000:1000 "$home"
+echo "# demo home set up in $home: plays link and collector enabled, CRANIUM Mix at login, FLX4 + Cranium Metrics"
