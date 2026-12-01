@@ -155,6 +155,8 @@ function navigatorSerial() {
  *                                        app's bridge, with answers by method that replace APP_ANSWERS'
  * @param {string} [options.liveUrl]      the live API's address in the page's settings (docs/live.md)
  * @param {Function} [options.WebSocket]  what the tab has for a WebSocket, with liveUrl
+ * @param {string} [options.build]        the folder of the page's scripts, /assets/<12 hex>/, as the server
+ *                                        names it: the tab then knows its own version (core.js scriptBuild)
  */
 async function openTab(t, options = {}) {
   const {
@@ -175,6 +177,7 @@ async function openTab(t, options = {}) {
     WebSocket = null,
     // The page's own origin, for a board's QR code: none, as before, unless a test gives one.
     origin = undefined,
+    build = null,
   } = options;
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: NOW });
   // Node has a WebSocket of its own: a tab never gets it, only the stand-in it is given.
@@ -351,7 +354,9 @@ async function openTab(t, options = {}) {
         'compare.js': COMPARE,
         'plays.js': PLAYS,
       },
-      `tab ${copies}`
+      `tab ${copies}`,
+      undefined,
+      build ? `https://console.test/assets/${build}/` : undefined
     )
   );
   await settle();
@@ -407,6 +412,12 @@ async function openTab(t, options = {}) {
       document.dispatchEvent({ type: 'visibilitychange' });
       await settle();
     },
+    /** The app sends the page an event (bridge.js). */
+    async emit(event, data = {}) {
+      for (const listener of [...(listeners.get('cranium-native') ?? [])])
+        listener({ type: 'cranium-native', detail: JSON.stringify({ event, data }) });
+      await settle();
+    },
   };
   return tab;
 }
@@ -445,6 +456,7 @@ const APP_ANSWERS = {
   'auth.session': { signedIn: true, accessToken: 'APP-TOKEN', expiresIn: 3600 },
   'ble.state': { state: 'on' },
   'clipboard.write': {},
+  'app.reload': {},
 };
 const WRITES = new Set([
   'Deploy',
@@ -3891,4 +3903,195 @@ test('a board whose Pi is in the middle of an update is not offered another, and
   assert.match(textOf(one(dialog, 'div.dialog-error')), /That update is the deployment of 1\.2\.3\+5\./);
   assert.equal(textOf(one(dialog, 'span.dialog-hint')), 'No board can take this release.');
   assert.equal(tab.location.hash, '#/firmware');
+});
+
+// An open console takes a new version by itself, once nothing would be lost (core.js createVersionWatch).
+
+const OWN_BUILD = '0123456789ab';
+const NEW_BUILD = 'ba9876543210';
+const FIVE_MINUTES = 300_000;
+/** The console's page as the server serves it, with its scripts in the folder of a build. */
+const servedConsole = (build) =>
+  readFileSync(new URL('../src/site/index.html', import.meta.url), 'utf8').replaceAll('%BUILD%', build);
+/** How often the tab asked for its own page, which is the page now deployed. */
+const pageReads = (tab) => tab.requests.filter((request) => request.method === 'GET' && request.url === '/').length;
+const appReloads = (tab) => tab.appCalls.filter((message) => message.method === 'app.reload');
+
+/**
+ * A tab of the console of OWN_BUILD, whose own page, when asked for, is what `deployed()` gives: a build, an
+ * answer, or an Error to throw.
+ */
+function tabOfBuild(t, deployed, options = {}) {
+  return openTab(t, {
+    ...options,
+    build: OWN_BUILD,
+    answer(method, url, body) {
+      if (method === 'GET' && url === '/') {
+        const reply = deployed();
+        if (reply instanceof Error) throw reply;
+        return typeof reply === 'string' ? new Response(servedConsole(reply)) : reply;
+      }
+      return options.answer?.(method, url, body) ?? null;
+    },
+  });
+}
+
+test('an idle console looks for a new version once it has been open five minutes, and reloads by itself to show it', async (t) => {
+  let deployed = OWN_BUILD;
+  const tab = await tabOfBuild(t, () => deployed);
+  await tab.wait(FIVE_MINUTES - 5000);
+  assert.equal(pageReads(tab), 0, 'not in its first five minutes');
+  await tab.wait(5000);
+  assert.equal(pageReads(tab), 1);
+  // The page is asked for as anyone may ask for it: without the session's token.
+  assert.equal(tab.requests.find((request) => request.url === '/').token, null);
+  assert.deepEqual(tab.navigations, [], 'the same version: nothing to do');
+
+  deployed = NEW_BUILD;
+  await tab.wait(FIVE_MINUTES - 5000);
+  assert.equal(pageReads(tab), 1);
+  await tab.wait(5000);
+  assert.equal(pageReads(tab), 2);
+  assert.deepEqual(tab.navigations, ['reload']);
+});
+
+test('a new version waits while a dialog is open, and comes within seconds of its closing', async (t) => {
+  const tab = await tabOfBuild(t, () => NEW_BUILD, { hash: '#/firmware' });
+  await tab.press(releaseRow(tab, '1.2.4+0'), 'button', 'Revoke');
+  assert.notEqual(tab.dialog(), null);
+  await tab.wait(FIVE_MINUTES);
+  assert.equal(pageReads(tab), 1);
+  await tab.wait(FIVE_MINUTES);
+  assert.equal(pageReads(tab), 1, 'a new version once known is not asked for again');
+  assert.deepEqual(tab.navigations, [], 'not under an open dialog');
+  // A dialog that closes has the session looked at, and the new version with it, at once.
+  await tab.press(tab.dialog(), 'button', 'Keep the release');
+  assert.deepEqual(tab.navigations, ['reload']);
+  await tab.wait(5000);
+  assert.deepEqual(tab.navigations, ['reload'], 'once');
+});
+
+test('a new version waits while a chosen file is in hand', async (t) => {
+  const tab = await tabOfBuild(t, () => NEW_BUILD, { hash: '#/firmware' });
+  await chooseFile(tab);
+  await tab.wait(FIVE_MINUTES);
+  assert.equal(pageReads(tab), 1);
+  assert.deepEqual(tab.navigations, []);
+  assert.equal(textOf(one(tab.main, 'p.upload-title')), 'zephyr.signed.bin');
+  await tab.press(tab.main, 'button', 'Choose another file');
+  await tab.wait(5000);
+  assert.deepEqual(tab.navigations, ['reload']);
+});
+
+test('a new version waits for work in hand on a page that is not shown, such as an invitation being typed', async (t) => {
+  const tab = await tabOfBuild(t, () => NEW_BUILD, {
+    hash: '#/customers',
+    answer: (method, url) =>
+      url === '/api/customers' ? Response.json({ configured: true, customers: [], siteUrl: '' }) : null,
+  });
+  await until(() => tab.document.getElementById('customer-email') !== null, 'the invitation form');
+  await tab.type(tab.document.getElementById('customer-email'), 'someone@example.com');
+  await tab.goto('#/overview');
+  await tab.wait(FIVE_MINUTES);
+  assert.equal(pageReads(tab), 1);
+  assert.deepEqual(tab.navigations, [], 'the invitation is still in hand');
+  await tab.goto('#/customers');
+  await until(() => tab.document.getElementById('customer-email') !== null, 'the invitation form');
+  await tab.type(tab.document.getElementById('customer-email'), '');
+  await tab.wait(5000);
+  assert.deepEqual(tab.navigations, ['reload']);
+});
+
+test('a check for a new version that fails, or that finds no version named, changes nothing', async (t) => {
+  const replies = [
+    new Error('offline'),
+    new Response('Bad gateway', { status: 502 }),
+    new Response(servedConsole(NEW_BUILD), { status: 500 }),
+    new Response('<!doctype html><title>Cranium</title>'),
+  ];
+  let asked = 0;
+  const tab = await tabOfBuild(t, () => replies[asked++] ?? NEW_BUILD);
+  for (let round = 1; round <= replies.length; round += 1) {
+    await tab.wait(FIVE_MINUTES);
+    assert.equal(pageReads(tab), round);
+    assert.deepEqual(tab.navigations, [], `reply ${round}`);
+  }
+  // The next answer that names a new version is taken as usual.
+  await tab.wait(FIVE_MINUTES);
+  assert.deepEqual(tab.navigations, ['reload']);
+});
+
+test('the page deployed is asked for at most every five minutes, however often the tab is hidden and shown', async (t) => {
+  const tab = await tabOfBuild(t, () => OWN_BUILD);
+  // When the tab asked for it, in seconds since it was opened.
+  const readAt = [];
+  let at = 0;
+  const noted = () => {
+    if (pageReads(tab) > readAt.length) readAt.push(at / 1000);
+  };
+  const pass = async (ms) => {
+    for (let left = ms; left > 0; left -= 5000) {
+      await tab.wait(5000);
+      at += 5000;
+      noted();
+    }
+  };
+  const show = async (shown) => {
+    await tab.hide(!shown);
+    noted();
+  };
+  await pass(200_000);
+  await show(false);
+  await pass(110_000);
+  assert.deepEqual(readAt, [], 'not while the tab is hidden, five minutes or not');
+  await show(true);
+  assert.deepEqual(readAt, [310], 'as soon as it is looked at again');
+  for (let round = 0; round < 13; round += 1) {
+    await show(false);
+    await pass(15_000);
+    await show(true);
+    await pass(15_000);
+  }
+  assert.equal(at, 700_000);
+  assert.deepEqual(readAt, [310, 610], 'then five minutes after that');
+  assert.deepEqual(tab.navigations, []);
+});
+
+test('in the app, newer pages that the app has are shown at once by the app, and the console is never asked', async (t) => {
+  const tab = await openTab(t, { session: null, app: {}, build: OWN_BUILD });
+  await until(() => textOf(tab.main).includes('Overview'), 'the overview');
+  await tab.emit('app.bundleReady', { id: 'fedcba9876543210', console: '2.31.27' });
+  assert.deepEqual(
+    appReloads(tab).map((message) => message.params),
+    [{}]
+  );
+  await tab.emit('app.bundleReady', { id: 'fedcba9876543211', console: '2.31.28' });
+  await tab.wait(2 * FIVE_MINUTES);
+  assert.equal(appReloads(tab).length, 1, 'once');
+  assert.equal(pageReads(tab), 0);
+  assert.deepEqual(tab.navigations, []);
+});
+
+test('in the app, newer pages wait while a dialog is open, and an app that cannot show them says when they will', async (t) => {
+  const tab = await openTab(t, {
+    session: null,
+    app: { 'app.reload': { refuse: 'failed' } },
+    build: OWN_BUILD,
+    hash: '#/firmware',
+  });
+  await until(() => all(tab.main, 'li.release').length > 0, 'the Firmware page');
+  await tab.press(releaseRow(tab, '1.2.4+0'), 'button', 'Revoke');
+  assert.notEqual(tab.dialog(), null);
+  await tab.emit('app.bundleReady', { id: 'fedcba9876543210', console: '2.31.27' });
+  await tab.wait(60_000);
+  assert.equal(appReloads(tab).length, 0, 'not under an open dialog');
+  await tab.press(tab.dialog(), 'button', 'Keep the release');
+  await tab.wait(5000);
+  assert.equal(appReloads(tab).length, 1);
+  assert.ok(
+    tab
+      .toasts()
+      .some((text) => text.includes('The app has new pages from the console. They show the next time it opens.'))
+  );
+  assert.equal(pageReads(tab), 0);
 });

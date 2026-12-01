@@ -1135,6 +1135,14 @@ function sharedFlow() {
   return shared;
 }
 
+/**
+ * True while a setup is under way, on this page or not: a step at work, a board connected with steps still
+ * to come, or the queue of several boards at work. Reloading the page would cut it off.
+ */
+export function holdStill() {
+  return shared?.busy === true || (Boolean(shared?.board) && shared.current !== null) || bulkUi.queue?.busy === true;
+}
+
 const LEDE = 'Set up a board over USB and bring it online on the console.';
 const HOW = {
   title: 'How board setup works',

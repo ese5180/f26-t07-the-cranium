@@ -969,6 +969,11 @@ function sharedSession(ctx) {
   return shared;
 }
 
+/** True while the tab has a board's serial port, on this page or not: reloading the page would close it. */
+export function holdStill() {
+  return shared !== null && shared.phase !== 'idle';
+}
+
 const TRANSCRIPT_ID = 'serial-transcript';
 // Within this of the end counts as reading the end.
 const PINNED_WITHIN = 32;
