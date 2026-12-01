@@ -17,6 +17,11 @@ for everybody who gets alerts.
 | A staged rollout stopped by itself | its canary failed or did not confirm within its time limit, a stage's failures reached the limit, or its health gate failed or could not read Memfault | none | on |
 | Low supply voltage | a board's `supply_mv`, from its hourly Memfault heartbeat (firmware 1.15.0), is under the threshold | mV (1000 to 6000) | on, 3000 |
 
+The three rules that read Memfault (a new Memfault issue, a crash loop, low supply voltage) hear nothing from a board
+on firmware 1.22.0's default build, which has no Memfault SDK (only `scripts/firmware/build.sh --memfault` adds it);
+neither does a staged rollout's health gate. They do not read the boards' own crash record and hourly heartbeat yet
+(stage 5 of [own-observability.md](own-observability.md)).
+
 These always go and have no rule: an update that failed or was rolled back, a restart for being stuck, and a board that
 moved by more than 1 km.
 
