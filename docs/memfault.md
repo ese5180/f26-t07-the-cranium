@@ -382,26 +382,32 @@ same with `--memfault`:
 
 | Build | Application flash free | Application RAM free |
 | --- | ---: | ---: |
-| `main`'s default build, with Memfault: 1.20.1's, the last measured (`tools/memory_budgets.json`; 1.20.2 and 1.20.3 changed the Pi build only) | 32,690 | 1,852 |
-| 1.22.0, the default: our own, no Memfault | 45,774 | 9,720 |
-| `main`'s Pi build (`--pi`), with Memfault: 1.20.3 | 42,474 | 2,448 |
-| 1.22.0 `--pi`: our own, no Memfault | 55,710 | 10,348 |
-| 1.22.0 with `--memfault`: 1.20.3's image with Memfault | 32,690 | 1,852 |
+| `main`'s default build, with Memfault: 1.20.4 (as its changelog entry measured it) | 32,554 | 1,844 |
+| 1.22.0, the default: our own, no Memfault | 45,606 | 9,720 |
+| `main`'s Pi build (`--pi`), with Memfault: 1.20.4 | 42,354 | 2,448 |
+| 1.22.0 `--pi`: our own, no Memfault | 55,526 | 10,340 |
+| `main`'s build without Bluetooth, with Memfault: 1.20.4 | 120,778 | 34,920 |
+| 1.22.0 without Bluetooth: our own, no Memfault | 133,790 | 42,628 |
+| 1.22.0 with `--memfault`: 1.20.4's image with Memfault | 32,586 | 1,844 |
 
-The default build leaves 13,084 bytes more flash and 7,868 more RAM free than `main`'s, and the Pi build 13,236 and
-7,900 more than `main`'s. Flash: the SDK and
-`src/mflt/` are out and our own code is in (748,700 bytes used against 761,784 in the default build), and no unwind tables:
+The default build leaves 13,052 bytes more flash and 7,876 more RAM free than `main`'s, the Pi build 13,172 and 7,892
+more, and the build without Bluetooth 13,012 and 7,708 more. Flash: the SDK and
+`src/mflt/` are out and our own code is in (748,868 bytes used against 761,920 in the default build), and no unwind tables:
 `CONFIG_EXTRA_EXCEPTION_INFO`, which the crash record needs, would turn on Zephyr's stack walker for the fault log
 (`CONFIG_ARCH_STACKWALK`) and with it `-funwind-tables`, 23 KB of `.ARM.exidx` and `.ARM.extab`; it is off, as the SDK
 has it, since the record finds its return addresses itself. RAM: the application's region is 3,964 bytes larger
-(409,468, up to the record, as Memfault's two regions are its own again) and uses 3,904 bytes less (399,748: the SDK's
+(409,468, up to the record, as Memfault's two regions are its own again) and uses 3,912 bytes less (399,748: the SDK's
 event storage, its coredump bookkeeping, its metrics and the thread names it turned on). Of our own, the second review
 pass added 432 bytes of flash and 36 of RAM: the wrapper of `z_arm_fault()`, TF-M's copy, the record kept until it is
-acknowledged (4 bytes more of it), the acknowledged send and CPU from the kernel's statistics. The `--memfault` build is
-`main`'s default image in flash and RAM, 32,690 and 1,852 free, as 1.20.1's (on 1.19.7 it was 16 bytes under in flash,
-as LTO laid out `on_tick()` and `golden_promote_on_job()` a little differently). The floors in
-`tools/memory_budgets.json` (32,512 flash and 900 RAM for the default build, 41,984 and 2,048 for the Pi build) hold
-and are not changed here. MCUboot, TF-M and the network core's image have `main`'s sizes in both builds.
+acknowledged (4 bytes more of it), the acknowledged send and CPU from the kernel's statistics. On 1.20.4, with its
+light heartbeat and the hourly line's fixes from #461's review, the default build has 168 bytes less flash free than
+on 1.20.3, and the same RAM. The `--memfault` build leaves 32,586 and 1,844 free, 32 bytes of flash more than
+`main`'s default image and the same RAM, and 74 bytes of flash above the default build's floor, which no local CI job
+checks for it (see "Setting it up"; on 1.19.7 it was 16 bytes under `main`'s in flash, as LTO laid out `on_tick()` and
+`golden_promote_on_job()` a little differently). The floors in `tools/memory_budgets.json` (32,512 flash and 900 RAM
+for the default build, 41,984 and 2,048 for the Pi build, 120,320 and 32,768 without Bluetooth) hold and are not
+changed here. MCUboot (12,484 bytes of flash free), TF-M (552 of flash and 12,532 of RAM) and the network core's image
+have `main`'s sizes in every build.
 
 **Not yet**: the function names (the release's symbols in our cloud, stage 4), whole coredumps with every thread's
 stack (stage 6), and a log ring buffer with a crash. **On a board** (not run yet): a crash, for example a test image with a `k_oops()` (the
