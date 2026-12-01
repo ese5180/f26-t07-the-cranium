@@ -92,10 +92,11 @@ what the apps show without a new app version, and the app's settings say which c
 
 The console's 2.18.0 to 2.28.0 and 2.31.0 to 2.31.3 are tagged `console-v<version>`, except 2.25.7 and 2.27.4, which
 have no tag (2.26.x, 2.27.1 to 2.27.3, 2.30.2, 2.31.4, 2.31.6 and 2.31.9 have no entry, nor have 2.31.27 and 2.31.28,
-which #462 and #464 held and which were never released; 2.29.x and 2.30.x have no tags). From 2.31.3 a tag marks each prod deploy: `console-v2.31.11`, `.14`, `.18`, `.21`, `.22`, `.25`,
-`.26` and `.31`, the last on 2026-12-01; the versions between them went live inside the next deploy and have no tag of
-their own. The apps' 0.8.17 to 0.8.20, 0.8.22 and 0.9.2 to 0.9.20, and the desktop app's 0.1.1 to 0.1.21 have no tags
-(the app tags are `ios-v0.8.21`, `ios-v0.9.0`, `ios-v0.9.1` and the same for Android).
+which #462 and #464 held and which were never released; 2.29.x and 2.30.x have no tags). From 2.31.3 a tag marks each
+prod deploy: `console-v2.31.11`, `.14`, `.18`, `.21`, `.22`, `.25`, `.26` and `.31`, the last on 2026-12-01; the
+versions between them went live inside the next deploy and have no tag of their own. The apps' 0.8.17 to 0.8.20, 0.8.22
+and 0.9.2 to 0.9.20, and the desktop app's 0.1.1 to 0.1.21 have no tags (the app tags are `ios-v0.8.21`, `ios-v0.9.0`,
+`ios-v0.9.1` and the same for Android).
 
 ## On ice
 
@@ -124,8 +125,8 @@ tag holds the last `main` that had it.
    `git push origin console-v2.1.1`. Tags are only ever added, never moved or deleted, and a tag deploys nothing.
 4. For a GitHub Release, `scripts/release/notes.sh <from> <to> <area>` writes the notes from the commits between two tags.
 
-Every version listed in a changelog with a commit should have its tag; most of the apps' 0.8.9 to 0.8.22 and their
-0.9.2 to 0.9.20, and the desktop app's 0.1.1 to 0.1.21 have none, and nor has the Mac app. The firmware's 1.14.1, 1.14.2,
+Every version listed in a changelog with a commit should have its tag; most of the apps' 0.8.9 to 0.8.22 and their 0.9.2
+to 0.9.20, and the desktop app's 0.1.1 to 0.1.21 have none, and nor has the Mac app. The firmware's 1.14.1, 1.14.2,
 1.14.6, 1.15.0, 1.18.0, 1.19.2 and 1.19.3 are tagged; no firmware after 1.19.3 is.
 
 **Console tags mark deploys.** A `console-v<version>` tag goes on the `prod` commit that was deployed, with the deploy
