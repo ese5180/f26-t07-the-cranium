@@ -3,7 +3,10 @@
 # Tests scripts/ci/local-ci.sh's reuse of earlier passes in a temporary repository, whose host tests are a
 # stand-in Makefile that counts its runs outside the repository: a pass is kept, and reused while the job's
 # inputs stay the same; a change outside them keeps it reused; a change inside them, an uncommitted file, a
-# failure and --whole each run the job again; a moved file is handed under both its names. No real build runs.
+# failure and --whole each run the job again; a moved file is handed under both its names; a change to the
+# script itself, another compiler and another base run it again; a job's note is kept with its pass; two
+# commits are named in one status; a job that leaves a file in the tree keeps nothing. No real build runs.
+# Not tested here: that lint's key includes HEAD (its secret scan reads the history), which needs lint's tools.
 # local-ci runs it in its lint job.
 #
 #   scripts/tests/local-ci-reuse-test.sh
@@ -75,6 +78,17 @@ printf 'all:\n\t@echo "run whole=$$LOCALCI_WHOLE changed=$$(xargs < "$$LOCALCI_C
   "$COUNT" "$FAIL" > "$REPO/firmware/tests/host/Makefile"
 printf '#!/bin/sh\nmkdir -p "$1/zephyr"\n' > "$REPO/firmware/tests/fetch-sdk-files.sh"
 chmod +x "$REPO/scripts/ci/local-ci.sh" "$REPO/firmware/tests/fetch-sdk-files.sh"
+# A stand-in for the cloud tests: counts its runs and writes a note, as cloud-tests.sh does.
+CLOUD="$WORK/cloud-runs"
+DIRTY="$WORK/dirty"
+: > "$CLOUD"
+mkdir -p "$REPO/cloud/api/src"
+printf 'export const x = 1;\n' > "$REPO/cloud/api/src/x.mjs"
+printf '/cloud/api/src/versions.json\n' >> "$REPO/.gitignore"
+printf '#!/bin/sh\necho "cloud whole=$LOCALCI_WHOLE" >> "%s"\necho "3 of 9 test files" > "$LOCALCI_RUN_DIR/cloud-tests.note"\n' \
+  "$CLOUD" > "$REPO/scripts/ci/cloud-tests.sh"
+chmod +x "$REPO/scripts/ci/cloud-tests.sh"
+printf '\t@if [ -f "%s" ]; then touch "%s/made-by-the-job.txt"; fi\n' "$DIRTY" "$REPO" >> "$REPO/firmware/tests/host/Makefile"
 : > "$COUNT"
 g add -A
 g commit -q -m Base
@@ -126,6 +140,16 @@ same "an untracked file keeps nothing" "$(kept)" 2
 check "it says why" "$OUT" "Reuse: off (uncommitted changes: untracked.txt)" yes
 rm "$REPO/untracked.txt"
 
+# An untracked file stays seen when git is set not to show them.
+g config status.showUntrackedFiles no
+printf 'x\n' > "$REPO/untracked.txt"
+before_kept="$(kept)"
+ci --job host-tests
+check "a hidden untracked file still turns reuse off" "$OUT" "Reuse: off (uncommitted changes: untracked.txt)" yes
+same "and keeps nothing" "$(kept)" "$before_kept"
+rm "$REPO/untracked.txt"
+g config --unset status.showUntrackedFiles
+
 # A failure is never kept: the next run runs again.
 commit firmware/app/main.c three
 touch "$FAIL"
@@ -143,6 +167,7 @@ same "and that pass is kept" "$(kept)" 3
 ci --job host-tests --whole
 same "--whole runs the tests" "$(runs)" 6
 check "--whole says so" "$OUT" "Reuse: off (--whole)" yes
+check "--whole is in the status line" "$OUT" "(chosen, whole, " yes
 same "--whole hands the job LOCALCI_WHOLE=1" "$(tail -n 1 "$COUNT" | cut -d' ' -f2)" "whole=1"
 ci --list --all
 check "--all says so" "$OUT" "Reuse: off (--all)" yes
@@ -156,6 +181,66 @@ ci --job host-tests
 same "a moved file runs the tests" "$(runs)" 7
 same "a moved file is handed under both its names" "$(tail -n 1 "$COUNT")" \
   "run whole=0 changed=firmware/app/main.c firmware/app/moved.c"
+
+# This script changed on main, the branch's changes the same: its passes no longer stand.
+ci --job host-tests
+same "the move's pass is reused" "$(runs)" 7
+g checkout -q -b runner refs/remotes/origin/main
+printf '# changed\n' >> "$REPO/scripts/ci/local-ci.sh"
+g commit -q -am "Change the runner"
+g update-ref refs/remotes/origin/main HEAD
+g checkout -q main
+g rebase -q runner
+ci --job host-tests
+same "a change to this script on main runs the tests again" "$(runs)" 8
+
+# Another C compiler, nothing else changed: the host tests run again.
+mkdir -p "$WORK/bin"
+printf '#!/bin/sh\necho "cc 99.0 (a stand-in)"\n' > "$WORK/bin/cc"
+chmod +x "$WORK/bin/cc"
+PATH="$WORK/bin:$PATH" ci --job host-tests
+same "another compiler runs the tests again" "$(runs)" 9
+
+# The same tree against another base, which changes other inputs of the job: run again.
+ci --job host-tests --base "$(g rev-list --max-parents=0 HEAD)"
+same "another set of changed inputs runs the tests again" "$(runs)" 10
+
+if command -v node > /dev/null && command -v npx > /dev/null; then
+# A job's own note goes into the summary, and stays with its pass.
+cloud_runs() { wc -l < "$CLOUD" | tr -d ' '; }
+ci --job cloud-tests
+same "the cloud tests run" "$(cloud_runs)" 1
+check "the summary has their note" "$OUT" "3 of 9 test files" yes
+ci --job cloud-tests
+same "their pass is reused" "$(cloud_runs)" 1
+check "the reused pass keeps its note" "$OUT" "; 3 of 9 test files" yes
+
+# An ignored file they read changed: they run again.
+printf '{"v":2}\n' > "$REPO/cloud/api/src/versions.json"
+ci --job cloud-tests
+same "a changed generated file runs the cloud tests again" "$(cloud_runs)" 2
+
+# Passes of two commits: the status names each commit with its jobs.
+commit firmware/app/moved.c three
+ci --job host-tests
+h="$(g rev-parse --short=8 HEAD)"
+commit cloud/api/src/x.mjs two
+ci --job cloud-tests
+c="$(g rev-parse --short=8 HEAD)"
+commit notes.txt one
+ci --job host-tests --job cloud-tests
+check "the status names both commits" "$(tail -n 1 "$REPO/.local-ci/latest/summary.txt")" \
+  "2 passed (2 reused from $h: host-tests; $c: cloud-tests)" yes
+fi
+
+# A job that leaves a file in the tree keeps no pass, and the status says why.
+commit firmware/app/moved.c four
+before_kept="$(kept)"
+touch "$DIRTY"
+ci --job host-tests
+same "a job that changes the tree keeps nothing" "$(kept)" "$before_kept"
+check "and the status says so" "$(tail -n 1 "$REPO/.local-ci/latest/summary.txt")" "Status: error: the run changed files in the tree" yes
+rm -f "$DIRTY" "$REPO/made-by-the-job.txt"
 
 echo "$((checks - fails)) of $checks checks passed"
 [ "$fails" = 0 ]
