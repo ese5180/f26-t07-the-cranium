@@ -219,14 +219,18 @@ function setUp({ storage, vaults = null, customerBase = '' }) {
 // Drawing.
 
 let toastTimer = 0;
+// Whether a message is on the screen: newer pages wait until it has been read.
+let toastShown = false;
 
 function clearToast() {
   clearTimeout(toastTimer);
+  toastShown = false;
   render(toasts, h('div', { class: 'toast-gone', key: 'none' }));
 }
 
 function toast(message) {
   clearTimeout(toastTimer);
+  toastShown = true;
   render(toasts, h('div', { class: 'toast', key: 'toast' }, toastView(message, clearToast)));
   announcer.textContent = message;
   toastTimer = setTimeout(clearToast, TOAST_MS);
@@ -1767,6 +1771,7 @@ function reloadWouldLose() {
   const { journal } = mixes;
   return (
     document.visibilityState === 'hidden' ||
+    toastShown ||
     renewing ||
     state.boardDialog !== null ||
     mixes.dialog !== null ||
@@ -1813,12 +1818,19 @@ async function fromApp() {
     now: () => Date.now(),
     wouldLose: reloadWouldLose,
     reload: appBridge
-      ? () =>
+      ? () => {
+          // The Mac app cannot show them without a reload by hand.
+          if (appBridge.platform === 'macos') {
+            toast('The app has new pages from Cranium. Reload (Command-R) or its next start shows them.');
+            return;
+          }
           appBridge
             .call('app.reload')
-            .catch(() => toast('The app has new pages from Cranium. They show the next time it opens.'))
+            .catch(() => toast('The app has new pages from Cranium. They show the next time it opens.'));
+        }
       : () => window.location.reload(),
   });
+  appBridge?.on('app.bundleReady', () => versionWatch.ready());
   if (!appBridge) return true;
   const config = bridgeScript.readAppConfig(await appBridge.call('app.config').catch(() => null));
   site = config ? bridgeScript.appSiteConfig(config, window.location.origin) : null;
@@ -1834,7 +1846,6 @@ async function fromApp() {
     offline: appBridge.has('bleOffline'),
   };
   appBridge.on('auth.locked', () => window.location.reload());
-  appBridge.on('app.bundleReady', () => versionWatch.ready());
   if (appBridge.has('bleOffline')) {
     appBridge.on('ble.boards', ({ boards }) => {
       if (state.pairing.step !== 'scanning') return;
