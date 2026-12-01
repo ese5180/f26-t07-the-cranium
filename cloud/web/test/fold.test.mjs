@@ -125,6 +125,8 @@ test("the reader's choice is kept for the next visit, and only while it differs 
   // Whatever else a browser holds under the name is no choice: the list stands as it does by default.
   kept.set(`${KEY}.firmware.upload`, 'sideways');
   assert.equal(isOpen(one(drawn(upload()), 'details.ui-fold')), false);
+  kept.set(`${KEY}.firmware.deployments`, 'sideways');
+  assert.equal(isOpen(one(drawn(deployments()), 'details.ui-fold')), true);
 });
 
 test('drawn again into the same page, the folds keep what the reader did, whether the browser keeps it or not', (t) => {
