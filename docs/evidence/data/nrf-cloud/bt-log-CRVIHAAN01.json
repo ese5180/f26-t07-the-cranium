@@ -1,0 +1,17 @@
+{
+  "source": "GET /api/t/events/log?thing=<CRVIHAAN01>&from=2026-12-01T18:00:00Z&to=2026-12-01T18:22:00Z&tags=BT&limit=100 on the live console (read only), newest first; the lines the board sends from its own log",
+  "from": "2026-12-01T18:00:00.000Z",
+  "to": "2026-12-01T18:22:00.000Z",
+  "count": 8,
+  "note": "Board CRVIHAAN01. At each boot the Bluetooth update module prints the record it keeps in TF-M storage of the last update over Bluetooth; the record survived the two Wi-Fi updates of the same hour. The date of that Bluetooth update is not in the record.",
+  "lines": [
+    {"at": "2026-12-01T18:20:58.427Z", "boot": 105, "tag": "BT", "text": "last update over Bluetooth: 1.19.1+0 from 1.19.0+0, succeeded, proof cloud, update 6 of this board"},
+    {"at": "2026-12-01T18:15:41.257Z", "boot": 104, "tag": "BT", "text": "last update over Bluetooth: 1.19.1+0 from 1.19.0+0, succeeded, proof cloud, update 6 of this board"},
+    {"at": "2026-12-01T18:14:19.698Z", "boot": 102, "tag": "BT", "text": "last update over Bluetooth: 1.19.1+0 from 1.19.0+0, succeeded, proof cloud, update 6 of this board"},
+    {"at": "2026-12-01T18:08:25.340Z", "boot": 101, "tag": "BT", "text": "last update over Bluetooth: 1.19.1+0 from 1.19.0+0, succeeded, proof cloud, update 6 of this board"},
+    {"at": "2026-12-01T18:06:57.925Z", "boot": 98, "tag": "BT", "text": "last update over Bluetooth: 1.19.1+0 from 1.19.0+0, succeeded, proof cloud, update 6 of this board"},
+    {"at": "2026-12-01T18:06:23.456Z", "boot": 97, "tag": "BT", "text": "last update over Bluetooth: 1.19.1+0 from 1.19.0+0, succeeded, proof cloud, update 6 of this board"},
+    {"at": "2026-12-01T18:03:19.682Z", "boot": 96, "tag": "BT", "text": "last update over Bluetooth: 1.19.1+0 from 1.19.0+0, succeeded, proof cloud, update 6 of this board"},
+    {"at": "2026-12-01T18:02:13.405Z", "boot": 95, "tag": "BT", "text": "last update over Bluetooth: 1.19.1+0 from 1.19.0+0, succeeded, proof cloud, update 6 of this board"}
+  ]
+}

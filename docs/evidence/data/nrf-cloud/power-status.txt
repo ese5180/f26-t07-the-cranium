@@ -1,0 +1,34 @@
+Power status: what the unit reports, and where, checked 2026-12-01 at commit 83ba90ce (main)
+
+1. The heartbeat between the Pi and the board carries no power status.
+   grep -rniE 'volt|vbus|supply|battery|shutdown' firmware/app/src/pi pi/cranium_link.py pi/cranium_collect.py
+   prints only these two lines, both the class name SpidevBus (its letters "vBus" match vbus):
+     pi/cranium_link.py:84:class SpidevBus:
+     pi/cranium_link.py:390:    bus = SpidevBus(bus_no, dev_no, args.hz)
+   The Pi's heartbeat message (pi/cranium_collect.py, lines 17-25 and 260-266) has the fields
+   up, mx, pl, bpm10, cpu10, cpux10, lat10, xr, xrd, tp and min10: uptime, Mixxx, decks, tempo, load, latency,
+   overloads, tracks and minutes played. None is about power. Its pace is CRANIUM_HEARTBEAT=10 s
+   (pi/cranium.conf.default, line 35), and 2 s on the bench (docs/pi-link.md, line 175).
+
+2. The board's own power status goes to Memfault, not over the Pi link, from firmware 1.15.0:
+   firmware/app/src/mflt/mflt.c lines 136-215: power_usb_present = 1 when the USB regulator sees VBUS
+   (USBREGSTATUS.VBUSDETECT), supply_mv = VDD in mV from one uncalibrated SAADC sample (gain 1/6, internal
+   reference), both taken when the hourly heartbeat is collected. Keys: firmware/app/config/
+   memfault_metrics_heartbeat_config.def lines 31-37. Release note: firmware/CHANGELOG.md, "1.15.0" (line 385).
+   It is linked into the Pi build of 1.22.7 (CONFIG_MEMFAULT=y): arm-zephyr-eabi-nm on its zephyr.elf lists
+     000a1c08 T saadc_wait.lto_priv.0
+   (saadc_wait is defined only in mflt.c).
+
+3. No value of either has been read. In Memfault's last 168 hours every heartbeat from the four boards
+   arrived with no named metric (SymbolFileMissing): see memfault-fleet.json. docs/memfault.md line 322
+   says 1.15.0's power status was "Not run on a board yet" (built and host-tested only, 2026-11-09), and
+   docs/demonstrations.md line 78 says the values are sent but "Not yet readable by name in Memfault" and that
+   the console does not show them.
+
+4. What the console does show about power: after each boot the board reports why the boot before ended.
+   firmware/app/src/reset_cause.c line 65: "The nRF5340 has no bit for a power-on: none is one." The console
+   words it "Last boot ended by a loss of power" (cloud/api/src/lib/events.mjs, CAUSE_WORDS). That is known
+   only once power is back. While the board is unpowered the console calls it offline from its missing
+   heartbeats (PR #466: 2 x 5 s + 3 s = 13 s; PR #453: 8 to 14 s after an unplug).
+
+5. Battery: README.md line 151, "There is no battery in the MVP".

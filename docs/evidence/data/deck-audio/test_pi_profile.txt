@@ -1,0 +1,16 @@
+CRANIUM Mix helper tests, run 2026-12-01 at about 20:09 UTC, exit 0, at commit 83ba90ce
+Host: a macOS laptop, Python 3.12.4. No Pi, screen, controller or board was attached (software only).
+Working folder: pi/cranium-mix/cranium-nauticmixxx
+Command: python3 -m unittest discover -s cranium -p 'test_pi_profile.py' -v
+
+test_color_filter_update_preserves_other_effects_and_audio_with_backup (test_pi_profile.TrialProfileChecks.test_color_filter_update_preserves_other_effects_and_audio_with_backup) ... ok
+test_copies_audio_into_isolated_profile_and_preserves_existing_apps (test_pi_profile.TrialProfileChecks.test_copies_audio_into_isolated_profile_and_preserves_existing_apps) ... ok
+test_encoder_update_refreshes_existing_profile_with_backup (test_pi_profile.TrialProfileChecks.test_encoder_update_refreshes_existing_profile_with_backup) ... ok
+test_fx_update_refreshes_saved_script_without_resetting_audio (test_pi_profile.TrialProfileChecks.test_fx_update_refreshes_saved_script_without_resetting_audio) ... ok
+test_master_level_update_refreshes_preset_and_preserves_audio_with_backup (test_pi_profile.TrialProfileChecks.test_master_level_update_refreshes_preset_and_preserves_audio_with_backup) ... ok
+test_touch_update_unlocks_only_small_overview_setting_once_and_keeps_backup (test_pi_profile.TrialProfileChecks.test_touch_update_unlocks_only_small_overview_setting_once_and_keeps_backup) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 0.026s
+
+OK

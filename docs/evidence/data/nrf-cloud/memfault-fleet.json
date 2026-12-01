@@ -1,0 +1,30 @@
+{
+  "source": "GET /api/t/memfault/fleet on the live console (read only), fetched 2026-12-01T20:13:33Z; the console reads it from Memfault",
+  "note": "devices: the boards as Memfault knows them; hardware and software are what each board's firmware reports to Memfault. From firmware 1.15.0 the hourly Memfault heartbeat also carries power_usb_present (1 when the nRF5340 USB regulator sees VBUS) and supply_mv (VDD in mV from one SAADC sample). Over these 168 hours heartbeats from all four boards reached Memfault, but none has a named metric: metricKeys is empty, and unnamed counts the heartbeats whose values Memfault could not name. Memfault reports SymbolFileMissing for the builds that sent them (problems), so no value of either metric can be read.",
+  "hours": 168,
+  "from": "2026-11-24T20:13:34Z",
+  "to": "2026-12-01T20:13:34Z",
+  "devices": [
+    {"board": "CR0CHRIS01", "hardware": "nrf7002dk", "software": "1.22.5+0", "firstSeen": "2026-11-09T16:54:16.972Z", "lastSeen": "2026-12-01T20:10:03.463Z"},
+    {"board": "CRAdam0001", "hardware": "nrf7002dk", "software": "1.22.5+0", "firstSeen": "2026-11-09T16:54:20.319Z", "lastSeen": "2026-12-01T18:52:49.959Z"},
+    {"board": "CRDEMI0001", "hardware": "nrf7002dk", "software": "1.20.3+0", "firstSeen": "2026-11-16T17:28:33.978Z", "lastSeen": "2026-12-01T02:33:52.429Z"},
+    {"board": "CRVIHAAN01", "hardware": "nrf7002dk", "software": "1.22.5+0", "firstSeen": "2026-11-05T19:32:33.723Z", "lastSeen": "2026-12-01T18:21:11.678Z"}
+  ],
+  "metricKeys": [],
+  "heartbeats": [
+    {"board": "CR0CHRIS01", "latest": "2026-12-01T19:48:03.903Z", "unnamed": 1, "named": 0},
+    {"board": "CRAdam0001", "latest": "2026-12-01T19:52:38.846Z", "unnamed": 3, "named": 0},
+    {"board": "CRDEMI0001", "latest": "2026-12-01T15:09:23.893Z", "unnamed": 32, "named": 0},
+    {"board": "CRVIHAAN01", "latest": "2026-12-01T19:21:00.249Z", "unnamed": 11, "named": 0}
+  ],
+  "problems": [
+    {"at": "2026-12-01T19:52:38.846Z", "type": "SymbolFileMissing", "version": "1.22.5+0", "count": 6, "boards": ["CR0CHRIS01", "CRAdam0001", "CRVIHAAN01"]},
+    {"at": "2026-12-01T17:49:54.003Z", "type": "SymbolFileMissing", "version": "1.20.4+0", "count": 2, "boards": ["CRVIHAAN01"]},
+    {"at": "2026-12-01T15:09:23.893Z", "type": "SymbolFileMissing", "version": "1.20.3+0", "count": 29, "boards": ["CR0CHRIS01", "CRAdam0001", "CRDEMI0001", "CRVIHAAN01"]},
+    {"at": "2026-11-30T20:28:43.146Z", "type": "RebootQuotaRateLimitExceeded", "version": null, "count": 1, "boards": ["CRDEMI0001"]},
+    {"at": "2026-11-30T17:30:55.624Z", "type": "SymbolFileMissing", "version": "1.20.1+0", "count": 14, "boards": ["CRDEMI0001", "CRVIHAAN01"]},
+    {"at": "2026-11-30T05:49:53.733Z", "type": "SymbolFileMissing", "version": "1.19.3+0", "count": 3, "boards": ["CRVIHAAN01"]},
+    {"at": "2026-11-30T02:49:32.507Z", "type": "SymbolFileMissing", "version": "1.20.0+0", "count": 1, "boards": ["CRDEMI0001"]},
+    {"at": "2026-11-30T01:42:36.159Z", "type": "SymbolFileMissing", "version": "1.19.3+2", "count": 4, "boards": ["CRDEMI0001"]}
+  ]
+}

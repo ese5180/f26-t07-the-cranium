@@ -1,0 +1,12 @@
+CRANIUM Mix helper tests, run 2026-12-01 at about 20:09 UTC, exit 0, at commit 83ba90ce
+Host: a macOS laptop, Python 3.12.4. No Pi, screen, controller or board was attached (software only).
+Working folder: pi/cranium-mix/cranium-nauticmixxx
+Command: python3 -m unittest discover -s cranium -p 'test_audio_probe.py' -v
+
+test_aliases_and_other_apis_keep_their_port_index (test_audio_probe.ProbeIdentifiers.test_aliases_and_other_apis_keep_their_port_index) ... ok
+test_alsa_hardware_identity_does_not_depend_on_enumeration_order (test_audio_probe.ProbeIdentifiers.test_alsa_hardware_identity_does_not_depend_on_enumeration_order) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.000s
+
+OK

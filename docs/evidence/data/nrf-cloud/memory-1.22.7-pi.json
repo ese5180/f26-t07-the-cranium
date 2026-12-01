@@ -1,0 +1,70 @@
+{
+  "configuration": "Pi delta updates",
+  "images": [
+    {
+      "image": "app",
+      "flash": {
+        "used": 752120,
+        "total": 794474,
+        "free": 42354
+      },
+      "ram": {
+        "used": 403056,
+        "total": 405504,
+        "free": 2448
+      },
+      "floors": {
+        "flash_free_min": 41984,
+        "ram_free_min": 2048
+      }
+    },
+    {
+      "image": "tfm",
+      "flash": {
+        "used": 130008,
+        "total": 130560,
+        "free": 552
+      },
+      "ram": {
+        "used": 36620,
+        "total": 49152,
+        "free": 12532
+      },
+      "floors": {
+        "flash_free_min": 500,
+        "ram_free_min": 12288
+      }
+    },
+    {
+      "image": "hci_ipc",
+      "flash": {
+        "used": 133232,
+        "total": 262144,
+        "free": 128912
+      },
+      "ram": {
+        "used": 35168,
+        "total": 65536,
+        "free": 30368
+      },
+      "floors": {}
+    },
+    {
+      "image": "mcuboot",
+      "flash": {
+        "used": 53052,
+        "total": 65536,
+        "free": 12484
+      },
+      "ram": {
+        "used": 22552,
+        "total": 458752,
+        "free": 436200
+      },
+      "floors": {
+        "flash_free_min": 12288
+      }
+    }
+  ],
+  "problems": []
+}

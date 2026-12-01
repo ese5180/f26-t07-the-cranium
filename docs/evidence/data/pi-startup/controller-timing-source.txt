@@ -1,0 +1,78 @@
+Controller detection timings as written in the source, at commit 83ba90cecb88efb9556f0467d1d7fb3991e2c4b8.
+Each block: file, line numbers, then the lines exactly as in the file. These are design values, not measurements.
+
+--- pi/cranium-mix/cranium-nauticmixxx-engine/src/controllers/controllermanager.cpp lines 163-168: the discovery timer, every 1000 ms
+    m_discoveryTimer.setInterval(1000);
+    connect(this, &ControllerManager::requestCraniumRefresh, this, &ControllerManager::slotRefreshCraniumControllers);
+    connect(this, &ControllerManager::requestCraniumControllerEnabled, this, &ControllerManager::slotSetCraniumControllerEnabled);
+
+    connect(&m_discoveryTimer, &QTimer::timeout,
+            this, &ControllerManager::slotDiscoverFirstController);
+
+--- pi/cranium-mix/cranium-nauticmixxx-engine/src/controllers/controllermanager.cpp lines 306-318: a detected FLX4 whose open failed is retried, 1 s doubling to at most 30 s
+        if(!controller->isInputDevice() || controller->mappingExtension()!=MIDI_MAPPING_EXTENSION ||
+                !controller->getName().contains("DDJ-FLX4",Qt::CaseInsensitive))continue;
+        if(controller->isOpen()){m_craniumRetries.remove(controller);continue;}
+        if(m_craniumDisabledControllers.contains(controller->getName()))continue;
+        auto& retry=m_craniumRetries[controller];
+        if(nowMs<retry.second)continue;
+        setUpController(controller,paths);
+        if(controller->isOpen())m_craniumRetries.remove(controller);
+        else {
+            retry.first=std::min(retry.first+1,6);
+            const qint64 delay=std::min(30000,1000*(1<<(retry.first-1)));
+            retry.second=nowMs+delay;
+        }
+
+--- pi/cranium-mix/cranium-nauticmixxx-engine/src/controllers/midi/portmidienumerator.cpp lines 177-198: a new USB/MIDI topology waits one more tick; empty scans back off 1 s to 30 s
+bool PortMidiEnumerator::needsRefreshAt(const QStringList& current, qint64 nowMs) {
+    if (current != m_pendingTopology) {
+        m_pendingTopology = current;
+        return false; // Wait one more discovery tick for USB enumeration to settle.
+    }
+    // ALSA/backend readiness may change without a raw-node topology event.
+    // Retry empty snapshots too, with bounded backoff rather than abandoning
+    // startup discovery or reinitializing an idle backend every second.
+    return !m_hasScanned || current!=m_topology ||
+            (m_devices.isEmpty() && nowMs >= m_retryEmptyAtMs);
+}
+
+void PortMidiEnumerator::recordScanAt(qint64 nowMs) {
+    m_hasScanned = true;
+    if (!m_devices.isEmpty()) {
+        m_emptyScanAttempts = 0;
+        return;
+    }
+    m_emptyScanAttempts = std::min(m_emptyScanAttempts + 1, 6);
+    m_retryEmptyAtMs = nowMs + std::min(30000, 1000 << (m_emptyScanAttempts - 1));
+}
+
+
+--- pi/cranium-mix/cranium-nauticmixxx-engine/src/widget/wcraniumsettings.h lines 88 and 95 (first 200 characters): CHECK CONNECTION gives its result after 3000 ms
+        m_connectionTimer=new QTimer(this);m_connectionTimer->setSingleShot(true);m_connectionTimer->setInterval(3000);
+        connect(refresh,&QPushButton::clicked,this,[this]{if(m_services.refreshControllers)m_services.refreshControllers();notice("Checking USB and MIDI connection…");refreshController();m_connectionT
+
+--- pi/cranium-mix/cranium-nauticmixxx/cranium/pi/usb.py lines 180-185: boot only, before login: 8 checks 0.25 s apart for the FLX4 to appear by itself
+    # Brief natural-enumeration grace, still before any graphical login.
+    for _ in range(8):
+        sleep(.25)
+        if flx4_present(devices(root)):
+            report['actions'].append(execute(root, ['/sbin/modprobe', 'snd-seq-midi'], run))
+            return {**report, 'status': 'controller_appeared_before_recovery'}
+
+--- pi/cranium-mix/cranium-nauticmixxx/cranium/pi/usb.py lines 205-209: USB power off, then 3 s before power on
+    try:
+        off = execute(root, [str(root / TOOL), '-l', location, '-a', '0'], run)
+        report['actions'].append({'power_off': off})
+        if off['code'] == 0:
+            sleep(3) # Allow the controller to discharge, rather than a brief dip.
+
+--- pi/cranium-mix/cranium-nauticmixxx/cranium/pi/usb.py lines 216-223: after power on: udevadm settle (at most 3 s), then 32 checks 0.25 s apart for the FLX4
+    report['actions'].append(execute(root, ['/sbin/modprobe', 'snd-seq-midi'], run))
+    report['actions'].append(execute(root, ['/usr/bin/udevadm', 'settle', '--timeout=3'], run))
+    for _ in range(32):
+        report['after'] = devices(root)
+        if flx4_present(report['after']):
+            return {**report, 'status': 'controller_detected_after_power_cycle'}
+        sleep(.25)
+    return {**report, 'status': 'controller_still_absent_after_power_cycle'}

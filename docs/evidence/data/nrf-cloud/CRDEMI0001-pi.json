@@ -1,0 +1,33 @@
+{
+  "source": "GET /api/t/devices/<CRDEMI0001> (fetched 2026-12-01T20:11:45Z) and GET /api/t/devices/<CRDEMI0001>/plays (fetched 2026-12-01T20:14:59Z) on the live console (read only)",
+  "note": "Board CRDEMI0001, wired to its Raspberry Pi 5 over SPI (PR #471). pi.os is what the board last reported of the Pi OS update it carried to the Pi: version, result, the slot the Pi runs and the bytes passed. lastUpdate is the console record of that update (from and to are null for a Pi OS update). Each play is a now-playing message from the Pi's Mixxx that crossed the SPI link to the board and went from the board to the cloud.",
+  "board": "CRDEMI0001",
+  "fw": "1.20.3+0",
+  "piOs": {
+    "version": "1.11.1",
+    "result": "confirmed",
+    "slot": "b",
+    "last": "confirmed",
+    "size": 10240,
+    "done": 10240
+  },
+  "lastUpdate": {
+    "deployment": "pi-os-1-11-1-20261201T062327Z-20ce",
+    "from": null,
+    "to": null,
+    "how": "deployment",
+    "status": "SUCCEEDED",
+    "outcome": "kept",
+    "startedAt": "2026-12-01T06:23:30.964Z",
+    "endedAt": "2026-12-01T06:37:25.814Z"
+  },
+  "plays": [
+    {"playedAt": "2026-11-30T17:37:47.244Z", "title": "Can I Live", "artist": "Jaÿ‐Z", "playedS": 250},
+    {"playedAt": "2026-11-30T17:42:34.304Z", "title": "Dreams & Nightmares", "artist": "Meek Mill", "playedS": 230},
+    {"playedAt": "2026-11-30T20:35:48.651Z", "title": "Dreams & Nightmares", "artist": "Meek Mill", "playedS": 230},
+    {"playedAt": "2026-11-30T20:39:38.652Z", "title": "Can’t Knock the Hustle", "artist": "Jaÿ‐Z featuring Mary J. Blige", "playedS": 317},
+    {"playedAt": "2026-11-30T21:37:43.628Z", "title": "ima-boss", "artist": "Unknown artist", "playedS": 11},
+    {"playedAt": "2026-12-01T06:22:41.828Z", "title": "08 Can I Live", "artist": "Unknown artist", "playedS": 250},
+    {"playedAt": "2026-12-01T06:38:35.815Z", "title": "Dreams & Nightmares", "artist": "Meek Mill", "playedS": 230}
+  ]
+}

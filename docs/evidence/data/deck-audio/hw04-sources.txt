@@ -1,0 +1,51 @@
+# HW 04 sources (file: lines), as at commit 83ba90ce. Quoted as written.
+## pi/cranium-mix/cranium-nauticmixxx/cranium/PI-TRIAL.md 97-102,156-160
+`docs/COLOR-FILTER.md` in the source for the research and validation.
+
+MASTER LEVEL now controls the selected master output from silence at minimum
+to unity gain (0 dB) at maximum, with smooth changes. The Pi jack and external
+DACs use software volume; FLX4 RCA channels 1–2 retain their hardware volume
+without doubling the attenuation. Headphone cue and recording levels remain
+known working A-to-C **data** cable. Power alone does not confirm USB data.
+
+MENU → AUDIO OUTPUT SETUP selects devices and stereo channel pairs for master
+and headphones. For FLX4 use master 1–2 and headphones 3–4. Save and refresh are
+disabled during playback; failed setup attempts restore the previous routing.
+## docs/demo-pi-setup.md 18,71,103
+- **DDJ-FLX4**, its USB cable, speakers, and a **USB stick of music**
+4. **First time only:** in CRANIUM Mix, open **MENU** → audio settings and pick the **DDJ-FLX4** as the output.
+| *No Output Devices* | Press **Continue**, then pick the DDJ-FLX4 in MENU → audio settings |
+## pi/cranium-mix/docs/AUDIO-HEADROOM.md 3-6,17-21,36-38
+This is the volume-preserving revision of the prepared clipping update. The
+prior, uninstalled candidate applied a fixed 15 dB deck reduction. The user
+correctly rejected that tradeoff because the Pi's 3.5 mm output already felt
+quiet. That fixed reduction has been removed. Do not deploy the superseded
+The physical report was one or two decks, Pi 3.5 mm output, centered trim and
+bass boosted above center, with distortion improving as trim/bass were reduced.
+This is consistent with overload, but it does not establish every device's
+analogue gain or the actual acoustic cause. A hot digital mix can clip while a
+later low device/output gain makes the overall sound quiet. Those stages must
+- Each configured physical output group is independent, including Pi stereo,
+  mono, FLX4 main and cue, booth and routed deck/bus outputs. One overloaded
+  group does not turn down an unrelated cue group. Recording/broadcast samples
+## pi/cranium-mix/docs/MASTER-LEVEL.md, the lines on RCA (line: text)
+19:- This controls physical **master outputs**, including the Pi's 3.5 mm output
+22:- FLX4 RCA channels 1–2 retain hardware Master Level control. The software
+60:should sound smooth. Repeat with RCA when available to verify the hardware path
+## PR 471 gap 1 (gh pr view 471)
+1. The FLX4 has not been connected to any of this. Its mapping is set on the DDJ-FLX4 port and its audio output is chosen once in CRANIUM Mix (guide, step 3). Test: plug it in, play a deck, check the track appears under Plays.
+
+## pi/cranium-mix/docs/MASTER-LEVEL.md 49-61
+The ARM64 Bookworm Release selection passes 329 tests with 17 optional fixture
+skips, zero failures/errors; three existing tests remain disabled. It includes
+the full native MIDI-controller suite as well as existing engine, limiter,
+controller-startup, USB and RX3 checks. Host checks pass 55 Python helper tests,
+two collector tests, 18 JavaScript controller suites and the existing package,
+preset, Windows and 40 XML checks. The native app also passes 361 assertions
+in an isolated 800×480 Wayland session and exits cleanly.
+
+Software checks and package fingerprints are recorded separately from physical
+acceptance. After installation, test Pi-jack audio with one loaded deck: minimum
+should mute, maximum should match the previous full output, and a slow sweep
+should sound smooth. Repeat with RCA when available to verify the hardware path
+is not attenuated twice. Startup position reporting also needs this hardware

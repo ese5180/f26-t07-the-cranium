@@ -1,0 +1,11 @@
+Excerpts copied from pi/cranium-mix/cranium-nauticmixxx/cranium/ (repo commit 83ba90ce)
+
+USB-DRAG-VALIDATION.md (dated 2026-11-09):
+- Validation uses a disposable copy of the user's updated export, not the live music USB. Original export database hashes were checked unchanged afterward.
+- 95 tracks: each retained its exported key and grid after actual audio decode.
+- 71 tracks carried 180 Hot Cues/Hot Loops, all retained after projection.
+- A single mouse/touch tap opened a real exported playlist with 47 tracks.
+
+SCALING-TRIAL-VALIDATION.md (November 9, 2026):
+- Test data was a disposable copy of the user's previous nine-track export, not the original music USB.
+- nine songs/one playlist were detected (window 800x480)

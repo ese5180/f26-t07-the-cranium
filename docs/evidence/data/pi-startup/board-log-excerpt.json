@@ -1,0 +1,361 @@
+{
+ "board": "CRVIHAAN01",
+ "window_utc": [
+  "2026-12-01T18:02:00.000Z",
+  "2026-12-01T18:22:00.000Z"
+ ],
+ "left_out": "WIFI lines (they carry the board's network address and signal), location lines, the lines that name the board's AWS IoT thing, and the thing field of every line",
+ "lines": [
+  {
+   "boot": 95,
+   "seq": 1,
+   "at": "2026-12-01T18:02:13.405Z",
+   "kind": "bluetooth",
+   "level": "info",
+   "tag": "BT",
+   "text": "last update over Bluetooth: 1.19.1+0 from 1.19.0+0, succeeded, proof cloud, update 6 of this board"
+  },
+  {
+   "boot": 95,
+   "seq": 2,
+   "at": "2026-12-01T18:02:13.519Z",
+   "kind": "log",
+   "level": "info",
+   "tag": "app",
+   "text": "Cranium firmware 1.22.4+0"
+  },
+  {
+   "boot": 95,
+   "seq": 4,
+   "at": "2026-12-01T18:02:13.521Z",
+   "kind": "update",
+   "level": "info",
+   "tag": "ota",
+   "text": "Running new firmware 1.22.4+0 on trial"
+  },
+  {
+   "boot": 95,
+   "seq": 6,
+   "at": "2026-12-01T18:02:21.373Z",
+   "kind": "log",
+   "level": "info",
+   "tag": "app",
+   "text": "Network is up"
+  },
+  {
+   "boot": 95,
+   "seq": 8,
+   "at": "2026-12-01T18:02:24.516Z",
+   "kind": "log",
+   "level": "info",
+   "tag": "app",
+   "text": "Connected to AWS IoT"
+  },
+  {
+   "boot": 95,
+   "seq": 9,
+   "at": "2026-12-01T18:02:24.536Z",
+   "kind": "update",
+   "level": "info",
+   "tag": "ota",
+   "text": "Firmware 1.22.4+0 confirmed"
+  },
+  {
+   "boot": 95,
+   "seq": 10,
+   "at": "2026-12-01T18:02:24.456Z",
+   "kind": "update",
+   "level": "info",
+   "tag": "ota",
+   "text": "Final update report accepted by the cloud"
+  },
+  {
+   "boot": 96,
+   "seq": 1,
+   "at": "2026-12-01T18:03:19.682Z",
+   "kind": "bluetooth",
+   "level": "info",
+   "tag": "BT",
+   "text": "last update over Bluetooth: 1.19.1+0 from 1.19.0+0, succeeded, proof cloud, update 6 of this board"
+  },
+  {
+   "boot": 96,
+   "seq": 2,
+   "at": "2026-12-01T18:03:19.782Z",
+   "kind": "log",
+   "level": "info",
+   "tag": "app",
+   "text": "Cranium firmware 1.22.4+0"
+  },
+  {
+   "boot": 96,
+   "seq": 5,
+   "at": "2026-12-01T18:03:27.735Z",
+   "kind": "log",
+   "level": "info",
+   "tag": "app",
+   "text": "Network is up"
+  },
+  {
+   "boot": 96,
+   "seq": 7,
+   "at": "2026-12-01T18:03:30.781Z",
+   "kind": "log",
+   "level": "info",
+   "tag": "app",
+   "text": "Connected to AWS IoT"
+  },
+  {
+   "boot": 97,
+   "seq": 1,
+   "at": "2026-12-01T18:06:23.456Z",
+   "kind": "bluetooth",
+   "level": "info",
+   "tag": "BT",
+   "text": "last update over Bluetooth: 1.19.1+0 from 1.19.0+0, succeeded, proof cloud, update 6 of this board"
+  },
+  {
+   "boot": 97,
+   "seq": 2,
+   "at": "2026-12-01T18:06:23.561Z",
+   "kind": "log",
+   "level": "info",
+   "tag": "app",
+   "text": "Cranium firmware 1.22.4+0"
+  },
+  {
+   "boot": 97,
+   "seq": 5,
+   "at": "2026-12-01T18:06:31.401Z",
+   "kind": "log",
+   "level": "info",
+   "tag": "app",
+   "text": "Network is up"
+  },
+  {
+   "boot": 97,
+   "seq": 7,
+   "at": "2026-12-01T18:06:34.560Z",
+   "kind": "log",
+   "level": "info",
+   "tag": "app",
+   "text": "Connected to AWS IoT"
+  },
+  {
+   "boot": 98,
+   "seq": 1,
+   "at": "2026-12-01T18:06:57.925Z",
+   "kind": "bluetooth",
+   "level": "info",
+   "tag": "BT",
+   "text": "last update over Bluetooth: 1.19.1+0 from 1.19.0+0, succeeded, proof cloud, update 6 of this board"
+  },
+  {
+   "boot": 101,
+   "seq": 1,
+   "at": "2026-12-01T18:08:25.340Z",
+   "kind": "bluetooth",
+   "level": "info",
+   "tag": "BT",
+   "text": "last update over Bluetooth: 1.19.1+0 from 1.19.0+0, succeeded, proof cloud, update 6 of this board"
+  },
+  {
+   "boot": 101,
+   "seq": 2,
+   "at": "2026-12-01T18:08:25.451Z",
+   "kind": "log",
+   "level": "info",
+   "tag": "app",
+   "text": "Cranium firmware 1.22.4+0"
+  },
+  {
+   "boot": 101,
+   "seq": 5,
+   "at": "2026-12-01T18:08:33.278Z",
+   "kind": "log",
+   "level": "info",
+   "tag": "app",
+   "text": "Network is up"
+  },
+  {
+   "boot": 101,
+   "seq": 7,
+   "at": "2026-12-01T18:08:36.449Z",
+   "kind": "log",
+   "level": "info",
+   "tag": "app",
+   "text": "Connected to AWS IoT"
+  },
+  {
+   "boot": 102,
+   "seq": 1,
+   "at": "2026-12-01T18:14:19.698Z",
+   "kind": "bluetooth",
+   "level": "info",
+   "tag": "BT",
+   "text": "last update over Bluetooth: 1.19.1+0 from 1.19.0+0, succeeded, proof cloud, update 6 of this board"
+  },
+  {
+   "boot": 102,
+   "seq": 2,
+   "at": "2026-12-01T18:14:19.805Z",
+   "kind": "log",
+   "level": "info",
+   "tag": "app",
+   "text": "Cranium firmware 1.22.4+0"
+  },
+  {
+   "boot": 102,
+   "seq": 5,
+   "at": "2026-12-01T18:14:27.642Z",
+   "kind": "log",
+   "level": "info",
+   "tag": "app",
+   "text": "Network is up"
+  },
+  {
+   "boot": 102,
+   "seq": 7,
+   "at": "2026-12-01T18:14:30.805Z",
+   "kind": "log",
+   "level": "info",
+   "tag": "app",
+   "text": "Connected to AWS IoT"
+  },
+  {
+   "boot": 104,
+   "seq": 1,
+   "at": "2026-12-01T18:15:41.257Z",
+   "kind": "bluetooth",
+   "level": "info",
+   "tag": "BT",
+   "text": "last update over Bluetooth: 1.19.1+0 from 1.19.0+0, succeeded, proof cloud, update 6 of this board"
+  },
+  {
+   "boot": 104,
+   "seq": 2,
+   "at": "2026-12-01T18:15:41.370Z",
+   "kind": "log",
+   "level": "info",
+   "tag": "app",
+   "text": "Cranium firmware 1.22.4+0"
+  },
+  {
+   "boot": 104,
+   "seq": 5,
+   "at": "2026-12-01T18:15:49.222Z",
+   "kind": "log",
+   "level": "info",
+   "tag": "app",
+   "text": "Network is up"
+  },
+  {
+   "boot": 104,
+   "seq": 7,
+   "at": "2026-12-01T18:15:52.366Z",
+   "kind": "log",
+   "level": "info",
+   "tag": "app",
+   "text": "Connected to AWS IoT"
+  },
+  {
+   "boot": 104,
+   "seq": 9,
+   "at": "2026-12-01T18:18:12.060Z",
+   "kind": "update",
+   "level": "info",
+   "tag": "ota",
+   "text": "Firmware 1.22.5+0 is available: installing it"
+  },
+  {
+   "boot": 104,
+   "seq": 10,
+   "at": "2026-12-01T18:18:12.061Z",
+   "kind": "update",
+   "level": "info",
+   "tag": "ota",
+   "text": "Downloading 883365 bytes of firmware 1.22.5+0 (attempt 1)"
+  },
+  {
+   "boot": 104,
+   "seq": 11,
+   "at": "2026-12-01T18:19:02.774Z",
+   "kind": "update",
+   "level": "info",
+   "tag": "ota",
+   "text": "Image verified"
+  },
+  {
+   "boot": 104,
+   "seq": 12,
+   "at": "2026-12-01T18:19:02.757Z",
+   "kind": "update",
+   "level": "info",
+   "tag": "ota",
+   "text": "Installation accepted. Looking at the job once more in 20 s"
+  },
+  {
+   "boot": 105,
+   "seq": 1,
+   "at": "2026-12-01T18:20:58.427Z",
+   "kind": "bluetooth",
+   "level": "info",
+   "tag": "BT",
+   "text": "last update over Bluetooth: 1.19.1+0 from 1.19.0+0, succeeded, proof cloud, update 6 of this board"
+  },
+  {
+   "boot": 105,
+   "seq": 2,
+   "at": "2026-12-01T18:20:58.581Z",
+   "kind": "log",
+   "level": "info",
+   "tag": "app",
+   "text": "Cranium firmware 1.22.5+0"
+  },
+  {
+   "boot": 105,
+   "seq": 4,
+   "at": "2026-12-01T18:20:58.583Z",
+   "kind": "update",
+   "level": "info",
+   "tag": "ota",
+   "text": "Running new firmware 1.22.5+0 on trial"
+  },
+  {
+   "boot": 105,
+   "seq": 6,
+   "at": "2026-12-01T18:21:06.433Z",
+   "kind": "log",
+   "level": "info",
+   "tag": "app",
+   "text": "Network is up"
+  },
+  {
+   "boot": 105,
+   "seq": 8,
+   "at": "2026-12-01T18:21:09.577Z",
+   "kind": "log",
+   "level": "info",
+   "tag": "app",
+   "text": "Connected to AWS IoT"
+  },
+  {
+   "boot": 105,
+   "seq": 9,
+   "at": "2026-12-01T18:21:09.599Z",
+   "kind": "update",
+   "level": "info",
+   "tag": "ota",
+   "text": "Firmware 1.22.5+0 confirmed"
+  },
+  {
+   "boot": 105,
+   "seq": 10,
+   "at": "2026-12-01T18:21:09.517Z",
+   "kind": "update",
+   "level": "info",
+   "tag": "ota",
+   "text": "Final update report accepted by the cloud"
+  }
+ ]
+}

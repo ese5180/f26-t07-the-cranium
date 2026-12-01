@@ -1,0 +1,39 @@
+Verbatim excerpts of merged or closed pull requests of ese5180/f26-t07-the-cranium, read with gh on 2026-12-01.
+Links inside them are left out; nothing else is changed.
+
+PR #453 (closed; its commits merged as PR #466), the owner's comment posted 2026-12-01 00:06:27 UTC.
+Its clock times are US Eastern (UTC-5): 19:05 on 2026-11-30 is 00:05 UTC on 2026-12-01.
+
+  Board test, 2026-11-30 19:05, on the live console 2.31.26 (#460), board CRVIHAAN01 on 1.20.4+0, unplugged by hand:
+  - Its last light heartbeat reached AWS IoT at 19:05:02, with the pace 5 counted (the pace's stamp is its last full report's, 19:04:42).
+  - The console counted it offline from 19:05:15, 13 s after that heartbeat, and the Devices page showed it offline when it was opened at 19:05:24.
+  - The unplug fell between 19:05:02 and the heartbeat due at 19:05:07, so the console showed the board offline 8 to 14 s after it lost power.
+  - Plugged in again, the board's page turned Online with "heartbeat just now" at 19:06:05.
+  - The other boards, on 1.20.3, kept their 90 s; CRDEMI0001 stayed online throughout.
+  
+  Not yet tried on the board: a firmware update, a Pi update and a Wi-Fi drop of about 30 s, each for a false offline.
+
+PR #466 "Firmware 1.20.4: a light heartbeat every 5 s ..." (merged 2026-12-01 00:30:17 UTC, merge commit 5ee7673b), body:
+
+  - Every 5 s (`CONFIG_APP_BEAT_INTERVAL_SECONDS`, default 5, 0 to 60, 0 turns it off) the board sends a shadow update that holds only its uptime, `{"uptime":<seconds since boot>}`, through the same call as the full report (`cloud_shadow_report()`). AWS IoT stamps the time it arrives, which is what the console reads.
+  2. A board whose last full report said `"beat": N`, and which is not updating, is online while its uptime's stamp is under 2 x N + 3 s old (13 s for 5), never more than 90 s, which is what 44 and above come to, and never less than 13 s: #452 counts a pace under 5 as 5 (`BEAT_SECONDS.floor`). A board that does not say it, the golden image and a board that is updating keep 90 s; `rebooting` keeps 240 s. The 90 s limit is #452's (`Math.min(ONLINE_WINDOW_MS, ...)` at b8789a13), and this PR's help, README, changelog and `docs/aws-iot.md` now say it: a board that says a pace should never get longer than one that says none.
+
+PR #471 "CRANIUM Mix on the Pi with over-the-air updates, golden card and demo setup guide" (merged 2026-12-01 17:45:07 UTC, merge commit 5861bb2f), body:
+
+  ## Tested on hardware (CRDEMI0001 + its Pi 5, 2026-11-30 / 12-01)
+  
+  | What | Result |
+  | --- | --- |
+  | CRANIUM Mix build on the Pi (chroot of Pi OS 1.6.0) | Builds. Engine, MIDI, controller and audio tests 103/103 pass. Staged package passes its check |
+  | Pi OS **1.11.0** = 1.6.0 + CRANIUM Mix + PR 458 code (32 MB delta) | **Kept.** Applied on the Pi from a Wi-Fi copy, a one-time exception; see the gaps |
+  | Play from CRANIUM Mix → console | "08 Can I Live" (06:22:41Z), then "Dreams & Nightmares", Meek Mill, Rap (06:38:35Z). `playedS` 250 filled in on the first |
+  | Pi OS **1.11.1**, console → nRF → Pi (the regular path) | Read in ~80 s and held while music played (*not now: audio is playing*). The plays link kept sending (0 not ready). **Kept** ~11 min after the pause |
+  | A play after 1.11.1 | On the console, as above |
+  | Restart with autostart | CRANIUM Mix up 11 s after boot; link and collector active; metrics live in 10 s |
+  | `cranium-flash-golden --from-console --demo-home` into a card image | Golden 1.12.0 checked byte for byte. Home owned by cranium. Profile seeded with the Pi's paths. Services enabled. Both Pi 4 and Pi 5 kernels on the card |
+  | Pi unit tests (with the board stand-in) | 113/114. The one failure also fails on main on macOS |
+  | Console Pi OS and builder tests | 31 + 5 pass |
+
+PR #475 "Recover FLX4 at boot with music USBs connected" (merged 2026-12-01 19:22:06 UTC, merge commit 83ba90ce), body:
+
+  The user reported that the deployed startup fix `03f081b` worked on December 1. Canonical documentation commit `bc1237c` records that feedback. Repeated cold-start count and full audio/USB round-trip acceptance were not reported.

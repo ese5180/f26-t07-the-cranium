@@ -1,0 +1,54 @@
+{
+ "board": "CRVIHAAN01",
+ "sources": [
+  "GET /events/log?thing=<CRVIHAAN01's AWS IoT thing>&from=2026-12-01T18:02:00.000Z&to=2026-12-01T18:22:00.000Z&limit=500 (live console, read-only)",
+  "GET /events?thing=<CRVIHAAN01's AWS IoT thing>&from=2026-12-01T18:00:00.000Z&to=2026-12-01T18:22:00.000Z&limit=500 (live console, read-only)"
+ ],
+ "board_log_lines": 63,
+ "events": 42,
+ "more_pages": false,
+ "measure": "seconds from a boot's first board-log line to its 'Connected to AWS IoT' line",
+ "s_first_line_to_connected_all_boots": {
+  "count": 7,
+  "min": 11.099,
+  "max": 11.15,
+  "median": 11.109
+ },
+ "s_first_line_to_connected_power_on_boots": {
+  "count": 5,
+  "min": 11.099,
+  "max": 11.109,
+  "median": 11.107
+ },
+ "s_first_line_to_network_up_all_boots": {
+  "count": 7,
+  "min": 7.938,
+  "max": 8.053,
+  "median": 7.965
+ },
+ "s_aws_iot_event_before_connected_line": {
+  "count": 7,
+  "min": 0.442,
+  "max": 0.651,
+  "median": 0.595
+ },
+ "boots_left_out": [
+  {
+   "boot": 98,
+   "why": "board log has seq 1 only, no 'Connected to AWS IoT' line; boot diary: started by power-on reset; AWS IoT connection event at 2026-12-01T18:07:08.714Z"
+  },
+  {
+   "boot": 99,
+   "why": "no line in the board log; boot diary: started by power-on reset; AWS IoT connection event at 2026-12-01T18:08:05.032Z"
+  },
+  {
+   "boot": 100,
+   "why": "no line in the board log; the boot diary at boot 101 (2 boots since the last report) says it ended by a loss of power after it had reached stage 2 of 4 (started its update manager), before the cloud"
+  },
+  {
+   "boot": 103,
+   "why": "no line in the board log; the boot diary at boot 104 (2 boots since the last report) says it ended by a loss of power after it had reached stage 2 of 4 (started its update manager), before the cloud"
+  }
+ ],
+ "not_included": "the time from reset to the first line: MCUboot, TF-M and the start of the application"
+}

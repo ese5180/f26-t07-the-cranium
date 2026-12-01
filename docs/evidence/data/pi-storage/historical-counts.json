@@ -1,0 +1,11 @@
+{
+ "source": "pi/cranium-mix/docs/validation.json (commit 83ba90ce); only fields quoted in docs/evidence/pi-storage.md",
+ "source_feature_date": "2026-11-16",
+ "native_test_execution": "Historical ARM64 Bookworm run; not re-executed during GitHub handoff",
+ "native_tests_total": 221,
+ "native_tests_passed": 211,
+ "optional_tests_skipped": 10,
+ "native_failures": 0,
+ "native_errors": 0,
+ "physical_pi_tested": false
+}

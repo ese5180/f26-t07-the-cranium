@@ -1,0 +1,19 @@
+Memory report of the Pi build of firmware 1.22.7 (nRF7002 DK, nRF5340)
+
+Command, run 2026-12-01T20:09:44Z from the evidence branch (83ba90ce), exit 0, no problems:
+  python3 -I tools/memory_budget.py --build <worktree at 23bae055>/build --configuration "Pi delta updates"
+
+Build: commit 23bae055 ("Firmware 1.22.7: its signed image and record, uploaded to the console"), firmware/app/VERSION 1.22.7+0,
+CONFIG_MCUBOOT_IMGTOOL_SIGN_VERSION="1.22.7+0". zephyr.signed.bin: 883366 bytes, written 2026-12-01 13:04:00 US Eastern (18:04:00 UTC);
+.config written 13:02:44 US Eastern (18:02:44 UTC).
+
+Images: app = the nRF5340 application core, non-secure under TF-M; tfm = TF-M, the secure side of the
+application core; hci_ipc = the Bluetooth LE controller on the nRF5340 network core; mcuboot = the bootloader.
+Floors from tools/memory_budgets.json, configuration "Pi delta updates". Bytes.
+
+| Image | Flash used | Flash total | Flash free | Floor | RAM used | RAM total | RAM free | Floor |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| app | 752120 | 794474 | 42354 | 41984 | 403056 | 405504 | 2448 | 2048 |
+| tfm | 130008 | 130560 | 552 | 500 | 36620 | 49152 | 12532 | 12288 |
+| hci_ipc | 133232 | 262144 | 128912 | — | 35168 | 65536 | 30368 | — |
+| mcuboot | 53052 | 65536 | 12484 | 12288 | 22552 | 458752 | 436200 | — |

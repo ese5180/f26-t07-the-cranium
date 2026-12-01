@@ -1,0 +1,57 @@
+Configuration of the Pi build of firmware 1.22.7 (commit 23bae055, .config written 2026-12-01 18:02:44 UTC)
+
+1. The command the evidence asks for, run 2026-12-01 about 20:10 UTC, output as printed:
+   grep -hE '^CONFIG_(BOARD_TARGET|SOC|SOC_NRF5340_CPUAPP|WIFI_NRF70|NRF70_ON_QSPI|BT|BT_PERIPHERAL|BT_SMP|SPI_SLAVE|SPI_NOR|GPIO|BUILD_WITH_TFM|TRUSTED_EXECUTION_NONSECURE|APP_PI_LINK|APP_PI_PLAYS|APP_PI_OS_STREAM)=' build/app/zephyr/.config
+
+   CONFIG_APP_PI_LINK=y
+   CONFIG_APP_PI_OS_STREAM=y
+   CONFIG_APP_PI_PLAYS=y
+   CONFIG_BUILD_WITH_TFM=y
+   CONFIG_GPIO=y
+   CONFIG_SPI_NOR=y
+   CONFIG_BT_PERIPHERAL=y
+   CONFIG_BT_SMP=y
+   CONFIG_NRF70_ON_QSPI=y
+   CONFIG_BOARD_TARGET="nrf7002dk/nrf5340/cpuapp/ns"
+   CONFIG_SOC="nrf5340"
+   CONFIG_SOC_NRF5340_CPUAPP=y
+   CONFIG_TRUSTED_EXECUTION_NONSECURE=y
+   CONFIG_SPI_SLAVE=y
+   CONFIG_WIFI_NRF70=y
+   CONFIG_BT=y
+
+2. More lines of the same .config, picked by name:
+
+   CONFIG_APP_PI_DELTA=y
+   CONFIG_APP_PI_OS_STREAM_WINDOW=1024
+   CONFIG_APP_PI_PLAYS_INTERVAL_SECONDS=5
+   CONFIG_APP_BT_PAIR_ONLY=y
+   CONFIG_BOOTLOADER_MCUBOOT=y
+   CONFIG_BT_MAX_CONN=1
+   CONFIG_BT_PHY_UPDATE=y
+   CONFIG_BT_SMP_SC_ONLY=y
+   CONFIG_AWS_IOT=y
+   CONFIG_PM_EXTERNAL_FLASH_MCUBOOT_SECONDARY=y
+   CONFIG_MEMFAULT=y
+   CONFIG_NRFX_SPIS=y
+   CONFIG_MCUBOOT_IMGTOOL_SIGN_VERSION="1.22.7+0"
+   CONFIG_MCUBOOT_BOOTLOADER_MODE_SWAP_USING_MOVE=y
+   CONFIG_BOARD="nrf7002dk"
+   CONFIG_BT_HCI_IPC=y
+   CONFIG_SOC_SERIES="nrf53"
+   CONFIG_SPI_NRFX_SPIS=y
+   CONFIG_WIFI_NRF7002=y
+   CONFIG_MQTT_LIB=y
+   CONFIG_MCUBOOT_EXTRA_IMGTOOL_ARGS="--custom-tlv 0xa1 nrf7002dk --custom-tlv 0xa2 1"
+   (the signed image names its board, nrf7002dk, in a TLV of its own)
+
+3. The build's devicetree (build/app/zephyr/zephyr.dts), comments left out:
+   - chosen: nordic,pm-ext-flash = &mx25r64 (the DK's MX25R6435F external flash, jedec-id C2 28 17)
+   - mx25r64 partitions: node slot1_partition, unit address 0: label = "image-1"; reg = < 0x0 0xe4000 >;
+     (the MCUboot update slot, 0xe4000 = 933,888 bytes at the start of the external flash)
+   - aliases: sw0 = &button0; sw1 = &button1; mcuboot-button0 = &button0
+   - buttons (gpio-keys): button0 label = "Push button 1" (gpio1 pin 8), button1 label = "Push button 2" (gpio1 pin 9)
+
+4. The Pi link in firmware/app/boards/nrf7002dk_nrf5340_cpuapp_ns.overlay (lines 176-224, the same at 23bae055 and on main at 83ba90ce):
+   &spi3 { compatible = "nordic,nrf-spis"; ... }  the board is the SPI target, the Pi the controller
+   D13 P1.15 SCK, D11 P1.13 MOSI, D12 P1.14 MISO, D10 P1.12 CS, D9 P1.11 READY (pi-ready-gpios)

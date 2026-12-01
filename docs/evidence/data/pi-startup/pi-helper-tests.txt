@@ -1,0 +1,92 @@
+CRANIUM Mix startup helpers: host tests, run 2026-12-01 (times UTC)
+Commit: 83ba90cecb88efb9556f0467d1d7fb3991e2c4b8 (the commit PR #475 added to main; this branch starts there)
+Host: a macOS laptop, Python 3.12.4. No Pi, controller, USB drive or board was attached: the tests use
+synthetic filesystems and mocked commands (pi/cranium-mix/docs/FLX4-BOOT-USB.md lines 62-67).
+Working folder: pi/cranium-mix/cranium-nauticmixxx
+
+=== 2026-12-01T20:11:42Z  python3 -m unittest discover -s cranium -p 'test_usb.py' -v   (exit 0)
+test_absent_controller_cycles_once_and_detects_enumeration (test_usb.UsbStartupTests.test_absent_controller_cycles_once_and_detects_enumeration) ... ok
+test_active_user_session_skips_cycle (test_usb.UsbStartupTests.test_active_user_session_skips_cycle) ... ok
+test_failed_power_on_preserves_marker_for_systemd_retry (test_usb.UsbStartupTests.test_failed_power_on_preserves_marker_for_systemd_retry) ... ok
+test_failure_or_dishonest_safe_removal_blocks_all_shared_power_changes (test_usb.UsbStartupTests.test_failure_or_dishonest_safe_removal_blocks_all_shared_power_changes) ... ok
+test_final_report_keeps_previous_boot_when_initial_check_was_saved (test_usb.UsbStartupTests.test_final_report_keeps_previous_boot_when_initial_check_was_saved) ... ok
+test_late_user_session_after_storage_preparation_blocks_power (test_usb.UsbStartupTests.test_late_user_session_after_storage_preparation_blocks_power) ... ok
+test_malformed_pending_state_does_not_execute_commands (test_usb.UsbStartupTests.test_malformed_pending_state_does_not_execute_commands) ... ok
+test_missing_hub_or_tool_does_not_guess (test_usb.UsbStartupTests.test_missing_hub_or_tool_does_not_guess) ... ok
+test_mounted_usb_is_refused_even_read_only (test_usb.UsbStartupTests.test_mounted_usb_is_refused_even_read_only) ... ok
+test_music_storage_is_safely_detached_before_any_shared_power_change (test_usb.UsbStartupTests.test_music_storage_is_safely_detached_before_any_shared_power_change) ... ok
+test_natural_enumeration_during_grace_skips_cycle (test_usb.UsbStartupTests.test_natural_enumeration_during_grace_skips_cycle) ... ok
+test_off_failure_always_attempts_power_on (test_usb.UsbStartupTests.test_off_failure_always_attempts_power_on) ... ok
+test_off_timeout_always_attempts_power_on (test_usb.UsbStartupTests.test_off_timeout_always_attempts_power_on) ... ok
+test_present_controller_is_never_power_cycled (test_usb.UsbStartupTests.test_present_controller_is_never_power_cycled) ... ok
+test_real_cli_failure_records_current_boot_and_requests_systemd_fallback (test_usb.UsbStartupTests.test_real_cli_failure_records_current_boot_and_requests_systemd_fallback) ... ok
+test_report_rotates_previous_and_records_final_outcome (test_usb.UsbStartupTests.test_report_rotates_previous_and_records_final_outcome) ... ok
+test_running_dj_application_skips_cycle (test_usb.UsbStartupTests.test_running_dj_application_skips_cycle) ... ok
+test_service_runs_before_login_and_has_power_restore_fallback (test_usb.UsbStartupTests.test_service_runs_before_login_and_has_power_restore_fallback) ... ok
+test_storage_interface_appearing_during_grace_is_refused (test_usb.UsbStartupTests.test_storage_interface_appearing_during_grace_is_refused) ... ok
+test_storage_interface_before_block_enumeration_is_refused (test_usb.UsbStartupTests.test_storage_interface_before_block_enumeration_is_refused) ... ok
+test_unconnected_controller_reports_absence_not_success (test_usb.UsbStartupTests.test_unconnected_controller_reports_absence_not_success) ... ok
+test_unknown_mounted_device_is_refused (test_usb.UsbStartupTests.test_unknown_mounted_device_is_refused) ... ok
+test_unmounted_usb_storage_is_also_refused (test_usb.UsbStartupTests.test_unmounted_usb_storage_is_also_refused) ... ok
+test_unsupported_board_and_developer_override_skip (test_usb.UsbStartupTests.test_unsupported_board_and_developer_override_skip) ... ok
+test_usb_mounted_during_grace_is_refused (test_usb.UsbStartupTests.test_usb_mounted_during_grace_is_refused) ... ok
+test_usb_root_unknown_blocks_or_missing_mount_table_skip (test_usb.UsbStartupTests.test_usb_root_unknown_blocks_or_missing_mount_table_skip) ... ok
+
+----------------------------------------------------------------------
+Ran 26 tests in 0.159s
+
+OK
+
+=== 2026-12-01T20:11:46Z  python3 -m unittest discover -s cranium -p 'test_appliance.py' -v   (exit 0)
+test_independent_channels_keep_existing_attenuation (test_appliance.AnalogOutputTests.test_independent_channels_keep_existing_attenuation) ... ok
+test_lower_saved_levels_are_never_raised (test_appliance.AnalogOutputTests.test_lower_saved_levels_are_never_raised) ... ok
+test_missing_scale_and_failed_verification_are_not_success (test_appliance.AnalogOutputTests.test_missing_scale_and_failed_verification_are_not_success) ... ok
+test_positive_pi_analog_boost_is_capped_and_verified (test_appliance.AnalogOutputTests.test_positive_pi_analog_boost_is_capped_and_verified) ... ok
+test_usb_and_hdmi_cards_are_not_touched (test_appliance.AnalogOutputTests.test_usb_and_hdmi_cards_are_not_touched) ... ok
+test_boot_keeps_root_serial_display_and_quoted_arguments (test_appliance.BootTests.test_boot_keeps_root_serial_display_and_quoted_arguments) ... ok
+test_display_config_sections_and_overlays_survive (test_appliance.BootTests.test_display_config_sections_and_overlays_survive) ... ok
+test_failed_boot_write_restores_both_original_files (test_appliance.BootTests.test_failed_boot_write_restores_both_original_files) ... ok
+test_pending_install_and_ambiguous_boot_are_refused (test_appliance.BootTests.test_pending_install_and_ambiguous_boot_are_refused) ... ok
+test_tty1_suppression_requires_independent_graphical_login (test_appliance.BootTests.test_tty1_suppression_requires_independent_graphical_login) ... ok
+test_helper_tampering_is_detected (test_appliance.PackagingTests.test_helper_tampering_is_detected) ... ok
+test_only_one_automounter_is_selected_and_missing_backend_is_explicit (test_appliance.PackagingTests.test_only_one_automounter_is_selected_and_missing_backend_is_explicit) ... ok
+test_corrupt_backup_blocks_the_entire_restore (test_appliance.RestoreTests.test_corrupt_backup_blocks_the_entire_restore) ... ok
+test_later_manual_change_blocks_the_entire_restore (test_appliance.RestoreTests.test_later_manual_change_blocks_the_entire_restore) ... ok
+test_legacy_backup_restores_if_no_new_usb_service_is_installed (test_appliance.RestoreTests.test_legacy_backup_restores_if_no_new_usb_service_is_installed) ... ok
+test_legacy_restore_cannot_leave_new_usb_service_active (test_appliance.RestoreTests.test_legacy_restore_cannot_leave_new_usb_service_active) ... ok
+test_pre_readiness_backup_cannot_bypass_installed_display_ordering (test_appliance.RestoreTests.test_pre_readiness_backup_cannot_bypass_installed_display_ordering) ... ok
+test_restore_returns_exact_bytes_modes_and_removes_added_files (test_appliance.RestoreTests.test_restore_returns_exact_bytes_modes_and_removes_added_files) ... ok
+test_symlink_is_not_followed (test_appliance.RestoreTests.test_symlink_is_not_followed) ... ok
+
+----------------------------------------------------------------------
+Ran 19 tests in 0.027s
+
+OK
+
+=== 2026-12-01T20:11:49Z  python3 -m unittest discover -s cranium -p 'test_kiosk.py' -v   (exit 0)
+test_config_preserves_hardware_but_removes_desktop_startup (test_kiosk.KioskChecks.test_config_preserves_hardware_but_removes_desktop_startup) ... ok
+test_keyboard_stop_checks_process_identity (test_kiosk.KioskChecks.test_keyboard_stop_checks_process_identity) ... ok
+test_normal_mode_quarantines_foreign_windows_without_destroying_them (test_kiosk.KioskChecks.test_normal_mode_quarantines_foreign_windows_without_destroying_them) ... ok
+test_null_window_title_and_no_app_are_safe (test_kiosk.KioskChecks.test_null_window_title_and_no_app_are_safe) ... ok
+test_older_sway_scratchpad_tree_does_not_repeat_hide_commands (test_kiosk.KioskChecks.test_older_sway_scratchpad_tree_does_not_repeat_hide_commands) ... ok
+test_return_from_a_trial_relaunches_cranium_but_does_not_duplicate_it (test_kiosk.KioskChecks.test_return_from_a_trial_relaunches_cranium_but_does_not_duplicate_it) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 0.002s
+
+OK
+
+=== 2026-12-01T20:11:53Z  python3 -m unittest discover -s cranium -p 'test_performance.py' -v   (exit 0)
+test_capture_is_bounded_and_unavailable_pi_sensors_are_reported (test_performance.PerformanceTests.test_capture_is_bounded_and_unavailable_pi_sensors_are_reported) ... ok
+test_cpu_guest_time_is_not_double_counted_and_iowait_is_separate (test_performance.PerformanceTests.test_cpu_guest_time_is_not_double_counted_and_iowait_is_separate) ... ok
+test_missing_command_and_timeout_do_not_break_diagnostics (test_performance.PerformanceTests.test_missing_command_and_timeout_do_not_break_diagnostics) ... ok
+test_missing_memory_fields_are_unknown_not_fabricated_zeroes (test_performance.PerformanceTests.test_missing_memory_fields_are_unknown_not_fabricated_zeroes) ... ok
+test_native_metrics_use_verified_app_pid_and_handle_stat_format (test_performance.PerformanceTests.test_native_metrics_use_verified_app_pid_and_handle_stat_format) ... ok
+test_throttling_current_and_historical_are_distinct (test_performance.PerformanceTests.test_throttling_current_and_historical_are_distinct) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 0.003s
+
+OK
+
+=== Totals: test_usb.py 26/26, test_appliance.py 19/19, test_kiosk.py 6/6, test_performance.py 6/6; 57 of 57 pass

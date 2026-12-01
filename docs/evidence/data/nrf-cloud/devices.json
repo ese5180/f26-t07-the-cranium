@@ -1,0 +1,11 @@
+{
+  "source": "GET /api/t/devices on the live console (read only)",
+  "fetchedAt": "2026-12-01T20:11:29.419Z",
+  "note": "Only these fields are kept. rssi: the Wi-Fi signal in dBm in the last full report (through the nRF7002). beat: the light heartbeat pace in s that the board says (null: firmware before 1.20.4). window: the s without a heartbeat after which the console calls the board offline. bt: the board's own record of its last update over Bluetooth (count: how many times it has been asked to install an image that way).",
+  "devices": [
+    {"name": "CR0CHRIS01", "fw": "1.22.5+0", "confirmed": true, "online": false, "lastSeen": "2026-12-01T20:10:12.000Z", "rssi": -67, "beat": 5, "window": 13, "bt": null},
+    {"name": "CRAdam0001", "fw": "1.22.5+0", "confirmed": true, "online": true, "lastSeen": "2026-12-01T20:11:26.000Z", "rssi": -58, "beat": 5, "window": 13, "bt": null},
+    {"name": "CRDEMI0001", "fw": "1.20.3+0", "confirmed": true, "online": false, "lastSeen": "2026-12-01T15:39:45.000Z", "rssi": -39, "beat": null, "window": 90, "bt": null},
+    {"name": "CRVIHAAN01", "fw": "1.22.5+0", "confirmed": true, "online": false, "lastSeen": "2026-12-01T19:44:20.000Z", "rssi": -56, "beat": 5, "window": 13, "bt": {"count": 6, "from": "1.19.0+0", "proof": "cloud", "result": "succeeded", "to": "1.19.1+0"}}
+  ]
+}

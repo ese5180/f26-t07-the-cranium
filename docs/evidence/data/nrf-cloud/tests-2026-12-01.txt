@@ -1,0 +1,67 @@
+Tests run for the processors and Pi handshake evidence, 2026-12-01, one at a time, on a Mac (macOS, Python 3.12.4, Node v26.13.1),
+at commit 83ba90ce (main, "Recover FLX4 at boot after safely ejecting attached music storage").
+
+1. Firmware host tests of the Pi link's receiver, 20:15:22 to 20:15:27 UTC
+   cd firmware/tests/host && ZEPHYR_BASE=<nRF Connect SDK v3.4.0>/zephyr make -s build/pi_rx_tests build/pi_rx_frames_tests build/app_pi_tests
+   (make: exit 0)
+   ./build/pi_rx_tests        -> "50778 pi rx checks, 0 failed" (exit 0): the text of a message from the Pi (src/pi/pi_rx.c)
+   ./build/pi_rx_frames_tests -> "pi_rx_frames_tests: 45 checks, 0 failures" (exit 0): the receiver sorting the Pi's frames by type
+   ./build/app_pi_tests       -> "15522 application checks, 0 failed" (exit 0): main.c in a Pi build, its heartbeat with the Pi's card
+
+2. The Pi side of the link, from the repository root
+   python3 pi/tests/test_cranium_link.py -v, 20:15:36 UTC -> "Ran 11 tests in 0.003s", OK (exit 0):
+     test_board_restart_takes_the_waiting_message
+     test_dropped_message_uses_up_its_seq
+     test_lost_acks_do_not_deliver_twice
+     test_sends_in_order
+     test_seq_moves_on_only_when_acknowledged
+     test_a_line_an_older_fetch_holds_reads_low_and_the_message_waits
+     test_a_nested_hold_keeps_the_line_until_the_outer_one_ends
+     test_the_line_is_held_only_with_the_lock
+     test_without_the_lock_the_line_reads_low
+     test_a_lock_another_user_made_is_taken
+     test_the_first_program_makes_it
+   python3 pi/tests/test_cranium_collect.py -v, 20:15:43 UTC -> "Ran 7 tests in 0.000s", OK (exit 0):
+     test_a_long_accented_play_is_shortened_to_fit_the_board
+     test_a_short_play_is_left_as_it_is
+     test_key_is_bounded_to_the_cloud_contract
+     test_mixxx_history_time_without_an_offset_is_utc
+     test_no_history_time_omits_age_and_future_time_clamps_to_zero
+     test_now_playing_has_the_key_and_age_from_mixxx_history
+     test_unavailable_key_is_empty_and_unreadable_history_time_is_omitted
+
+3. Cloud tests, one file at a time
+   NODE_OPTIONS=--max-old-space-size=1024 node --test --test-timeout=60000 cloud/api/test/shadow.test.mjs, 20:16:01 UTC
+   -> tests 19, pass 19, fail 0 (exit 0):
+     ✔ a well-formed shadow becomes a Device
+     ✔ a thing without a shadow has never reported
+     ✔ the window has room for a late heartbeat at the interval that the firmware has by default
+     ✔ what a board says about being stuck is for the Diagnostics page, and nothing in it upsets the rest
+     ✔ a board that said it is restarting has the time a restart takes, and only that state has
+     ✔ online means AWS received the uptime less than 90 seconds ago
+     ✔ a board with the light heartbeat is offline two paces and 3 s after its last one
+     ✔ a pace that did not come with the last report shortens nothing
+     ✔ a board that is busy keeps 90 s, and one that restarts its 240 s, whatever its pace
+     ✔ how long a board has been silent is in whole seconds that have passed, and never less than none
+     ✔ a firmware version must be exact or it is not shown
+     ✔ the update state is checked field by field
+     ✔ signal strength and uptime are integers in range
+     ✔ nothing a board adds to its shadow reaches the output
+     ✔ fields inherited from a prototype are not read
+     ✔ deeply nested and oversized shadows are handled without effort
+     ✔ the reports beside the heartbeat are read field by field: stuck, diagnostics, boot diary, Bluetooth record
+     ✔ a report beside the heartbeat that is not what the firmware sends is left out
+     ✔ the name a board reports with its diagnostics is shown beside its thing name, and only a valid one
+   NODE_OPTIONS=--max-old-space-size=1024 node --test --test-timeout=60000 cloud/api/test/plays.test.mjs, 20:16:08 UTC
+   -> tests 11, pass 11, fail 0 (exit 0); 10 of the 11 names as printed:
+     ✔ a play is stored in the board partition, dated from when AWS IoT took it less its age, and is now playing
+     ✔ the Pi's key, once it sends one, is kept; a field the cloud does not know yet is left out, not refused
+     ✔ the Pi's Mixxx age is combined with time held by the board
+     ✔ the Pi's texts are cleaned rather than refused, and what it did not say is left out
+     ✔ a play that is not one is dropped whole, by a reason that never quotes it
+     ✔ an old play is stored but is not what is on the decks now
+     ✔ each track played until the next began, at most its length; the newest is playing until its length runs out
+     ✔ plays make sets, the next beginning after a pause of more than half an hour
+     ✔ GET /api/devices/{thing}/plays: the plays in the order played, with BPM, key and how long each played
+     ✔ GET /api/devices/{thing}/plays refuses what it cannot answer, and needs a member
+     (and one more test, of how the customer site groups a board's plays: passed)

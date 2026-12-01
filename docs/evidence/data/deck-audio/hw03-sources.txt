@@ -1,0 +1,50 @@
+# HW 03 sources (file: lines), as at commit 83ba90ce. Quoted as written; [...] marks a cut.
+## pi/cranium-mix/docs/PI-DEPLOYMENT.md 3-4
+The source targets the existing CRANIUM setup: Pi 4, ARM64 Debian 12 Bookworm,
+800 x 480 DSI display, [...]
+## pi/cranium-mix/cranium-nauticmixxx/cranium/SCALING-TRIAL-VALIDATION.md 19,31,54-56
+The actual bundled app opened fullscreen at 800×480 under headless Sway/Mesa.
+The final app reported an **800×480 window** and the keyboard hidden after browse.
+Physical Pi installation, touchscreen usability, FLX4 MIDI/audio, latency,
+headphone cue and sustained playback still require the user's trial. This
+report does not claim pixel-identical RX3 behavior or that the scaled touch
+## pi/cranium-mix/cranium-nauticmixxx/cranium/PINCH-ZOOM-VALIDATION.md 35-37,47-48,52-54
+screenshot capture omits native GL surfaces; compositor captures and a
+native-window input check are used for the packaged-app review. The physical
+screen's two-finger reporting and final feel still require an on-Pi trial.
+- Packaged native OpenGL-window touch checks passed at 800×480 and 1280×800:
+  spread 5→4 once, inward 4→5 once, cross-deck pinch 5→4 once, while playing.
+- Card readback confirmed the previous USB metadata fix installed successfully.
+  This new update is staged for the next Pi boot; actual screen input remains
+  the next on-device test.
+## pi/cranium-mix/cranium-nauticmixxx/cranium/SMOOTH-PINCH-VALIDATION.md 29,42,55
+The actual touchscreen feel still requires an on-Pi trial.
+- Actual packaged native GL window checks: all PASS at 800×480 and 1280×800,
+No real touchscreen or audio hardware was used during automated validation.
+## pi/cranium-mix/docs/FLX4-BOOT-READINESS.md 1-8
+# FLX4 startup with music USBs attached
+
+The December 1 returned SD confirms successful installation of `419e082`. Both
+saved boot reports say `USB storage is attached; shared power recovery skipped`.
+The music drive is present, but the FLX4 is absent from USB enumeration. The
+recovery guard introduced for drive safety therefore exposed the earlier cold
+startup problem. Another MIDI-only rescan cannot discover absent USB hardware.
+
+## docs/test-results.md 138,144,255-266,284-286
+| 17:42:28 | `[BT] open for 180 s`, after Button 1 was held for 5 s; [...] |
+| 17:45:09 | Button 1 pressed: `[BT] restarting into the bootloader`, and MCUboot found a test swap |
+| Test | Outcome | What it did, and what it showed |
+| --- | --- | --- |
+| G0 | PASS | Recorded the board, and read its old bootloader back through the debug port. |
+| G1 | PASS | The host tests and the tools' tests. |
+| G2 | PASS | `tools/golden.py restore` put the image in the primary slot over UART in 230 s. It refused a file with a flipped byte. |
+| G3 | PASS | Flashed the bootloader only. The image and the provisioning stayed: all three credentials were still set, and `list` showed the pinned digest. |
+| G4 | PASS | The gesture with 1.5.0 running sealed the golden copy in 44 s. A repeat did nothing: one slow blink. |
+| G5a | PASS | By a person: Button 2 for 2 s through a reset. A normal boot, nothing written. |
+| G5b | PASS | By a person: held past 10 s and let go at 30 s. No action, and it boots after the release. |
+| G5c | PASS | By a person: held for 80 s, past the bootloader's 60 s limit and into the application. The board was not wiped: it was `OPERATING`, with all three credentials still set. |
+| G5d | PASS | 10 resets and, by a person, 10 power cuts with the USB cable. Each one booted, and none said anything about the golden image. |
+| G5e | PASS | By a person: the primary slot damaged through the debug port, the USB cable pulled, Button 2 held while plugging it back in. The board restored 1.5.0 with the pinned digest, and all three credentials were still set. The whole test took 115 s. |
+The run by a person was at 08:34 to 08:41 on 2026-11-01, from commit 53b0049 with a clean tree: 5 of 5
+passed. G5a took 15 s, G5b 71 s, G5c 121 s, G5d 139 s and G5e 115 s. G4 and G11 were not part of it: G4 by
+a person needs a golden copy that is not sealed yet, and this board's is. Nobody was asked what LED1 did.

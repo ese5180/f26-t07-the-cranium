@@ -1,0 +1,29 @@
+Excerpt of the description of PR #471 ("CRANIUM Mix on the Pi with over-the-air updates, golden card and demo
+setup guide"), merged 2026-12-01T17:45:07Z, read 2026-12-01 with: gh pr view 471 -R ese5180/f26-t07-the-cranium
+Lines 24-36 (the hardware table) and 45-52 (gaps 1 to 5) of the description, as written, except that the campus
+network's name in gap 5 is replaced by <network>.
+
+## Tested on hardware (CRDEMI0001 + its Pi 5, 2026-11-30 / 12-01)
+
+| What | Result |
+| --- | --- |
+| CRANIUM Mix build on the Pi (chroot of Pi OS 1.6.0) | Builds. Engine, MIDI, controller and audio tests 103/103 pass. Staged package passes its check |
+| Pi OS **1.11.0** = 1.6.0 + CRANIUM Mix + PR 458 code (32 MB delta) | **Kept.** Applied on the Pi from a Wi-Fi copy, a one-time exception; see the gaps |
+| Play from CRANIUM Mix → console | "08 Can I Live" (06:22:41Z), then "Dreams & Nightmares", Meek Mill, Rap (06:38:35Z). `playedS` 250 filled in on the first |
+| Pi OS **1.11.1**, console → nRF → Pi (the regular path) | Read in ~80 s and held while music played (*not now: audio is playing*). The plays link kept sending (0 not ready). **Kept** ~11 min after the pause |
+| A play after 1.11.1 | On the console, as above |
+| Restart with autostart | CRANIUM Mix up 11 s after boot; link and collector active; metrics live in 10 s |
+| `cranium-flash-golden --from-console --demo-home` into a card image | Golden 1.12.0 checked byte for byte. Home owned by cranium. Profile seeded with the Pi's paths. Services enabled. Both Pi 4 and Pi 5 kernels on the card |
+| Pi unit tests (with the board stand-in) | 113/114. The one failure also fails on main on macOS |
+| Console Pi OS and builder tests | 31 + 5 pass |
+
+(description lines 37-44 left out)
+
+## Gaps and what's left
+
+**Before or at the demo**
+1. **The FLX4 has not been connected to any of this.** Its mapping is set on the `DDJ-FLX4` port and its audio output is chosen once in CRANIUM Mix (guide, step 3). Test: plug it in, play a deck, check the track appears under Plays.
+2. **The `--demo-home` card has not booted on a second Pi.** Its contents were checked, and autostart was tested on CRDEMI0001's Pi. Test: write one card and boot it.
+3. **A Pi 4B is untested.** The card carries the Pi 4 kernel. Updates need a recent Pi 4 bootloader (guide, step 1). Test: one Pi 4B through the guide, then a 1.12.1 deploy.
+4. **nRF 1.20.4 has not run with the Pi path.** Deploy it before the Pi OS updates. Don't test it beforehand: a board can't go back to 1.20.3.
+5. **The board remembers one Wi-Fi network.** On campus, set `WIFI|<network>|<password>` on its serial console.
