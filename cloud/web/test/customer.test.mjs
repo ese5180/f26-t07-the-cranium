@@ -1482,11 +1482,12 @@ async function openSite(
               typeof answers[message.method] === 'function'
                 ? answers[message.method](message.params)
                 : answers[message.method];
-            queueMicrotask(() => {
+            // An answer may be a promise, so that a test can hold one back.
+            Promise.resolve(result).then((answer) => {
               const detail = JSON.stringify(
-                result === undefined
+                answer === undefined
                   ? { id: message.id, ok: false, error: { code: 'unknown_method', message: 'No such method.' } }
-                  : { id: message.id, ok: true, result }
+                  : { id: message.id, ok: true, result: answer }
               );
               for (const listener of [...(listeners.get('cranium-native') ?? [])])
                 listener({ type: 'cranium-native', detail });
@@ -3145,6 +3146,9 @@ test('in the app, newer pages the app has are shown at the page it is on, once i
   await settle();
   assert.equal(appReloads(tab), 1, 'once');
   assert.equal(pageReads(tab), 0, 'the app says when it has newer pages');
+  t.mock.timers.tick(2 * FIVE_MINUTES);
+  await settle();
+  assert.equal(pageReads(tab), 0, 'the page is never asked for');
   assert.doesNotMatch(textOf(tab.document.getElementById('toasts')), /next time/);
 });
 
@@ -3204,7 +3208,11 @@ test('in an app that cannot keep the journal, newer pages wait while it holds wh
   await until(() => all(tab.app, 'dialog.cs-dialog').length === 1, 'the Remove dialog');
   click(all(one(tab.app, 'dialog.cs-dialog'), 'button').find((button) => textOf(button).includes('Remove')));
   await until(() => all(tab.app, 'dialog.cs-dialog').length === 0, 'the session to go');
+  // Its message of removal is read first: the page waits while that is on the screen.
   t.mock.timers.tick(5000);
+  await settle();
+  assert.equal(appReloads(tab), 0, 'not while a message is shown');
+  t.mock.timers.tick(6000);
   await until(() => appReloads(tab) === 1, 'the newer pages');
 });
 
@@ -3214,4 +3222,48 @@ test('in an app too old to show newer pages at once, the page says they show the
   tab.emit('app.bundleReady', NEWER);
   await until(() => /next time it opens/.test(textOf(tab.document.getElementById('toasts'))), 'the words');
   assert.equal(appReloads(tab), 1);
+});
+
+test('in the Mac app, newer pages are said to show on a reload by hand, and app.reload is not called', async (t) => {
+  const tab = await openSite(t, {
+    app: {
+      'app.hello': {
+        bridge: 1,
+        platform: 'macos',
+        shell: { version: '0.4.1', build: '9' },
+        bundle: {},
+        features: ['auth'],
+      },
+    },
+  });
+  await until(() => tab.document.getElementById('signin-email') !== null, 'the sign-in page');
+  tab.emit('app.bundleReady', NEWER);
+  await until(() => /Command-R/.test(textOf(tab.document.getElementById('toasts'))), 'the notice');
+  assert.equal(appReloads(tab), 0);
+});
+
+test('in the app, newer pages wait while a session is being renewed, and come once it is', async (t) => {
+  let hold = null;
+  let calls = 0;
+  const tab = await openSite(t, {
+    app: {
+      'auth.session': ({ pool }) => {
+        if (pool !== 'admin') return { signedIn: false };
+        calls += 1;
+        const session = { signedIn: true, accessToken: 'STAFF-TOKEN', expiresIn: calls === 1 ? 100 : 3600 };
+        return calls === 1 ? session : (hold = Promise.withResolvers()).promise.then(() => session);
+      },
+    },
+  });
+  await until(() => tab.requests.includes('GET /api/c/staff/boards'), 'staff-owned boards');
+  t.mock.timers.tick(45000);
+  await until(() => hold !== null, 'the renewal');
+  tab.emit('app.bundleReady', NEWER);
+  t.mock.timers.tick(10000);
+  await settle();
+  assert.equal(appReloads(tab), 0, 'not while the session is renewed');
+  hold.resolve();
+  await settle();
+  t.mock.timers.tick(5000);
+  await until(() => appReloads(tab) === 1, 'the newer pages');
 });
