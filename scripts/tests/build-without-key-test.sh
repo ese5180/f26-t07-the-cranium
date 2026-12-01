@@ -40,6 +40,9 @@ version=\$(awk '\$1 == "VERSION_MAJOR" { a = \$3 } \$1 == "VERSION_MINOR" { b = 
   END { print a "." b "." c }' "$copy/firmware/app/VERSION")
 printf 'signed with a throwaway key\n' > "$copy/binaries/cranium-\$version-0.signed.bin"
 cp "$copy/binaries/cranium-\$version-0.signed.bin" "$copy/binaries/latest.signed.bin"
+# The build's own output, which build.sh compares latest.* with.
+mkdir -p "$copy/build/app/zephyr"
+cp "$copy/binaries/latest.signed.bin" "$copy/build/app/zephyr/zephyr.signed.bin"
 printf '{"version": "%s+0"}\n' "\$version" > "$copy/binaries/latest.json"
 rm -f "$copy/binaries/cranium-1.0.0-0.signed.bin"
 EOF
