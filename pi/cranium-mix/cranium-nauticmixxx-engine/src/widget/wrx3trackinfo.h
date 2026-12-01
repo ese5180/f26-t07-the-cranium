@@ -135,7 +135,7 @@ class Rx3TrackInfoPanel : public QFrame {
         static const QStringList prefixes={"♫  ","♙  ","▣  ","◷  ","BPM  ","♯  ","","○  ","▣  ","▦  "};
         for(int row=0;row<10;++row) {
             auto* item=m_fields->item(row);item->setSizeHint(QSize(1,qMax(26,m_fields->height()/10)));
-            item->setText(row==6?QString(m_pending,QChar(0x2605))+QString(5-m_pending,QChar(0x2606)):prefixes[row]+m_data.values.value(row));
+            item->setText(row==6?QString(QString(m_pending,QChar(0x2605))+QString(5-m_pending,QChar(0x2606))):QString(prefixes[row]+m_data.values.value(row)));
             item->setToolTip(m_data.values.value(row));
         }
         m_trackNumber->setText(m_data.location.isEmpty()?"No track selected":m_data.number>0?

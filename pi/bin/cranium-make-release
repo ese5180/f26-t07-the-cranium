@@ -24,6 +24,13 @@ OUT/releases.json has the boot and root size and SHA-256 of each release, as the
 Pi's apply hash them. The snapshots are taken down at the end; with --keep they stay up as
 /dev/mapper/cranium-release-<version>-{boot,root}, to export a release from (cranium_ota.py export reads slots,
 so use dd), and the copy-on-write files stay in OUT.
+
+What a new release holds beyond the one before (the first of the versions only, as --install-ota):
+    --packages FILE     Debian packages, one per line, installed with apt-get in a chroot of the release (the
+                        Pi's own sources; nothing starts: policy-rc.d says no)
+    --add-tree SRC=DEST a folder copied into the release at DEST (an absolute path), owned by root, as CRANIUM
+                        Mix's /opt/cranium/nauticmixxx
+OUT holds the copy-on-write files, which grow by what a release changes: on a USB drive for a big one.
 """
 import argparse
 import json
@@ -133,10 +140,56 @@ class Snapshots:
                   file=sys.stderr, flush=True)
 
 
-def write_release(root_dev, version, install_ota, log):
+def install_packages(mnt, packages, log):
+    """apt-get install in a chroot of the mounted release, with nothing started in it."""
+    binds = ["proc", "sys", "dev", "dev/pts"]
+    mounted = []
+    policy = os.path.join(mnt, "usr/sbin/policy-rc.d")
+    resolv = os.path.join(mnt, "etc/resolv.conf")
+    saved_resolv = resolv + ".cranium-release"
+    try:
+        for b in binds:
+            run("mount", "--bind", "/" + b, os.path.join(mnt, b))
+            mounted.append(os.path.join(mnt, b))
+        with open(policy, "w") as f:
+            f.write("#!/bin/sh\nexit 101\n")
+        os.chmod(policy, 0o755)
+        if os.path.lexists(resolv):
+            os.rename(resolv, saved_resolv)
+        with open("/etc/resolv.conf", "rb") as src, open(resolv, "wb") as dst:
+            dst.write(src.read())
+        env = dict(os.environ, DEBIAN_FRONTEND="noninteractive", LC_ALL="C")
+        run("chroot", mnt, "apt-get", "update", "-qq", env=env)
+        run("chroot", mnt, "apt-get", "install", "-y", "-qq", "--no-install-recommends", *packages, env=env)
+        run("chroot", mnt, "apt-get", "clean", env=env)
+        log(f"#   {len(packages)} packages installed")
+    finally:
+        if os.path.lexists(saved_resolv):
+            os.replace(saved_resolv, resolv)
+        if os.path.exists(policy):
+            os.remove(policy)
+        for m in reversed(mounted):
+            subprocess.run(["umount", "-l", m])
+
+
+def add_tree(mnt, src, dest, log):
+    target = os.path.join(mnt, dest.lstrip("/"))
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    if os.path.lexists(target):
+        run("rm", "-rf", "--one-file-system", target)
+    run("cp", "-a", "--no-preserve=ownership", src.rstrip("/"), target)
+    run("chown", "-R", "root:root", target)
+    log(f"#   {src} -> {dest}")
+
+
+def write_release(root_dev, version, install_ota, log, packages=(), trees=()):
     mnt = tempfile.mkdtemp(prefix="cranium-release-", dir="/run")
     run("mount", "-t", "ext4", root_dev, mnt)
     try:
+        if packages:
+            install_packages(mnt, list(packages), log)
+        for src, dest in trees:
+            add_tree(mnt, src, dest, log)
         if install_ota:
             # Through bash: the tools may sit on a noexec file system (/run, a USB stick).
             run("bash", os.path.join(PI, "bin", "cranium-install-ota"), mnt)  # a mounted release, never /
@@ -146,7 +199,8 @@ def write_release(root_dev, version, install_ota, log):
     finally:
         run("umount", mnt)
         os.rmdir(mnt)
-    log(f"# {version}: /etc/cranium-os written" + (", update services installed" if install_ota else ""))
+    log(f"# {version}: /etc/cranium-os written" + (", update services installed" if install_ota else "")
+        + (f", {len(packages)} packages" if packages else "") + (f", {len(trees)} folders" if trees else ""))
 
 
 def main(argv=None):
@@ -157,6 +211,9 @@ def main(argv=None):
     p.add_argument("--out", required=True)
     p.add_argument("--install-ota", action="store_true", help="install the update services in the first release")
     p.add_argument("--keep", action="store_true", help="leave the snapshots up")
+    p.add_argument("--packages", help="a file of Debian packages to install in the first new release")
+    p.add_argument("--add-tree", action="append", default=[], metavar="SRC=DEST",
+                   help="a folder to copy into the first new release at DEST (repeatable)")
     p.add_argument("--back-to", help="instead of new releases: a downgrade back to this older release")
     p.add_argument("--back-boot", help="its boot image (a file, or a partition), with the slot letter a")
     p.add_argument("--back-root", help="its root image (a file, or a partition)")
@@ -170,6 +227,18 @@ def main(argv=None):
         sys.exit("cranium-make-release: give the new versions, or --back-to, not both")
     if a.back_to and ota.version_key(a.back_to) >= ota.version_key(a.base):
         sys.exit(f"cranium-make-release: {a.back_to} is not older than {a.base}")
+    trees = []
+    for t in a.add_tree:
+        src, _, dest = t.partition("=")
+        if not src or not dest.startswith("/") or not os.path.isdir(src):
+            sys.exit(f"cranium-make-release: --add-tree {t}: a folder that exists, = an absolute path")
+        trees.append((os.path.abspath(src), dest))
+    packages = []
+    if a.packages:
+        with open(a.packages) as f:
+            packages = [w for line in f for w in line.split("#")[0].split()]
+    if (packages or trees) and not a.versions:
+        sys.exit("cranium-make-release: --packages and --add-tree go into a new release")
     log = lambda s: print(s, flush=True)  # noqa: E731
     if os.geteuid() != 0:
         sys.exit("cranium-make-release: run it with sudo")
@@ -226,7 +295,8 @@ def main(argv=None):
             prev, prev_root = a.base, root_dev
             for i, version in enumerate(a.versions):
                 new_root = snaps.snapshot(f"{version}-root", prev_root)
-                write_release(new_root, version, a.install_ota and i == 0, log)
+                write_release(new_root, version, a.install_ota and i == 0, log,
+                              packages=packages if i == 0 else (), trees=trees if i == 0 else ())
                 releases[version] = {
                     "boot": releases[a.base]["boot"],
                     "root": {"size": sizes["root"], "sha256": ota.release_hash(new_root, sizes["root"], "root")},
