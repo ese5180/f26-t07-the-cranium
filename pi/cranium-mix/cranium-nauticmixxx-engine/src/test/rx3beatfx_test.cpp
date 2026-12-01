@@ -432,7 +432,7 @@ TEST_F(Rx3BeatFxTest, XPadUsesFractionsForTimeAndGradientForContinuousParameters
     ControlObject bpm(ConfigKey("[RX3Display]", "master_bpm"), false, false, false, 120);
     WRx3BeatFx panel(config(), effects.get(), &parent);
     parent.resize(1280, 100); panel.resize(1240, 60); parent.show(); panel.show();
-    auto* pad = panel.findChild<WRx3XPad*>("RX3XPadSlider");
+    auto* pad = dynamic_cast<WRx3XPad*>(panel.findChild<QWidget*>("RX3XPadSlider"));
     ASSERT_TRUE(pad);
     const auto renderDirectory = qEnvironmentVariable("RX3_XPAD_RENDER_DIR");
     auto capture = [pad, renderDirectory](const QString& name) {
@@ -487,7 +487,7 @@ TEST_F(Rx3BeatFxTest, PitchCellsSetSemitonesAndEffectChangeCancelsHeldPad) {
     auto* beat = new WLabel(&parent); beat->setObjectName("RX3BeatFxBeat");
     WRx3BeatFx panel(config(), effects.get(), &parent);
     parent.resize(1280, 100); panel.resize(1240, 60); parent.show(); panel.show();
-    auto* pad = panel.findChild<WRx3XPad*>("RX3XPadSlider");
+    auto* pad = dynamic_cast<WRx3XPad*>(panel.findChild<QWidget*>("RX3XPadSlider"));
     load("org.mixxx.effects.pitchshift");
     QCoreApplication::processEvents();
     EXPECT_EQ(WRx3XPad::Layout::Pitch, pad->presentation());
@@ -622,7 +622,7 @@ TEST_F(Rx3BeatFxTest, SelectedFavoriteAndBeatOutlineSurviveMomentaryXPadRelease)
     choose(panel, 1, "org.mixxx.effects.reverb");
     bank(panel, 0)->click();
     const auto echoId = panel.bankId(0);
-    auto* pad = panel.findChild<WRx3XPad*>("RX3XPadSlider");
+    auto* pad = dynamic_cast<WRx3XPad*>(panel.findChild<QWidget*>("RX3XPadSlider"));
     ASSERT_TRUE(pad);
     const QPoint halfBeat(pad->width() * 7 / 16, 20);
     QTest::mousePress(pad, Qt::LeftButton, Qt::NoModifier, halfBeat);
@@ -712,7 +712,7 @@ TEST_F(Rx3BeatFxTest, CommonControllerCommandsSupportBanksAmountAndExactPadPerio
     ControlObject::set(ConfigKey("[RX3BeatFx]","xpad_hold"),0);EXPECT_EQ(0,enabled());
     ControlObject::set(ConfigKey("[RX3BeatFx]","bank_clear"),2);EXPECT_TRUE(panel.bankId(1).isEmpty());
     panel.selectEffect(effects->getBackendManager()->getManifestFromUniqueId("org.mixxx.effects.tremolo"),false);
-    auto* pad=panel.findChild<WRx3XPad*>("RX3XPadSlider");
+    auto* pad=dynamic_cast<WRx3XPad*>(panel.findChild<QWidget*>("RX3XPadSlider"));
     EXPECT_TRUE(pad->cells()[0].enabled);EXPECT_TRUE(pad->cells()[4].enabled);
     panel.positionPad(4.5/8);EXPECT_NEAR(4.0/3,rx3FxParameter(slot,"rate")->getValue(),1e-9);
     panel.selectEffect(effects->getBackendManager()->getManifestFromUniqueId("org.mixxx.effects.phaser"),false);

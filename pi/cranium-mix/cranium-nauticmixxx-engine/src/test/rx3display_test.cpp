@@ -1545,7 +1545,7 @@ TEST_F(Rx3ReferenceScaleTest, SourceHeaderOrderAndEncoderReachSettingsAndMenuWit
         Rx3BrowserTestAccess::moveTools(browser,6);
         auto* menu=browser.findChild<QPushButton*>("RX3BrowserToolsButton");ASSERT_TRUE(menu);
         EXPECT_TRUE(menu->property("encoderFocus").toBool());Rx3BrowserTestAccess::enterTools(browser);
-        auto* utility=browser.findChild<WRx3Utility*>("RX3Utility");ASSERT_TRUE(utility);EXPECT_TRUE(utility->isVisible());
+        auto* utility=dynamic_cast<WRx3Utility*>(browser.findChild<QWidget*>("RX3Utility"));ASSERT_TRUE(utility);EXPECT_TRUE(utility->isVisible());
         Rx3BrowserTestAccess::moveTools(browser,100);Rx3BrowserTestAccess::enterTools(browser);
         EXPECT_FALSE(utility->isVisible());EXPECT_EQ("SOURCE",browser.findChild<QPushButton*>("RX3BrowserBreadcrumb")->text());
     }
@@ -2815,7 +2815,7 @@ TEST_F(Rx3ReferenceScaleTest, MenuHoldOpensUtilityWithoutReleaseOpeningToolsAndR
         auto* breadcrumb=browser.findChild<QPushButton*>("RX3BrowserBreadcrumb");ASSERT_TRUE(breadcrumb);
         EXPECT_EQ("SOURCE",breadcrumb->text());
         button->click();EXPECT_EQ("UTILITY",breadcrumb->text());
-        auto* utility=browser.findChild<WRx3Utility*>("RX3Utility");ASSERT_TRUE(utility);EXPECT_TRUE(utility->isVisible());
+        auto* utility=dynamic_cast<WRx3Utility*>(browser.findChild<QWidget*>("RX3Utility"));ASSERT_TRUE(utility);EXPECT_TRUE(utility->isVisible());
         EXPECT_TRUE(button->property("active").toBool());
         EXPECT_FALSE(browser.findChild<QPushButton*>("RX3SourceButton")->property("active").toBool());
         Rx3BrowserTestAccess::backTools(browser);
@@ -3247,7 +3247,7 @@ TEST_F(Rx3ReferenceScaleTest, TrackResultsReplaceMenuInsteadOfLeavingAKeyboardOv
         SidebarModel model;auto* sidebar=new WLibrarySidebar;sidebar->setModel(&model);
         WRx3Browser browser(new WLibrary(nullptr),sidebar,nullptr,nullptr,config());browser.resize(800,480);browser.show();
         auto* menu=browser.findChild<QPushButton*>("RX3BrowserToolsButton");ASSERT_TRUE(menu);menu->click();
-        auto* utility=browser.findChild<WRx3Utility*>("RX3Utility");ASSERT_TRUE(utility);ASSERT_TRUE(utility->isVisible());
+        auto* utility=dynamic_cast<WRx3Utility*>(browser.findChild<QWidget*>("RX3Utility"));ASSERT_TRUE(utility);ASSERT_TRUE(utility->isVisible());
         Rx3BrowserTestAccess::showTrackResults(browser);
         EXPECT_EQ(0,Rx3BrowserTestAccess::browserPage(browser));EXPECT_FALSE(utility->isVisible());
     }
