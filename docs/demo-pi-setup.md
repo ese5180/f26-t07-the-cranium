@@ -110,6 +110,7 @@ No play? Check the wiring. Then open a terminal on the Pi (Ctrl+Alt+T) and run
 | *No Output Devices* | Press **Continue**, then pick the DDJ-FLX4 in MENU → audio settings |
 | FLX4 does nothing | Unplug and replug it |
 | No plays on the console | Wiring; `cranium-link --status`; the board's `STATUS` says `cloud connected` |
+| Plays from the USB stick never show | The Pi's collector predates USB plays if `grep -c CRANIUM_LOADED ~/cranium/pi/cranium_collect.py` prints 0. From a checkout of main: `scp pi/cranium_collect.py cranium@PI:cranium/pi/`, `scp pi/mixxx/controllers/Cranium-Metrics.js cranium@PI:.cranium-nauticmixxx/controllers/`, then on the Pi `systemctl --user restart cranium-collect` |
 | Update stuck at *Offered* | Pause the music. Otherwise wait: the Pi checks every minute |
 | Deploy says *device busy* | Cancel the old deployment **with force**, then deploy |
 | Deploy says *no package* | Wait a minute and deploy again |
