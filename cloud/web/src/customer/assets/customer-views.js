@@ -15,7 +15,7 @@
  */
 
 import { CODE_LENGTH, SIGN_IN_WORDS, dateAndTime, duration, exactTime, signalQuality, timeAgo } from './core.js';
-import { badge, brandMark, button, card, domeArt, empty, facts, h, icon, notice, signalBars } from './views.js';
+import { badge, brandMark, button, card, domeArt, empty, facts, fold, h, icon, notice, signalBars } from './views.js';
 import {
   ACCOUNT_WORDS,
   BOARDS_EYEBROW,
@@ -1324,11 +1324,14 @@ export function deviceView(ctx) {
       h(
         'div',
         { class: 'cs-column is-side' },
-        card(
-          { key: 'activity', title: 'What it did', more: null },
-          activity.length === 0
-            ? h('p', { class: 'card-note' }, 'Nothing in the last 30 days.')
-            : activityList(activity, [board], ctx.now)
+        fold(
+          { page: 'customer-board', list: 'activity', title: 'What it did', count: activity.length, open: true },
+          card(
+            { key: 'activity', more: null },
+            activity.length === 0
+              ? h('p', { class: 'card-note' }, 'Nothing in the last 30 days.')
+              : activityList(activity, [board], ctx.now)
+          )
         )
       )
     )
@@ -1371,8 +1374,8 @@ const MIX_WORDS = Object.freeze({
 });
 const MIX_PAGES = {
   history: (ctx) => historyList(ctx),
-  sessions: (ctx) => historyList(ctx, 'sessions'),
-  transitions: (ctx) => historyList(ctx, 'transitions'),
+  sessions: (ctx) => historyList(ctx, 'sessions', true),
+  transitions: (ctx) => historyList(ctx, 'transitions', true),
   library: libraryList,
   listening: listeningList,
   moments: momentsList,

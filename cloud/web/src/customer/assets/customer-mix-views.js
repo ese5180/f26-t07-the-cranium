@@ -9,7 +9,7 @@
  * renderer (views.js), never as markup.
  */
 
-import { badge, button, empty, h, icon } from './views.js';
+import { badge, button, empty, fold, h, icon } from './views.js';
 import {
   MIXES_NOTE,
   NEEDS_FIRMWARE,
@@ -639,21 +639,33 @@ export function sessionsList(ctx) {
 }
 
 /** Sessions and transitions in one place, with the longer lists tucked into native accessible disclosures. */
-export function historyList(ctx, preferredOpen = 'sessions') {
+export function historyList(ctx, preferredOpen = 'sessions', forced = false) {
   const sessions = shown(ctx);
   const pairs = transitionsOf(sessions);
   return [
     sourceBar(ctx),
-    h(
-      'details',
-      { class: 'cs-history-group', open: preferredOpen === 'sessions' ? true : null },
-      h('summary', null, h('span', null, 'Sessions'), h('span', { class: 'cs-count' }, String(sessions.length))),
+    fold(
+      {
+        page: 'customer-mixes',
+        list: 'sessions',
+        title: 'Sessions',
+        count: sessions.length,
+        open: preferredOpen === 'sessions',
+        force: forced && preferredOpen === 'sessions',
+        className: 'cs-history-group',
+      },
       sessions.length === 0 ? noSessions(ctx) : h('ul', { class: 'cs-sessions' }, sessions.map(sessionCard))
     ),
-    h(
-      'details',
-      { class: 'cs-history-group', open: preferredOpen === 'transitions' ? true : null },
-      h('summary', null, h('span', null, 'Transitions'), h('span', { class: 'cs-count' }, String(pairs.length))),
+    fold(
+      {
+        page: 'customer-mixes',
+        list: 'transitions',
+        title: 'Transitions',
+        count: pairs.length,
+        open: preferredOpen === 'transitions',
+        force: forced && preferredOpen === 'transitions',
+        className: 'cs-history-group',
+      },
       transitionCards(ctx, pairs)
     ),
   ];

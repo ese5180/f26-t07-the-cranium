@@ -1529,42 +1529,30 @@
   box-shadow: var(--elevation-1);
 }
 
-.cs-history-group > summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+/* The heading is the shared fold's (.ui-fold-head); inside this panel it sits flush with the panel's edge. */
+.cs-history-group.ui-fold {
+  margin-top: 0;
+}
+
+.cs-history-group > .ui-fold-head {
   min-height: 54px;
+  margin: 0;
   padding: 12px 16px;
-  color: var(--ink);
+  border-radius: 0;
+  font-size: var(--type-body);
   font-weight: 650;
-  cursor: pointer;
-  list-style: none;
+  letter-spacing: normal;
 }
 
-.cs-history-group > summary::-webkit-details-marker {
-  display: none;
-}
-
-.cs-history-group > summary::after {
-  width: 9px;
-  height: 9px;
-  flex: none;
-  border-right: 2px solid currentColor;
-  border-bottom: 2px solid currentColor;
-  content: "";
-  transform: rotate(45deg) translateY(-2px);
-  transition: transform 0.18s var(--ease);
-}
-
-.cs-history-group[open] > summary {
+.cs-history-group[open] > .ui-fold-head {
+  margin-bottom: 0;
   border-bottom: 1px solid var(--line);
   background: var(--cs-orange-wash);
   color: var(--cs-orange-ink);
 }
 
-.cs-history-group[open] > summary::after {
-  transform: rotate(225deg) translate(-2px, -1px);
+.cs-history-group[open] > .ui-fold-head::before {
+  border-color: currentColor;
 }
 
 .cs-history-group > :not(summary) {

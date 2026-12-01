@@ -2431,7 +2431,7 @@ const JOURNAL_WITH_DEMO_MOMENT = JSON.stringify({
 async function checkDemoChoiceFallsBack(tab, { place, kept }) {
   tab.go('#/mixes/history');
   await until(
-    () => /Your sets and transitions\./.test(tab.text()) && /Sessions ?1\b.*Older set/.test(tab.text()),
+    () => /Your sets and transitions\./.test(tab.text()) && /Sessions \(1\).*Older set/.test(tab.text()),
     'her own session'
   );
   assert.match(tab.text(), new RegExp(`Your journal: 1 session, kept in ${place}`));
@@ -2557,7 +2557,7 @@ test("the board's own sessions show as the board sent them: no demo beside them,
   assertNothingMadeUp(tab);
   tab.go('#/mixes/history');
   await until(
-    () => /Your sets and transitions\./.test(tab.text()) && /Sessions ?1\b.*Tuesday at home/.test(tab.text()),
+    () => /Your sets and transitions\./.test(tab.text()) && /Sessions \(1\).*Tuesday at home/.test(tab.text()),
     'the session from the board'
   );
   assert.match(tab.text(), /From your board\. Now playing: Board Track Two, Real Artist/);
@@ -2971,4 +2971,42 @@ test('in an app with offline mode, the sign-in page offers it above the form, an
     null,
     'not on the website, or in an app without it'
   );
+});
+
+// A fold is a real details: the summary reads "Title (n)" and the list is open or shut by the attribute.
+function foldNamed(tab, title) {
+  return descendants(tab.app).find(
+    (node) =>
+      node.localName === 'details' &&
+      /\bui-fold\b/.test(node.getAttribute('class') ?? '') &&
+      node.children[0] &&
+      textOf(node.children[0]).trim().startsWith(title)
+  );
+}
+
+test("on a board's page, What it did is a fold with its count, open at first", async (t) => {
+  const tab = await openSite(t, {});
+  await signInAsCustomer(tab);
+  await until(() => /Hello, Ada\./.test(tab.text()), 'the overview');
+  tab.go(`#/devices/${BOARD.id}`);
+  await until(() => /What it did/.test(tab.text()), 'the board page');
+  const fold = foldNamed(tab, 'What it did');
+  assert.ok(fold, 'What it did is a details.ui-fold');
+  assert.equal(textOf(fold.children[0]).trim(), 'What it did (0)');
+  assert.ok(fold.hasAttribute('open'));
+});
+
+test('on the mixes, Sessions and Transitions fold with their counts, and the address names the one that opens', async (t) => {
+  const tab = await openSite(t, { sessions: BOARD_SESSIONS });
+  await signInAsCustomer(tab);
+  await until(() => /Hello, Ada\./.test(tab.text()), 'the overview');
+  tab.go('#/mixes/history');
+  await until(() => foldNamed(tab, 'Sessions'), 'the history');
+  assert.equal(textOf(foldNamed(tab, 'Sessions').children[0]).trim(), 'Sessions (1)');
+  assert.match(textOf(foldNamed(tab, 'Transitions').children[0]).trim(), /^Transitions \(\d+\)$/);
+  assert.ok(foldNamed(tab, 'Sessions').hasAttribute('open'));
+  assert.equal(foldNamed(tab, 'Transitions').hasAttribute('open'), false);
+  tab.go('#/mixes/transitions');
+  await until(() => foldNamed(tab, 'Transitions')?.hasAttribute('open'), 'Transitions open');
+  assert.equal(foldNamed(tab, 'Sessions').hasAttribute('open'), false);
 });
