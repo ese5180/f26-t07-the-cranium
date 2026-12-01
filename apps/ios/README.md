@@ -24,7 +24,8 @@ From 0.8.0 the screens are the console's and the customer site's own pages, in a
 is a thin native shell ([`docs/mobile-apps.md`](../../docs/mobile-apps.md#the-app-shell)). What that changes for an
 iPhone with a free Apple ID: **a change to the website reaches the app without a reinstall.** The app keeps a copy of
 the pages, checks the console for a newer one when it starts and when it comes back (at most every 10 minutes), keeps
-it once every file matches its SHA-256, and shows it at the next start, or at once with Reload. Only a change to the
+it once every file matches its SHA-256, and from console 2.31.30 the page shows it by itself as soon as nothing on it
+would be lost (before, at the next start, or at once with Reload). Only a change to the
 shell itself (`App/Shell/`, `CraniumKit/Sources/CraniumKit/Shell/`, the bridge) needs a new build through SideStore or
 `renew.sh`, as before.
 
