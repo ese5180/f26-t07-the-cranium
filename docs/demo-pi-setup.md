@@ -1,127 +1,103 @@
-# Demo Pi setup: CRANIUM Mix, the nRF7002 DK and the console
+# Demo Pi setup
 
-From a blank microSD card to a Pi that plays on the FLX4 and shows each track on the console, in about 45 minutes.
-The card gets **Pi OS 1.12.0** (golden): Raspberry Pi OS trixie with CRANIUM Mix, the Cranium plays link and the
-over-the-air update services, the same software tested on CRDEMI0001's Pi on 2026-11-30.
+Blank microSD card → a Pi 5 that plays on the FLX4, shows each track on the console, and takes over-the-air
+updates. About 45 minutes. The card gets **Pi OS 1.12.0**, with CRANIUM Mix and the Cranium plays link. This is
+the same software tested on CRDEMI0001's Pi.
 
-## What you need
+**Shortcut:** if Demetrius's Pi (CRDEMI0001's) comes to the demo, it is already set up: skip to step 2.
 
-- The **demo Pi**: a Raspberry Pi 5 (4 GB), its power supply, an HDMI display, a USB keyboard and mouse
-- A **16 GB or larger** microSD card for it, and a **USB microSD card reader**
-- A **helper Pi** (any Pi 4 or 5) running ordinary Raspberry Pi OS with internet, to write the card. The demo Pi
-  itself can be the helper: boot it from any stock Raspberry Pi OS card, and put the new card in the reader.
-- A **console API token** (console, your account menu, API tokens). Its owner must be a release manager.
-- The **nRF7002 DK** with the Pi firmware, on the console as **CRDEMI0001**, and its USB cable
-- **6 female-to-female jumper wires**
-- The **Pioneer DDJ-FLX4** and its USB cable, speakers or headphones on its output, and a **USB stick of music**
+## You need
 
-**Shortcut:** Demetrius's Pi (CRDEMI0001's, on Pi OS 1.11.1) is already set up. If it comes to the demo, skip to
-step 2.
+- **Demo Pi:** Raspberry Pi 5, power supply, HDMI screen, USB keyboard and mouse
+- **microSD card, 16 GB or larger**, and a **USB card reader**
+- **Helper Pi with internet** (any Pi 4 or 5 on stock Raspberry Pi OS). The demo Pi can be the helper, booted from
+  any stock card.
+- **Console API token** (console → account menu → API tokens, a release manager's)
+- **nRF7002 DK** (CRDEMI0001) and its USB cable, **6 female-to-female jumpers**
+- **DDJ-FLX4**, its USB cable, speakers, and a **USB stick of music**
 
-## 1. Write the card on the helper Pi (about 25 minutes)
+## 1. Write the card (25 min, on the helper Pi)
 
-Everything comes from this repository and the console. The card gets Pi OS **1.12.0**, the console's golden
-release: the partitions for over-the-air updates, CRANIUM Mix, and the update services. `--demo-home` also sets up
-the cranium user, so the Pi starts CRANIUM Mix and the plays link by itself.
+Do this before campus, or give the helper Pi a phone hotspot or Ethernet: campus Wi-Fi needs a PennKey or a
+registered device.
 
 ```bash
 sudo apt install -y git gdisk dosfstools
 git clone https://github.com/ese5180/f26-t07-the-cranium.git cranium && cd cranium
-git checkout build/cranium-mix-trixie                    # until the PR is merged; then main
+git checkout build/cranium-mix-trixie      # until the PR is merged
 
-# The golden images' download links (they last an hour). Paste your API token when it asks:
 mkdir -p ~/.cranium && read -rs -p "API token: " t && printf '%s\n' "$t" > ~/.cranium/console-token && chmod 600 ~/.cranium/console-token; echo
 CRANIUM_CONSOLE_URL=https://craniumiot.com python3 scripts/console/golden-images.py --out images.json
 
-# Put the new card in the USB reader, and find it: the ~15 GB disk that is NOT mmcblk0.
-lsblk -d -o NAME,SIZE,MODEL
-# Write it. This ERASES the card you name (here /dev/sda).
+lsblk -d -o NAME,SIZE,MODEL                # the new card: ~15 GB, NOT mmcblk0
 sudo pi/bin/cranium-flash-golden --device /dev/sda --erase /dev/sda --from-console images.json --demo-home
 ```
 
-It downloads 6.5 GB, checks every byte, and ends with `Done`. Most of the 25 minutes is the download.
+- **This erases the disk you name.** Check `/dev/sda` against `lsblk` first.
+- It ends with `Done`.
+- The download links last an hour. If it fails, run `golden-images.py` again.
 
-**With Demetrius's USB drive** (when he is there): Raspberry Pi Imager on any Mac or PC, *Use custom*,
-`cranium-os-1.12.0-card.img.xz` from the drive, **no** OS customisation. About 10 minutes, and no helper Pi.
+**With Demetrius's USB drive instead:** use Raspberry Pi Imager on any computer. Choose *Use custom* and pick
+`cranium-os-1.12.0-card.img.xz`. Answer **No** to OS customisation. About 10 minutes.
 
-## 2. Wire the Pi to the DK (power both off)
+## 2. Wire the Pi to the DK (both powered off)
 
 ![Raspberry Pi 5 to nRF7002 DK wiring](images/pi-nrf-wiring.svg)
 
-| Signal | Raspberry Pi 5 | nRF7002 DK |
+| Signal | Pi 5 header | nRF7002 DK |
 | --- | --- | --- |
-| SCLK | pin 23 (GPIO11) | D13 |
-| MOSI | pin 19 (GPIO10) | D11 |
-| MISO | pin 21 (GPIO9) | D12 |
-| CS | pin 24 (GPIO8, CE0) | D10 |
-| READY | pin 22 (GPIO25) | D9 |
+| SCLK | pin 23 | D13 |
+| MOSI | pin 19 | D11 |
+| MISO | pin 21 | D12 |
+| CS | pin 24 | D10 |
+| READY | pin 22 | D9 |
 | Ground | pin 25 | GND |
 
-The wires go straight across: both sides are 3.3 V. Keep them short. Pin 1 of the Pi header is the square pad. Odd
-pins are on the inner row, nearest the board's centre.
+Straight across, no resistors: both sides are 3.3 V. Pin 1 is the square pad.
 
-## 3. Plug in and start
+## 3. Start it
 
-1. Put the card in the Pi. Plug in the HDMI display, the keyboard and mouse, and the **FLX4**, using its USB cable,
-   into a Pi USB port.
-2. Power the DK from its USB cable, which can go into the Pi. Then power the Pi.
-3. The Pi logs in on its own, and **CRANIUM Mix opens full screen**. The plays link and collector start with it.
-4. **First time only:** in CRANIUM Mix, **MENU → Audio Setup**, choose the **DDJ-FLX4** as the output, then **Play**
-   to test it. The choice is kept on the card.
-5. Plug in the **USB stick of music** and choose it under **SOURCE**. Load a track to a deck with the FLX4.
+1. Card in the Pi. Plug in the screen, keyboard, mouse, the **FLX4**, and the DK's USB cable.
+2. Power on the Pi. It logs in by itself and **CRANIUM Mix opens full screen**. The plays link starts with it.
+3. **Board Wi-Fi.** Open the DK's serial console at 115200 baud (`screen /dev/ttyACM0 115200` on the Pi, or a Mac).
+   - On campus, type `WIFI|AirPennNet-Device|<password>`.
+   - Type `STATUS` until it says `cloud connected`.
+   - The board remembers one network only, so redo this after it has been used elsewhere.
+4. **First time only:** in CRANIUM Mix, open **MENU** → audio settings and pick the **DDJ-FLX4** as the output.
+5. Plug in the music stick and choose it under **SOURCE**.
 
-The board needs Wi-Fi for the console (see **On the Penn campus network** below). The Pi does not.
+The Pi itself needs no network. Use its own keyboard and screen: on campus, a laptop can't ssh to it.
 
-## On the Penn campus network
+## 4. Check it (2 min)
 
-- **The board** joins **AirPennNet-Device**: on its serial console (115200 baud), type
-  `WIFI|AirPennNet-Device|<password>`, then `STATUS` until it says `cloud connected`. The board remembers one network,
-  so do this whenever it last ran elsewhere. Its MAC address (`STATUS` shows it) is already registered for
-  AirPennNet-Device. A new board's MAC must be registered with Penn first.
-- **The demo Pi needs no network.** Plays and updates both go through the board.
-- **Write cards before you get to campus**, or give the helper Pi a phone hotspot or Ethernet. AirPennNet needs a
-  PennKey sign-in, and AirPennNet-Device needs the device registered.
-- **Use the Pi's own keyboard and screen**, not ssh. A laptop on AirPennNet cannot reach a Pi on AirPennNet-Device.
+1. Play a track on the FLX4. Within seconds, the console's **CRDEMI0001** page lists it under **Plays**.
+2. The console's **Firmware → Raspberry Pi OS updates** shows the Pi on **1.12.0**.
 
-## 4. Check it end to end (2 minutes)
+No play? Check the wiring. Then open a terminal on the Pi (Ctrl+Alt+T) and run
+`~/cranium/pi/bin/cranium-link --status`: it should print a `Frame(type=0x81 ...)` line.
 
-1. Play a track on the FLX4. Within a few seconds, the console's board page for CRDEMI0001 lists it under **Plays**:
-   title, artist, BPM, key and length.
-2. On the console's **Firmware** page, **Raspberry Pi OS updates**, CRDEMI0001's Pi shows **1.12.0** within a minute
-   of starting.
+## 5. Demo the over-the-air updates
 
-If no play appears, check the wiring first. Then, on the Pi (keyboard, Ctrl+Alt+T for a terminal):
-`systemctl --user status cranium-link` should say *active*, and `~/cranium/pi/bin/cranium-link --status` should print a
-`Frame(type=0x81 ...)` line.
+| Step | Console | Time |
+| --- | --- | --- |
+| 1. nRF firmware | Firmware → deploy **1.20.4** to CRDEMI0001 | ~2 min, the board restarts |
+| 2. Pi OS | Raspberry Pi OS updates → deploy **1.12.1** | ~2 min to read, ~10 min to restart and keep |
+| 3. Pi OS again | deploy **1.12.2**, later **1.12.3** | the same |
 
-## 5. The over-the-air part of the demo
-
-Do the **nRF update first**: it is untested with the Pi, and the board can go back if it misbehaves.
-
-| Show | On the console | Takes | Watch for |
-| --- | --- | --- | --- |
-| nRF firmware | Firmware, deploy **1.20.4** to CRDEMI0001 | ~2 min, the board restarts | the board's version reads 1.20.4 |
-| Pi OS, first | Raspberry Pi OS updates, deploy **1.12.1** | ~2 min to read, ~10 min trial | Offered, Fetched, Applied, then **Kept** |
-| Pi OS, again | deploy **1.12.2**, then **1.12.3** | the same each | the Pi's version moves up |
-
-- **Pause the music before deploying a Pi OS update.** While a deck plays, the Pi holds the restart. That is on
-  purpose: the audience sees the update wait, then go through when the music stops.
-- After each **Kept**, wait about a minute before the next deploy: the console learns the new version from the
-  board's next report.
-- The Pi restarts during each Pi OS update. CRANIUM Mix and the plays link come back on their own.
-- Don't unplug anything during an update. A failed update goes back to the version it ran, and the console says
-  **Failed**.
-
-A Pi that was **not** imaged from this card (CRDEMI0001's own Pi, on 1.11.x) takes **1.11.2, 1.11.3, 1.11.4**
-instead. The console offers each board only the update that starts from what it runs.
+- **Pause the music first.** While a deck plays, the Pi holds the restart on purpose: show it waiting, then pause.
+- **Wait a minute after Kept** before the next deploy: the console learns the new version from the board.
+- **The Pi restarts during each Pi OS update.** CRANIUM Mix and the plays link come back by themselves.
+- **Do the nRF update first.** It hasn't been run with the Pi yet, so this leaves time if it misbehaves.
+- **Demetrius's Pi takes different updates.** It runs 1.11.x, so it gets **1.11.2 → 1.11.3 → 1.11.4** instead.
 
 ## If something goes wrong
 
 | Problem | Fix |
 | --- | --- |
-| CRANIUM Mix says *No Output Devices* | Choose **Continue**, then MENU → Audio Setup → DDJ-FLX4 |
-| FLX4 does nothing | Unplug and replug it: CRANIUM Mix retries the controller on hot-plug |
-| No plays on the console | Check the wiring and `cranium-link --status` (step 4). Check the board's `STATUS`: `cloud connected` |
-| A Pi OS update sits at *Offered* | Is music playing? Pause it. Otherwise wait: the Pi checks every minute |
-| Deploy says *device busy* | An earlier deployment is unfinished: cancel it **with force** on the console, then deploy |
-| Deploy says *no package* | The console has not heard the Pi's new version yet: wait a minute |
+| *No Output Devices* | Press **Continue**, then pick the DDJ-FLX4 in MENU → audio settings |
+| FLX4 does nothing | Unplug and replug it |
+| No plays on the console | Wiring; `cranium-link --status`; the board's `STATUS` says `cloud connected` |
+| Update stuck at *Offered* | Pause the music. Otherwise wait: the Pi checks every minute |
+| Deploy says *device busy* | Cancel the old deployment **with force**, then deploy |
+| Deploy says *no package* | Wait a minute and deploy again |
+| Don't unplug anything during an update | A failed update goes back by itself, and the console says **Failed** |
