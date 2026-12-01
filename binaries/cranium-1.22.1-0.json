@@ -1,0 +1,14 @@
+{
+  "version": "1.22.1+0",
+  "file": "cranium-1.22.1-0.signed.bin",
+  "size": 883364,
+  "sha256": "844518b459b0ec5b5d938925d1934d00aef713028fd01c4803d4ee0e80922844",
+  "bluetooth": false,
+  "board": "nrf7002dk",
+  "layout": 1,
+  "commit": "5ba18e2d",
+  "command_line": [
+    "SB_EXTRA_CONF_FILE=pi_delta_sysbuild.conf"
+  ],
+  "built": "2026-12-01T16:54:37Z"
+}
