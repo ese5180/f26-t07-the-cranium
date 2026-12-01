@@ -1,6 +1,6 @@
 # Cranium IoT platform: feature catalog
 
-As of 2026-11-30. Every feature of the platform, kept up to date as features merge, as a reference for building other IoT devices.
+As of 2026-12-01. Every feature of the platform, kept up to date as features merge, as a reference for building other IoT devices.
 
 ## How to use this catalog
 
@@ -91,7 +91,7 @@ The cloud is one AWS SAM stack (`cloud/infra/template.yaml`): an HTTP API, AWS I
 | Database page | The console's own tables, read-only | 2.x | `database`, `docs/database.md` | For debugging |
 | Design system | Tokens v2 and shared components (cards, tables, buttons, badges, meters, dialogs) | 2.25.17 | `app.css`, `docs/console-design.md` | `ui-*` names, light and dark |
 | Deploy from `prod` | Only a commit on `prod` (and `main`) is deployed, by `cloud/deploy.sh` from a checkout of `prod`; only the owner starts a prod deploy, after approving its deploy package, and `console-v<version>` tags the deployed commit with the package's summary | 2.x | `cloud/deploy.sh`, `docs/release-flow.md`, `.github/workflows/deploy-console.yml` | A merge or a tag deploys nothing; testing happens on `main`; a release moves a branch forward |
-| Pages that take a new version by themselves | An open console or customer site looks at the page deployed (the build folder it names for its script) at most every 5 minutes, as it comes back into view and when the live updates tell of a change, and reloads where it is once that names newer pages; in the phone, desktop and Mac apps `app.bundleReady` leads to `app.reload` by the same rule. Never while it would lose something: a hidden tab, an open dialog, a file chosen or on its way, a typed form, a pairing, a board setup or serial port, an export | 2.31.27 | `core.js` `createVersionWatch`, `reloadWouldLose` in `app.js` and `customer.js`, `docs/mobile-apps.md` "The app shell" | Content-hashed asset folders make "is there a new version" one GET of the page; hold the reload with the same rules that hold a refresh or a sign-in |
+| Pages that take a new version by themselves | An open console or customer site looks at the page deployed (the build folder it names for its script) at most every 5 minutes, as it comes back into view and when the live updates tell of a change, and reloads where it is once that names newer pages; in the phone and desktop apps `app.bundleReady` leads to `app.reload` by the same rule, and in the Mac app, whose reload takes every window, the page names its Reload (Command-R). Never while it would lose something: a hidden tab, an open dialog or a message on the screen, a file chosen or on its way, a typed form or name, the camera scanning a board, a pairing or a Bluetooth or offline link, a board setup, a serial port or a board's lines, an export | 2.31.30 | `core.js` `createVersionWatch`, `reloadWouldLose` in `app.js` and `customer.js`, `docs/mobile-apps.md` "The app shell" | Content-hashed asset folders make "is there a new version" one GET of the page; hold the reload with the same rules that hold a refresh or a sign-in |
 
 ## Apps
 
@@ -192,7 +192,7 @@ Each feature as it lands, newest first. Earlier features are in the sections abo
 
 | Date | Feature | Version | PR |
 | --- | --- | --- | --- |
-| 2026-11-30 | Pages that take a new version by themselves: an open console or customer site reloads itself after a deploy, and the apps show the newer pages they fetched at once, never while something would be lost | console 2.31.27 | #462 |
+| 2026-12-01 | Pages that take a new version by themselves: an open console or customer site reloads itself after a deploy, and the phone and desktop apps show the newer pages they fetched at once (the Mac app at its Reload), never while something would be lost | console 2.31.30 | #462 |
 | 2026-11-30 | Light heartbeat: between its full reports a board sends its uptime alone every 5 s and says the pace (`beat`), so the console can tell online from offline in about 15 s instead of 90 (the console's side is #460; not yet on hardware) | firmware 1.20.4 | #466 |
 | 2026-11-30 | Online and offline in seconds: a board with the light heartbeat counts as offline 13 s after its last one, and an open page reads its boards again the moment one would turn offline, and 3 s after a live message | console 2.31.26, with firmware 1.20.4 | #460, #466 |
 | 2026-11-30 | Board firmware and Pi OS alike on the console: two titled parts on the Firmware and Deployments pages, each with the same upload panel, open list of versions and releases with its search bar, release rows, three-step deploy dialog, deployment rows and deployment page | console 2.31.25 | #456 |

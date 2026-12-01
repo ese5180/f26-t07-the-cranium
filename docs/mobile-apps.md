@@ -30,7 +30,7 @@ with an expiry, haptics, the share sheet, opening SideStore) the app does for it
 | | Updates without a reinstall | Needs a new app |
 | --- | --- | --- |
 | What | Every screen, its words and its rules: the pages, the Bluetooth update flow, the sign-in pages | The native shell: the bridge and what it can do, the web view, the bundle store |
-| How | `cloud/deploy.sh` on the owner's laptop deploys the console (the Deploy console workflow is disabled while GitHub Actions is off: [ci.md](ci.md#deploying-the-console-from-github-actions)); each app fetches the new pages at its start or when it comes back to the foreground, and from console 2.31.27 shows them at once, once nothing would be lost | iPhone: SideStore or `renew.sh` as before; Android: the app's own update, as before |
+| How | `cloud/deploy.sh` on the owner's laptop deploys the console (the Deploy console workflow is disabled while GitHub Actions is off: [ci.md](ci.md#deploying-the-console-from-github-actions)); each app fetches the new pages at its start or when it comes back to the foreground, and from console 2.31.30 shows them at once, once nothing would be lost (the Mac app at its Reload; pages fetched while a page is still loading at the next start) | iPhone: SideStore or `renew.sh` as before; Android: the app's own update, as before |
 | When it needs one | | A bundle that needs a newer bridge than the app has is not taken; the app's settings and the page's foot say so |
 
 ### The parts
@@ -114,12 +114,16 @@ HTTP API (`GET /app/{proxy+}`, public like the pages, 10 a second and bursts of 
    manifest as `current.json` in one rename, the one before becoming `previous.json`, and deletes the files that
    neither names nor the bundle on screen does (the desktop app from 0.1.21, #331; Android serves the launched
    bundle from memory, so it keeps only the two manifests' files). The page is told (`app.bundleReady`), and from
-   console 2.31.27 it shows the new pages itself (`app.reload`, at the page it is on) as soon as nothing would be lost
-   by it: not while the app is in the background, a dialog is open, a file is chosen or on its way, something is
-   typed, a sign-in is being renewed, or a board is being set up, paired or updated, and within 5 s of that being over
-   (`core.js` `createVersionWatch`; the same rule on the website, which looks at the page deployed every 5 minutes at
-   most). Pages of an older console say instead that the new pages show at the next start (on the iPhone also at
-   once, with Reload in the app's settings).
+   console 2.31.30 it shows the new pages itself (`app.reload`, at the page it is on) as soon as nothing would be lost
+   by it: not while the app is in the background, a dialog is open or a message is on the screen, a file is chosen or
+   on its way, something is typed, a sign-in is being renewed, Scan board's camera is up, a board is being set up,
+   paired, linked over Bluetooth or on the Offline page, or updated, or a board's lines are on the Serial console; and
+   within 5 s of that being over (`core.js` `createVersionWatch`; the same rule on the website, which looks at the
+   page deployed every 5 minutes at most). The app says it once, and the page listens from its start: pages fetched
+   while a page is still loading show at the next start. The Mac app's `app.reload` reloads every one of its windows,
+   a board's window too, so there the page says instead that Reload (Command-R) or the next start shows them. Pages
+   of an older console say that the new pages show at the next start (on the iPhone also at once, with Reload in the
+   app's settings).
 
 ### The bridge
 

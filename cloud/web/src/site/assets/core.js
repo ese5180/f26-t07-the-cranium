@@ -4639,7 +4639,7 @@ export function createVersionWatch({ own, page, fetch, now, wouldLose, reload })
 
   async function check() {
     const at = now();
-    // A clock set back (the console's follows the server's) would otherwise hold the next check back as long.
+    // A clock set back (the device's own can be) would otherwise hold the next check back as long.
     if (at < last) last = at;
     if (!own || newer || checking || !(at - last >= VERSION_CHECK_MS)) return;
     checking = true;

@@ -7,9 +7,9 @@ everything, the middle only for something big, never the first (docs/versions.md
 have been 1.11.0. The first paragraph of an entry is what the console shows under "What's new". Versions before 1.9.1
 were given later, from the history; each names its commit.
 
-## 2.31.27
+## 2.31.30
 
-An open console or customer site takes a new version by itself. A page left open across a deploy kept the old pages until someone reloaded it, as the Firmware page did after 2.31.25; now it looks at the page deployed at most every 5 minutes (as it comes back into view, when the live updates tell of a change, or on its own), and reloads where it is once that names newer pages. In the phone, desktop and Mac apps the newer pages that the app has fetched show at once, instead of at its next start. Never while that would lose something: the page waits while it is out of sight, a dialog is open, a file is chosen or on its way, something is typed, or a board is being set up, paired or updated, and takes the new version within 5 s of that being over.
+An open console or customer site takes a new version by itself. A page left open across a deploy kept the old pages until someone reloaded it, as the Firmware page did after 2.31.25; now it looks at the page deployed at most every 5 minutes (as it comes back into view, when the live updates tell of a change, or on its own), and reloads where it is once that names newer pages. In the phone and desktop apps the newer pages that the app has fetched show at once, instead of at its next start; the Mac app says they are there, and its Reload (Command-R) shows them. Never while that would lose something: the page waits while it is out of sight, a dialog is open or a message is on the screen, a file is chosen or on its way, something is typed, the camera is scanning a board, or a board is being set up, paired, linked or updated, and takes the new version within 5 s of that being over.
 
 - **How a page knows.** Its scripts come from a folder named by their build (`/assets/<12 hex>/`). The page reads its
   own folder from its script's address, and asks for its own page (`no-store`, without the sign-in's token) for the
@@ -17,20 +17,28 @@ An open console or customer site takes a new version by itself. A page left open
   whatever the reason. A check that fails, or a page that names no folder, changes nothing; a page reloads only once
   for the same news (`core.js` `createVersionWatch`).
 - **In the apps.** The page never asks: on `app.bundleReady` it calls `app.reload` by the same rule, which shows the
-  newer pages at the page it is on. The iPhone, Android, desktop and Mac apps have both already, so no new app is
-  needed; where `app.reload` fails, the page says, as before, that the new pages show the next time the app opens.
+  newer pages at the page it is on. The iPhone, Android and desktop apps have both already, so no new app is needed;
+  where `app.reload` fails, the page says, as before, that the new pages show the next time the app opens. The Mac
+  app's `app.reload` reloads every one of its windows, a board's window too, so there the page only says that Reload
+  (Command-R) or the app's next start shows them. The app tells of newer pages once, and the page listens from its
+  start; pages fetched while a page is still loading show at the app's next start.
 - **What holds it on the console.** Whatever keeps the console from leaving for the sign-in page (a hidden tab, a
-  message over the page, an open dialog, a file in hand), the app renewing a sign-in, and every page that holds
-  still, shown or not: a firmware file, Pi package or Pi OS image on its way, a Bluetooth update or offline link, a
-  board's serial port, a board setup under way or a board connected with steps still to come, an invitation typed on
-  Customers or Team, alerts being saved or edited, a weekly report saving or exporting, an export from the Database
-  page. The other holds of Activity, Events and Database (more rows loaded, a record open) count only while shown.
-- **What holds it on the customer site.** A hidden page or a session being renewed; a board's dialog, a mix's dialog
-  or import, the web camera; a board being paired (a failed pairing only while its message is on the Devices page);
-  a claim code typed; the sign-in, password reset and account forms with something typed or under way; preferences
-  being saved; a search typed on Mixes or a session's page; and, where the page cannot keep it, a journal that only
-  the page holds.
-- A page opened on 2.31.26 or before has no such watch: it takes 2.31.27 at one reload by hand, or the app's next
+  message over the page, an open dialog, a file in hand), the app renewing a sign-in, and every page that holds still,
+  shown or not: a firmware file, Pi package or Pi OS image on its way, a Bluetooth update or an offline install being
+  sent, a board's serial port, a board setup under way or a board connected with steps still to come, an invitation
+  typed on Customers or Team, alerts being saved or edited, a weekly report saving or exporting, an export from the
+  Database page. The other holds of Activity, Events and Database (more rows loaded, a record open) count only while
+  shown. And these, which no page's refresh waits for: Scan board in the app while the camera is up; a board paired,
+  linked, sent to or followed on the Bluetooth page, or listed or connected on the Offline page; a Pi image package,
+  Pi OS images or a Pi OS update file chosen, or a version or note typed for one, and not sent; a toast on the screen;
+  a board's new name typed or being saved; a network name or passphrase typed into Board setup's form for several
+  boards; and a board's lines on the Serial console while it is shown, its port open or not.
+- **What holds it on the customer site.** A hidden page, a message on the screen or a session being renewed; a
+  board's dialog, a mix's dialog or import, the web camera; a board being paired (a failed pairing only while its
+  message is on the Devices page); a claim code typed; the sign-in, password reset and account forms with something
+  typed or under way; preferences being saved; a search typed on Mixes or a session's page; and, where the page
+  cannot keep it, a journal that only the page holds.
+- A page opened on 2.31.29 or before has no such watch: it takes 2.31.30 at one reload by hand, or the app's next
   start, and every version after that by itself.
 ## 2.31.30
 
