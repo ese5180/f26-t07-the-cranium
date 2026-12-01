@@ -107,7 +107,7 @@ check "a module: not the others" "$out" "run cloud/api test/c.test.mjs" no
 check "a module: not the website's" "$out" "run cloud/web test/other.test.mjs" no
 check "a module: no whole suite" "$out" "suite * whole *" no
 check "a module: Prettier on it" "$out" "check cloud/api/src/b.mjs" yes
-check "a module: the note" "$out" "note 5 of 16 test files, Prettier on 1 file" yes
+check "a module: the note" "$out" "note 5 of 16 test files, Prettier given 1 changed file" yes
 check "a test that starts programs is always in" "$out" "run cloud/api test/run.test.mjs" yes
 
 out=$(plan 0 cloud/api/test/helper.mjs)
