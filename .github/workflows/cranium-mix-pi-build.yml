@@ -1,0 +1,72 @@
+name: CRANIUM Mix Pi build (trixie arm64)
+
+# Builds CRANIUM Mix (pi/cranium-mix) for the team's Pi 5, which runs Raspberry Pi OS trixie (arm64), as
+# pi/cranium-mix/tools/build-pi.sh does on Bookworm: the engine, its targeted native tests, the staged
+# package. The artifact is the staged /opt/cranium/nauticmixxx tree plus the Debian packages its
+# binaries need at run time, for a Pi OS release (pi/bin/cranium-make-release --add-tree).
+
+on:
+  push:
+    branches: ['build/cranium-mix-*']
+    paths:
+      - 'pi/cranium-mix/**'
+      - '.github/workflows/cranium-mix-pi-build.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    container: debian:trixie
+    timeout-minutes: 300
+    steps:
+      - name: Tools for checkout
+        run: apt-get update -qq && apt-get install -y -qq git ca-certificates > /dev/null
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Build dependencies (Bookworm's list, trixie's names)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t want < <(tr '[:space:]' '\n' < pi/cranium-mix/cranium-nauticmixxx/cranium/build-dependencies.txt | sed '/^$/d')
+          have=()
+          for p in "${want[@]}"; do
+            case "$p" in libtag1-dev) alt=libtag-dev ;; *) alt="" ;; esac
+            if apt-cache show "$p" > /dev/null 2>&1; then have+=("$p")
+            elif [ -n "$alt" ] && apt-cache show "$alt" > /dev/null 2>&1; then have+=("$alt"); echo "trixie: $p -> $alt"
+            else echo "trixie has no $p: left out"; fi
+          done
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends "${have[@]}" > /dev/null
+      - name: Build, test and stage
+        shell: bash
+        env:
+          CRANIUM_BUILD_JOBS: '4'
+          CRANIUM_NAUTIC_BUILD_ROOT: ${{ github.workspace }}/../out
+        run: |
+          set -euo pipefail
+          sed -i 's/^if \[ "\$VERSION_ID" != 12 \]/if false/' pi/cranium-mix/tools/install-build-deps.sh
+          bash pi/cranium-mix/tools/build-pi.sh
+      - name: The packages its binaries need at run time
+        shell: bash
+        run: |
+          set -euo pipefail
+          stage=$(cd "$GITHUB_WORKSPACE/../out/stage" && pwd)
+          find "$stage" -type f \( -perm -u+x -o -name '*.so*' \) -exec sh -c 'file -b "$1" | grep -q ELF && ldd "$1"' _ {} \; 2> /dev/null |
+            awk '/=> \//{print $3}' | sort -u | while read -r lib; do
+              case "$lib" in "$stage"/*) continue ;; esac
+              dpkg -S "$(readlink -f "$lib")" 2> /dev/null || dpkg -S "$lib" 2> /dev/null || echo "?: $lib"
+            done | cut -d: -f1 | sort -u > "$stage/../runtime-packages.txt"
+          cat "$stage/../runtime-packages.txt"
+          tar -C "$stage" -czf "$GITHUB_WORKSPACE/nauticmixxx-trixie-arm64.tar.gz" .
+          cp "$stage/../runtime-packages.txt" "$stage/../cranium-native-tests.xml" "$GITHUB_WORKSPACE/" || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nauticmixxx-trixie-arm64
+          path: |
+            nauticmixxx-trixie-arm64.tar.gz
+            runtime-packages.txt
+            cranium-native-tests.xml
+          retention-days: 14
