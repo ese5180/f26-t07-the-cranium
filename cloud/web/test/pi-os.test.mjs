@@ -378,11 +378,11 @@ test('the Firmware page has a part for each kind of update, in the same order, w
       ['pi-os', 'Raspberry Pi OS'],
     ]
   );
-  // What stands under each title, by its heading: upload, versions and releases, deployments.
+  // What stands under each title, by its heading: upload, versions and releases, deployments, each a fold, and
+  // the upload's fold holds the upload.
   const heading = (el) => {
     if (el.localName === 'details') return textOf(el.children[0]).replace(/ \(\d+\)$/, '');
     if (el.localName === 'h2' && /section-title/.test(el.className)) return textOf(el);
-    if (el.className.split(' ').some((name) => name === 'upload')) return 'upload';
     return null;
   };
   const parts = [[], []];
@@ -391,8 +391,18 @@ test('the Firmware page has a part for each kind of update, in the same order, w
     if (/part-title/.test(el.className)) part += 1;
     else if (part >= 0 && heading(el) !== null) parts[part].push(heading(el));
   }
-  assert.deepEqual(parts[0], ['upload', 'Versions and releases', 'Deployments']);
-  assert.deepEqual(parts[1], ['upload', 'Versions and releases', 'Deployments', 'Raspberry Pi images']);
+  assert.deepEqual(parts[0], ['Upload, verify, deploy', 'Versions and releases', 'Deployments']);
+  assert.deepEqual(parts[1], [
+    'Upload, verify, deploy',
+    'Versions and releases',
+    'Deployments',
+    'Raspberry Pi images',
+    'Images',
+  ]);
+  assert.deepEqual(
+    all(main, 'section.upload').map((panel) => textOf(panel.parentNode.children[0])),
+    ['Upload, verify, deploy', 'Upload, verify, deploy']
+  );
   // No Pi OS release among the board's firmware, and no firmware release under the Raspberry Pi.
   const position = (el) => main.children.findIndex((child) => child === el || child.contains(el));
   const piTitle = position(titles[1]);
@@ -443,7 +453,7 @@ test('the versions and releases of both kinds are one list: the same elements, c
   // in their card.
   const held = (list) => list.children.map((el) => `${el.localName}.${el.className}`);
   assert.deepEqual(held(boardList), [
-    'summary.section-title',
+    'summary.ui-fold-head',
     'section.timeline-panel is-on-paper',
     'h2.section-title',
     'section.ui-filter-bar filter-bar has-controls',
@@ -480,9 +490,15 @@ test('the versions and releases of both kinds are one list: the same elements, c
     viewed.map((el) => el.className),
     ['timeline-panel panel on-ink', 'timeline-panel panel on-ink']
   );
-  // With nothing uploaded, each kind says so under the same heading, and there is nothing to fold.
+  // With nothing uploaded, each kind says so under the same heading, in its fold, which stands with none in it.
   const bare = page({ updates: [], firmwareReleases: [] }).box;
-  assert.equal(all(bare, 'details.firmware-history').length, 0);
+  assert.deepEqual(
+    all(bare, 'details.firmware-history').map((el) => [textOf(el.children[0]), el.hasAttribute('open')]),
+    [
+      ['Versions and releases (0)', true],
+      ['Versions and releases (0)', true],
+    ]
+  );
   assert.equal(all(bare, 'h2.section-title').filter((el) => textOf(el) === 'Releases').length, 2);
   assert.match(textOf(bare), /No firmware has been uploaded yet\./);
   assert.match(textOf(bare), /No Raspberry Pi OS update has been uploaded yet\./);
@@ -768,105 +784,306 @@ const piJob = (index, changes = {}) => ({
 });
 const newestFirst = (make, count) => Array.from({ length: count }, (_, index) => make(count - index));
 
-test('each part of the Firmware page lists its newest deployments, five at most, and leads to all of them', () => {
+/** The "Deployments" folds of a page, in its order. */
+const deploymentFolds = (root) =>
+  all(root, 'details.ui-fold').filter((el) => /^Deployments\b/.test(textOf(el.children[0])));
+
+test('each part of the Firmware page lists every deployment of its kind in a fold, and leads on to their search', () => {
   const { box } = page({
     firmwareReleases: [release('1.20.0+0')],
     firmwareDeployments: newestFirst(boardJob, 7),
     deployments: newestFirst(piJob, 6),
   });
-  const main = box.children[0];
-  // Under each part's "Deployments" heading: the card of its rows, which ends in the line that leads on.
-  const headings = all(main, 'h2.section-title').filter((el) => textOf(el) === 'Deployments');
-  assert.equal(headings.length, 2);
-  const cards = headings.map((heading) => main.children[main.children.indexOf(heading) + 1]);
+  // Each part's "Deployments" fold, open, says how many there are; it holds the card of its rows, which ends in
+  // the line that leads on.
+  const folds = deploymentFolds(box);
+  assert.deepEqual(
+    folds.map((el) => [textOf(el.children[0]), el.hasAttribute('open'), el.children.length]),
+    [
+      ['Deployments (7)', true, 2],
+      ['Deployments (6)', true, 2],
+    ]
+  );
+  const cards = folds.map((el) => el.children[1]);
   const [boardCard, piCard] = cards;
   for (const item of cards) assert.equal(item.className, 'ui-card card is-flush');
-  // The same card, element for element: five rows of the same frame, then the closing line.
-  assert.deepEqual(shape(piCard, ['pi-os-deployment']), shape(boardCard));
+  // The same card, element for element: the rows of the same frame, then the closing line.
   const held = (item) => one(item, 'div.card-body').children.map((el) => `${el.localName}.${el.className}`);
   assert.deepEqual(held(boardCard), ['ul.rows', 'p.ui-card-note card-note rows-more']);
   assert.deepEqual(held(piCard), held(boardCard));
   const rows = (item) => all(item, 'li.deployment-row');
+  assert.deepEqual(shape(rows(piCard)[0], ['pi-os-deployment']), shape(rows(boardCard)[0]));
   assert.deepEqual(
     cards.map((item) => rows(item).map((row) => row.className)),
-    [Array(5).fill('row deployment-row'), Array(5).fill('row deployment-row pi-os-deployment')]
+    [Array(7).fill('row deployment-row'), Array(6).fill('row deployment-row pi-os-deployment')]
   );
-  // The newest five of each, newest first; each row opens its own deployment's page.
+  // Every one of each, newest first, more than the five a part once had; each row opens its own deployment's page.
   assert.deepEqual(
     cards.map((item) => rows(item).map((row) => textOf(one(row, 'a.cover-link')))),
     [
-      ['1.20.7+0', '1.20.6+0', '1.20.5+0', '1.20.4+0', '1.20.3+0'],
-      ['1.3.6', '1.3.5', '1.3.4', '1.3.3', '1.3.2'],
+      ['1.20.7+0', '1.20.6+0', '1.20.5+0', '1.20.4+0', '1.20.3+0', '1.20.2+0', '1.20.1+0'],
+      ['1.3.6', '1.3.5', '1.3.4', '1.3.3', '1.3.2', '1.3.1'],
     ]
   );
   assert.deepEqual(
     cards.map((item) => one(rows(item)[0], 'a.cover-link').getAttribute('href')),
     ['#/deployments/cranium-1-20-7-b0-20261129T110700Z-0a0a', '#/deployments/pi-os-1-3-6-20261129T110600Z-beef']
   );
-  // The closing line: how many of them these are, and the way to all of them, in the same words for both.
+  // The closing line: the way to the Deployments page, where they are searched and filtered, and nothing about how
+  // many are shown, as every one is.
   const closing = (item) => {
     const line = one(item, 'p.rows-more');
     const link = one(line, 'a');
     return [textOf(line), textOf(link), link.getAttribute('href')];
   };
   assert.deepEqual(closing(boardCard), [
-    'The newest 5 of 7 are shown. All board firmware deployments',
-    'All board firmware deployments',
+    'Search and filter board firmware deployments',
+    'Search and filter board firmware deployments',
     '#/deployments',
   ]);
   assert.deepEqual(closing(piCard), [
-    'The newest 5 of 6 are shown. All Pi OS deployments',
-    'All Pi OS deployments',
+    'Search and filter Pi OS deployments',
+    'Search and filter Pi OS deployments',
     '#/deployments',
   ]);
+  assert.doesNotMatch(textOf(box), /The newest \d+ of \d+ are shown/);
 
-  // Five or fewer: all of them, and the line only leads on.
-  const few = page({
-    firmwareReleases: [release('1.20.0+0')],
-    firmwareDeployments: newestFirst(boardJob, 5),
-    deployments: newestFirst(piJob, 1),
-  }).box;
+  // None yet: each part's fold stands, and says so in a line.
+  const none = deploymentFolds(page({ firmwareReleases: [release('1.20.0+0')] }).box);
   assert.deepEqual(
-    all(few, 'p.rows-more').map((line) => textOf(line)),
-    ['All board firmware deployments', 'All Pi OS deployments']
+    none.map((el) => [textOf(el.children[0]), el.children[1].className, shape(el.children[1])]),
+    none.map(() => [
+      'Deployments (0)',
+      'ui-card card',
+      ['section.ui-card.card', ['div.ui-card-body.card-body', ['p.quiet']]],
+    ])
   );
   assert.deepEqual(
-    all(few, 'p.rows-more').map((line) => all(line.parentNode, 'li.deployment-row').length),
-    [5, 1]
-  );
-
-  // None yet: each part says so in a line, under the same heading.
-  const none = page({ firmwareReleases: [release('1.20.0+0')] }).box.children[0];
-  const lines = all(none, 'h2.section-title')
-    .filter((el) => textOf(el) === 'Deployments')
-    .map((heading) => none.children[none.children.indexOf(heading) + 1]);
-  assert.deepEqual(
-    lines.map((item) => [item.className, shape(item)]),
-    lines.map(() => ['ui-card card', ['section.ui-card.card', ['div.ui-card-body.card-body', ['p.quiet']]]])
-  );
-  assert.deepEqual(
-    lines.map((item) => textOf(item)),
+    none.map((el) => textOf(el.children[1])),
     [
       'No firmware release has been deployed yet. Deploy sends one to the boards that can take it.',
       'No Pi OS release has been deployed yet. Deploy sends one to the boards whose Pi can take it.',
     ]
   );
-  assert.equal(all(none, 'li.deployment-row').length, 0);
-  assert.equal(all(none, 'p.rows-more').length, 0);
+  assert.equal(none.flatMap((el) => all(el, 'li.deployment-row')).length, 0);
+  assert.equal(none.flatMap((el) => all(el, 'p.rows-more')).length, 0);
 
-  // Not read yet: each part says that it is loading; and a list that could not be read says so in its part.
+  // Not read yet: each part's fold stands, with no count, and says that it is loading; a list that could not be
+  // read says so in its fold.
   const unread = { value: null, error: null, loadedAt: 0, loading: true };
-  const loading = page({
-    firmwareReleases: [release('1.20.0+0')],
-    overrides: { deployments: unread, piOs: unread },
-  }).box;
-  assert.equal(all(loading, 'p.loading').filter((el) => textOf(el) === 'Loading the deployments…').length, 2);
+  const loading = deploymentFolds(
+    page({
+      firmwareReleases: [release('1.20.0+0')],
+      overrides: { deployments: unread, piOs: unread },
+    }).box
+  );
+  assert.deepEqual(
+    loading.map((el) => [textOf(el.children[0]), textOf(one(el, 'p.loading'))]),
+    [
+      ['Deployments', 'Loading the deployments…'],
+      ['Deployments', 'Loading the deployments…'],
+    ]
+  );
   const failed = page({
     firmwareReleases: [release('1.20.0+0')],
     overrides: { deployments: { ...unread, loading: false, error: { message: 'No connection.', status: 0 } } },
   }).box;
-  assert.match(textOf(failed), /Could not load the deployments\. No connection\./);
+  const [failedFold] = deploymentFolds(failed);
+  assert.equal(textOf(failedFold.children[0]), 'Deployments');
+  assert.match(textOf(failedFold), /Could not load the deployments\. No connection\./);
   assert.equal(all(failed, 'li.pi-os-deployment').length, 0);
+});
+
+/**
+ * A browser's localStorage for the length of `body`: what is kept, by name, in `kept`. `blocked` is a browser that
+ * keeps nothing, whose every call throws.
+ */
+function withStorage(kept, body, { blocked = false } = {}) {
+  const refuse = () => {
+    throw new Error('The storage is blocked.');
+  };
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: blocked
+      ? { getItem: refuse, setItem: refuse, removeItem: refuse }
+      : {
+          getItem: (name) => kept.get(name) ?? null,
+          setItem: (name, value) => kept.set(name, String(value)),
+          removeItem: (name) => kept.delete(name),
+        },
+  });
+  try {
+    return body();
+  } finally {
+    delete globalThis.localStorage;
+  }
+}
+
+/** What the reader does to a fold: the browser sets the attribute and the property, then says so. */
+function toggleFold(el, open) {
+  if (open) el.setAttribute('open', '');
+  else el.removeAttribute('open');
+  el.open = open;
+  el.dispatchEvent({ type: 'toggle' });
+}
+
+test('each part of the Firmware page folds its upload, versions and deployments, and keeps what the reader shut', () => {
+  const world = {
+    updates: [update(), update({ version: '1.2.1', from: null })],
+    firmwareReleases: [release('1.20.0+0'), release('1.19.0+0'), release('1.18.0+0')],
+    firmwareDeployments: newestFirst(boardJob, 8),
+    deployments: newestFirst(piJob, 7),
+  };
+  const folds = (box) => all(box, 'details.ui-fold');
+  const read = (box) => folds(box).map((el) => [textOf(el.children[0]), el.hasAttribute('open')]);
+  // In each part, three folds in the same order, open when the page opens, each named with how many it holds; the
+  // older Pi images after them have one of their own.
+  const { box } = page(world);
+  assert.deepEqual(read(box), [
+    ['Upload, verify, deploy', true],
+    ['Versions and releases (3)', true],
+    ['Deployments (8)', true],
+    ['Upload, verify, deploy', true],
+    ['Versions and releases (2)', true],
+    ['Deployments (7)', true],
+    ['Images (0)', true],
+  ]);
+  const main = box.children[0];
+  const piTitle = main.children.indexOf(one(main, 'h2.part-title', 'Raspberry Pi OS'));
+  assert.deepEqual(
+    folds(main).map((el) => main.children.indexOf(el) > piTitle),
+    [false, false, false, true, true, true, true]
+  );
+  // Each holds what it names: the upload, the releases, and every deployment of its kind.
+  const [boardUpload, boardHistory, boardJobs, piUpload, piHistory, piJobs] = folds(main);
+  assert.deepEqual(
+    [boardUpload, piUpload].map((el) => el.children.slice(1).map((child) => child.className)),
+    [['upload panel on-ink'], ['upload panel on-ink']]
+  );
+  assert.deepEqual(
+    [boardHistory, piHistory].map((el) => all(el, 'li.release').length),
+    [3, 2]
+  );
+  assert.deepEqual(
+    [boardJobs, piJobs].map((el) => all(el, 'li.deployment-row').length),
+    [8, 7]
+  );
+  // A viewer's upload fold holds what is checked where, and is named for it.
+  assert.deepEqual(
+    read(page({ ...world, canWrite: false }).box).map(([title]) => title),
+    [
+      'How a release is verified',
+      'Versions and releases (3)',
+      'Deployments (8)',
+      'How a release is verified',
+      'Versions and releases (2)',
+      'Deployments (7)',
+      'Images (0)',
+    ]
+  );
+
+  // Without storage, a fold the reader shut stays shut as the page refreshes, and its rows are kept up to date.
+  toggleFold(boardJobs, false);
+  toggleFold(piUpload, false);
+  page({ ...world, firmwareDeployments: newestFirst(boardJob, 9), now: NOW + 30_000, into: box });
+  const again = folds(main);
+  assert.ok(
+    [boardUpload, boardHistory, boardJobs, piUpload, piHistory, piJobs].every((el, index) => again[index] === el),
+    'the same folds, brought up to date'
+  );
+  assert.deepEqual(
+    read(box).map(([, open]) => open),
+    [true, true, false, false, true, true, true]
+  );
+  assert.equal(textOf(boardJobs.children[0]), 'Deployments (9)');
+  assert.equal(all(boardJobs, 'li.deployment-row').length, 9);
+  // And opened afresh, the page has them all open: nothing was kept.
+  assert.ok(read(page(world).box).every(([, open]) => open));
+
+  // In a browser that keeps them, what the reader shut is kept for the page by name, and only while it differs
+  // from how the page opens; opened afresh, the page has it shut.
+  const kept = new Map();
+  withStorage(kept, () => {
+    const first = page(world).box;
+    const [, , jobs, , history] = folds(first);
+    toggleFold(jobs, false);
+    toggleFold(history, false);
+    assert.deepEqual([...kept].sort(), [
+      ['cranium.fold.firmware.board-firmware-deployments', 'shut'],
+      ['cranium.fold.firmware.pi-os-history', 'shut'],
+    ]);
+    assert.deepEqual(
+      read(page(world).box).map(([, open]) => open),
+      [true, true, false, true, false, true, true]
+    );
+    // Opened again, the board's deployments are as the page opens, and nothing is kept for them.
+    toggleFold(jobs, true);
+    assert.deepEqual([...kept], [['cranium.fold.firmware.pi-os-history', 'shut']]);
+    // A shut upload stands open while a file is in hand, so that the upload is never out of sight.
+    kept.set('cranium.fold.firmware.board-firmware-upload', 'shut');
+    kept.set('cranium.fold.firmware.pi-os-upload', 'shut');
+    assert.deepEqual(
+      read(page(world).box)
+        .filter(([title]) => title === 'Upload, verify, deploy')
+        .map(([, open]) => open),
+      [false, false]
+    );
+    const busy = page({
+      ...world,
+      overrides: {
+        upload: { stage: 'reading', over: false, name: 'zephyr.signed.bin' },
+        piOsFile: {
+          stage: 'sending',
+          file: { name: 'cranium-os-1.3.0-from-1.2.1.update', size: 10240 },
+          head: { version: '1.3.0', from: '1.2.1', manifest: '{}', signature: 'ab'.repeat(64) },
+          sha256: 'e'.repeat(64),
+          notes: '',
+          sent: 0.5,
+          error: null,
+          update: null,
+        },
+      },
+    }).box;
+    assert.deepEqual(
+      read(busy)
+        .filter(([title]) => title === 'Upload, verify, deploy')
+        .map(([, open]) => open),
+      [true, true]
+    );
+    // What the reader does to it meanwhile is not kept: once the file is let go, their choice stands again.
+    toggleFold(folds(busy)[0], false);
+    assert.equal(kept.get('cranium.fold.firmware.board-firmware-upload'), 'shut');
+    toggleFold(folds(busy)[0], true);
+    assert.equal(kept.get('cranium.fold.firmware.board-firmware-upload'), 'shut');
+    // The versions and releases of a kind whose search or filters are set stand open, as an address with filters
+    // asks; the other kind's stay as the reader left them.
+    kept.set('cranium.fold.firmware.board-firmware-history', 'shut');
+    const filtered = page({ ...world, filters: { firmware: { q: '', status: '' }, 'firmware.pi': { q: '1.3' } } }).box;
+    assert.deepEqual(
+      all(filtered, 'details.firmware-history').map((el) => el.hasAttribute('open')),
+      [false, true]
+    );
+    assert.deepEqual(
+      all(page({ ...world, filters: { firmware: { q: '', status: 'revoked' } } }).box, 'details.firmware-history').map(
+        (el) => el.hasAttribute('open')
+      ),
+      [true, false]
+    );
+  });
+  // A browser that keeps nothing, and throws when asked: the page opens with every fold open, and a fold still
+  // opens and shuts.
+  withStorage(
+    new Map(),
+    () => {
+      const blocked = page(world).box;
+      assert.ok(read(blocked).every(([, open]) => open));
+      const [first] = folds(blocked);
+      toggleFold(first, false);
+      page({ ...world, into: blocked });
+      assert.equal(first.hasAttribute('open'), false);
+    },
+    { blocked: true }
+  );
 });
 
 test('the Deployments page has the two parts of the Firmware page, each with its deployments in the same form', () => {
@@ -2137,16 +2354,26 @@ test('the Pi OS upload is the board firmware’s panel: the same frame, heading,
     assert.equal(main.getAttribute('tabindex'), '-1');
     assert.equal(main.hasAttribute('data-focus-home'), true);
   }
-  // The same heading, the line a screen reader hears, then the strip: before whatever is in hand.
-  assert.deepEqual(outline(boardMain).slice(0, 3), ['h2.eyebrow', 'p.sr-only', 'ol.upload-stages']);
-  assert.deepEqual(outline(piMain).slice(0, 3), outline(boardMain).slice(0, 3));
+  // The same heading, which is that of the fold the panel is in, open when the page opens; then the line a screen
+  // reader hears, then the strip: before whatever is in hand.
   assert.deepEqual(
-    [boardMain, piMain].map((main) => [textOf(main.children[0]), main.children[1].getAttribute('role')]),
+    [boardPanel, piPanel].map((panel) => [
+      `${panel.parentNode.localName}.${panel.parentNode.className}`,
+      textOf(panel.parentNode.children[0]),
+      panel.parentNode.hasAttribute('open'),
+    ]),
     [
-      ['Upload, verify, deploy', 'status'],
-      ['Upload, verify, deploy', 'status'],
+      ['details.ui-fold', 'Upload, verify, deploy', true],
+      ['details.ui-fold', 'Upload, verify, deploy', true],
     ]
   );
+  assert.deepEqual(outline(boardMain).slice(0, 2), ['p.sr-only', 'ol.upload-stages']);
+  assert.deepEqual(outline(piMain).slice(0, 2), outline(boardMain).slice(0, 2));
+  assert.deepEqual(
+    [boardMain, piMain].map((main) => main.children[0].getAttribute('role')),
+    ['status', 'status']
+  );
+  assert.equal(all(boardMain, 'h2').length + all(piMain, 'h2').length, 0, 'no second heading in the panel');
   // The strip: the same three stages in the same form, each kind's with its own names.
   const strips = [boardPanel, piPanel].map((panel) => one(panel, 'ol.upload-stages'));
   assert.deepEqual(shape(strips[1]), shape(strips[0]));
@@ -2285,6 +2512,14 @@ test('a viewer has, of each kind, what is checked where, and nothing to upload',
     );
   }
   assert.equal(textOf(one(piPanel, 'h2.trust-title')), 'Every update is verified here, and again by the Pi');
+  // Each in a fold named for what it holds, open when the page opens.
+  assert.deepEqual(
+    [boardPanel, piPanel].map((panel) => [textOf(panel.parentNode.children[0]), panel.parentNode.hasAttribute('open')]),
+    [
+      ['How a release is verified', true],
+      ['How a release is verified', true],
+    ]
+  );
   assert.equal(all(box, 'label.drop').length, 0);
   assert.equal(all(box, 'input').filter((el) => el.getAttribute('type') === 'file').length, 0);
   assert.equal(all(box, 'ol.upload-stages').length, 0);
@@ -2531,7 +2766,7 @@ test('a release built from its images is the second way into the panel, and the 
   const idle = drawn();
   const main = one(idle.piPanel, 'div.upload-main');
   assert.deepEqual(
-    main.children.slice(3).map((el) => `${el.localName}.${el.className}`),
+    main.children.slice(2).map((el) => `${el.localName}.${el.className}`),
     ['form.pi-upload-form', 'div.upload-way']
   );
   const way = one(idle.piPanel, 'div.upload-way');

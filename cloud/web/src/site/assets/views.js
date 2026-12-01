@@ -4985,22 +4985,33 @@ function stageStrip(stages) {
  * heading, with the strip of its stages and what is in hand, and beside it what is checked where (`side`). A viewer
  * has that last part alone, to read. `summary` is what the panel has to say to a screen reader, through a line that
  * is always there.
+ *
+ * In a part of the page (`part`: BOARD_PART, PI_PART) the panel is a fold, open when the page opens, and its heading
+ * is the fold's: a reader may shut it to have the releases and deployments under it nearer. It stands open while
+ * the kind has a file in hand (`busy`), so that an upload under way is never out of sight, nor the place the keyboard
+ * goes back to when a control goes away with its stage (data-focus-home, app.js keepingFocus). A viewer's fold is
+ * named for what it holds. A page without parts has the panel as it was, under its own heading.
  */
-function uploadFrame(ctx, { key, summary = '', stages = null, body = null, side }) {
-  if (!ctx.state.me.canWrite) return h('section', { class: 'ui-card card upload is-readonly', key }, side);
-  return h(
-    'section',
-    { class: 'upload panel on-ink', key },
-    h(
-      'div',
-      { class: 'upload-main', tabindex: '-1', 'data-focus-home': '' },
-      h('h2', { class: 'eyebrow' }, 'Upload, verify, deploy'),
-      h('p', { class: 'sr-only', role: 'status' }, summary),
-      stages,
-      body
-    ),
-    side
-  );
+function uploadFrame(ctx, { key, part = null, busy = false, summary = '', stages = null, body = null, side }) {
+  const { canWrite } = ctx.state.me;
+  const title = canWrite ? 'Upload, verify, deploy' : 'How a release is verified';
+  const panel = canWrite
+    ? h(
+        'section',
+        { class: 'upload panel on-ink', key },
+        h(
+          'div',
+          { class: 'upload-main', tabindex: '-1', 'data-focus-home': '' },
+          part === null ? h('h2', { class: 'eyebrow' }, title) : null,
+          h('p', { class: 'sr-only', role: 'status' }, summary),
+          stages,
+          body
+        ),
+        side
+      )
+    : h('section', { class: 'ui-card card upload is-readonly', key }, side);
+  if (part === null) return panel;
+  return fold({ page: 'firmware', list: `${part}-upload`, title, force: canWrite && busy }, panel);
 }
 
 /**
@@ -5864,6 +5875,7 @@ export function piSection(ctx) {
     );
   }
   const deployments = pi?.deployments ?? [];
+  // The images and their deployments fold as the lists of the parts above do, open when the page opens.
   return [
     h('h2', { class: 'section-title', key: 'pi-title', id: 'pi-images' }, 'Raspberry Pi images'),
     h(
@@ -5879,15 +5891,17 @@ export function piSection(ctx) {
     ),
     loadProblem(state.pi, 'the Pi images', ctx),
     piUploadPanel(ctx),
-    images,
-    deployments.length > 0 ? h('h3', { class: 'section-title', key: 'pi-deploy-title' }, 'Pi deployments') : null,
+    fold({ page: 'firmware', list: 'pi-images', title: 'Images', count: pi ? pi.images.length : null }, images),
     deployments.length > 0
-      ? card(
-          { key: 'pi-deployments', className: 'is-flush' },
-          h(
-            'ul',
-            { class: 'rows' },
-            deployments.map((deployment) => piDeploymentRow(deployment, ctx))
+      ? fold(
+          { page: 'firmware', list: 'pi-deployments', title: 'Pi deployments', count: deployments.length },
+          card(
+            { key: 'pi-deployments', className: 'is-flush' },
+            h(
+              'ul',
+              { class: 'rows' },
+              deployments.map((deployment) => piDeploymentRow(deployment, ctx))
+            )
           )
         )
       : null,
@@ -6377,12 +6391,14 @@ function piOsTrustPanel(ctx) {
 function piOsUpload(ctx) {
   const { state } = ctx;
   const key = 'pi-os-upload-area';
-  if (!state.me.canWrite) return uploadFrame(ctx, { key, side: piOsTrustPanel(ctx) });
+  const part = PI_PART;
+  if (!state.me.canWrite) return uploadFrame(ctx, { key, part, side: piOsTrustPanel(ctx) });
   // The same bucket origin as the Pi package upload: an app without it in its policy cannot send a file or an
   // image from here, and says where to.
   if (state.app && !state.app.piUpload) {
     return uploadFrame(ctx, {
       key,
+      part,
       body: h(
         'p',
         { class: 'row-note pi-upload is-app', key: 'pi-os-upload' },
@@ -6394,6 +6410,9 @@ function piOsUpload(ctx) {
   }
   return uploadFrame(ctx, {
     key,
+    part,
+    // A ready-made update file, or the images of a release to be built: either holds the panel open.
+    busy: (state.piOsFile ?? PI_OS_FILE_IDLE).stage !== 'idle' || (state.piOsUpload?.stage ?? 'idle') !== 'idle',
     summary: piOsUploadSummary(ctx),
     stages: piOsUploadStages(ctx),
     body: [piOsFilePanel(ctx), piOsUploadPanel(ctx)],
@@ -6908,14 +6927,14 @@ export function piOsSection(ctx) {
       },
       row: piOsUpdateRow,
     }),
-    newestDeployments(ctx, {
+    deploymentsInPart(ctx, {
       id: PI_PART,
       // Read with the releases: what could not be read is said once, at the top of the part.
       resource: state.piOs,
       deployments: os?.deployments ?? null,
       row: piOsDeploymentRow,
       none: 'No Pi OS release has been deployed yet. Deploy sends one to the boards whose Pi can take it.',
-      all: 'All Pi OS deployments',
+      all: 'Search and filter Pi OS deployments',
     }),
   ];
 }
@@ -6963,11 +6982,21 @@ function partTitle(id, title, lede) {
 }
 
 /**
+ * Whether a list's search or any of its filters is set, as its bar says (filterBar): the fold the list is in then
+ * stands open, so that an address with filters never lands on a shut list. `set` is the list's named set, if any.
+ */
+function narrowing(ctx, view, set = '') {
+  const filters = ctx.state.filters?.[filtersKey(view, set)] ?? {};
+  return filtering({ ...filters, q: cleanSearch(filters.q ?? '') });
+}
+
+/**
  * A kind's versions and releases on the Firmware page: the timeline of its versions, the "Releases" heading, the
  * search bar and the rows it keeps. One function for the board's firmware and for the Raspberry Pi's OS, so that the
- * two lists are the same list. The disclosure is open when the page opens. A reader may fold either one, and it
- * stays folded while the page refreshes: `open` is the same in every drawing, and render() sets an attribute again
- * only when the view changes it.
+ * two lists are the same list. It is a fold (fold()), open when the page opens and named with how many releases
+ * there are; it stands while they are read and while there are none, so that each part has its three headings. A
+ * reader may shut either one, and it stays shut while the page refreshes and when it is opened again in this
+ * browser; while the list's search or filters are set it stands open.
  *
  *   id        the part's (BOARD_PART, PI_PART): the keys of what is drawn
  *   resource  the kind's list, for what is said until it has come
@@ -6982,78 +7011,88 @@ function partTitle(id, title, lede) {
  */
 function versionsAndReleases(ctx, { id, resource, what, releases, none, timeline, search, row }) {
   const title = h('h2', { class: 'section-title', key: `${id}-releases-title` }, 'Releases');
-  if (releases === null) return [title, pending(resource, what)];
-  if (releases.length === 0) return [title, card({ key: `${id}-none` }, empty(none))];
-  const shown = filtered(ctx, search.view, releases, search);
-  return h(
-    'details',
-    { class: 'firmware-history', key: `${id}-history`, open: true },
-    h('summary', { class: 'section-title' }, `Versions and releases (${releases.length})`),
-    timeline,
-    title,
-    filterBar(ctx, search.view, {
-      set: search.set,
-      label: search.label,
-      placeholder: search.placeholder,
-      controls: search.controls,
-      shown: shown.length,
-      total: releases.length,
-    }),
-    shown.length === 0
-      ? noneMatch(ctx, search.view, search.label, search.set)
-      : card(
-          { key: `${id}-releases`, className: 'is-flush' },
-          h(
-            'ul',
-            { class: 'rows' },
-            shown.map((release) => row(release, ctx))
-          )
-        )
+  let body;
+  if (releases === null) body = [title, pending(resource, what)];
+  else if (releases.length === 0) body = [title, card({ key: `${id}-none` }, empty(none))];
+  else {
+    const shown = filtered(ctx, search.view, releases, search);
+    body = [
+      timeline,
+      title,
+      filterBar(ctx, search.view, {
+        set: search.set,
+        label: search.label,
+        placeholder: search.placeholder,
+        controls: search.controls,
+        shown: shown.length,
+        total: releases.length,
+      }),
+      shown.length === 0
+        ? noneMatch(ctx, search.view, search.label, search.set)
+        : card(
+            { key: `${id}-releases`, className: 'is-flush' },
+            h(
+              'ul',
+              { class: 'rows' },
+              shown.map((release) => row(release, ctx))
+            )
+          ),
+    ];
+  }
+  return fold(
+    {
+      page: 'firmware',
+      list: `${id}-history`,
+      title: 'Versions and releases',
+      count: releases?.length ?? null,
+      force: narrowing(ctx, search.view, search.set),
+      className: 'firmware-history',
+    },
+    body
   );
 }
 
-// The most deployments a part of the Firmware page lists: the newest. The Deployments page has them all.
-const DEPLOYMENTS_IN_PART = 5;
-
 /**
- * A kind's newest deployments on the Firmware page: the "Deployments" heading, the rows of the Deployments page
- * (deploymentFrame), at most five, and the closing line that leads to all of them. One function for the board's
- * firmware and for the Raspberry Pi's OS, so that the two parts end alike.
+ * A kind's deployments on the Firmware page: every one the console has of it (the list GET /api/deployments or
+ * GET /api/pi-os answers), newest first, as the rows of the Deployments page (deploymentFrame), and the closing line
+ * that leads to that page, where they can be searched and filtered. They are a fold (fold()), "Deployments (n)",
+ * open when the page opens; it stands while they are read, when that failed and while there are none, so that each
+ * part has its three headings. One function for the board's firmware and for the Raspberry Pi's OS, so that the
+ * two parts end alike.
  *
- *   id           the part's (BOARD_PART, PI_PART): the keys of what is drawn
+ *   id           the part's (BOARD_PART, PI_PART): the keys of what is drawn, and the fold's name
  *   resource     what the deployments are read with, for what is said until they have come
  *   problem      that reading in words, where this is the place to say that it failed
  *   deployments  the kind's, newest first; null until they have been read
  *   row          a deployment as a row, which opens its own page
  *   none         what is said while the kind has none
- *   all          the closing line's link, in words: where every deployment of the kind is
+ *   all          the closing line's link, in words: where the kind's deployments are searched and filtered
  */
-function newestDeployments(ctx, { id, resource, problem = null, deployments, row, none, all }) {
-  const title = h('h2', { class: 'section-title', key: `${id}-deploy-title` }, 'Deployments');
-  const failed = problem ? loadProblem(resource, problem, ctx) : null;
-  if (deployments === null) return [title, failed, pending(resource, 'the deployments')];
-  if (deployments.length === 0) {
-    return [title, failed, card({ key: `${id}-deployments-none` }, h('p', { class: 'quiet' }, none))];
-  }
-  const shown = deployments.slice(0, DEPLOYMENTS_IN_PART);
-  return [
-    title,
-    failed,
-    card(
+function deploymentsInPart(ctx, { id, resource, problem = null, deployments, row, none, all }) {
+  let list;
+  if (deployments === null) list = pending(resource, 'the deployments');
+  else if (deployments.length === 0) {
+    list = card({ key: `${id}-deployments-none` }, h('p', { class: 'quiet' }, none));
+  } else {
+    list = card(
       { key: `${id}-deployments`, className: 'is-flush' },
       h(
         'ul',
         { class: 'rows', key: 'rows' },
-        shown.map((deployment) => row(deployment, ctx))
+        deployments.map((deployment) => row(deployment, ctx))
       ),
       h(
         'p',
         { class: 'ui-card-note card-note rows-more', key: 'all' },
-        shown.length < deployments.length ? `The newest ${shown.length} of ${deployments.length} are shown. ` : null,
         h('a', { href: '#/deployments' }, all, icon('arrow-right', 'is-small'))
       )
-    ),
-  ];
+    );
+  }
+  return fold(
+    { page: 'firmware', list: `${id}-deployments`, title: 'Deployments', count: deployments?.length ?? null },
+    problem ? loadProblem(resource, problem, ctx) : null,
+    list
+  );
 }
 
 /** What is current of the board's own firmware: its newest release that can be deployed, and how many boards run it. */
@@ -7180,8 +7219,9 @@ export function firmwareView(ctx) {
     row: releaseRow,
   });
   // Two kinds of update live on this page, on a console that has the Raspberry Pi's: each in a part of its
-  // own, with the same order inside: upload, versions and releases, deployments.
+  // own, with the same order inside: upload, versions and releases, deployments, each of them a fold.
   const parts = Boolean(state.piOs || state.pi);
+  const part = parts ? BOARD_PART : null;
   const told = (state.devices.value?.devices ?? []).filter((device) => device.pi?.os);
   return h(
     'div',
@@ -7207,24 +7247,26 @@ export function firmwareView(ctx) {
       canWrite
         ? {
             key: 'upload',
+            part,
+            busy: state.upload.stage !== 'idle',
             summary: uploadSummary(ctx),
             stages: uploadStages(ctx),
             body: uploadPanel(ctx),
             side: state.upload.stage === 'done' && stillRegistered(ctx) ? verifiedProof(ctx) : trustPanel(ctx),
           }
-        : { key: 'upload', side: trustPanel(ctx) }
+        : { key: 'upload', part, side: trustPanel(ctx) }
     ),
     history,
-    // Its newest deployments, as the Raspberry Pi's part has its own: on a console that has both kinds.
+    // Every deployment of it, as the Raspberry Pi's part has its own: on a console that has both kinds.
     parts
-      ? newestDeployments(ctx, {
+      ? deploymentsInPart(ctx, {
           id: BOARD_PART,
           resource: state.deployments,
           problem: 'the deployments',
           deployments: state.deployments.value,
           row: deploymentRow,
           none: 'No firmware release has been deployed yet. Deploy sends one to the boards that can take it.',
-          all: 'All board firmware deployments',
+          all: 'Search and filter board firmware deployments',
         })
       : null,
     parts

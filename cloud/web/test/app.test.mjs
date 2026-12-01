@@ -1176,7 +1176,7 @@ test('a Pi OS update file dropped on its zone is read as a chosen one is, and ea
   assert.deepEqual(titles().slice(1), ['boot.img', 'Drop the image here']);
 });
 
-test('the Firmware page lists the newest deployments of each kind, and reads them as often as a board at work asks', async (t) => {
+test('the Firmware page lists every deployment of each kind, and reads them as often as a board at work asks', async (t) => {
   // Nothing under way: the deployments of both kinds are read with the page, every 30 s, and the boards are not.
   const calm = {
     ...WORLD,
@@ -1198,8 +1198,8 @@ test('the Firmware page lists the newest deployments of each kind, and reads the
   assert.deepEqual(
     all(tab.main, 'p.rows-more').map((line) => [textOf(line), one(line, 'a').getAttribute('href')]),
     [
-      ['All board firmware deployments', '#/deployments'],
-      ['All Pi OS deployments', '#/deployments'],
+      ['Search and filter board firmware deployments', '#/deployments'],
+      ['Search and filter Pi OS deployments', '#/deployments'],
     ]
   );
   let mark = tab.requests.length;
@@ -3486,11 +3486,14 @@ const PRODUCT_PAGES = [
 const DEVELOPER_PAGES = ['#/serial', '#/tokens', '#/history'];
 const INTERNALS = /deploy\.sh|DynamoDB|Cognito|~\/\.cranium|scripts\/|\bAWS\b|CustomerDomainName/;
 
-/** The text of a node, leaving out every <details>, which is closed until someone opens it. */
+/**
+ * The text of a node, leaving out every <details> that is shut, as a Details is until someone opens it. A list in a
+ * fold that is open when the page opens (views.js fold) is on the page, and is read.
+ */
 const outsideDetails = (node) =>
   node.nodeType === 3
     ? node.textContent
-    : node.localName === 'details'
+    : node.localName === 'details' && !node.hasAttribute('open')
       ? ' '
       : node.childNodes.map(outsideDetails).join(' ');
 
