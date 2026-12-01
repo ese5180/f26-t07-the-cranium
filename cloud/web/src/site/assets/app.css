@@ -13872,7 +13872,7 @@ button.back {
   margin-top: var(--space-2);
 }
 
-/* Under a part's newest deployments, in their card: how many of them these are, and the way to all of them. */
+/* Under a part's deployments, in their card: the way to the Deployments page, where they are searched and filtered. */
 .rows-more {
   max-width: none;
   margin: var(--space-3) 0 0;

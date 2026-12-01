@@ -4667,13 +4667,6 @@ export function deviceView(ctx) {
  * A board's every update however it came, from the update history; null until that has come, and
  * from a console that has none, where the board's executions in AWS IoT Jobs are what there is.
  */
-function historyCount(thing, ctx, executions, older) {
-  const feed = ctx.state.boardUpdates?.get(thing)?.value ?? null;
-  const shown = feed ? feed.updates.length : executions.length;
-  if (shown === 0) return null;
-  return (feed ? feed.cursor : older > 0) ? `${shown}+` : shown;
-}
-
 function boardHistory(thing, ctx) {
   const updates = ctx.state.boardUpdates?.get(thing)?.value?.updates ?? null;
   if (updates === null) return null;
@@ -4684,6 +4677,17 @@ function boardHistory(thing, ctx) {
       ? h('p', { class: 'ui-card-note card-note history-cut', key: 'cut' }, `The newest ${updates.length} are shown.`)
       : null,
   ];
+}
+
+/**
+ * How many updates the Update history fold names: the rows it shows, from the update history or else the board's
+ * executions, with "+" where older ones are left out; null while it shows none.
+ */
+function historyCount(thing, ctx, executions, older) {
+  const feed = ctx.state.boardUpdates?.get(thing)?.value ?? null;
+  const shown = feed ? feed.updates.length : executions.length;
+  if (shown === 0) return null;
+  return (feed ? feed.cursor : older > 0) ? `${shown}+` : shown;
 }
 
 // Firmware.

@@ -9,7 +9,7 @@ were given later, from the history; each names its commit.
 
 ## 2.31.28
 
-Lists on the console and the customer site now fold open and shut under a heading that names the list and its count, and each stays as you left it in this browser or app. On the Firmware page, each part folds its upload panel, its versions and releases, and its deployments, so the page no longer has to be scrolled to the foot to reach them; the Deployments list now shows every deployment of its kind, not only the newest five.
+Lists on the console and the customer site now fold open and shut under a heading that names the list and its count, and each stays as you left it in this browser or app. On the Firmware page, each part folds its upload panel, its versions and releases, and its deployments, so the page no longer has to be scrolled to the foot to reach them. Each part's Deployments list now shows every deployment of its kind that the console reads, not only the newest five: every board firmware deployment, and the ten newest of the Pi OS.
 
 - **One fold everywhere.** A real disclosure heading, reachable by keyboard and screen reader, looks the same on every page. The choice is kept per page and list in the browser or app (the iPhone app keeps it while it runs). Without storage, a page draws each list as it was before.
 - **Customer site, a board.** "What it did" folds, open at first, with its count.

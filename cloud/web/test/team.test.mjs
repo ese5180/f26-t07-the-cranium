@@ -547,11 +547,12 @@ test('in the apps the Customers page shows each customer, and its changes open t
   assert.equal(app.calls.length, 0);
 });
 
-// Copy rules: a short lede with the rest under "How … works", and no AWS service or doc path outside a Details.
+// Copy rules: a short lede with the rest under "How … works", and no AWS service or doc path outside a Details. A
+// Details that is open, as a fold of a list is when the page opens (views.js fold), is on the page and is read.
 const outsideDetails = (node) =>
   node.nodeType === 3
     ? node.textContent
-    : node.localName === 'details'
+    : node.localName === 'details' && !node.hasAttribute('open')
       ? ' '
       : node.childNodes.map(outsideDetails).join(' ');
 

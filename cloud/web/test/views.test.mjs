@@ -1868,12 +1868,12 @@ test('a board is shown by its own name first and its thing name second, on every
   assert.equal(textOf(one(short, 'span.thing-id-head')), INSTALLING.slice(0, -8));
   assert.equal(textOf(one(plain, 'div.page-meta')), `Board ID ${INSTALLING}`);
   // A product page names no AWS service, script or key path outside a Details, named or not (app.test.mjs holds
-  // the other pages to the same rule; it cannot load a board's page).
+  // the other pages to the same rule; it cannot load a board's page). A fold that is open is on the page, and is read.
   const internals = /deploy\.sh|DynamoDB|Cognito|~\/\.cranium|scripts\/|\bAWS\b|CustomerDomainName/;
   const outsideDetails = (node) =>
     node.nodeType === 3
       ? node.textContent
-      : node.localName === 'details'
+      : node.localName === 'details' && !node.hasAttribute('open')
         ? ' '
         : node.childNodes.map(outsideDetails).join(' ');
   for (const [which, root] of [

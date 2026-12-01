@@ -77,7 +77,7 @@ what the apps show without a new app version, and the app's settings say which c
 | 2026-11-30 | 2.31.24 | | | A journal that still held an import of the earlier versions' sample or demo no longer shows it (#451) |
 | 2026-11-30 | 2.31.25 | | | Board firmware and Pi OS look and work alike on the Firmware and Deployments pages: two titled parts, the same upload panel, open list with its search bar, rows, deploy dialog and deployment pages (#449) |
 | 2026-11-30 | 2.31.26 | | | A board shows as offline sooner: each board says its time and how long it has been silent, the pages read again when the first board's time runs out, and a board on firmware 1.20.4 counts as offline 13 s after its last light heartbeat (#460) |
-| 2026-11-30 | 2.31.28 | | | Lists fold open and shut under a heading with their count and stay as the reader left them; the Firmware page folds its upload, versions and deployments and lists every deployment (#464) |
+| 2026-11-30 | 2.31.28 | | | Lists fold open and shut under a heading with their count and stay as the reader left them; the Firmware page folds its upload, versions and deployments, and lists every board firmware deployment and the ten newest of the Pi OS (#464) |
 
 The console's 2.18.0 to 2.28.0 and 2.31.0 to 2.31.3 are tagged `console-v<version>`, except 2.25.7 and 2.27.4, which have no tag (2.26.x, 2.27.1 to 2.27.3, 2.30.2, 2.31.4, 2.31.6 and 2.31.9 have no entry; 2.29.x and 2.30.x have no tags, nor have 2.31.5, 2.31.7, 2.31.8 and 2.31.10, not yet deployed). The apps' 0.8.17 to 0.8.20, 0.8.22, 0.9.2 to 0.9.7, 0.9.10 and 0.9.13, and
 the desktop app's 0.1.1 to 0.1.21 have no tags (the app tags are `ios-v0.8.21`, `ios-v0.9.0`, `ios-v0.9.1` and the same for
