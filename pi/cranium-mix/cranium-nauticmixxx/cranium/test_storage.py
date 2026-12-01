@@ -46,7 +46,7 @@ class StorageTests(unittest.TestCase):
         return super().run(*args, **kwargs)
 
     def command(self, args, **kwargs):
-        self.calls.append(args);self.assertEqual(kwargs['timeout'],15)
+        self.calls.append(args);self.assertGreater(kwargs['timeout'],0);self.assertLessEqual(kwargs['timeout'],15)
         name=args[args.index('--block-device')+1].split('/')[-1]
         if args[1]=='unmount':
             self.remove_mount((self.root/'sys/class/block'/name/'dev').read_text())
@@ -354,6 +354,132 @@ class StorageTests(unittest.TestCase):
         volume=self.root/'boot';(volume/'CNUPDATE').mkdir(parents=True)
         storage.stage_boot_guard(volume,'source');marker=volume/'cranium-no-usb-recovery';marker.write_text('manual change')
         storage.finish_boot_guard(volume);self.assertEqual(marker.read_text(),'manual change')
+
+    def test_boot_preparation_locks_every_partition_then_unmounts_and_safely_detaches_all(self):
+        self.disk('sdb','1-1.4',9,['1']);self.mount('9:1','/media/pi/SECOND')
+        order=[]
+        def lock(root,device):order.append(('lock',device))
+        def command(args,**kwargs):
+            self.assertLessEqual(kwargs['timeout'],4);order.append((args[1],args[3]))
+            return self.command(args,**kwargs)
+        result=storage.prepare_boot_power_cycle(self.root,run=command,lock=lock,sleep=lambda _:None)
+        self.assertEqual(result,{'status':'safe','operation':'boot-usb-quiesce','drives':2})
+        self.assertEqual({v for kind,v in order if kind=='lock'},{'/dev/sda','/dev/sda1','/dev/sda2','/dev/sdb','/dev/sdb1'})
+        self.assertEqual([k for k,_ in order[:5]],['lock']*5)
+        self.assertEqual([k for k,_ in order[5:]],['unmount','unmount','unmount','power-off','power-off'])
+
+    def test_boot_preparation_refuses_unready_mass_storage_and_shared_readers(self):
+        self.write('sys/bus/usb/devices/1-1.8/idVendor','1234')
+        self.write('sys/bus/usb/devices/1-1.8/1-1.8:1.0/bInterfaceClass','08')
+        link=self.root/'sys/bus/usb/devices/1-1.8:1.0';link.symlink_to(link.parent/'1-1.8/1-1.8:1.0')
+        with self.assertRaisesRegex(storage.Refused,'enumerating'):
+            storage.prepare_boot_power_cycle(self.root,run=self.command,lock=lambda *_:None,sleep=lambda _:None)
+        self.assertEqual(self.calls,[])
+        link.unlink();self.disk('sdb','1-1.3',9,['1'])
+        with self.assertRaisesRegex(storage.Refused,'multi-drive'):
+            storage.prepare_boot_power_cycle(self.root,run=self.command,lock=lambda *_:None)
+
+    def test_boot_preparation_lock_failure_busy_eject_and_timeout_never_claim_safe(self):
+        def lock(*_):raise storage.Refused('cannot lock')
+        with self.assertRaisesRegex(storage.Refused,'cannot lock'):
+            storage.prepare_boot_power_cycle(self.root,run=self.command,lock=lock)
+        self.assertEqual(self.calls,[])
+        def busy(args,**kwargs):
+            self.calls.append(args);return subprocess.CompletedProcess(args,1,'','busy')
+        with self.assertRaisesRegex(storage.Refused,'still in use'):
+            storage.prepare_boot_power_cycle(self.root,run=busy,lock=lambda *_:None)
+        self.assertTrue(all(args[1]=='unmount' for args in self.calls))
+        def timeout(*args,**kwargs):raise subprocess.TimeoutExpired(args,kwargs['timeout'])
+        with self.assertRaisesRegex(storage.Refused,'did not finish'):
+            storage.prepare_boot_power_cycle(self.root,run=timeout,lock=lambda *_:None)
+
+    def test_boot_preparation_rejects_unconfirmed_detach_and_new_storage(self):
+        def no_detach(args,**kwargs):
+            if args[1]=='power-off':return subprocess.CompletedProcess(args,0,'','')
+            return self.command(args,**kwargs)
+        with self.assertRaisesRegex(storage.Refused,'not confirmed'):
+            storage.prepare_boot_power_cycle(self.root,run=no_detach,lock=lambda *_:None,sleep=lambda _:None)
+        def replaced(args,**kwargs):
+            result=self.command(args,**kwargs)
+            if args[1]=='power-off':self.disk('sdb','1-1.8',9,['1'])
+            return result
+        with self.assertRaisesRegex(storage.Refused,'remains connected'):
+            storage.prepare_boot_power_cycle(self.root,run=replaced,lock=lambda *_:None,sleep=lambda _:None)
+
+    def test_complete_boot_path_safely_ejects_storage_before_recovering_controller(self):
+        spec=importlib.util.spec_from_file_location('usb_boot_integration',Path(__file__).parent/'pi/usb.py')
+        usb=importlib.util.module_from_spec(spec);spec.loader.exec_module(usb)
+        self.write('proc/device-tree/model','Raspberry Pi 4 Model B Rev 1.4\0')
+        mmc=self.root/'sys/devices/platform/mmc_host/mmc0/block/mmcblk0p2';mmc.mkdir(parents=True)
+        blocks=self.root/'sys/dev/block';blocks.mkdir(parents=True);(blocks/'179:2').symlink_to(mmc)
+        for name in ['sda','sda1','sda2']:
+            node=self.root/'sys/class/block'/name;(blocks/(node/'dev').read_text()).symlink_to(node.resolve())
+        def device(name,vendor,product):
+            for key,value in [('idVendor',vendor),('idProduct',product)]:self.write('sys/bus/usb/devices/'+name+'/'+key,value)
+        device('1-1','2109','3431');device('usb2','1d6b','0003');self.write(usb.TOOL,'synthetic tool')
+        order=[]
+        def command(args,**kwargs):
+            if args[0]=='/usr/bin/udisksctl':
+                order.append(args[1]);result=self.command(args,**kwargs)
+                if args[1]=='power-off':
+                    for link in blocks.glob('8:*'):link.unlink()
+                return result
+            if args[0]==str(self.root/usb.TOOL):
+                order.append('ports-'+args[-1])
+                if args[-1]=='1':device('1-1.4','2b73','0045')
+            return subprocess.CompletedProcess(args,0,'','')
+        def prepare(root,run,sleep):
+            return storage.prepare_boot_power_cycle(root,run=run,sleep=sleep,lock=lambda *_:order.append('lock'))
+        report=usb.startup(self.root,run=command,sleep=lambda _:None,prepare=prepare)
+        self.assertEqual(report['status'],'controller_detected_after_power_cycle')
+        self.assertEqual(report['storage_preparation']['drives'],1)
+        self.assertEqual(order,['lock']*3+['unmount','unmount','power-off','ports-0','ports-1'])
+
+    def test_installed_extensionless_boot_helper_loads_its_storage_dependency(self):
+        from importlib.machinery import SourceFileLoader
+        folder=self.root/'installed';folder.mkdir()
+        for name in ['usb','storage']:
+            (folder/('cranium-'+name)).write_bytes((Path(__file__).parent/'pi'/(name+'.py')).read_bytes())
+        spec=importlib.util.spec_from_loader('installed_boot',SourceFileLoader('installed_boot',str(folder/'cranium-usb')))
+        boot=importlib.util.module_from_spec(spec);spec.loader.exec_module(boot)
+        for node in (self.root/'sys/class/block').iterdir():node.unlink()
+        self.write('proc/self/mountinfo','1 0 179:2 / / rw - ext4 /dev/mmcblk0p2 rw\n')
+        self.assertEqual(boot.prepare_storage(self.root,self.command,lambda _:None),
+                         {'status':'safe','operation':'boot-usb-quiesce','drives':0})
+        self.assertEqual(self.calls,[])
+
+    def test_boot_preparation_waits_for_partition_enumeration_to_settle(self):
+        locked=[];sleeps=[]
+        def wait(_):
+            sleeps.append(1)
+            if len(sleeps)==1:
+                disk=(self.root/'sys/class/block/sda').resolve();node=disk/'sda3';node.mkdir()
+                (node/'partition').write_text('3');(node/'dev').write_text('8:3');(node/'holders').mkdir()
+                (self.root/'sys/class/block/sda3').symlink_to(node)
+        result=storage.prepare_boot_power_cycle(self.root,run=self.command,sleep=wait,lock=lambda _,device:locked.append(device))
+        self.assertEqual(result['status'],'safe');self.assertGreaterEqual(len(sleeps),2)
+        self.assertEqual(set(locked),{'/dev/sda','/dev/sda1','/dev/sda2','/dev/sda3'})
+
+
+    def test_boot_wait_accepts_partition_removal_before_disk_disappears(self):
+        waits=[]
+        def command(args,**kwargs):
+            if args[1]=='power-off':
+                for name in ['sda1','sda2']:(self.root/'sys/class/block'/name).unlink()
+                return subprocess.CompletedProcess(args,0,'','')
+            return self.command(args,**kwargs)
+        def wait(seconds):
+            if seconds==.1:
+                waits.append(seconds);(self.root/'sys/class/block/sda').unlink()
+        result=storage.prepare_boot_power_cycle(self.root,run=command,sleep=wait,lock=lambda *_:None)
+        self.assertEqual(result['status'],'safe');self.assertEqual(waits,[.1])
+
+    def test_boot_never_uses_manual_shutdown_anyway_offer_for_busy_usb(self):
+        self.lock('sda','sda1','sda2')
+        storage.offer_anyway(self.root/'run/cranium-shutdown-anyway.json',[storage.drive(self.root,'/dev/sda')],storage.time.time)
+        with self.assertRaisesRegex(storage.Refused,'still in use'):
+            storage.prepare_boot_power_cycle(self.root,run=self.busy_on('/dev/sda2'),sleep=lambda _:None,lock=lambda *_:None)
+        self.assertTrue(all(args[1]=='unmount' for args in self.calls))
 
 
 if __name__=='__main__':unittest.main()

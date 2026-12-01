@@ -23,7 +23,7 @@ The exact original commits and build fingerprints are in
   [USB protection and audio-load repair](docs/USB-SAFETY-AND-AUDIO-LOAD.md).
 - Kernel-verified music USB write protection, whole-drive SOURCE eject and
   explicit USB unmount verification before shutdown. Shared USB boot-power
-  recovery refuses attached storage. See [USB lifecycle](docs/USB-LIFECYCLE.md)
+  recovery requires verified safe drive removal. See [USB lifecycle](docs/USB-LIFECYCLE.md)
   for validation and remaining physical checks.
 - Reversible quiet startup, one USB automounter, a desktop keyboard only in
   Developer Mode, and bounded performance diagnostics. See
@@ -46,6 +46,9 @@ The exact original commits and build fingerprints are in
 - FLX4 performance-mode encoder zoom, with browser click/navigation preserved.
 - FLX4 startup readiness checks and automatic retries after a failed MIDI open,
   alongside USB hot-plug detection. See [controller startup](docs/FLX4-STARTUP.md).
+- Boot recovery with music USBs attached first verifies safe drive ejection,
+  then performs the shared USB reset before the interface starts. See
+  [FLX4 boot readiness](docs/FLX4-BOOT-READINESS.md) for evidence and safeguards.
 - Matching 6% / 10% / WIDE tempo choices on the FLX4 and touchscreen; exact
   stopped, center and double-speed fader endpoints in WIDE.
 - Beat FX routing: 1 -> deck 1, 2 -> deck 2, 1&2 -> MASTER.

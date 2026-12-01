@@ -1,5 +1,9 @@
 # FLX4 cold-boot USB recovery
 
+The December 1 [boot readiness correction](FLX4-BOOT-READINESS.md) supersedes the
+original ordering and attached-storage refusal below: recovery now runs after
+UDisks, safely ejects storage before a shared reset, and precedes graphical login.
+
 The returned SD diagnostics show no FLX4 in USB sysfs, ALSA or raw MIDI during
 the failed startup. The previous kernel journal first enumerates the FLX4 after
 the user's later cable reconnect. A visible LED or an open mapping is therefore

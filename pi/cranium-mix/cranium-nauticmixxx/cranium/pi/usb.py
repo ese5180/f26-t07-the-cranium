@@ -1,10 +1,11 @@
 #!/usr/bin/python3
 """Boot-only USB recovery for the Pi 4 CRANIUM prototype.
 
-Pi 4 USB power is ganged. Never cycle it after user login, while a DJ app is
-running, or while ANY USB storage is attached (even unmounted or read-only).
+Pi 4 USB power is ganged. Never cycle it after user login or while a DJ app is
+running. Attached storage must first be protected and safely detached by UDisks.
 """
 import argparse
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -20,9 +21,9 @@ PENDING = 'run/cranium-usb-power-pending'
 SERVICE = b'''[Unit]
 Description=CRANIUM controller USB startup
 DefaultDependencies=no
-Wants=systemd-udev-trigger.service
-After=local-fs.target systemd-udev-trigger.service
-Before=sysinit.target display-manager.service udisks2.service shutdown.target
+Wants=systemd-udev-trigger.service udisks2.service
+After=local-fs.target systemd-udev-trigger.service udisks2.service
+Before=display-manager.service lightdm.service shutdown.target
 Conflicts=shutdown.target
 ConditionPathExists=/opt/cranium/nauticmixxx/libexec/nauticmixxx/uhubctl
 
@@ -30,11 +31,12 @@ ConditionPathExists=/opt/cranium/nauticmixxx/libexec/nauticmixxx/uhubctl
 Type=oneshot
 ExecStart=/usr/bin/python3 /usr/local/bin/cranium-usb startup
 ExecStopPost=/usr/bin/python3 /usr/local/bin/cranium-usb ensure-on
-TimeoutStartSec=20
+TimeoutStartSec=60
 TimeoutStopSec=8
 RemainAfterExit=yes
 '''
-DROPIN = b'[Unit]\nWants=cranium-usb-startup.service\nAfter=cranium-usb-startup.service\n'
+DROPIN = b'# Recovery now runs after UDisks, not before sysinit.\n'
+DISPLAY_DROPIN = b'[Unit]\nWants=cranium-usb-startup.service\nAfter=cranium-usb-startup.service\n'
 
 
 def text(path):
@@ -112,7 +114,37 @@ def ensure_on(root=Path('/'), run=subprocess.run):
     return {'status': 'power_on' if result['code'] == 0 else 'power_on_failed', 'command': result}
 
 
-def startup(root=Path('/'), run=subprocess.run, sleep=time.sleep):
+def storage_blocked(root):
+    refusal = storage_refusal(root)
+    if refusal:
+        return refusal
+    if any(text(p / 'bInterfaceClass').lower() == '08'
+           for p in (root / 'sys/bus/usb/devices').glob('*')):
+        return 'USB mass storage is attached; shared power recovery skipped.'
+    return ''
+
+
+def prepare_storage(root, run, sleep):
+    # Installed helpers have no .py suffix, so use an explicit source loader.
+    from importlib.machinery import SourceFileLoader
+    helper = Path(__file__).with_name('cranium-storage')
+    if not helper.exists():
+        helper = Path(__file__).with_name('storage.py')
+    spec = importlib.util.spec_from_loader('boot_storage', SourceFileLoader('boot_storage', str(helper)))
+    storage = importlib.util.module_from_spec(spec);spec.loader.exec_module(storage)
+    try:
+        return storage.prepare_boot_power_cycle(root, run=run, sleep=sleep)
+    except (OSError, ValueError, storage.Refused) as error:
+        return {'status': 'error', 'message': str(error)}
+
+
+def active_session(root):
+    return (any(p.name.isdigit() and int(p.name) >= 1000 for p in (root / 'run/user').glob('*'))
+            or any(text(p).lower() in ('nauticmixxx', 'mixxx', 'bitedj')
+                   for p in (root / 'proc').glob('[0-9]*/comm')))
+
+
+def startup(root=Path('/'), run=subprocess.run, sleep=time.sleep, prepare=prepare_storage):
     report = {'format': 1, 'operation': 'boot_usb_recovery', 'actions': [], 'before': devices(root)}
     if 'Raspberry Pi 4 Model B' not in text(root / 'proc/device-tree/model'):
         return {**report, 'status': 'skipped', 'reason': 'Unsupported board.'}
@@ -136,11 +168,9 @@ def startup(root=Path('/'), run=subprocess.run, sleep=time.sleep):
     for comm in (root / 'proc').glob('[0-9]*/comm'):
         if text(comm).lower() in ('nauticmixxx', 'mixxx', 'bitedj'):
             return {**report, 'status': 'skipped', 'reason': 'DJ application is running.'}
-    refusal = storage_refusal(root)
-    if refusal:
+    refusal = storage_blocked(root)
+    if refusal and not refusal.startswith(('USB storage', 'USB mass storage')):
         return {**report, 'status': 'skipped', 'reason': refusal}
-    if any(text(p / 'bInterfaceClass').lower() == '08' for p in (root / 'sys/bus/usb/devices').glob('*')):
-        return {**report, 'status': 'skipped', 'reason': 'USB mass storage is attached; shared power recovery skipped.'}
     found = report['before']
     hubs = [d for d in found if d['vendor'] == '2109' and d['product_id'] == '3431']
     roots = [d for d in found if d['vendor'] == '1d6b' and d['product_id'] == '0003'
@@ -148,16 +178,26 @@ def startup(root=Path('/'), run=subprocess.run, sleep=time.sleep):
     if len(hubs) != 1 or len(roots) != 1 or not (root / TOOL).is_file():
         return {**report, 'status': 'skipped', 'reason': 'Expected Pi 4 hub or recovery tool unavailable.'}
     # Brief natural-enumeration grace, still before any graphical login.
-    for _ in range(4):
+    for _ in range(8):
         sleep(.25)
         if flx4_present(devices(root)):
             report['actions'].append(execute(root, ['/sbin/modprobe', 'snd-seq-midi'], run))
             return {**report, 'status': 'controller_appeared_before_recovery'}
-    refusal = storage_refusal(root)
+    refusal = storage_blocked(root)
     if refusal:
-        return {**report, 'status': 'skipped', 'reason': refusal}
-    if any(text(p / 'bInterfaceClass').lower() == '08' for p in (root / 'sys/bus/usb/devices').glob('*')):
-        return {**report, 'status': 'skipped', 'reason': 'USB mass storage appeared; shared power recovery skipped.'}
+        if not refusal.startswith(('USB storage', 'USB mass storage')):
+            return {**report, 'status': 'skipped', 'reason': refusal}
+        prepared = prepare(root, run, sleep)
+        report['storage_preparation'] = prepared
+        if prepared.get('status') != 'safe' or prepared.get('operation') != 'boot-usb-quiesce':
+            return {**report, 'status': 'skipped', 'reason': refusal + ' Safe removal was not confirmed.'}
+        # A claimed success must agree with fresh kernel state. New or early
+        # storage interfaces still block power switching.
+        remaining = storage_blocked(root)
+        if remaining:
+            return {**report, 'status': 'skipped', 'reason': remaining}
+    if active_session(root):
+        return {**report, 'status': 'skipped', 'reason': 'User session or DJ application started; power recovery skipped.'}
     location = roots[0]['path'][3:]
     pending = root / PENDING
     pending.write_text(location + '\n')
@@ -166,7 +206,7 @@ def startup(root=Path('/'), run=subprocess.run, sleep=time.sleep):
         off = execute(root, [str(root / TOOL), '-l', location, '-a', '0'], run)
         report['actions'].append({'power_off': off})
         if off['code'] == 0:
-            sleep(1)
+            sleep(3) # Allow the controller to discharge, rather than a brief dip.
     finally:
         # Also attempted by systemd ExecStopPost if this process is interrupted.
         restored = ensure_on(root, run)
@@ -175,7 +215,7 @@ def startup(root=Path('/'), run=subprocess.run, sleep=time.sleep):
         return {**report, 'status': 'recovery_failed'}
     report['actions'].append(execute(root, ['/sbin/modprobe', 'snd-seq-midi'], run))
     report['actions'].append(execute(root, ['/usr/bin/udevadm', 'settle', '--timeout=3'], run))
-    for _ in range(12):
+    for _ in range(32):
         report['after'] = devices(root)
         if flx4_present(report['after']):
             return {**report, 'status': 'controller_detected_after_power_cycle'}
@@ -183,11 +223,11 @@ def startup(root=Path('/'), run=subprocess.run, sleep=time.sleep):
     return {**report, 'status': 'controller_still_absent_after_power_cycle'}
 
 
-def save_report(root, report):
+def save_report(root, report, rotate=True):
     target = root / REPORT
     target.parent.mkdir(parents=True, exist_ok=True)
     previous = target.with_name('usb-startup.previous.json')
-    if target.exists():
+    if rotate and target.exists():
         previous.write_bytes(target.read_bytes())
     temporary = target.with_suffix('.new')
     with temporary.open('w') as stream:
@@ -195,13 +235,29 @@ def save_report(root, report):
     temporary.replace(target)
 
 
-if __name__ == '__main__':
+def main(argv=None, root=Path('/'), run=subprocess.run, sleep=time.sleep):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action', choices=['startup', 'ensure-on'])
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if os.geteuid() != 0 or platform.system() != 'Linux':
         raise SystemExit('Run only on the Pi as root.')
-    result = startup() if args.action == 'startup' else ensure_on()
-    if args.action == 'startup' and result['status'] != 'already_checked':
-        save_report(Path('/'), result)
+    first_check = args.action == 'startup' and not (root / 'run/cranium-usb-checked').exists()
+    context = {'boot_id': text(root / 'proc/sys/kernel/random/boot_id'),
+               'started_uptime': text(root / 'proc/uptime').split(' ')[0]}
+    if first_check:
+        # A service timeout must leave evidence for THIS boot, not an old result.
+        save_report(root, {**context, 'status': 'checking', 'operation': 'boot_usb_recovery'})
+    try:
+        result = startup(root, run=run, sleep=sleep) if args.action == 'startup' else ensure_on(root, run=run)
+    except Exception as error:
+        result = {'status': 'failed', 'message': str(error)}
+    if first_check and result['status'] != 'already_checked':
+        save_report(root, {**context, **result}, rotate=False)
     print(json.dumps(result))
+    # Mark failed power work as failed so systemd runs ExecStopPost now,
+    # rather than retaining a successful oneshot until the next shutdown.
+    return 1 if result['status'] in ('failed', 'recovery_failed', 'power_on_failed') else 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

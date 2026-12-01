@@ -328,6 +328,81 @@ def log_event(value, path):
         stream.write(json.dumps({'time': time.time(), **value}) + '\n')
 
 
+def mass_storage_devices(root):
+    """Include interfaces that exist before their block disks are ready."""
+    devices = set()
+    for interface in (root / 'sys/bus/usb/devices').glob('*'):
+        kind = interface / 'bInterfaceClass'
+        if not kind.exists() or read(kind).lower() != '08':
+            continue
+        parent = next((p for p in interface.resolve(strict=True).parents
+                       if (p / 'idVendor').is_file()), None)
+        if parent is None:
+            raise Refused('USB storage identity is not ready. Startup reset was stopped.')
+        devices.add(str(parent))
+    return devices
+
+
+def prepare_boot_power_cycle(root, run=subprocess.run, sleep=time.sleep,
+                             lock=set_read_only, clock=time.monotonic):
+    """Boot-only caller must exclude sessions/apps first. Never switch USB power.
+
+    Lock, normally unmount, flush/detach every music drive through UDisks,
+    then verify no USB storage remains visible. Only the boot supervisor may
+    subsequently power-cycle the shared ports. A failed step is never safe.
+    """
+    deadline = clock() + 15
+    def bounded_run(args, **kwargs):
+        remaining = deadline - clock()
+        if remaining <= 0:
+            raise Refused('USB preparation timed out. Startup reset was stopped.')
+        kwargs['timeout'] = min(4, remaining)
+        return run(args, **kwargs)
+    previous = None
+    for _ in range(12):
+        targets = usb_drives(root)
+        unready = mass_storage_devices(root) - {t['usb'] for t in targets}
+        snapshot = [(t['disk'], t['sequence'], sorted(t['nodes'].items())) for t in targets]
+        if not unready and snapshot == previous:
+            break
+        previous = None if unready else snapshot
+        sleep(.25)
+    else:
+        raise Refused('USB storage is still enumerating. Startup reset was stopped.')
+    # A shared reader needs all-LUN coordination. Refuse instead of guessing.
+    if len({t['usb'] for t in targets}) != len(targets):
+        raise Refused('A multi-drive reader is attached. Startup reset was stopped.')
+    for target in targets:
+        protect_system(root, target)
+    for target in targets:
+        for name in sorted(target['nodes']):
+            same(root, target)
+            lock(root, '/dev/' + name)
+    # The normal shutdown stage already validates identity, unmounts every
+    # partition without force, and refuses new/remounted devices.
+    remove(root, shutdown=True, run=bounded_run, sleep=sleep, state=None)
+    if mass_storage_devices(root) - {t['usb'] for t in targets}:
+        raise Refused('USB connections changed. Startup reset was stopped.')
+    for target in targets:
+        same(root, target)
+        if protect_system(root, target):
+            raise Refused('USB mounted again. Startup reset was stopped.')
+        execute(['/usr/bin/udisksctl', 'power-off', '--block-device',
+                 '/dev/' + target['disk'], '--no-user-interaction'], bounded_run)
+        for _ in range(30):
+            present = (root / 'sys/class/block' / target['disk']).exists()
+            if not present and target['usb'] not in mass_storage_devices(root):
+                break
+            if present:
+                same(root, target, check_nodes=False)
+            sleep(.1)
+        else:
+            raise Refused('USB safe removal is not confirmed. Startup reset was stopped.')
+    if usb_drives(root) or mass_storage_devices(root):
+        raise Refused('USB storage remains connected. Startup reset was stopped.')
+    return {'status': 'safe', 'operation': 'boot-usb-quiesce', 'drives': len(targets)}
+
+
 def stage_boot_guard(volume, source):
     """The OLD boot recovery recognizes this marker, before the update runs."""
     marker=volume/'cranium-no-usb-recovery';state=volume/'CNUPDATE/storage-boot-guard.json'

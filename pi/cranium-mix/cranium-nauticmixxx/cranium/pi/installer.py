@@ -198,6 +198,8 @@ def install(package):
     startup.check_graphical_login()
     if not shutil.which("udiskie"):
         raise RuntimeError("Protected music USB mounting requires udiskie. Existing app was not replaced.")
+    if not Path('/usr/bin/udisksctl').is_file():
+        raise RuntimeError('Safe USB startup requires UDisks. Existing app was not replaced.')
     boot_changes = startup.boot_plan()
     for name in ('launch.py', 'app-menu.sh', 'session.py', 'kiosk.py', 'media.py',
                  'performance.py', 'usb.py', 'storage.py', 'start.png', 'appliance.py'):
@@ -286,6 +288,7 @@ def install(package):
     atomic_write('/etc/udev/rules.d/98-cranium-usb-readonly.rules', storage.RULE)
     atomic_write('/etc/systemd/system/cranium-usb-startup.service', usb.SERVICE)
     atomic_write('/etc/systemd/system/sysinit.target.d/cranium-usb.conf', usb.DROPIN)
+    atomic_write('/etc/systemd/system/display-manager.service.d/cranium-usb.conf', usb.DISPLAY_DROPIN)
     storage.finish_boot_guard(Path('/boot/firmware'))
     atomic_write('/usr/local/share/cranium/start.png', (package / 'start.png').read_bytes())
     atomic_write(sway, kiosk.configure_sway(desktop.read_text()).encode())
@@ -331,7 +334,7 @@ def install(package):
             'bitedj_application_and_profile_changed': False, 'original_mixxx_changed': False,
             'physical_playback_tested': False, 'cranium_appliance_shell': True,
             'startup_revision': 'appliance-v1', 'quiet_boot': True,
-            'boot_usb_recovery': 'Pi 4, once before graphical login; any attached USB storage blocks shared-power recovery',
+            'boot_usb_recovery': 'Pi 4, once after UDisks and before graphical login; attached storage must be safely detached before shared-power recovery',
             'music_usb_protection': 'kernel and filesystem read-only required; verified whole-drive eject and shutdown unmounts',
             'startup_source_commit': startup_metadata['source_commit'],
             'performance_capture': '30-second delay, 120-second bounded low-priority capture',

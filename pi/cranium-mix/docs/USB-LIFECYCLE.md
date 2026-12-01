@@ -89,12 +89,12 @@ writable internal SD card, or repair defective flash hardware.
 
 ## FLX4 recovery and the first update boot
 
-Shared-port boot power recovery is now refused whenever USB storage is attached,
-even unmounted. The guard checks USB block devices and early mass-storage
-interfaces, including after the enumeration grace. Ordinary MIDI discovery,
-hot-plug and failed-open retries remain. Physical FLX4 cold boot with a music
-drive attached still needs acceptance testing: the old shared-power workaround
-is deliberately unavailable in that configuration.
+The original safety update refused shared-port recovery whenever storage was
+attached. The December 1 [boot readiness correction](FLX4-BOOT-READINESS.md)
+first safely ejects every protected drive before permitting the pre-login reset.
+Attached/unready storage, failed removal and new connections still block reset.
+Ordinary MIDI discovery, hot-plug and failed-open retries remain. Physical cold
+boot with FLX4 and music drives attached requires acceptance testing.
 
 SD staging also writes an owned `cranium-no-usb-recovery` marker recognized by
 the *old* boot helper. This protects the first installation boot before the new

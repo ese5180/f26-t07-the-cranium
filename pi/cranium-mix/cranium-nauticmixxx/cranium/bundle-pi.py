@@ -84,7 +84,7 @@ metadata = {'product': 'NauticMixxx Cranium 800x480 trial', 'overlay_commit': co
             'navigation': 'Tap active navigation button again to return to performance',
             'uses_system_wayland_and_graphics': True, 'private_libraries': libraries,
             'library_packages': packages, 'hardware_playback_tested': False,
-            'boot_usb_recovery': 'Pi 4 only; before login; refused with any attached USB storage',
+            'boot_usb_recovery': 'Pi 4 only; after UDisks and before login; attached storage must first be safely detached',
             'uhubctl_sha256': hashlib.sha256(usb_tool.read_bytes()).hexdigest()}
 (root / 'share/cranium/build.json').write_text(json.dumps(metadata, indent=2) + '\n')
 archive = out / 'nauticmixxx-arm64-bookworm.tar.gz'

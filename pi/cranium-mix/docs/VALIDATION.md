@@ -1,5 +1,30 @@
 # Validation and current limits
 
+Group integration on December 1 passes 108 helper tests plus the collector,
+controller and package checks. It preserves the merged USB review changes and
+the native compatibility fixes already in group main; this PR changes no native
+source relative to that base. Boot preparation explicitly opts out of the manual
+shutdown-anyway path, forwards its bounded retry timing and permits partitions
+to disappear before the safely detached disk. The hardware report below concerns
+the deployed canonical `03f081b` helpers, rather than a separate deployment of
+this combined group tree. Native/GUI figures below identify their original runs.
+
+Latest local FLX4 boot-readiness correction: see
+[FLX4-BOOT-READINESS.md](FLX4-BOOT-READINESS.md). Returned SD reports confirm that
+the installed `419e082` build skipped recovery with music storage attached.
+The startup helpers now safely detach storage through UDisks before a bounded
+pre-login USB reset. Host checks pass with 95 helper tests, two collector tests,
+18 controller suites and the existing package/preset/XML checks. All 95 helper
+tests also pass under ARM64 Bookworm's Python 3.11. Bookworm systemd verifies the
+new dependency graph against the real UDisks and packaged Debian LightDM units;
+a negative control detects the cycle caused by retaining old sysinit ordering.
+No C++/skin/controller/audio code changes: the exact `419e082` app archive is
+reused, including its previous 363 native passes and 390 GUI assertions. Those
+native/GUI checks are existing evidence, not a new hardware reliability test.
+After deployment of startup helpers `03f081b`, the user reported on December 1
+that the startup fix worked on the physical setup. Repeated cold-start count,
+long-session behavior and full USB/Mac round-trip acceptance remain unconfirmed.
+
 Latest review fixes to the USB storage helper: see
 [USB-LIFECYCLE.md](USB-LIFECYCLE.md). Host checks pass (93 helper tests, two
 collector tests, 18 controller suites and existing package/preset/XML checks).

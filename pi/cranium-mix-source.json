@@ -1,11 +1,11 @@
 {
   "component": "CRANIUM Mix native DJ application",
-  "updated_date": "2026-11-30",
+  "updated_date": "2026-12-01",
   "path": "pi/cranium-mix",
-  "canonical_source_commit": "419e08244a4879d301484f9c7fe6e7444ce16521",
-  "canonical_source_tree": "98905d2e948e2bb06f03def8bbd31df69526cfe2",
-  "tracked_source_files": 5896,
-  "source_commit_url": "https://github.com/adamshal/cranium-mix/commit/419e08244a4879d301484f9c7fe6e7444ce16521",
+  "canonical_source_commit": "bc1237c147bf3fa018b42ffe71e875001caa6282",
+  "canonical_source_tree": "edd2132d0f300254deececad990284184ffb932f",
+  "tracked_source_files": 5897,
+  "source_commit_url": "https://github.com/adamshal/cranium-mix/commit/bc1237c147bf3fa018b42ffe71e875001caa6282",
   "target": "Raspberry Pi 4 / ARM64 Debian 12 Bookworm / 800x480 touchscreen / DDJ-FLX4",
   "native_release_checks": {
     "executed": 380,
@@ -16,11 +16,15 @@
   },
   "native_gui_assertions_passed": 390,
   "host_checks": "bash pi/cranium-mix/tools/test.sh",
-  "hardware_acceptance": "Latest offline update has been staged on the user SD, verified after remount and safely ejected. On-device installation and physical Pi/FLX4 shutdown/USB acceptance remain pending.",
+  "hardware_acceptance": "On December 1 the user reported the deployed 03f081b startup fix worked on the physical setup. Repeated cold-start count, full USB/Mac round-trip and a separate deployment of this combined group tree are unconfirmed.",
   "integration_scope": "Application source update. Cloud, Nordic firmware, collector and OTA integration code are preserved.",
-  "group_application_source_tree": "c5e4993f36b50aaf902ca76e9d5d2f4e8f4f0790",
-  "native_engine_matches_canonical": true,
+  "group_application_source_tree": "2cfb2179b5a97238caaadda0965980c651eac9fa",
+  "native_engine_matches_canonical": false,
   "group_preserved_changes_from_canonical": [
+    "cranium-nauticmixxx-engine/src/test/rx3beatfx_test.cpp",
+    "cranium-nauticmixxx-engine/src/test/rx3display_test.cpp",
+    "cranium-nauticmixxx-engine/src/widget/wrx3trackinfo.h",
+    "cranium-nauticmixxx-engine/src/widget/wwaveformviewer.cpp",
     "cranium-nauticmixxx/cranium/pi/install.sh",
     "cranium-nauticmixxx/cranium/pi/storage.py",
     "cranium-nauticmixxx/cranium/test_storage.py",
@@ -29,5 +33,11 @@
     "docs/USB-LIFECYCLE.md",
     "docs/VALIDATION.md"
   ],
-  "group_preserved_changes_note": "Preserve the already-merged CDPATH shell quoting fix and runtime-log privacy documentation, and the review fixes of the USB storage helper with their host tests and documentation (the wait after power-off, the system's own drive at shutdown, a refused unmount asked again, a busy write-protected drive at shutdown), which the canonical source does not have yet. Native engine and UI match the tested canonical release."
+  "group_preserved_changes_note": "Preserve group-main USB review fixes, shutdown retry/confirmation behavior, native compatibility fixes, shell quoting and runtime privacy documentation. Adapt boot quiescing to the reviewed detach wait; it never permits the manual busy-drive shutdown override.",
+  "startup_helper_source_commit": "03f081b1e0abbd1146c67736e66c3e1b64589683",
+  "native_app_source_commit": "419e08244a4879d301484f9c7fe6e7444ce16521",
+  "native_source_changed_in_this_group_pr": false,
+  "native_validation_evidence_scope": "Existing evidence for the deployed 419e082 native app (363 passes, 17 optional skips, 390 GUI assertions); not a fresh build/test of the combined group tree.",
+  "group_helper_tests_passed": 108,
+  "canonical_helper_tests_passed": 95
 }

@@ -105,8 +105,11 @@ keeps your selected audio device. See `docs/MASTER-LEVEL.md` in the source.
 
 This build adds boot-only FLX4 USB recovery before graphical login. If the
 controller is missing, the Pi 4 USB ports may power off together for one second
-only when no USB storage is attached. Attached USB storage (even unmounted), an active user session
-or a running DJ app blocks that recovery. It does not restart the Pi on normal
+only after all attached USB storage has been protected, unmounted and safely
+ejected through UDisks. Incomplete/unready removal, an active user session
+or a running DJ app blocks recovery. The safe reset runs after UDisks is ready
+and before graphical login; drives then reconnect under read-only protection.
+It does not restart the Pi on normal
 boots or change your selected audio output. The one automatic reboot mentioned
 above is only for installing an update. Physical cold-boot input still needs
 testing; the outcome is recorded in `CNUPDATE/usb-startup.json`.
@@ -141,8 +144,9 @@ system card from pulling power. Use a spare known-good export for first checks.
 The first installation boot uses a temporary owned recovery-disable marker so
 the old boot helper cannot reset a connected drive before the new guard is
 installed. Developer recovery overrides are preserved. With music storage
-attached, shared-port FLX4 boot recovery is disabled; verify physical controller
-input after cold boot. Normal MIDI discovery and hot-plug retries remain.
+attached, recovery first requires verified safe drive removal; verify actual
+controller input and USB browsing after cold boot. Normal MIDI discovery and
+hot-plug retries remain. See `docs/FLX4-BOOT-READINESS.md` in the source.
 
 Tap MENU → CONTROLLER SETUP. The embedded page distinguishes USB hardware
 visibility from MIDI detection and mapping activation. Detected FLX4 MIDI ports

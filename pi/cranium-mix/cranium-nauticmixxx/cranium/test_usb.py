@@ -5,6 +5,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 
 spec = importlib.util.spec_from_file_location('boot_usb', Path(__file__).parent / 'pi/usb.py')
 usb = importlib.util.module_from_spec(spec)
@@ -49,8 +50,8 @@ class UsbStartupTests(unittest.TestCase):
         self.assertTrue(kwargs['capture_output'])
         return subprocess.CompletedProcess(args, 0, 'simulated success', '')
 
-    def start(self, run=None, sleep=lambda _: None):
-        return usb.startup(self.root, run or self.fake_run, sleep)
+    def start(self, run=None, sleep=lambda _: None, **kwargs):
+        return usb.startup(self.root, run or self.fake_run, sleep, **kwargs)
 
     def power_calls(self):
         return [args for args in self.calls if args[0] == str(self.root / usb.TOOL)]
@@ -192,9 +193,64 @@ class UsbStartupTests(unittest.TestCase):
 
     def test_service_runs_before_login_and_has_power_restore_fallback(self):
         self.assertIn(b'DefaultDependencies=no', usb.SERVICE)
-        self.assertIn(b'Before=sysinit.target display-manager.service udisks2.service', usb.SERVICE)
+        self.assertIn(b'After=local-fs.target systemd-udev-trigger.service udisks2.service', usb.SERVICE)
+        self.assertIn(b'Before=display-manager.service lightdm.service', usb.SERVICE)
+        self.assertNotIn(b'Before=sysinit.target',usb.SERVICE)
         self.assertIn(b'ExecStopPost=/usr/bin/python3 /usr/local/bin/cranium-usb ensure-on', usb.SERVICE)
-        self.assertIn(b'After=cranium-usb-startup.service', usb.DROPIN)
+        self.assertNotIn(b'After=cranium-usb-startup.service', usb.DROPIN)
+        self.assertIn(b'After=cranium-usb-startup.service', usb.DISPLAY_DROPIN)
+
+    def test_music_storage_is_safely_detached_before_any_shared_power_change(self):
+        node=self.root/'sys/dev/block/8:0';self.block('8:0','platform/usb1/1-1/block/sda')
+        events=[]
+        def prepare(*_):
+            events.append('safe-detach');node.unlink()
+            return {'status':'safe','operation':'boot-usb-quiesce','drives':1}
+        def command(args,**kwargs):
+            result=self.fake_run(args,**kwargs)
+            if args[0]==str(self.root/usb.TOOL):events.append(args[-1])
+            if args[-2:]==['-a','1']:self.device('1-1.4')
+            return result
+        report=self.start(command,prepare=prepare)
+        self.assertEqual(report['status'],'controller_detected_after_power_cycle')
+        self.assertEqual(events,['safe-detach','0','1'])
+
+    def test_failure_or_dishonest_safe_removal_blocks_all_shared_power_changes(self):
+        self.block('8:0','platform/usb1/1-1/block/sda')
+        for value in [{'status':'error'},{'status':'safe','operation':'wrong'},
+                      {'status':'safe','operation':'boot-usb-quiesce','drives':1}]:
+            (self.root/'run/cranium-usb-checked').unlink(missing_ok=True)
+            self.assertEqual(self.start(prepare=lambda *_:value)['status'],'skipped')
+            self.assertEqual(self.power_calls(),[])
+
+    def test_late_user_session_after_storage_preparation_blocks_power(self):
+        node=self.root/'sys/dev/block/8:0';self.block('8:0','platform/usb1/1-1/block/sda')
+        def prepare(*_):
+            node.unlink();(self.root/'run/user/1000').mkdir(parents=True)
+            return {'status':'safe','operation':'boot-usb-quiesce','drives':1}
+        self.assertIn('User session',self.start(prepare=prepare)['reason'])
+        self.assertEqual(self.power_calls(),[])
+
+    def test_final_report_keeps_previous_boot_when_initial_check_was_saved(self):
+        usb.save_report(self.root,{'status':'previous boot'})
+        usb.save_report(self.root,{'status':'checking'})
+        usb.save_report(self.root,{'status':'current finished'},rotate=False)
+        self.assertEqual(json.loads((self.root/usb.REPORT).read_text())['status'],'current finished')
+        self.assertEqual(json.loads((self.root/usb.REPORT).with_name('usb-startup.previous.json').read_text())['status'],'previous boot')
+
+    def test_real_cli_failure_records_current_boot_and_requests_systemd_fallback(self):
+        usb.save_report(self.root,{'status':'previous boot'})
+        self.write('proc/sys/kernel/random/boot_id','current-test-boot')
+        self.write('proc/uptime','12.5 2.0')
+        def failed_on(args,**kwargs):
+            self.fake_run(args,**kwargs)
+            return subprocess.CompletedProcess(args,1 if args[-1]=='1' else 0,'','simulated failure')
+        with mock.patch.object(usb.os,'geteuid',return_value=0),mock.patch.object(usb.platform,'system',return_value='Linux'),mock.patch('builtins.print'):
+            code=usb.main(['startup'],root=self.root,run=failed_on,sleep=lambda _:None)
+        self.assertEqual(code,1);self.assertTrue((self.root/usb.PENDING).exists())
+        report=json.loads((self.root/usb.REPORT).read_text())
+        self.assertEqual(report['status'],'recovery_failed');self.assertEqual(report['boot_id'],'current-test-boot')
+        self.assertEqual(json.loads((self.root/usb.REPORT).with_name('usb-startup.previous.json').read_text())['status'],'previous boot')
 
 
 if __name__ == '__main__':

@@ -99,8 +99,11 @@ Mixxx rotates `mixxx.log` each time it starts (to `mixxx.log.1`, ...). The colle
 ## With CRANIUM Mix
 
 The native touchscreen application in [`cranium-mix/`](cranium-mix/README.md) is
-updated through the USB-safety and performance-shutdown release (`419e082`,
-November 30, 2026). It includes kernel/filesystem read-only music inputs,
+includes the December 1 FLX4 startup recovery fix (`03f081b`, with reported
+hardware success). If storage is attached while the controller is missing,
+startup first safely ejects the protected drives, then performs one bounded
+USB reset before the interface opens. The group's USB review and compatibility
+fixes are preserved. It also includes kernel/filesystem read-only music inputs,
 verified whole-drive eject and USB unmounting before shutdown, plus a two-tap
 SHUT DOWN / red CONFIRM button beneath INFO. The recent audio protection,
 controller startup, Master Level, CFX, channel LED, session played-tag and

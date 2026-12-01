@@ -137,6 +137,16 @@ class RestoreTests(unittest.TestCase):
             appliance.restore(self.backup, self.root)
         self.assertEqual(self.first.read_bytes(), b'updated command')
 
+    def test_pre_readiness_backup_cannot_bypass_installed_display_ordering(self):
+        path=self.backup/'startup/files.json';entries=json.loads(path.read_text())
+        entries=[entry for entry in entries if entry['path'] not in appliance.BOOT_READINESS_FILES]
+        path.write_text(json.dumps(entries))
+        added=self.root/appliance.BOOT_READINESS_FILES[0].lstrip('/')
+        added.parent.mkdir(parents=True,exist_ok=True);added.write_text('[Unit]\nAfter=cranium-usb-startup.service\n')
+        with self.assertRaisesRegex(ValueError,'controller boot ordering'):
+            appliance.restore(self.backup,self.root)
+        self.assertEqual(self.first.read_bytes(),b'updated command')
+
     def legacy_entries(self):
         path = self.backup / 'startup/files.json'
         entries = json.loads(path.read_text())[:len(appliance.LEGACY_FILES)]
