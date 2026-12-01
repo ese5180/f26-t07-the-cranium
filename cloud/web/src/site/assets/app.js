@@ -73,6 +73,8 @@ import { PI_HEADER_SIZE, piUnderWay, readPiHeader, takesPiImage } from './core.j
 import { PI_OS_SOURCE_DEFAULT_MAX, busyBoards, piOsJobLabel, piOsRefusal, piOsSourcesFit } from './core.js';
 // A Pi OS update file: its manifest and signature read before anything is sent, and its SHA-256.
 import { fileSha256, readPiOsHead } from './core.js';
+// A new version of the console, shown by itself once nothing would be lost.
+import { createVersionWatch, scriptBuild } from './core.js';
 import {
   accountView,
   activityView,
@@ -234,6 +236,8 @@ let dialog = null;
 let bridgeScript = null;
 let appBridge = null;
 let appConfig = null;
+// Whether a newer version of the console is there, and the reload that shows it (made in boot).
+let versionWatch = null;
 // Live updates (live.js, docs/live.md): the live API's address from the page's settings, and the client,
 // fetched once the console is shown, like fleet.js. Without an address the console only polls.
 let liveUrl = null;
@@ -862,6 +866,7 @@ const pages = {
     },
     interval: () => 0,
     painted: () => serialScript?.keepTranscriptInView(),
+    holdStill: () => serialScript?.holdStill() ?? false,
   },
   // Board setup over USB (setup.js): serial recovery, the golden image, and provisioning, from this page.
   setup: {
@@ -876,6 +881,7 @@ const pages = {
       draw();
     },
     interval: () => 0,
+    holdStill: () => setupScript?.holdStill() ?? false,
   },
   history: {
     title: 'History',
@@ -1661,6 +1667,8 @@ async function refreshNow(full) {
  * then), nor on a board's page for another board's events alone.
  */
 function liveChanged({ things, what, resync }) {
+  // A moment to look for a new version of the console as well (no more often than every five minutes).
+  versionWatch?.check();
   if (state.gate || document.visibilityState !== 'visible') return;
   if (what.includes('alerts')) alertsTold();
   if (what.length > 0 && what.every((kind) => kind === 'alerts') && !resync) return;
@@ -2019,6 +2027,10 @@ function afterRefused() {
 
 /** Ask for the password again shortly before the token ends, unless work is in hand. */
 function checkSession() {
+  // A new version of the console is looked for while the tab is in view (at most every five minutes), and shown
+  // the moment nothing would be lost by it: this runs every 5 s, as the tab comes back and as a dialog closes.
+  if (document.visibilityState === 'visible') versionWatch?.check();
+  versionWatch?.settle();
   // The WebSocket follows the sign-in: closed while signed out or hidden, opened again with a new token.
   live?.sync();
   // In the app the app renews it, behind Face ID or a fingerprint where that is on.
@@ -2039,6 +2051,29 @@ function checkSession() {
     uploadStage: state.upload.stage,
   });
   if (renew) beginSignIn();
+}
+
+// Pages whose hold only keeps more rows loaded or a record open: it counts against a reload only while shown.
+const HOLDS_WHILE_SHOWN = new Set(['activity', 'events', 'database']);
+
+/**
+ * Whether reloading for a new version now would throw work away. What keeps the console from leaving for the
+ * sign-in page keeps it from reloading too (a tab in the background, a message over the page, an open dialog,
+ * a file in hand, and in the app a sign-in being renewed); and so does a page that holds still, shown or not,
+ * since its work goes on after it is left (a Bluetooth send, a Pi package, a board's serial port, a typed invite).
+ */
+function reloadWouldLose() {
+  const leaving = shouldRenew({
+    needsRenewal: true,
+    visible: document.visibilityState === 'visible',
+    gate: Boolean(state.gate),
+    dialogOpen: dialogOpen(),
+    uploadStage: state.upload.stage,
+  });
+  if (!leaving || renewing !== null) return true;
+  return Object.entries(pages).some(
+    ([view, page]) => (view === state.route.view || !HOLDS_WHILE_SHOWN.has(view)) && Boolean(page.holdStill?.())
+  );
 }
 
 /**
@@ -3881,6 +3916,22 @@ async function boot() {
     });
     return;
   }
+  // A new version of the console is shown by itself, once nothing would be lost (core.js createVersionWatch).
+  // The website looks at the page now deployed for the folder of its scripts; the app says when it has newer
+  // pages (app.bundleReady), and shows them at the page it is on (app.reload).
+  versionWatch = createVersionWatch({
+    own: appBridge ? null : scriptBuild(import.meta.url),
+    page: location.pathname,
+    fetch: window.fetch.bind(window),
+    now: () => clock.now(),
+    wouldLose: reloadWouldLose,
+    reload: appBridge
+      ? () =>
+          appBridge
+            .call('app.reload')
+            .catch(() => notify('The app has new pages from the console. They show the next time it opens.'))
+      : () => location.reload(),
+  });
   let config;
   if (appBridge) {
     appConfig = bridgeScript.readAppConfig(await appBridge.call('app.config').catch(() => null));
@@ -3911,9 +3962,7 @@ async function boot() {
     appBridge.on('auth.locked', ({ pool }) => {
       if (pool === 'admin') window.location.reload();
     });
-    appBridge.on('app.bundleReady', () =>
-      notify('The app has new pages from the console. They show the next time it opens.')
-    );
+    appBridge.on('app.bundleReady', () => versionWatch.ready());
   } else {
     config = readConfig(document.querySelector('meta[name="cranium-config"]')?.content);
   }
