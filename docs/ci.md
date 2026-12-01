@@ -79,26 +79,27 @@ run in the same second adds `-2`; the newest also at `.local-ci/latest`): each j
 ends with the state and description `--post` posts (or would), and the firmware memory tables. Builds and
 caches are in `.local-ci/` too, which git ignores. The newest twenty runs are kept.
 
-**Reuse.** A job that passed before on exactly the same inputs is not run again: its pass is reused, without a
-turn of the memory gate. A job's inputs are the files of the paths that call for it, as committed, and the
-files it reads beyond them: `scripts/ci/local-ci.sh` for every job; for `python-tests`, all of `firmware/`,
-`tools/`, `scripts/` and `binaries/`, and `cloud/api/src/lib/shadow.mjs`; for `cloud-tests`, `pi/`; for
-`desktop-core`, `desktop-linux` and `desktop-windows`, the pages\* and `apps/write-dist-index.py`; for `macos`,
-`apps/ios/`; for the three firmware builds, the default build's paths (the Pi build is of the whole firmware
-too), `scripts/firmware/`, `cloud/api/verify-image.mjs`, `firmware/tests/requirements.txt`, and `binaries/` and
-`ota-demo/`, whose images set the build's version. The key is a hash (`git hash-object`) of the job's name, the
-system, the tools' versions where they are cheap to ask (Node.js, the Python, the SDK and nrfutil, the C
-compiler, Xcode and XcodeGen, the JDK and the Android SDK, shellcheck, actionlint and gitleaks, CodeQL), the
-inputs' blob ids (`git ls-files -s`), HEAD for `lint` (gitleaks reads the history), what the ignored files a
-job reads hold (the last build's device trees and an old image for `python-tests`; the generated versions,
-history and release notes under `cloud/` for `cloud-tests`), and which of the inputs the branch changes (they
-choose the cloud tests that run). A pass is kept in `.local-ci/cache/passes/<job>/<key>`, with its commit, time,
-run folder and note (the newest fifty for each job), and only when the tree was clean and still at the run's
-commit when the job ended. A run with anything uncommitted or untracked reuses nothing and keeps nothing (its
-header says `Reuse: off (uncommitted changes: ...)`), and a failure, an allowed failure, a skip or a job that
-could not run is never kept. `--whole` runs the jobs the changes call for (or the `--job` ones) each whole, with
-nothing reused; `--all` is every job, whole, with nothing reused. `--list` shows `reuse` for a job it would
-reuse, with the commit. Each checkout keeps its own passes, in its own `.local-ci/`.
+**Reuse.** A job that passed before on exactly the same inputs is not run again: its pass is reused, without a turn
+of the memory gate. A job's inputs are the files of the paths that call for it, as committed, and the files it
+reads beyond them: `scripts/ci/local-ci.sh` for every job; for `python-tests`, all of `firmware/`, `tools/`,
+`scripts/` and `binaries/`, and `cloud/api/src/lib/shadow.mjs`; for `cloud-tests`, `pi/` and `.editorconfig`
+(Prettier reads it); for `desktop-core`, `desktop-linux` and `desktop-windows`, the pages\* and
+`apps/write-dist-index.py`; for `macos`, `apps/ios/`; for the three firmware builds, the default build's paths (the
+Pi build is of the whole firmware too), `scripts/firmware/`, `cloud/api/verify-image.mjs`,
+`firmware/tests/requirements.txt`, and `binaries/` and `ota-demo/`, whose images set the build's version. The key
+is a hash (`git hash-object`) of the job's name, the system, the tools' versions where they are cheap to ask
+(Node.js, the Python, the SDK and nrfutil, the C compiler, Xcode and XcodeGen, the JDK and the Android SDK,
+shellcheck, actionlint and gitleaks, CodeQL), the inputs' blob ids (`git ls-files -s`), HEAD for `lint` (gitleaks
+reads the history), what the ignored files a job reads hold (the last build's device trees and an old image for
+`python-tests`; the generated versions, history and release notes under `cloud/` for `cloud-tests`), and which of
+the inputs the branch changes (they choose the cloud tests that run). A pass is kept in
+`.local-ci/cache/passes/<job>/<key>`, with its commit, time, run folder and note (the newest fifty for each job),
+and only when the tree was clean and still at the run's commit when the job ended. A run with anything uncommitted
+or untracked reuses nothing and keeps nothing (its header says `Reuse: off (uncommitted changes: ...)`), and a
+failure, an allowed failure, a skip or a job that could not run is never kept. `--whole` runs the jobs the changes
+call for (or the `--job` ones) each whole, with nothing reused; `--all` is every job, whole, with nothing reused.
+`--list` shows `reuse` for a job it would reuse, with the commit. Each checkout keeps its own passes, in its own
+`.local-ci/`.
 
 **What is skipped, and why.**
 
@@ -247,10 +248,11 @@ does by itself) shows who wrote a line rather than the reformat.
 
 ## Which cloud tests run
 
-Given the changed files (`local-ci.sh` hands the job the ones among its inputs), each suite runs only the test files
-the changes reach, as `scripts/ci/cloud-test-select.mjs` works it out, and the summary's note says how many, as in
-`23 of 149 test files, Prettier on 1 file`. `LOCALCI_CHANGED=<a file that lists them> scripts/ci/cloud-tests.sh --plan`
-prints the plan, with the first changed file behind each line, and runs nothing.
+Given the changed files (`local-ci.sh` hands the job the ones among its inputs, a moved file under its old name as
+well as its new), each suite runs only the test files the changes reach, as `scripts/ci/cloud-test-select.mjs` works
+it out, and the summary's note says how many, as in `23 of 149 test files, Prettier on 1 file`.
+`LOCALCI_CHANGED=<a file that lists them> scripts/ci/cloud-tests.sh --plan` prints the plan, with the first changed
+file behind each line, and runs nothing.
 
 The test files of a suite are what `node --test` finds there with no arguments, the helpers in `test/` among them. One
 runs when:

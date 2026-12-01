@@ -163,8 +163,8 @@ job_extra_inputs() {
     # The tests also read the rest of firmware/ (golden.json, README.md, the certificates), tools/, scripts/,
     # binaries/, and cloud/api/src/lib/shadow.mjs (test_board.py).
     python-tests) echo "firmware/* tools/* scripts/* binaries/* cloud/api/src/lib/shadow.mjs" ;;
-    # pi-os.test.mjs reads pi/cranium_ota.py.
-    cloud-tests) echo "pi/*" ;;
+    # pi-os.test.mjs reads pi/cranium_ota.py, and Prettier reads .editorconfig.
+    cloud-tests) echo "pi/* .editorconfig" ;;
     # The desktop app's scripts take the pages from cloud/web/, apps/config/, apps/shared/ and
     # apps/write-dist-index.py.
     desktop-core | desktop-linux | desktop-windows)
@@ -471,16 +471,19 @@ job_blocker() {
 
 BASE_REF=origin/main
 CHANGED=""
+CHANGED_PATHS=""
 
+# The changed files, from the merge base with BASE_REF, uncommitted ones too. Options for git diff after it:
+# with --no-renames, a moved file counts under its old name as well as its new.
 changed_files() {
   local merge_base
   git -C "$REPO" rev-parse --verify --quiet "$BASE_REF^{commit}" > /dev/null ||
     die "no $BASE_REF here: git fetch origin, or name another with --base"
   merge_base="$(git -C "$REPO" merge-base "$BASE_REF" HEAD)" || die "HEAD and $BASE_REF have no common commit"
   {
-    git -C "$REPO" diff --name-only "$merge_base" HEAD
+    git -C "$REPO" diff --name-only "$@" "$merge_base" HEAD
     # What is not committed yet counts too, so that a run before a commit checks it.
-    git -C "$REPO" diff --name-only HEAD
+    git -C "$REPO" diff --name-only "$@" HEAD
     git -C "$REPO" ls-files --others --exclude-standard
   } | sort -u
 }
@@ -542,7 +545,8 @@ CLEAN=0
 REUSE=off
 REUSE_LINE=""
 
-# The changed files within a job's inputs, one per line: what it is handed as LOCALCI_CHANGED.
+# The changed files within a job's inputs, one per line: what it is handed as LOCALCI_CHANGED. A moved file is
+# there under both its names, so that what read the old one is reached too.
 job_changed() {
   local patterns pattern file
   patterns="$(job_paths "$1") $(job_extra_inputs "$1")"
@@ -557,7 +561,7 @@ job_changed() {
         ;;
       esac
     done
-  done <<< "$CHANGED"
+  done <<< "$CHANGED_PATHS"
   set +f
 }
 
@@ -1515,6 +1519,7 @@ main() {
   fi
 
   CHANGED="$(changed_files)" || exit 2
+  CHANGED_PATHS="$(changed_files --no-renames)" || exit 2
   SHA="$(git -C "$REPO" rev-parse HEAD)"
   reuse_state
 
