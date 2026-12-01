@@ -4,14 +4,20 @@
 # GitHub Actions is off for this repository (docs/ci.md, "Local CI (GitHub Actions is off)").
 #
 #   scripts/ci/local-ci.sh                 the jobs that the changes against origin/main call for
-#   scripts/ci/local-ci.sh --all           every job
+#   scripts/ci/local-ci.sh --all           every job, each whole
 #   scripts/ci/local-ci.sh --job NAME      that job only; repeat it for more ("firmware" is all three builds)
+#   scripts/ci/local-ci.sh --whole         the jobs, each whole: every cloud test, Prettier on every file, and
+#                                          no earlier pass reused (with --job too)
 #   scripts/ci/local-ci.sh --list          which jobs would run, and why, without running any
 #   scripts/ci/local-ci.sh --doctor        what this computer can run, and what to install for the rest
 #   scripts/ci/local-ci.sh --post          after the run, set the commit status "local-ci" on HEAD on GitHub
 #   --base REF                             compare with REF instead of origin/main
 #   --install-packages                     on Linux or Windows, also install the desktop app's package, start
 #                                          it and remove it again, as the packaging workflows did
+#
+# A job that passed before on exactly the same inputs (its files as committed, this script, the tools'
+# versions) is not run again: that pass is reused, and the summary and the status name its commit. Never
+# with uncommitted changes, nor under --all or --whole. The passes are kept in .local-ci/cache/passes/.
 #
 # The jobs are those of .github/workflows/ci.yml, lint.yml, codeql.yml, cranium-mix.yml, firmware-image.yml,
 # desktop-linux.yml and desktop-windows.yml, which this script only reads. Heavy jobs wait their turn
@@ -50,7 +56,7 @@ die() {
 }
 
 usage() {
-  sed -n '3,23p' "$SELF" | sed 's/^# \{0,1\}//'
+  sed -n '3,29p' "$SELF" | sed 's/^# \{0,1\}//'
 }
 
 # ---------------------------------------------------------------------------------------------------------
@@ -146,6 +152,33 @@ job_optional() {
 # The Mac app's job had continue-on-error: a failure is shown and does not fail the run.
 job_may_fail() {
   [ "$1" = macos ]
+}
+
+# The files a job reads besides those of its paths: with them, its inputs, which decide whether an earlier
+# pass can stand for it (job_key). Patterns as in job_paths, which git takes as pathspecs too.
+job_extra_inputs() {
+  local firmware="firmware/app/* firmware/netcore/* firmware/keys/* firmware/certs/* firmware/golden.json tools/*"
+  echo "scripts/ci/local-ci.sh"
+  case "$1" in
+    # The tests also read the rest of firmware/ (golden.json, README.md, the certificates), tools/, scripts/,
+    # binaries/, and cloud/api/src/lib/shadow.mjs (test_board.py).
+    python-tests) echo "firmware/* tools/* scripts/* binaries/* cloud/api/src/lib/shadow.mjs" ;;
+    # pi-os.test.mjs reads pi/cranium_ota.py.
+    cloud-tests) echo "pi/*" ;;
+    # The desktop app's scripts take the pages from cloud/web/, apps/config/, apps/shared/ and
+    # apps/write-dist-index.py.
+    desktop-core | desktop-linux | desktop-windows)
+      echo "apps/shared/* apps/config/* apps/write-dist-index.py cloud/web/* cloud/VERSION"
+      ;;
+    # The Mac app's project takes CraniumKit, scripts and a source file from apps/ios/.
+    macos) echo "apps/ios/*" ;;
+    # build.sh reads scripts/firmware/, cloud/api/verify-image.mjs and the test requirements, and takes the
+    # version from binaries/ and ota-demo/. The Pi build is of the whole firmware, beyond the paths that call
+    # for it.
+    firmware-default | firmware-no-bt | firmware-pi)
+      echo "$firmware scripts/firmware/* cloud/api/verify-image.mjs firmware/tests/requirements.txt binaries/* ota-demo/*"
+      ;;
+  esac
 }
 
 # ---------------------------------------------------------------------------------------------------------
@@ -500,6 +533,177 @@ unknown_firmware_configurations() {
 }
 
 # ---------------------------------------------------------------------------------------------------------
+# Earlier passes. A job's pass on a clean tree is kept under .local-ci/cache/passes/<job>/<key>, and a later
+# run on a clean tree reuses it when the job's key is the same: its inputs as committed and what else decides
+# its result. A failure, a skip or a run with uncommitted changes keeps nothing.
+
+PASSES="$CACHE/passes"
+CLEAN=0
+REUSE=off
+REUSE_LINE=""
+
+# The changed files within a job's inputs, one per line: what it is handed as LOCALCI_CHANGED.
+job_changed() {
+  local patterns pattern file
+  patterns="$(job_paths "$1") $(job_extra_inputs "$1")"
+  set -f
+  while IFS= read -r file; do
+    [ -n "$file" ] || continue
+    for pattern in $patterns; do
+      # shellcheck disable=SC2254 # the patterns are meant as patterns
+      case "$file" in $pattern)
+        echo "$file"
+        break
+        ;;
+      esac
+    done
+  done <<< "$CHANGED"
+  set +f
+}
+
+# The tools a job runs with, as far as they tell it cheaply.
+job_tools() {
+  local py=""
+  case "$1" in
+    codeql | cloud-tests | desktop-core | android | ios | cranium-mix | desktop-linux | desktop-windows)
+      echo "node $(node --version 2> /dev/null)"
+      ;;
+  esac
+  case "$1" in
+    python-tests | firmware-default | firmware-no-bt | firmware-pi) py="${PY:-$BASE_PY}" ;;
+    closed-loop)
+      py="$BASE_PY"
+      if [ -x "$REPO/closed-loop/.venv/bin/python" ]; then py="$REPO/closed-loop/.venv/bin/python"; fi
+      ;;
+    cranium-mix) py="$BASE_PY" ;;
+  esac
+  [ -z "$py" ] || echo "python $py $("$py" --version 2>&1)"
+  case "$1" in
+    host-tests | python-tests | firmware-default | firmware-no-bt | firmware-pi)
+      echo "sdk $NCS_VERSION ${NCS:-none}, nrfutil ${NRFUTIL_BIN:-none}"
+      ;;
+  esac
+  case "$1" in
+    host-tests | python-tests) echo "cc $({ cc --version || gcc --version || clang --version; } 2> /dev/null | head -n 1)" ;;
+    ios | macos) echo "xcode $(xcodebuild -version 2> /dev/null | tr '\n' ' '), xcodegen $(xcodegen --version 2> /dev/null)" ;;
+    android) echo "jdk ${JDK:-none}, android sdk ${ANDROID_SDK:-none}" ;;
+    codeql) echo "codeql $(codeql version --format=terse 2> /dev/null)" ;;
+    lint)
+      echo "shellcheck $(shellcheck --version 2> /dev/null | sed -n 's/^version: //p')"
+      echo "actionlint $(actionlint -version 2> /dev/null | head -n 1)"
+      echo "gitleaks $(gitleaks version 2> /dev/null)"
+      ;;
+  esac
+}
+
+# The ignored files a job reads, which git's listing leaves out, each with the hash of what it holds.
+job_ignored_inputs() {
+  local file hash
+  case "$1" in
+    # test_flash_layout.py reads the last build's device trees, and test_golden.py an old image, if there.
+    python-tests) printf '%s\n' build/app/zephyr/zephyr.dts build/mcuboot/zephyr/zephyr.dts binaries/cranium-1.3.0-0.signed.bin ;;
+    # The generated versions, history and release notes the tests read (folders such as node_modules are not).
+    cloud-tests) git -C "$REPO" ls-files -o -i --exclude-standard --directory -- cloud | awk '!/\/$/' ;;
+  esac | while IFS= read -r file; do
+    if [ -f "$REPO/$file" ]; then
+      hash="$(git -C "$REPO" hash-object --no-filters -- "$file")" || exit 1
+      echo "ignored $file $hash"
+    else
+      echo "ignored $file absent"
+    fi
+  done
+}
+
+# The key of a job's inputs: a hash of its name, the system, the tools, the files of its paths and extra
+# inputs as git has them, HEAD for lint (gitleaks reads the history), the ignored files it reads, and which of
+# its inputs the branch changes (the cloud tests that run are chosen by them). Meant for a clean tree only.
+# Nothing, and status 1, when git cannot list them: no pass is then reused or kept.
+job_key() {
+  local patterns files ignored head=""
+  patterns="$(job_paths "$1") $(job_extra_inputs "$1")"
+  set -f
+  # shellcheck disable=SC2086 # the patterns are pathspecs, one word each; "*" is every file
+  files="$(git -C "$REPO" ls-files -s -- $patterns)" || { set +f; return 1; }
+  set +f
+  ignored="$(job_ignored_inputs "$1")" || return 1
+  if [ "$1" = lint ]; then head="$(git -C "$REPO" rev-parse HEAD)" || return 1; fi
+  {
+    echo "job $1"
+    echo "system $OS"
+    echo "install ${LOCALCI_INSTALL:-0}"
+    job_tools "$1"
+    echo "$files"
+    echo "head $head"
+    echo "$ignored"
+    echo "changed"
+    job_changed "$1"
+  } | git -C "$REPO" hash-object --stdin
+}
+
+# Whether the tree is exactly commit $1: HEAD is it, and nothing is changed, staged or untracked.
+tree_is() {
+  local status
+  [ "$(git -C "$REPO" rev-parse HEAD 2> /dev/null)" = "$1" ] || return 1
+  status="$(git -C "$REPO" --no-optional-locks status --porcelain 2> /dev/null)" || return 1
+  [ -z "$status" ]
+}
+
+# Whether this run may reuse passes, as REUSE (on or off) and the line the run's header shows, REUSE_LINE; and
+# whether the tree is clean, as CLEAN (1 or 0), without which no pass is reused or kept.
+reuse_state() {
+  local dirty more
+  CLEAN=0
+  REUSE=off
+  if ! dirty="$(git -C "$REPO" --no-optional-locks status --porcelain)"; then
+    REUSE_LINE="Reuse: off (git status failed)"
+    return 0
+  fi
+  [ -n "$dirty" ] || CLEAN=1
+  if [ "$MODE" = all ]; then
+    REUSE_LINE="Reuse: off (--all)"
+  elif [ "$WHOLE" = 1 ]; then
+    REUSE_LINE="Reuse: off (--whole)"
+  elif [ "$CLEAN" = 0 ]; then
+    more=$(($(grep -c . <<< "$dirty") - 3))
+    REUSE_LINE="Reuse: off (uncommitted changes: $(head -n 3 <<< "$dirty" | cut -c4- | tr '\n' ' ' | sed 's/ $//')"
+    [ "$more" -le 0 ] || REUSE_LINE="$REUSE_LINE and $more more"
+    REUSE_LINE="$REUSE_LINE)"
+  else
+    REUSE=on
+    REUSE_LINE="Reuse: on"
+  fi
+}
+
+# A kept pass, as PASS_COMMIT, PASS_DATE, PASS_RUN and PASS_NOTE; status 1 when there is none.
+read_pass() {
+  local name value
+  PASS_COMMIT="" PASS_DATE="" PASS_RUN="" PASS_NOTE=""
+  [ -f "$1" ] || return 1
+  while IFS='=' read -r name value; do
+    case "$name" in
+      commit) PASS_COMMIT="$value" ;;
+      date) PASS_DATE="$value" ;;
+      run) PASS_RUN="$value" ;;
+      note) PASS_NOTE="$value" ;;
+    esac
+  done < "$1"
+  case "$PASS_COMMIT" in "" | *[!0-9a-f]*) return 1 ;; esac
+}
+
+# Keeps a pass of job $1 under key $2, with its note $3, written whole or not at all; the newest fifty stay.
+keep_pass() {
+  local dir="$PASSES/$1" new
+  mkdir -p "$dir" && new="$(mktemp "$dir/.new.XXXXXX")" || return 0
+  if printf 'commit=%s\ndate=%s\nrun=%s\nnote=%s\n' "$SHA" "$(date '+%Y-%m-%d %H:%M')" "$(basename "$RUN_DIR")" "$3" > "$new"; then
+    mv -f "$new" "$dir/$2" || rm -f "$new"
+  else
+    rm -f "$new"
+  fi
+  # shellcheck disable=SC2012 # the keys are plain names
+  ls -1t "$dir" | tail -n +51 | while IFS= read -r old; do rm -f "$dir/$old"; done
+}
+
+# ---------------------------------------------------------------------------------------------------------
 # The jobs themselves. Each runs in a process of its own (through the gate when heavy), in the root of the
 # checkout, and stops at its first failing step.
 
@@ -610,6 +814,8 @@ job_lint() {
   scripts/tests/notes-test.sh
   step "Firmware builds' note when not on prod (scripts/tests/prod-note-test.sh)"
   scripts/tests/prod-note-test.sh
+  step "Earlier passes reused on the same inputs, and only then (scripts/tests/local-ci-reuse-test.sh)"
+  scripts/tests/local-ci-reuse-test.sh
   pinned="$(sed -n 's/^ *GITLEAKS_VERSION: *//p' "$WORKFLOWS/lint.yml")"
   # The whole history of this commit. Actions scanned every branch it fetched; a clone's branches differ
   # from person to person (a fetched pull request of someone else's, say), so here it is HEAD's history.
@@ -706,16 +912,11 @@ node_note() {
   [ "$major" = 22 ] || echo "note: Node.js $major here; Actions used 22"
 }
 
+# Prettier and the tests of cloud/api, cloud/web and cloud/dev that the changes reach, or all of them under
+# --all or --whole (scripts/ci/cloud-tests.sh).
 job_cloud_tests() {
   node_note
-  step "Formatting (Prettier 3.3.3, as ci.yml)"
-  npx --yes prettier@3.3.3 --check .
-  step "API"
-  (cd cloud/api && node --test)
-  step "Website"
-  (cd cloud/web && node --test)
-  step "Local preview"
-  (cd cloud/dev && node --test)
+  scripts/ci/cloud-tests.sh
 }
 
 # The app from the checkout, started once with the example configuration, until it has drawn the customer
@@ -993,6 +1194,7 @@ print_list() {
   local job reason blocker
   echo "Base: $BASE_REF (merge base $(git -C "$REPO" merge-base "$BASE_REF" HEAD | cut -c1-8)); HEAD $(git -C "$REPO" rev-parse --short HEAD)"
   echo "Changed files, with what is not committed yet: $(grep -c . <<< "$CHANGED" || true)"
+  echo "$REUSE_LINE"
   echo
   printf '%-20s %-6s %s\n' JOB RUNS WHY
   for job in $JOBS; do
@@ -1008,6 +1210,8 @@ print_list() {
       printf '%-20s %-6s %s\n' "$job" no "no changes call for it ($(job_workflow "$job"))"
     elif [ -n "$blocker" ]; then
       printf '%-20s %-6s %s\n' "$job" skip "${blocker#*|} [called for by: $reason]"
+    elif [ "$REUSE" = on ] && read_pass "$PASSES/$job/$(job_key "$job")"; then
+      printf '%-20s %-6s %s\n' "$job" reuse "passed on $(cut -c1-8 <<< "$PASS_COMMIT") with the same inputs [called for by: $reason]"
     else
       printf '%-20s %-6s %s\n' "$job" yes "$reason"
     fi
@@ -1062,9 +1266,10 @@ print_doctor() {
   list_warnings
 }
 
-# Runs one job, gated when heavy, with its output in the log, and records "result|seconds|note".
+# Runs one job, gated when heavy, with its output in the log, and records "result|seconds|note". A pass kept
+# for the same inputs is reused instead, without a run or a turn of the gate; a new pass on a clean tree is kept.
 run_job() {
-  local job="$1" log="$RUN_DIR/$1.log" start status blocker result note=""
+  local job="$1" log="$RUN_DIR/$1.log" start status blocker result note="" key="" text
   blocker="$(job_blocker "$job")"
   if [ -n "$blocker" ]; then
     # A job that the changes call for and that cannot run on this computer leaves the run incomplete,
@@ -1077,37 +1282,67 @@ run_job() {
     printf '%-31s %s\n' "$(job_title "$job")" "$result: ${blocker#*|}"
     return 0
   fi
+  if [ "$CLEAN" = 1 ] && tree_is "$SHA"; then
+    key="$(job_key "$job")"
+    if [ "$REUSE" = on ] && read_pass "$PASSES/$job/$key"; then
+      text="passed on $(cut -c1-8 <<< "$PASS_COMMIT") $PASS_DATE${PASS_NOTE:+; $PASS_NOTE}"
+      {
+        echo "local-ci: $(job_title "$job") ($(job_workflow "$job")), commit $SHA, $(date)"
+        echo "Reused, not run: it passed on $PASS_COMMIT at $PASS_DATE (run $PASS_RUN) with the same inputs (key $key)."
+      } > "$log"
+      echo "reused|0|$text" > "$RUN_DIR/$job.result"
+      printf '%-31s %s\n' "$(job_title "$job")" "reused: $text"
+      return 0
+    fi
+  fi
+  job_changed "$job" > "$RUN_DIR/$job.changed"
   printf '%-31s running (log: %s)\n' "$(job_title "$job")" "${log#"$REPO"/}"
   start="$(date +%s)"
   {
     echo "local-ci: $(job_title "$job") ($(job_workflow "$job")), commit $(git -C "$REPO" rev-parse HEAD), $(date)"
     if job_heavy "$job" && [ -n "$GATE" ]; then
       echo "Through the memory gate $GATE"
-      "$GATE" bash "$SELF" --run-job "$job"
+      LOCALCI_CHANGED="$RUN_DIR/$job.changed" "$GATE" bash "$SELF" --run-job "$job"
     else
-      bash "$SELF" --run-job "$job"
+      LOCALCI_CHANGED="$RUN_DIR/$job.changed" bash "$SELF" --run-job "$job"
     fi
   } > "$log" 2>&1
   status=$?
   local seconds=$(($(date +%s) - start))
+  # The job's own one-line note, if it wrote one.
+  [ ! -f "$RUN_DIR/$job.note" ] || note="$(head -n 1 "$RUN_DIR/$job.note" | tr -d '|\r')"
   if [ "$status" -eq 0 ]; then
     result=passed
   elif job_may_fail "$job"; then
     result=allowed-failure
-    note="allowed to fail, as on Actions"
+    note="allowed to fail, as on Actions${note:+; $note}"
   else
     result=failed
   fi
   [ "$status" -eq 0 ] || tail -n 15 "$log" | sed 's/^/    | /'
   echo "$result|$seconds|$note" > "$RUN_DIR/$job.result"
+  # Kept only when the tree is still exactly the commit it started on.
+  if [ "$result" = passed ] && [ -n "$key" ] && tree_is "$SHA"; then
+    keep_pass "$job" "$key" "$note"
+  fi
   printf '%-31s %s in %s\n' "$(job_title "$job")" "$result" "$(format_time "$seconds")"
 }
 
 SUMMARY_STATE=success
 SUMMARY_TEXT=""
 
+# "<commit> <job>" lines as the jobs of each commit: "1a2b3c4d: host-tests lint; 5e6f7a8b: scan".
+reused_by_commit() {
+  local commit out=""
+  for commit in $(awk '!seen[$1]++ { print $1 }' <<< "$1"); do
+    out="${out:+$out; }$commit:$(awk -v commit="$commit" '$1 == commit { printf " %s", $2 }' <<< "$1")"
+  done
+  echo "$out"
+}
+
 summarize() {
-  local job line result seconds note passed=0 failed=0 skipped=0 notrun=0 total=0 failed_names="" skipped_names="" notrun_names=""
+  local job line result seconds note passed=0 failed=0 skipped=0 notrun=0 reused=0 total=0 failed_names="" skipped_names="" notrun_names=""
+  local reused_jobs="" passed_text tail
   {
     echo
     printf '%-31s %-18s %7s  %s\n' JOB RESULT TIME NOTE
@@ -1120,6 +1355,13 @@ summarize() {
       total=$((total + seconds))
       case "$result" in
         passed) passed=$((passed + 1)) ;;
+        # A pass reused from an earlier run counts as a pass; its note begins "passed on <commit>".
+        reused)
+          passed=$((passed + 1))
+          reused=$((reused + 1))
+          line="${note#passed on }"
+          reused_jobs="$reused_jobs${line%% *} $job"$'\n'
+          ;;
         failed) failed=$((failed + 1)); failed_names="$failed_names $job" ;;
         allowed-failure) skipped_names="$skipped_names $job(failed,allowed)" ;;
         skipped) skipped=$((skipped + 1)); skipped_names="$skipped_names $job" ;;
@@ -1128,28 +1370,39 @@ summarize() {
       printf '%-31s %-18s %7s  %s\n' "$(job_title "$job")" "$result" "$(format_time "$seconds")" "$note"
     done
     echo
-    echo "Total $(format_time "$total"): $passed passed, $failed failed, $skipped skipped, $notrun could not run here. Logs: ${RUN_DIR#"$REPO"/}"
+    passed_text="$passed passed"
+    [ "$reused" -eq 0 ] || passed_text="$passed_text ($reused reused)"
+    echo "Total $(format_time "$total"): $passed_text, $failed failed, $skipped skipped, $notrun could not run here. Logs: ${RUN_DIR#"$REPO"/}"
     list_warnings
   } > "$RUN_DIR/summary.txt"
-  # Written first and shown after, so that the counts stay in this shell.
-  cat "$RUN_DIR/summary.txt"
   local unknown=""
   case "$SELECTED" in *firmware-default*) unknown="$(unknown_firmware_configurations | tr '\n' ',' | sed 's/,$//')" ;; esac
+  [ "$reused" -eq 0 ] || passed_text="$passed passed ($reused reused from $(reused_by_commit "$reused_jobs"))"
   if [ "$failed" -gt 0 ]; then
     SUMMARY_STATE=failure
-    SUMMARY_TEXT="failed:$failed_names; $passed passed"
+    SUMMARY_TEXT="failed:$failed_names; $passed_text"
   elif [ -n "$unknown" ]; then
     SUMMARY_STATE=error
-    SUMMARY_TEXT="ci.yml builds firmware \"$unknown\", which local-ci does not; $passed passed"
+    SUMMARY_TEXT="ci.yml builds firmware \"$unknown\", which local-ci does not; $passed_text"
   elif [ "$notrun" -gt 0 ]; then
     SUMMARY_STATE=error
-    SUMMARY_TEXT="could not run here:$notrun_names; $passed passed"
+    SUMMARY_TEXT="could not run here:$notrun_names; $passed_text"
   else
     SUMMARY_STATE=success
-    SUMMARY_TEXT="$passed passed"
+    SUMMARY_TEXT="$passed_text"
     [ "$skipped" -eq 0 ] || SUMMARY_TEXT="$SUMMARY_TEXT, $skipped skipped:$skipped_names"
   fi
-  SUMMARY_TEXT="$SUMMARY_TEXT ($MODE, $(format_time "$total"), $OS)"
+  # A status holds 140 characters: the run's mode, time and system go first.
+  tail=" ($MODE, $(format_time "$total"), $OS)"
+  if [ $((${#SUMMARY_TEXT} + ${#tail})) -le 140 ]; then
+    SUMMARY_TEXT="$SUMMARY_TEXT$tail"
+  else
+    SUMMARY_TEXT="$(printf '%s' "$SUMMARY_TEXT" | cut -c1-140)"
+  fi
+  posted_status
+  echo "Status: $POSTED_STATE: $POSTED_TEXT" >> "$RUN_DIR/summary.txt"
+  # Written first and shown after, so that the counts stay in this shell.
+  cat "$RUN_DIR/summary.txt"
 }
 
 # --post needs a commit that GitHub has and a tree that is exactly that commit.
@@ -1166,22 +1419,35 @@ check_postable() {
     die "--post needs HEAD on GitHub: push it first (git push), then run again"
 }
 
+# The state and description that --post sets, as POSTED_STATE and POSTED_TEXT: the summary's, unless the run
+# changed files in a tree that was clean when it began (as --post's always is: check_postable); cut to the 140
+# characters a status holds.
+posted_status() {
+  local changed
+  POSTED_STATE="$SUMMARY_STATE"
+  POSTED_TEXT="$SUMMARY_TEXT"
+  changed="$(git -C "$REPO" --no-optional-locks status --porcelain)"
+  if { [ "$CLEAN" = 1 ] || [ "$POST" = 1 ]; } && [ -n "$changed" ]; then
+    POSTED_STATE=error
+    POSTED_TEXT="the run changed files in the tree: $(head -n 3 <<< "$changed" | awk '{ print $2 }' | tr '\n' ' ')"
+  fi
+  POSTED_TEXT="$(printf '%s' "$POSTED_TEXT" | cut -c1-140)"
+}
+
 post_status() {
-  local sha="$1" state="$SUMMARY_STATE" description="$SUMMARY_TEXT" remaining
+  local sha="$1" state description remaining
   if [ "$(git -C "$REPO" rev-parse HEAD)" != "$sha" ]; then
     echo "local-ci: HEAD moved during the run; nothing posted" >&2
     return 3
   fi
-  if [ -n "$(git -C "$REPO" status --porcelain)" ]; then
-    state=error
-    description="the run changed files in the tree: $(git -C "$REPO" status --porcelain | head -n 3 | awk '{ print $2 }' | tr '\n' ' ')"
-  fi
+  posted_status
+  state="$POSTED_STATE"
+  description="$POSTED_TEXT"
   remaining="$(gh api rate_limit --jq '.resources.core.remaining' 2> /dev/null)"
   if [ "${remaining:-0}" -lt 1 ]; then
     echo "local-ci: the GitHub API limit is used up until $(gh api rate_limit --jq '.resources.core.reset | todate' 2> /dev/null); nothing posted. Run again with --post later." >&2
     return 3
   fi
-  description="$(printf '%s' "$description" | cut -c1-140)"
   if gh api --method POST "repos/$GH_REPO/statuses/$sha" -f state="$state" -f context=local-ci \
     -f description="$description" > /dev/null; then
     echo "Posted local-ci = $state on $(echo "$sha" | cut -c1-8): $description"
@@ -1200,6 +1466,7 @@ main() {
   ONLY=""
   ACTION=run
   POST=0
+  WHOLE=0
   export LOCALCI_INSTALL=0
 
   if [ "${1:-}" = --run-job ]; then
@@ -1213,6 +1480,7 @@ main() {
   while [ $# -gt 0 ]; do
     case "$1" in
       --all) MODE=all ;;
+      --whole) WHOLE=1 ;;
       --job)
         [ $# -ge 2 ] || die "--job needs a name"
         # die in expand_job ends only its subshell: the assignment carries its status out.
@@ -1235,6 +1503,9 @@ main() {
     shift
   done
   [ "$MODE" != all ] || [ -z "$ONLY" ] || die "use --all or --job, not both"
+  # Every job whole: under --all as well. Set here for the jobs, never taken from outside.
+  [ "$MODE" != all ] || WHOLE=1
+  export LOCALCI_WHOLE="$WHOLE"
 
   detect
 
@@ -1244,6 +1515,8 @@ main() {
   fi
 
   CHANGED="$(changed_files)" || exit 2
+  SHA="$(git -C "$REPO" rev-parse HEAD)"
+  reuse_state
 
   if [ "$ACTION" = list ]; then
     print_list
@@ -1263,9 +1536,17 @@ main() {
     fi
   done
 
-  SHA="$(git -C "$REPO" rev-parse HEAD)"
-  RUN_DIR="$CI_DIR/runs/$(date +%Y%m%d-%H%M%S)-$(echo "$SHA" | cut -c1-8)"
-  mkdir -p "$RUN_DIR" "$CACHE" || die "could not make $RUN_DIR"
+  mkdir -p "$CI_DIR/runs" "$CACHE" || die "could not make $CI_DIR"
+  # A folder of its own, also for a second run in the same second (one of reused passes takes less), since a
+  # kept pass names the folder of its log.
+  local run_base run_n=1
+  run_base="$CI_DIR/runs/$(date +%Y%m%d-%H%M%S)-$(echo "$SHA" | cut -c1-8)"
+  RUN_DIR="$run_base"
+  while ! mkdir "$RUN_DIR" 2> /dev/null; do
+    run_n=$((run_n + 1))
+    [ "$run_n" -le 20 ] || die "could not make $RUN_DIR"
+    RUN_DIR="$run_base-$run_n"
+  done
   export LOCALCI_RUN_DIR="$RUN_DIR"
   ln -sfn "runs/$(basename "$RUN_DIR")" "$CI_DIR/latest" 2> /dev/null || true
   # Keep the newest twenty runs.
@@ -1275,6 +1556,7 @@ main() {
 
   echo "local-ci on $OS, commit $(echo "$SHA" | cut -c1-8), $MODE jobs:$SELECTED"
   echo "Memory gate for heavy jobs: ${GATE:-none$(under_gate && echo ": the run is already inside one, so it takes no second turn")}"
+  echo "$REUSE_LINE"
   echo
   for job in $SELECTED; do
     run_job "$job"
