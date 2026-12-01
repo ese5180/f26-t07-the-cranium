@@ -47,6 +47,9 @@ screen's corners, radius 47. Words are 13 px or more, tables 14 px; a board is n
 name second.
 About and Help are also in the foot of every page, the home page's top bar and foot, and the sign-in page.
 Every field has a label, every state has a word or an icon as well as a colour, and focus moves to each page's heading.
+Lists fold open and shut under a heading with their count, and each stays as the reader left it in the browser or app
+(console 2.31.30). An open page looks for a new version of the site at most every 5 minutes and takes it by itself once nothing would
+be lost: not while a dialog is open, something is typed or the camera is scanning (console 2.31.31, in the apps too).
 
 ### About
 
@@ -76,8 +79,8 @@ The photo's alt text is the person's name. Nothing else about a person is on the
 The mockup is a DJ journal: sessions, transitions, a track library and saved moments, synced from the board. The mixes
 come first from the board itself, once it has sent a session (`GET /api/c/sessions`, console 2.23.0, plays from 2.29.0:
 [customer-data.md](customer-data.md)). The page then says "From your board", with what is playing now, and lists the
-board's sessions alone, not the journal's. No board sends plays from `main` yet: that needs firmware 1.20.1 (in review, draft PR #322) and the
-Pi's link to the board (#58). Until a board has sent something, the mixes come from one place only (`customer-mixes.js`,
+board's sessions alone, not the journal's. A board sends plays with firmware 1.20.1 or later, which forwards the Pi's tracks over the Pi link (#58).
+Until a board has sent something, the mixes come from one place only (`customer-mixes.js`,
 its pages in `customer-mix-views.js`):
 
 - **The journal**: the sessions the customer imports, kept under their e-mail address in their browser's `localStorage`, or in the phone app
@@ -276,10 +279,9 @@ same: reset does not clear cloud ownership, and the owner must release it or a r
 
 Use a non-production stack and two confirmed test customers, Ada and Ben. The API and web tests use a fake clock and
 fake board store; the account-level attempt budget is 5/minute and 20/hour, in addition to the normal customer write
-limit. The board simulator in draft [#417](https://github.com/ese5180/f26-t07-the-cranium/pull/417) exercises firmware
-and board behavior, but its cloud connection phase is still open and it does not model customer ownership or claim
-codes. Use it to exercise a simulated board's normal boot/reset behavior, and use the API/site test stack for claim
-authorization. Do not count a simulator run as an end-to-end claim test.
+limit. The board simulator ([#417](https://github.com/ese5180/f26-t07-the-cranium/pull/417), closed unmerged and kept
+as the tag `archive/board-simulator`) is not on `main`. It never modelled customer ownership or claim codes, so the
+API/site test stack is what tests claim authorization, and no simulator run counts as an end-to-end claim test.
 
 1. Prepare a claim for Ada and a test board. Redeem it as Ada; verify the board appears in Ada's Overview and Devices
    pages and that its `OWN` record names Ada with a fresh assignment id.
@@ -288,8 +290,8 @@ authorization. Do not count a simulator run as an end-to-end claim test.
 3. Advance the API test clock past 24 hours and verify expiry; redeem a valid code twice and verify the second attempt
    fails; submit guessed codes and verify they return the same response as an unknown code, do not appear in logs, and
    are rate limited at the configured thresholds.
-4. Unclaim as Ada and check the former assignment id no longer works. Restart or power-cycle the simulated board and
-   confirm the firmware has no claim protocol; #417 does not model customer ownership or factory reset. Confirm through
+4. Unclaim as Ada and check the former assignment id no longer works. Restart or power-cycle a board and
+   confirm the firmware has no claim protocol. Confirm through
    the test API that the cloud owner remains until Ada unclaims it or a release manager takes it back. On a provisioned,
    non-production real board, perform the actual factory reset as the final hardware check; verify claim,
    cross-account denial, reset retention and unclaim before considering the flow verified.
@@ -307,9 +309,11 @@ authorization. Do not count a simulator run as an end-to-end claim test.
 
 ### PR #437 operator checklist
 
-After this PR is merged and the owner deploys it, build/install the iPhone app from `main` with the production app
+The pairing flow was merged as [#439](https://github.com/ese5180/f26-t07-the-cranium/pull/439) (the first try,
+#437, was closed and replaced by it) and is live with console 2.31.x. The checks below were not recorded as done
+when the project ended on 2026-12-01. Build/install the iPhone app from `main` with the production app
 configuration. Sign in with the owner's customer account. The nRF DK must run firmware 1.20.1 or later and be registered
-to production. Until that deploy, production does not have `/api/c/pairing`. The QR is a selector only; the API and
+to production. The QR is a selector only; the API and
 passkey-protected BLE identity remain the authorization checks.
 
 - [x] Add a **Pair** action to the signed-in customer's Devices page and scan the printed board label in the iPhone app.
@@ -328,12 +332,11 @@ passkey-protected BLE identity remain the authorization checks.
   access. Factory reset does not erase cloud ownership; explicitly unclaim/re-claim to test that lifecycle.
 
 The local API/site/iPhone tests exercise the authorization and UI paths. Only the final checks with the owner's customer
-login and a real nRF DK prove camera, native passkey prompt, and BLE behavior. Do not mark this checklist verified until
-those checks pass on the deployed API and the iPhone app built from `main`.
-Android verification is deferred to a later PR and is outside this checklist.
+login and a real nRF DK prove camera, native passkey prompt, and BLE behavior. This checklist is verified only when those checks pass on the deployed API and the iPhone app built from `main`.
+Android has the same Pair flow from 0.9.18, and it was not checked on a board either.
 
-The simulator cannot prove possession of the handoff code, Bluetooth proximity or the native OS pairing dialog. Only the
-real-board checks exercise those operational steps; the customer API remains the authority for board ownership.
+Only the real-board checks exercise the handoff code, Bluetooth proximity and the native OS pairing dialog; the customer
+API remains the authority for board ownership.
 
 What a customer is sent of a board: its name, its own device name, online/offline/updating/restarting, the firmware
 version and whether it is on trial, when it was last heard from, the update's step, progress and last result, the Wi-Fi

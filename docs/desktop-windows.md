@@ -87,7 +87,7 @@ installer needs a second build. Windows 11 on Arm runs the x64 one.
 
 CI built, installed and uninstalled the installer on Windows Server, and the app drew its first page there. With GitHub
 Actions off, `scripts/ci/local-ci.sh --job desktop-windows --install-packages` does the same from Git Bash on a Windows
-computer (docs/ci.md, "Local CI"); it has not been tried there yet. Not tried yet:
+computer (docs/ci.md, "Local CI"); it was not tried there. Not tried when the project ended on 2026-12-01:
 
 - the installer by hand, with its desktop shortcut question;
 - SmartScreen's warning on a PC;

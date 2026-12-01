@@ -2,7 +2,7 @@
 
 Everything the customer site (craniumiot.com) and the phone apps' customer mode show a customer, page by page:
 where each item comes from today, and what the board has to send so that it all comes from the board. The music
-data takes this path: Mixxx on the Raspberry Pi, then the board (over its UART link to the Pi), then AWS, then the
+data takes this path: Mixxx on the Raspberry Pi, then the board (over its SPI link to the Pi), then AWS, then the
 customer's pages.
 
 "Board, already" means the board sends it today. The customer API is `cloud/api/src/customer/` (routes in `app.mjs`,
@@ -40,11 +40,11 @@ fields in `boards.mjs`); the pages are `cloud/web/src/customer/assets/`; the mix
 ## Mixes: from the board once it sends sessions (console 2.23.0)
 
 The mixes come from the sessions the board sends, as soon as it has sent one (`GET /api/c/sessions`, see "The messages"
-below). Until then they come from a made-up demo, or from session files the customer imports, kept only in their
-browser, and the page says which.
+below). Until then they come from session files the customer imports, kept only in their browser (or the phone app),
+and the page says which; nothing is made up.
 
 From firmware 1.20.1 and console 2.29.0 a board sends **plays** instead (see [Plays](#plays-firmware-1201-and-console-2290);
-firmware 1.20.1 is still in review, draft PR #322, so main's firmware, 1.19.3, sends none):
+firmware 1.20.1 is on main, with the Pi's link to the board, #58):
 each track as Mixxx reports it on the board's Pi. The customer API makes them into sessions in the same shape: a pause of
 more than half an hour between one track's end and the next track's start begins a new one. Those sessions have each
 track's BPM, and its key once the Pi sends one; they have no deck and no title of their own ("A session").
@@ -124,7 +124,8 @@ them when there are any.
 
 ## Plays (firmware 1.20.1 and console 2.29.0)
 
-Firmware 1.20.1 forwards Pi plays from the SPI link on `main`; this PR adds the Pi's key and original age so the customer site can show the key and date queued plays correctly.
+Firmware 1.20.1 forwards Pi plays from the SPI link, with the Pi's key and original age, so the customer site can show
+the key and date queued plays correctly.
 
 A play is one track the Pi's collector reported playing (its `np` message, `pi/cranium_collect.py`), which the board
 forwards whole on the same topic, at most one every 5 seconds (newest first when tracks change faster):

@@ -12,7 +12,7 @@ goes wrong.
 It compiles for iPhone (`scripts/phone.sh --check`) and runs in the Simulator with made-up data
 (below). On the owner's iPhone it has signed in to the real console (2026-11-04), and on 2026-11-05 it sent
 firmware 1.13.0 and then 1.14.0 to the board over Bluetooth, each confirmed
-([`docs/test-results.md`](../../docs/test-results.md)). The newest version is 0.9.10 (build 49); installing it on a phone is in
+([`docs/test-results.md`](../../docs/test-results.md)). The newest version is 0.9.20 (build 59); installing it on a phone is in
 [`apps/README.md`](../README.md).
 
 From 0.6.0 that console is **admin mode**, and the app has a customer side too, as the customer
@@ -215,8 +215,7 @@ It builds the newest commit on `main` on GitHub (fetched over HTTPS) in a copy o
 stored. A newer app is one whose `apps/ios` or `apps/shared` changed since the installed build, or a
 new `apps/config/cranium.json`: it reaches the iPhone within the hour, whenever the iPhone is on the
 Mac's Wi-Fi, and the Mac shows a notification saying the version. Away from that Wi-Fi the installed
-app keeps working; it updates when it is back. The build waits its turn behind other heavy jobs
-when `~/cranium-work/heavy.sh` is there. When the profile has 36 hours or
+app keeps working; it updates when it is back. When the profile has 36 hours or
 less left it is moved to `~/.cranium/old-profiles` so that Xcode asks Apple for a new one; if Apple
 gives back the same one, it tries again just after that one ends. Over Wi-Fi, the iPhone has to be on
 the Mac's network, unlocked at least once since it restarted, and ticked "Connect via network" in

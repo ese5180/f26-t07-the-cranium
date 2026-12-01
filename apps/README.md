@@ -2,13 +2,13 @@
 
 Two apps, one for iPhone (`ios/`, Swift) and one for Android (`android/`, Kotlin), with the same screens: sign in, the
 boards, firmware, deployments, the activity log, and updating a board over Bluetooth, for the team in admin mode; and a
-customer side, as on the customer website. The newest version of each is 0.9.10 (iPhone build 49, Android versionCode 47); the builds kept in git are in [`dist/`](dist/) (the phone apps' 0.8.16 so far), with
+customer side, as on the customer website. The newest version is 0.9.20 for the iPhone (build 59) and 0.9.19 for Android (versionCode 56); the builds kept in git are in [`dist/`](dist/) (the phone apps' 0.8.16 so far), with
 their SHA-256 in `dist/SHA256SUMS`, and the console's Apps page serves the newest published one. More detail: [`docs/mobile-apps.md`](../docs/mobile-apps.md),
 [`ios/README.md`](ios/README.md), [`android/README.md`](android/README.md).
 
 For a Windows PC or a Linux computer there is the desktop app, the same pages in a window of their own, with the USB
 console and Bluetooth: [`desktop/README.md`](desktop/README.md) and [`docs/desktop-app.md`](../docs/desktop-app.md).
-For a Mac there is the native Mac app (`macos/`, 0.4.1), the same pages in a WKWebView:
+For a Mac there is the native Mac app (`macos/`, 0.4.2), the same pages in a WKWebView:
 [`docs/mac-app.md`](../docs/mac-app.md).
 
 ## What updates without a reinstall

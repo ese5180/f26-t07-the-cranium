@@ -20,7 +20,7 @@ The newest build of each app:
   `join-build.sh` joins the parts in order, checks the joined file against its SHA-256 and keeps it only if it
   matches, made executable.
 
-The desktop installers kept here are 0.1.0, built on 2026-11-09, and are stale: the desktop app is at 0.1.20 for Windows and
+The desktop installers kept here are 0.1.0, built on 2026-11-09, and are stale: the desktop app is at 0.1.21 for Windows and
 Linux (`apps/desktop/CHANGELOG.<platform>.md`). Newer ones came from the release job, which a tag started; that
 workflow is disabled with the rest of GitHub Actions, so a tag builds nothing now.
 

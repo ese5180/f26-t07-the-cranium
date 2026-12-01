@@ -129,7 +129,7 @@ CI built the three files on Ubuntu 24.04 and looked into each, installed the .de
 sandbox, and removed it. With GitHub Actions off, `scripts/ci/local-ci.sh --job desktop-linux --install-packages` does
 the same on a Linux computer (docs/ci.md, "Local CI").
 
-Not tried yet:
+Not tried when the project ended on 2026-12-01:
 
 - the AppImage started, and the .rpm installed;
 - a desktop session with a person at it;

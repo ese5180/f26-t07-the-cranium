@@ -519,7 +519,7 @@ of 0.6 to 0.8.1 are no longer the way in. How the site's features work in a shel
 
 | Feature | In the app |
 | --- | --- |
-| Tabs, safe areas | The site's phone layout and its floating tab bar (Overview, Devices, Sessions, Transitions, Library); the web view keeps clear of the top, the site draws to the bottom as on a phone browser |
+| Tabs, safe areas | The site's phone layout and its floating tab bar (Overview, Devices, History, Library); the web view keeps clear of the top, the site draws to the bottom as on a phone browser |
 | Import session | The file picker: iPhone, the web view's own; Android, `ACTION_GET_CONTENT` with the MIME types the `accept` list names (`.csv`, `.json`, `.bin`), any file when a name is unknown |
 | Export, Back up, CSV | `file.share` through the share sheet (Save to Files, AirDrop, mail). A backup over about 3 MB passes the bridge's 4 MiB request limit and is refused |
 | The journal, saved moments, range | Kept by the app (`storage.*`), so they last across launches on both phones; what an older app left in the page's `localStorage` is moved over once. An app without `storage` says "This app cannot keep the journal". The site has no demo (console 2.31.23): a choice of it that an earlier version kept is not read, and the journal shows |
@@ -541,8 +541,8 @@ Closing or leaving the page stops scanning and releases the BLE link. A browser 
 it does not require a separate customer-pool account. The staff customer API accepts only the staff-pool token on its
 separate read routes and returns boards assigned to that staff `sub`. A release manager can claim an unassigned board
 only after Button 1 opens a fresh pairing window; the server checks registration and ownership before pairing proceeds.
-An assigned customer's or another staff member's board still returns not found. Android changes are deferred from PR
-#443; this PR updates the web console/customer site and iPhone app.
+An assigned customer's or another staff member's board still returns not found. #443 (merged 2026-11-30) changed the
+web console/customer site and the iPhone app; Android was not changed for it.
 
 Overview, Devices and a board are read again every 30 seconds while they are on screen, and on a pull. A
 board is only ever named by the id of its assignment (16 hex digits), as the API gives it, never by a thing
@@ -586,7 +586,8 @@ the customer's words ("instead of your password": a customer may have no code).
 customer pages then show boards assigned to that staff account, while the staff-only **Admin** tab opens the existing
 console. The app resumes the customer view when only the staff session is signed in; when a separate customer session
 is also present, the customer identity remains active and the Admin tab is available. Sign out ends the active customer
-and staff sessions. PR #443 implements this behavior on iPhone; Android remains for a later PR.
+and staff sessions. #443 implements this behavior on iPhone; Android was not changed for it, and the project ended
+without it.
 
 **What a phone cannot do that the site can:** nothing, for a customer. From console 2.24.0 a release manager sees
 the Team and Customers pages in every app (iPhone, Android, desktop, Mac); every change to them (inviting, a tier,
@@ -912,8 +913,12 @@ the window can be accepted; a cloud update that waits for a button is shown but 
 Apps 0.9.1 (console 2.27.5) put the serial console's `BT_PASSKEY` and `BT_OFFLINE|NEW` on the activity log, never the passkey.
 
 **Not covered.** Firmware 1.19.0 runs on an nRF7002 DK; 1.19.1 has been used from a phone (the iPhone app paired with it and read the Offline status card, #205); the builds after it have not. The Offline page has run in the iPhone Simulator and in a
-browser with a stand-in for the app's bridge, and on the iPhone against a board (1.19.1), not yet from a Mac. See the pull request for
-what was and was not tested.
+browser with a stand-in for the app's bridge, and on the iPhone against a board (1.19.1), never from a Mac (the Mac and desktop apps' board test, #220, was
+closed unmerged: tag `archive/mac-app-hardware-test`).
+
+The Offline page only reads a board's status and accepts a waiting update. A Bluetooth relay that would carry a board's
+cloud connection through the phone (#407, firmware 1.21.0, and #408, the apps) was never merged: nothing of it is
+on `main`, and the two are kept as the tags `archive/ble-relay-firmware` and `archive/ble-relay-apps`.
 
 ## Errors to expect
 

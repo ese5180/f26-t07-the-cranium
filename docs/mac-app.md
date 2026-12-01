@@ -1,6 +1,6 @@
 # The Mac app
 
-A macOS 13 or later app (`apps/macos`, version 0.4.1, changelog in `apps/macos/CHANGELOG.md`) that shows the console's own pages and the customer site's, not redrawn screens. It hosts the same web bundle the iPhone and desktop apps do (`cloud/web/build-bundle.mjs`) in a WKWebView, kept on the Mac and refreshed from the console with every file checked, exactly as the iPhone app does (`BundleStore`, `ShellPolicy`, the bridge, all in CraniumKit). The page that opens first (the customer site, or the console for a build without customers) and the admin or customer switch are the pages' own, so they behave as in the iPhone and desktop apps.
+A macOS 13 or later app (`apps/macos`, version 0.4.2, changelog in `apps/macos/CHANGELOG.md`) that shows the console's own pages and the customer site's, not redrawn screens. It hosts the same web bundle the iPhone and desktop apps do (`cloud/web/build-bundle.mjs`) in a WKWebView, kept on the Mac and refreshed from the console with every file checked, exactly as the iPhone app does (`BundleStore`, `ShellPolicy`, the bridge, all in CraniumKit). The page that opens first (the customer site, or the console for a build without customers) and the admin or customer switch are the pages' own, so they behave as in the iPhone and desktop apps.
 
 ## Build and run
 
@@ -46,7 +46,8 @@ WebKit has no Web Serial, so the app gives the pages one through the bridge, the
 
 What the Mac app still lacks next to the Android and desktop apps:
 
-- No separate Mac-side serial recovery or flashing: the page runs both (`serial.js`, `setup.js`, `recovery.js`) over these bytes, so Board setup behaves as in the desktop app, but it has not yet been run against a board from this app (see the pull request).
+- No separate Mac-side serial recovery or flashing: the page runs both (`serial.js`, `setup.js`, `recovery.js`) over these bytes, so Board setup behaves as in the desktop app, but it was not run against a board from this app: the hardware test (#220) was closed unmerged, kept as the tag
+  `archive/mac-app-hardware-test`.
 - No unplug notification from the I/O Registry; the path check above finds a removed board within half a second.
 - No `appUpdate` (the Android APK updater) and no camera or haptics, which a Mac has no use for.
 - No code signing with a shared identity, notarization or release packaging; the desktop app's auto-update and installers have no Mac counterpart.

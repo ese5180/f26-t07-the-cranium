@@ -12,7 +12,7 @@ below, for the team.
 
 ## The new app (0.8.0)
 
-The app is at 0.9.10 (versionCode 47). From 0.9.0 it answers the console's Offline page (a board's status and a waiting update over Bluetooth, with
+The app is at 0.9.19 (versionCode 56). From 0.9.0 it answers the console's Offline page (a board's status and a waiting update over Bluetooth, with
 the board's own passkey, no cloud: [`docs/mobile-apps.md`](../../docs/mobile-apps.md#offline-mode)), one GATT operation at a
 time. From 0.9.1 the serial console puts `BT_PASSKEY` and `BT_OFFLINE|NEW` on the activity log, never the passkey.
 

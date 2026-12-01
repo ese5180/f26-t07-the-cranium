@@ -75,6 +75,7 @@ preload offers only that, and only on the bundle's origin. The app hears only th
 | `ble` | Yes | Below |
 | `biometric` | No | Electron reaches neither Windows Hello nor a Linux fingerprint reader |
 | `haptics`, `appUpdate` | No | No motor, and the app does not replace itself (Updates, below) |
+| `camera`, `bleOffline`, `storage`, `usb` | No | A computer scans no board label here (the customer site's laptop camera does it in a browser), and the Offline page is not offered (docs/mobile-apps.md, "Offline mode") |
 
 `src/lib/features.mjs` lists the methods; a test holds them to the contract.
 
@@ -133,7 +134,8 @@ give it, only signed application images, so a blank board still needs `scripts/b
 
 ## Updates
 
-**The pages** update themselves, from the console, as above.
+**The pages** update themselves, from the console, as above. From console 2.31.31 the newer pages show
+at once, once nothing would be lost, instead of at the next start.
 
 **The app around them** changes seldom, and is not signed. It does not replace itself; it says when a newer one is out:
 
@@ -153,7 +155,8 @@ A release of one system is a tag. The installers end in `apps/dist/` in git, nex
    ([release-flow.md](release-flow.md#the-apps)), tag that `prod` commit `desktop-windows-v<version>` or
    `desktop-linux-v<version>`, and push the tag. Or press Run workflow under Actions > Release the apps, with app `desktop-windows` or `desktop-linux` and
    the tag as `ref`.
-3. **The release job runs.** The Desktop app job of
+3. **The release job runs** (while GitHub Actions is off, it does not: a tag builds nothing). The
+   Desktop app job of
    [`release-apps.yml`](../.github/workflows/release-apps.yml) runs on that system:
    - it checks the version against the tag, the commit and the changelog;
    - it restores the configuration from the `CRANIUM_CONFIG_JSON` secret, masking every value, then runs
@@ -192,7 +195,7 @@ Tried, from a checkout on a Mac with `npm start`. A Mac is not a target of this 
 The core's tests (`npm test`) run with no Electron, in local CI's `desktop-core` job (`scripts/ci/local-ci.sh`, on
 macOS, Linux or Windows; [docs/ci.md](ci.md#local-ci-github-actions-is-off)).
 
-Not tried yet:
+Not tried when the project ended on 2026-12-01:
 
 - **Signing in** in the app.
 - **Bluetooth** to a board on either system: the scan through the chooser, pairing with the passkey box, MCUmgr over
