@@ -45,11 +45,14 @@ plan() { # LOCALCI_WHOLE, then the changed files, one per argument
 mkdir -p "$REPO/scripts/ci"
 cp "$CI/cloud-tests.sh" "$CI/cloud-test-select.mjs" "$REPO/scripts/ci/"
 
-# Two steps from the test to b.mjs and three from lazy.test.mjs to deep.mjs, so that only the imports reach them.
+# a.test.mjs reaches b.mjs only through a.mjs, a2.mjs and a3.mjs: more steps than an import and a name (rule (c))
+# can bridge, so only the imports, followed step by step, reach it. lazy.test.mjs reaches deep.mjs in three.
 put cloud/api/src/a.mjs "import { a2 } from './a2.mjs';
 export const a = a2;"
-put cloud/api/src/a2.mjs "import { b } from './b.mjs';
-export const a2 = () => b();"
+put cloud/api/src/a2.mjs "import { a3 } from './a3.mjs';
+export const a2 = () => a3();"
+put cloud/api/src/a3.mjs "import { b } from './b.mjs';
+export const a3 = () => b();"
 put cloud/api/src/b.mjs "export const b = () => 1;"
 put cloud/api/src/c.mjs "export const c = 3;"
 put cloud/api/src/d.mjs "import { gone } from './gone.mjs';
