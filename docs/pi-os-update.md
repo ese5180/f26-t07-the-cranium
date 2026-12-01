@@ -1,16 +1,17 @@
 # Raspberry Pi OS updates with A/B slots and tryboot: the board's side
 
 From firmware 1.20.0, a board wired to a Raspberry Pi can carry an update of the Pi's own system, as
-Demetrius's tryboot design has it (`docs/pi-tryboot.md` and `pi/cranium_ota.py`, on the
-`feature/tryboot` branch). The board downloads one update file onto its SD card, checks it, and offers it
-to the Pi over the Pi's message link; the Pi applies it into its spare slot, boots it once on trial, and
-tells the board how it went. This page is **the board's side and the contract for the Pi's
+Demetrius's tryboot design has it (`docs/pi-tryboot.md` and `pi/cranium_ota.py`). The board downloads one update
+file onto its SD card, checks it, and offers it to the Pi over the Pi's message link; the Pi applies it into its
+spare slot, boots it once on trial, and tells the board how it went. This page is **the board's side and the contract
+for the Pi's
 `cranium-update fetch`** (phase 2 of `docs/pi-tryboot.md`). The Pi's side is Demetrius's; nothing under
 `pi/` changes here.
 
-It sits next to the delta updates of [`docs/pi-delta-update.md`](pi-delta-update.md) (the same firmware,
-1.20.0, on PR #58 beside Demetrius's message link) on the same plumbing: the same Pi build (`scripts/firmware/build.sh --pi`), SD card, update thread,
-range downloader with resume and retries, SPI link and frames, and heartbeat report.
+It sits next to the delta updates of [`docs/pi-delta-update.md`](pi-delta-update.md) (the same firmware, 1.20.0, on #58,
+which merged on 2026-11-29, beside Demetrius's message link) on the same plumbing: the same Pi build
+(`scripts/firmware/build.sh --pi`), SD card, update thread, range downloader with resume and retries, SPI link and
+frames, and heartbeat report.
 
 **Part of this has run on hardware:** Pi OS updates from the console, on the board with its Pi, with no SSH (#445), and
 with plays going at the same time (#458). What has not is listed under [Untested on hardware](#untested-on-hardware).
@@ -56,7 +57,7 @@ with plays going at the same time (#458). What has not is listed under [Untested
 
 ## What phase 2 asks, and where it is
 
-`docs/pi-tryboot.md`, "What the nRF side needs (phase 2)", against this PR:
+`docs/pi-tryboot.md`, "What the nRF side needs (phase 2)", against this work:
 
 | Phase 2 asks | Here |
 | --- | --- |
@@ -492,9 +493,10 @@ heartbeat fits the document; `test_app.c` and `test_pi_os.c` check the longest i
 
 ## Memory
 
-From local builds of this branch on 2026-11-29 (`scripts/firmware/build.sh --keep --no-upload --without-key`,
-with and without `--pi`), read with `tools/memory_budget.py`. The Pi build has the delta updates, these OS
-updates and plays together, as on #58 now.
+From local builds of the branch that became #58 on 2026-11-29
+(`scripts/firmware/build.sh --keep --no-upload --without-key`, with and without `--pi`), read with
+`tools/memory_budget.py`. The Pi build has the delta updates, these OS updates and plays together, as in the merged
+#58.
 
 | Build | App flash free (of 794,474) | App RAM free (of 405,504) | MCUboot flash free | TF-M flash / RAM free |
 | --- | --- | --- | --- | --- |
@@ -537,12 +539,16 @@ unchanged.
 | `make -C firmware/tests/host`: `pi_delta_ota_tests` | The board's glue (`pi_delta_ota.c`, the real source) with the card in memory, a cloud that records the job's reports, no network, and the update's thread run until it waits: a `pi_os` job whose download keeps failing ends FAILED after 10 calls in a row, also after a delta job fetched blocks; a card swapped while a file is offered, for one with the same generation and a stored "confirmed": neither its file nor its result is taken, the job's file goes onto it, and the first card put back is offered again at once and ends the job with its own result; the same card taken out and put back; a withdrawn job | 52 checks |
 | `pi_delta_tests`, `app_pi_tests`, `pi_rx_frames_tests`, `pi_rx_frames_delta_tests`, `host_tests` | The delta updates', with `os` in every card report and the longest heartbeat, every answer checked against #58's `pi_frame_encode()`, and a READ on a held card; `0x20` to `0x22` taken in a Pi build and unknown in any other, `0x23` unknown in both; `"op":"pi_os"` unsupported in a build without Pi updates | 1046, 13,964, 45, 46, 482 checks |
 | `firmware/tests/hil/test_pi_os.py` | The board's C code on the host (`pi_delta_harness os-update` and `serve --offer`) and `tools/pi_os_sim.py` as the Pi, with update files laid out as `cranium_ota.py make` writes them and signed with Ed25519: an update end to end (status, offer, read, signature, applied, trial, confirmed, status; the board keeps the result across a restart); a file that is not a tar refused at once (`bad_file`); an error of the Pi's own tried again, then refused with `local: ...`, and one that clears installing; the status as his `status()` line, a message delivered once; nothing without a job; the Pi cut off half way and going on; refused before reading (wrong `from`; not newer), with `apply`'s words; a bad signature; rolled back; a full image; a noisy wire with messages between the requests; a result sent again after a Pi restart; six malformed requests, and `0x23` no request now; a card busy for every seventh request, asked again; the download with a lost connection and a power cut; a wrong SHA-256 never offered; a delta image and an OS file on one card, each taken by its own stand-in; the next update installed in the boot that tryboot started, once its trial was kept, and none taken while a trial is undecided; a reason longer than *n* can say, its first 255 bytes cut on a character boundary (backing up out of a character, and all 255 when it ends on one); a restart during a trial not kept yet, which the stand-in refuses | 24 tests |
-| `firmware/tests/hil/test_pi_os_tryboot.py` | The Pi's own `pi/cranium_ota.py` (the tryboot branch, read with `git show` when the tests run, never copied here; skipped, saying so, without it) on both ends of the board's C code: `make` builds and signs a real update (throwaway Ed25519 key, small images), the board downloads and offers it, it is read back whole over FILE_READ (its manifest and signature first, checked with the Pi's own `verify`), and the Pi's `apply`, on files that stand for its partitions as in its own tests, checks and installs the bytes the board served; its `status` line, sent by his `Link` as a message, before, on and after the trial, `confirm` kept and rolled back, a full image, and `apply`'s three refusals (another key, not newer, another starting point) as RESULT with its words; `pi/cranium_link.py` sending before every request of a whole update, and its `--status` right after a request whose answer nobody took; its `apply` refusing an update while the trial is undecided and installing the next one from the board in that same boot once `confirm` has kept the slot; a file that is not a tar refused with its `bad_file` words | 10 tests |
+| `firmware/tests/hil/test_pi_os_tryboot.py` | The Pi's own `pi/cranium_ota.py` (read with `git show` when the tests run, never copied here; skipped, saying so, without it) on both ends of the board's C code: `make` builds and signs a real update (throwaway Ed25519 key, small images), the board downloads and offers it, it is read back whole over FILE_READ (its manifest and signature first, checked with the Pi's own `verify`), and the Pi's `apply`, on files that stand for its partitions as in its own tests, checks and installs the bytes the board served; its `status` line, sent by his `Link` as a message, before, on and after the trial, `confirm` kept and rolled back, a full image, and `apply`'s three refusals (another key, not newer, another starting point) as RESULT with its words; `pi/cranium_link.py` sending before every request of a whole update, and its `--status` right after a request whose answer nobody took; its `apply` refusing an update while the trial is undecided and installing the next one from the board in that same boot once `confirm` has kept the slot; a file that is not a tar refused with its `bad_file` words | 10 tests |
 | `firmware/tests/hil/test_pi_delta.py` | The delta updates', on #58's frames and `Link`, and a card busy for every fifth request | 20 tests |
 
 All 47 host suites the Makefile's test recipe names pass, built and run one target at a time (#58's aggregate `test` target stops at its line 44, a literal `\n`, which is his to fix). CI is off (GitHub Actions is paused); all of it was run locally.
 
 ## Questions for the Pi's side
+
+All eleven were settled with Demetrius's `cranium-update fetch` (`pi/cranium_fetch.py`); his answers are in the table
+at the end of [`pi-tryboot.md`](pi-tryboot.md#phase-2-the-update-comes-from-the-nrf), and 7, 8 and 9 are marked
+decided below. The questions are kept as they were asked.
 
 1. **The generation across the trial.** Step 8 asks `fetch` to keep FILE_INFO's generation with the
    pending update, so that the RESULT after the trial names it. Is `state.json`'s `pending` the place, or a
@@ -575,15 +581,15 @@ All 47 host suites the Makefile's test recipe names pass, built and run one targ
    `pending`, or a tryboot into a slot that is not the default), no longer for the device tree's tryboot
    flag alone, which stays set until the Pi restarts: a Pi left running after a good trial took no update,
    and its job timed out with no reason. `confirm` does not restart the Pi itself: a DJ unit must not
-   restart on its own after coming up from a trial. On `feature/tryboot` (`trial_undecided()` in
-   `pi/cranium_ota.py`); step 3 above, and `test_pi_os_tryboot.py`, follow it.
+   restart on its own after coming up from a trial. In `pi/cranium_ota.py` (`trial_undecided()`); step 3 above, and
+   `test_pi_os_tryboot.py`, follow it.
 8. **Errors that are not `UpdateError`. Decided (#58):** by whose fault it is. The file's (not a tar, a
    manifest not as `make` writes it): `apply` raises `UpdateError("bad_file: ...")`, and `fetch` refuses at
    once, since the board has checked the SHA-256 and the same bytes fail the same way. The Pi's own (an
    `OSError` such as `/data` full, an I/O error, anything else): no RESULT, tried again on the next run, 3
    runs at most for one generation, then refused with `local: <the error>`. Step 7 above, and
    `tools/pi_os_sim.py` (`LOCAL_TRIES`).
-9. **Where the file waits. Decided (#58): the SD card**, as this PR has it. Every Pi build already needs
+9. **Where the file waits. Decided (#58): the SD card**, as this work has it. Every Pi build already needs
    the microSD breakout for the delta updates' mirror ([The SD card](pi-delta-update.md#the-sd-card)), so
    the OS file costs no new hardware. A partition in external flash would change a layout that boards in
    the field cannot change by an update, share the flash with MCUboot's secondary slot and the golden
@@ -598,25 +604,28 @@ All 47 host suites the Makefile's test recipe names pass, built and run one targ
 
 ## Untested on hardware
 
-Two things have run, on the nRF7002 DK CRDEMI0001 and its Pi 5. The first is #445: Pi OS 1.4.0 to 1.5.0 and then 1.6.0, each
-deployed from the console and kept, the second with nothing done on the Pi. The second is #458, on 2026-11-30: 1.6.0
-deployed while a song was playing (the Pi waited, then restarted and kept the trial), and a play reaching the console after
-the update. The rest has not run on a board, a card or a Pi:
+What ran, on the nRF7002 DK CRDEMI0001 and its Pi 5, with the streaming Pi build (no SD card): #445 on 2026-11-30, Pi
+OS 1.4.0 to 1.5.0 and then 1.6.0, each deployed from the console and kept, the second with nothing done on the Pi;
+and #458 on 2026-11-30, 1.6.0 deployed while a song was playing (the Pi waited, then restarted and kept the trial),
+and a play reaching the console after the update. Pi OS releases up to 1.12.3 were later put on the console,
+the last ones for the final demo; git holds none of those versions, so this page does not record their runs. The first golden card
+and its demo are in [`demo-pi-setup.md`](demo-pi-setup.md).
+
+What never ran, when the project ended on 2026-12-01: the card path of this page, on a board, a card or a Pi. Every
+item below needs the SD card, which the streaming build leaves out:
 
 - The file area on a real SD card through Zephyr's SD host: placement at the card's end, single-sector
   writes, the read-back check's time for a few MB.
-- The download over TLS from S3 with range requests (the same client as the delta updates, which has not
-  run either).
-- The three requests and the status message on the shared link with a real Pi, READY's timing while a
-  FILE_READ waits up to 150 ms for the card,
-  and the speed estimate above.
-- The job's reports on AWS IoT, a restart of the board while the Pi is on trial, and the heartbeat's
-  longer `pi` with the console.
+- The download onto the card over TLS from S3 with range requests (the same client as the delta updates, which has
+  not run either).
+- READY's timing while a FILE_READ waits up to 150 ms for the card, and the speed estimate above.
+- A restart of the board while the Pi is on trial with the card's file, and the heartbeat's longer `pi` with the
+  console.
 - The stacks: the update thread's (5 KiB, TLS) and the link queue's (2 KiB) with these requests; from the
   build's code the link queue takes at most about 1.4 KB, the Pi's status about 1,140 bytes of it.
   `take()` and `verify()`, which hold a decoded header (about 180 bytes) and a SHA-256 state, are kept out
   of line so that neither is on the stack below the TLS download; not measured.
 
-**It needs Demetrius's `cranium-update fetch` (phase 2) to talk to it.**
+The Pi's side, `cranium-update fetch`, exists (`pi/cranium_fetch.py`).
 
 Report what cannot be run as not run, never as passed.

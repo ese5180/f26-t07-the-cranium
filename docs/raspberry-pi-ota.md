@@ -6,18 +6,20 @@ that it can be updated over the air (OTA) as safely as the nRF board, checks eac
 against what Mixxx needs, and records the choice. **Status: decided.** The Pi runs
 Raspberry Pi OS and is updated with RAUC through the AWS IoT console that already updates
 the nRF board (option 7, see [Decision](#decision)). That plan was not built as written: what
-was built instead is in the note below. Boot time still has to be measured (see
+was built instead is in the note below. Boot time was never measured (see
 [Open questions](#open-questions)).
 
-> **The Pi update path is half on main.** The Pi has no Wi-Fi and never talks to the console: its updates go through
-> the nRF board, not over the Pi's own Wi-Fi. The console's side is merged: from console 2.30.0 (#288) the Firmware page
-> uploads a Pi image package and deploys it as a `pi_delta` job (`pi-*`) to the nRF7002 DK wired to the Pi
-> ([aws-iot.md](aws-iot.md#the-raspberry-pi)). The board's side is in review, not merged and not tested on hardware:
-> firmware 1.20.0 on PR #58, beside the Pi's message link: only the changed blocks
-> ([pi-delta-update.md](pi-delta-update.md)) and Demetrius's tryboot design ([pi-os-update.md](pi-os-update.md)). It
-> took in the closed drafts #321 and #323, and replaces #196, also closed. Where this page below
-> says the Pi follows AWS IoT jobs itself, over Wi-Fi, with its own identity, that is the earlier plan (P9, option 7 and
-> the update agent). It is kept as the record of the choice.
+> **This page is the record of the choice, not of what was built.** The Pi has no Wi-Fi and never talks to the console:
+> its updates go through the nRF board, not over the Pi's own Wi-Fi. Console 2.30.0 (#288) added the Firmware page's Pi
+> image upload, deployed as a `pi_delta` job (`pi-*`) to the nRF7002 DK wired to the Pi
+> ([aws-iot.md](aws-iot.md#the-raspberry-pi)); later console versions added the Pi OS page, with releases, deltas made
+> on demand, and `pi_os` jobs. The board's side merged on 2026-11-29 with Demetrius's message link (#58, firmware
+> 1.20.0): only the changed blocks ([pi-delta-update.md](pi-delta-update.md), whose card path never ran on hardware) and
+> Demetrius's A/B slots with tryboot ([pi-tryboot.md](pi-tryboot.md), [pi-os-update.md](pi-os-update.md)). The Pi OS
+> updates ran on hardware (#445, #458, #471). The earlier drafts #321, #323 and #196 were closed and are not on main.
+> Where this page below says the Pi follows AWS IoT jobs itself, over Wi-Fi, with its own identity, that is the earlier
+> plan (P9, option 7 and the update agent): RAUC and the update agent were not built. What replaced them is the three
+> pages above, and [demo-pi-setup.md](demo-pi-setup.md) for the card that runs it.
 
 ## The problem
 
@@ -525,6 +527,9 @@ the tag `archive/mixxx-zephyr` (its branch is gone). It does not change this des
 
 ## Open questions
 
+None of these was answered by this study, and the project ended on 2026-12-01 with the ones marked `[TBD]` still open,
+except the Pi model: the demo guide takes a Pi 5 or a Pi 4B.
+
 - Which Mixxx version to ship: 2.5.6 now, or 2.5.7 when released (shutdown and rekordbox
   fixes). `[TBD: team]`
 - Which Pi model (4 or 5)? The Pi 5 is faster, but on a 3 A supply it gives USB devices
@@ -543,6 +548,9 @@ the tag `archive/mixxx-zephyr` (its branch is gone). It does not change this des
   `[TBD: legal check]`
 
 ## Test plan
+
+This plan was not run as written, since RAUC was not built. The A/B and tryboot updates have their own tests
+(`pi/tests`) and the runs on hardware described in [pi-os-update.md](pi-os-update.md#untested-on-hardware).
 
 On the chosen option, repeat the failure tests used for the nRF board:
 

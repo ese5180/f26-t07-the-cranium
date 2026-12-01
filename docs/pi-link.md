@@ -4,7 +4,9 @@ The Pi runs Mixxx and the collector (`pi/`, step 1). The collector writes `np` (
 messages to `~/.cranium/messages.jsonl`. `pi/cranium_link.py`, which `pi/bin/cranium-link` runs, sends each new
 message to the nRF7002 DK over SPI. The board's side is `firmware/app/src/pi/`, built into its firmware: it prints
 each message on its serial console as `[PI] {...}`, and `STATUS|pi` shows the link's state. Sending the messages on
-to the website over Bluetooth comes in a later step.
+to the console is done only by the `--pi` build, as plays
+([In the build for a board wired to a Pi](#in-the-build-for-a-board-wired-to-a-pi-from-firmware-1200)); the Bluetooth
+relay was archived (`archive/ble-relay-firmware`).
 
 | Runs on | What |
 | --- | --- |
@@ -57,10 +59,10 @@ and `dialout` groups (`id` shows them); Raspberry Pi OS's first user is.
 
 ### 3. Build the firmware and flash the DK
 
-In your clone, on this branch:
+In your clone, on `main`:
 
 ```bash
-git fetch origin && git switch feature/pi-spi-link
+git fetch origin && git switch main && git pull --ff-only
 scripts/firmware/build.sh --no-upload
 ```
 
@@ -193,7 +195,7 @@ To stop: Ctrl-C in both terminals, then quit Mixxx.
 | --- | --- |
 | `build.sh`: nRF Connect SDK v3.4.0 was not found | `NCS_DIR`, as in step 3 |
 | `build.sh`: the signing key was not found | `~/.cranium/mcuboot_signing_key.pem` |
-| `STATUS\|pi`: unknown section | The board runs firmware without the link: flash this branch's build |
+| `STATUS\|pi`: unknown section | The board runs firmware without the link: flash a build with the link |
 | `STATUS\|pi`: factory mode | `INIT\|<id>`, step 3, on a spare board only |
 | `cranium-link --status`: no status frame | The wires, step 1, and `ls /dev/spidev0.0` on the Pi |
 | bench: `ready` fails | The D9 to GPIO25 wire, and ground |
@@ -251,9 +253,10 @@ would be too many there. `[PI] link up`, printed when frames start arriving afte
 to the cloud.
 
 The pins are set in `firmware/app/boards/nrf7002dk_nrf5340_cpuapp_ns.overlay` (SPIS3, and `pi-ready-gpios`), and are
-free in `main`'s firmware. The Pi image updates (`docs/pi-ota.md` on `feature/pi-ota-console-4`, PR #196) are a
-separate link that stays clear of this one: SPIM2 on the analog header pins A0 to A4 with READY from the Pi on D2,
-and none of this link's pins, SPI instance, files or Pi GPIOs (8 to 11, 25). The two can be built together.
+free in `main`'s firmware. The Pi image updates of PR #196 (closed unmerged; its `docs/pi-ota.md` is not on
+`main`) were a separate link that stayed clear of this one: SPIM2 on the analog header pins A0 to A4 with READY from
+the Pi on D2, and none of this link's pins, SPI instance, files or Pi GPIOs (8 to 11, 25). It was replaced by the
+section below.
 
 ### In the build for a board wired to a Pi (from firmware 1.20.0)
 
@@ -279,8 +282,8 @@ an answer can wait for the SD card. It waits at most 150 ms for the card and oth
 (5, the card is busy), so READY is back well within the Pi's 0.5 s.
 
 **It replaces #196's separate link.** The Pi image updates of PR #196 had a link of their own, with the board as
-SPI controller. That cannot run on the Pi, as Linux on a Pi cannot be an SPI target, and `docs/pi-tryboot.md` (on
-`feature/tryboot`, "What the nRF side needs", item 5) asks for the responder to be on this link's pins instead:
+SPI controller. That cannot run on the Pi, as Linux on a Pi cannot be an SPI target, and `docs/pi-tryboot.md`
+("What the nRF side needs", item 5) asks for the responder to be on this link's pins instead:
 this build does that. What stays of #196 is its SD card, which holds the updates: SPIM2 on the analog header pins
 A0 to A3, with the card-detect switch on D3 (`firmware/app/boards/pi_delta.overlay`). It keeps clear of this
 link's SPIS3 (D10 to D13) and READY (D9).
@@ -299,6 +302,6 @@ pi plays       1 sent, 0 skipped, 0 failed
 
 The link is tested on the hardware with the bench, step 6 above; it has no tests in CI.
 
-On 2026-11-09 all 9 bench steps passed on an nRF7002 DK (firmware 1.15.0+1 from this branch) wired to a Pi 5, run
+On 2026-11-09 all 9 bench steps passed on an nRF7002 DK (firmware 1.15.0+1, built from the branch that became #58) wired to a Pi 5, run
 from a Windows PC with `--pi`: 100 messages in 5.5 s, nothing resent. That rate is the SSH session's, not the link's.
-Not tested yet: the 2 KB smaller heap on a board that is on Wi-Fi and AWS IoT, where the heap is used most.
+Not tested, and not before the project ended on 2026-12-01: the 2 KB smaller heap on a board that is on Wi-Fi and AWS IoT, where the heap is used most.

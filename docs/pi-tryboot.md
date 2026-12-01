@@ -26,8 +26,8 @@ enough to come from the nRF over SPI.
 | `pi/ota/cranium-update-confirm.service` | Pi, at boot | Runs `cranium-update confirm` at every boot (from `/usr/local/lib/cranium-ota`, [root's copy](#what-runs-as-root-and-from-where)) |
 | `pi/ota/cranium-update-fetch.timer`, `.service` | Pi | Runs `cranium-update fetch` a minute after boot, then every minute |
 | `pi/cranium.conf.default` | Pi | The health check and its time limit (`CRANIUM_OTA_HEALTH`, `CRANIUM_OTA_CONFIRM_SECONDS`); the audio check (`CRANIUM_OTA_AUDIO_SNAPSHOT`, `CRANIUM_OTA_AUDIO_MAX_AGE`) |
-| `pi/tests/test_cranium_ota.py` | PC, Pi, CI | 39 tests on files that stand for the card's partitions |
-| `pi/tests/test_cranium_fetch.py` | PC | 20 tests of `fetch` against the board's own C code (`pi_delta_harness`, `CRANIUM_PI_HARNESS`); skipped without it, and local CI sets it |
+| `pi/tests/test_cranium_ota.py` | PC, Pi, CI | 54 tests on files that stand for the card's partitions |
+| `pi/tests/test_cranium_fetch.py` | PC | 28 tests of `fetch` against the board's own C code (`pi_delta_harness`, `CRANIUM_PI_HARNESS`); skipped without it, and local CI sets it |
 | `pi/ota/pi_os_signing_pub.pem` | Pi | The public key updates are checked with (Ed25519; its private half is the owner's `~/.cranium/pi_os_signing_key.pem`, never in git) |
 
 ## The card
@@ -227,7 +227,8 @@ that is not `[all]`'s), not merely because the device tree still says tryboot un
 ## With CRANIUM Mix
 
 The Pi runs CRANIUM Mix ([adamshal/cranium-mix](https://github.com/adamshal/cranium-mix), checked at `0cd82db`
-from its source, not yet on its Pi): a Pi 4, Debian 12 Bookworm (arm64), its app in `/opt/cranium/nauticmixxx`
+from its source; the golden card of #471 runs a newer CRANIUM Mix on trixie, see
+[`demo-pi-setup.md`](demo-pi-setup.md)): a Pi 4, Debian 12 Bookworm (arm64), its app in `/opt/cranium/nauticmixxx`
 and its profile in `~/.cranium-nauticmixxx`. Its own offline installer and the A/B slots both change the
 system, so:
 
@@ -248,8 +249,8 @@ system, so:
 - **Its USB automounter** (udiskie) follows `UDISKS_IGNORE`, which `90-cranium-ab.rules` sets for the slots'
   partitions. Its fallback, devmon, is not checked.
 - **The Pi 4's bootloader** must know `autoboot.txt` and `tryboot_a_b`: check `rpi-eeprom-update` before
-  step 1, and update it if it is old. The tryboot steps here were run on files that stand for the card, not
-  yet on a Pi 4.
+  step 1, and update it if it is old. The tryboot steps here were run on files that stand for the card, and on
+  a Pi 5 (below); git records no run on a Pi 4, and a Pi 4B's bootloader is updated once, as the demo guide says.
 - **Python 3.11** (Bookworm's): `cranium_ota.py` and its tests run on it. Where its `tarfile` has no extraction
   filter, `apply` extracts without one: each member is checked to be a plain file with a bare name first.
 
@@ -301,9 +302,9 @@ code: applied and confirmed; rolled back after a failed health check and after a
 `confirm`; refused before reading (not newer, another start); a bad signature; a full image; a read cut off
 and resumed; a noisy wire and a busy card; audio playing; a stopped restart; no offer during a trial; the next
 update in the same boot once the trial is kept; an error of the Pi's own three times; a result sent again;
-`--status` right after another program's request. On the bench Pi, `fetch` sends its status over the real
-SPI link; the DK there runs 1.19.3, which does not know FILE_INFO yet, so the rest waits for a `--pi` build
-(1.20.0) with its SD card.
+`--status` right after another program's request. On hardware, with the streaming `--pi` build (1.20.2 and later)
+on CRDEMI0001 and its Pi 5, `fetch` took Pi OS updates deployed from the console (#445, #458; see
+`docs/pi-os-update.md`, "Untested on hardware").
 
 **On the nRF (`firmware/app`): done in #58**, firmware 1.20.0, behind `CONFIG_APP_PI_DELTA` (a `--pi` build
 only). `docs/pi-os-update.md` is the contract, and its "What phase 2 asks, and where it is" maps each item
@@ -322,7 +323,8 @@ below to the board's code:
 5. **Memory:** about 6.4 KB of flash and 432 bytes of RAM in a `--pi` build, which keeps about 90 KB of
    flash and 18 KB of RAM free. The default build is unchanged. Figures are in the contract's "Memory".
 
-None of the board's side has run on hardware yet: see the contract's "Untested on hardware".
+The board's side ran on hardware as the streaming build, with no SD card (#438, #445, #458). Its card path never
+ran: see the contract's "Untested on hardware".
 
 **In the cloud and CI**
 

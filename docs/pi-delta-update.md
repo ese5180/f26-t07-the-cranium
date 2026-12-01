@@ -28,16 +28,17 @@ the console. Everything reaches it through the nRF7002 DK, which downloads onto 
   anything from it. When it is done, the card says **ready** and keeps the list of changed blocks.
 - The Pi, as SPI controller, asks the board **INFO**, **MANIFEST** (block hashes), **CHANGED** (the
   list) and **READ** (bytes of a block), and takes only what differs from its own image.
-- The requests share the Pi's message link (PR #58) as one link: its SPI peripheral (SPIS3 on D10 to
+- The requests share the Pi's message link (PR #58, merged 2026-11-29) as one link: its SPI peripheral (SPIS3 on D10 to
   D13), READY on D9, its 512-byte frames with a CRC-32, and its rule that the board answers each frame
   in the next transfer. A build without this is #58's.
 - A build with this has no Bluetooth (the RAM), and is built with `scripts/firmware/build.sh --pi`.
 - The board reports its card to the console with every heartbeat, as `pi` in the shadow
   ([The card in the shadow](#the-card-in-the-shadow)): the console offers Pi images only to boards
   that do.
-- **The card path has not run on hardware** ([Untested on hardware](#untested-on-hardware)); what a Pi gets today, the streamed Pi OS updates, has.
+- **The card path never ran on hardware** ([Untested on hardware](#untested-on-hardware)); what a Pi gets today, the
+  streamed Pi OS updates, has.
 
-This replaces the firmware side of PR #196, where the board sent the whole image to the Pi, with
+This replaces the firmware side of PR #196 (closed unmerged), where the board sent the whole image to the Pi, with
 the board as SPI controller.
 
 **From 1.20.0, the Pi's own A/B updates with tryboot** (Demetrius's design) run beside this on the same
@@ -232,7 +233,8 @@ A Pi build reports its card with every heartbeat, as `pi` after the uptime in th
 
 - **When:** every heartbeat (30 s), every report that a change sends at once, and the last report
   before a restart. Not the diagnostics report. A build without `--pi` reports exactly as before.
-- **Why with the heartbeat:** the console (PR #285, console 2.29.0) offers Pi images only to a board
+- **Why with the heartbeat:** the console (console 2.30.0, PR #288, which replaced #285) offers Pi images only to a
+  board
   whose `reported.pi` came with its uptime: AWS IoT's timestamps for the two within 90 s. A board that
   goes back to a build without Pi updates stops sending `pi`, and so stops counting as one with a
   card.
@@ -552,11 +554,12 @@ mode.
 
 ## Sharing the message link
 
-PR #58 brings the message link: the Pi sends its `np` and `hb` messages to the board over SPI. This work
+PR #58 (merged 2026-11-29) brought the message link: the Pi sends its `np` and `hb` messages to the board over SPI. This
+work
 runs on top of it, as one link:
 
 - **One SPI driver, #58's `pi_link.c`.** It takes every transfer; `pi_rx.c` sorts each frame by type
-  and hands the delta requests to `pi_dlink.c`. This page's first version (PR #276) had a driver of
+  and hands the delta requests to `pi_dlink.c`. This page's first version (PR #276, closed) had a driver of
   its own (`pi_dlink_spis.c`), its own `&spi3` and READY pin in `boards/pi_delta.overlay`, and
   Kconfig selects of its own: all gone. `APP_PI_DELTA` depends on `APP_PI_LINK`, and
   `boards/pi_delta.overlay` holds only the SD card.
@@ -659,7 +662,9 @@ For a paired PR later; nothing of it is in this one.
 
 ## Hardware test plan
 
-In this order, each only after the one before passes:
+This plan was not run: the project ended on 2026-12-01 with the card path untried, because the streaming Pi
+build (`pi_delta.conf`) has the card mirror off. If the card path is ever built and tried, run it in this order, each
+only after the one before passes:
 
 1. **Build and flash** `scripts/firmware/build.sh --pi` onto an nRF7002 DK (the owner flashes). Check
    the boot log: `Pi image card: ...` and no link error.
@@ -688,7 +693,8 @@ In this order, each only after the one before passes:
 
 ## Untested on hardware
 
-None of the card path has run on a board, a card or a Pi:
+None of the card path ever ran on a board, a card or a Pi, and none of it was tried before the project ended on
+2026-12-01:
 
 - The SD card through Zephyr's SD host on SPIM2: its start at 400 kHz, 8 MHz, sizes over 32 GB, and
   taking it out and in again (`DISK_IOCTL_CTRL_DEINIT` then `INIT`).
