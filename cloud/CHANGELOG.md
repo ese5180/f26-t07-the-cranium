@@ -7,7 +7,7 @@ everything, the middle only for something big, never the first (docs/versions.md
 have been 1.11.0. The first paragraph of an entry is what the console shows under "What's new". Versions before 1.9.1
 were given later, from the history; each names its commit.
 
-## 2.31.30
+## 2.31.31
 
 An open console or customer site takes a new version by itself. A page left open across a deploy kept the old pages until someone reloaded it, as the Firmware page did after 2.31.25; now it looks at the page deployed at most every 5 minutes (as it comes back into view, when the live updates tell of a change, or on its own), and reloads where it is once that names newer pages. In the phone and desktop apps the newer pages that the app has fetched show at once, instead of at its next start; the Mac app says they are there, and its Reload (Command-R) shows them. Never while that would lose something: the page waits while it is out of sight, a dialog is open or a message is on the screen, a file is chosen or on its way, something is typed, the camera is scanning a board, or a board is being set up, paired, linked or updated, and takes the new version within 5 s of that being over.
 
@@ -38,7 +38,7 @@ An open console or customer site takes a new version by itself. A page left open
   message is on the Devices page); a claim code typed; the sign-in, password reset and account forms with something
   typed or under way; preferences being saved; a search typed on Mixes or a session's page; and, where the page
   cannot keep it, a journal that only the page holds.
-- A page opened on 2.31.29 or before has no such watch: it takes 2.31.30 at one reload by hand, or the app's next
+- A page opened on 2.31.31 or before has no such watch: it takes 2.31.31 at one reload by hand, or the app's next
   start, and every version after that by itself.
 ## 2.31.30
 

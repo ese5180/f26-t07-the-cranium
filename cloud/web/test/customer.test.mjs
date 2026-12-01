@@ -3017,6 +3017,7 @@ test('on the mixes, Sessions and Transitions fold with their counts, and the add
   tab.go('#/mixes/transitions');
   await until(() => foldNamed(tab, 'Transitions')?.hasAttribute('open'), 'Transitions open');
   assert.equal(foldNamed(tab, 'Sessions').hasAttribute('open'), false);
+});
 
 // Newer pages (core.js createVersionWatch): an open page takes a new version by itself, once nothing would be lost.
 
@@ -3126,6 +3127,29 @@ test('newer pages wait while a dialog is open, the rename or the import, and are
   click(buttonNamed(tab, 'Cancel'));
   await until(() => all(tab.app, 'dialog.cs-dialog').length === 0, 'the import dialog to close');
   t.mock.timers.tick(5000);
+  await until(() => tab.navigations.length > 0, 'the reload');
+  assert.deepEqual(tab.navigations, ['reload']);
+});
+
+test('newer pages wait while a toast is on screen, and are taken once it has gone', async (t) => {
+  const tab = await openSite(t, { build: OWN_BUILD, answer: pageDeployed(() => NEW_BUILD) });
+  await signInAsCustomer(tab);
+  await until(() => /Hello, Ada\./.test(tab.text()), 'the overview');
+  tab.go(`#/devices/${BOARD.id}`);
+  await until(() => /How it is/.test(tab.text()), 'the board');
+  // Just before the page's next look, a rename puts a toast on screen, for six seconds.
+  t.mock.timers.tick(FIVE_MINUTES - 2000);
+  await settle();
+  click(all(tab.app, 'button').find((button) => /Rename/.test(textOf(button))));
+  await until(() => tab.document.getElementById('board-name') !== null, 'the rename dialog');
+  await tab.type('board-name', 'Kitchen deck');
+  click(all(tab.app, 'button').find((button) => textOf(button) === 'Save the name'));
+  await until(() => all(tab.app, 'dialog').length === 0, 'the dialog to close');
+  t.mock.timers.tick(3000);
+  await until(() => pageReads(tab) === 1, 'the look');
+  await settle();
+  assert.deepEqual(tab.navigations, [], 'not while the toast says what was done');
+  t.mock.timers.tick(6000 + 5000);
   await until(() => tab.navigations.length > 0, 'the reload');
   assert.deepEqual(tab.navigations, ['reload']);
 });
