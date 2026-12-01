@@ -52,6 +52,7 @@ import {
   empty,
   facts,
   failure,
+  fold,
   freshness,
   h,
   icon,
@@ -1187,23 +1188,30 @@ function rolloutRow(rollout, ctx) {
   );
 }
 
-/** Every staged rollout, on the Deployments page (the Fleet page's list until console 2.28.0). */
+/**
+ * Every staged rollout the console reads (up to 25, the finished ones with them), on the Deployments page (the Fleet
+ * page's list until console 2.28.0). It stands above every update and the deployments, so it is a fold, "Staged
+ * rollouts (n)", open when the page opens, as Every update is: a reader who shuts it brings those up.
+ */
 export function rolloutsPanel(ctx) {
   const rollouts = ctx.state.rollouts?.value;
   if (!rollouts) return null;
-  return card(
-    { key: 'rollouts', title: 'Staged rollouts', className: 'is-flush rollouts-card' },
-    rollouts.length === 0
-      ? h(
-          'p',
-          { class: 'card-lede' },
-          'A deployment to more than one board, a group or a type starts here: a canary first, then stages.'
-        )
-      : h(
-          'ul',
-          { class: 'rows' },
-          rollouts.map((rollout) => rolloutRow(rollout, ctx))
-        )
+  return fold(
+    { page: 'deployments', list: 'rollouts', title: 'Staged rollouts', count: rollouts.length },
+    card(
+      { key: 'rollouts', className: 'is-flush rollouts-card' },
+      rollouts.length === 0
+        ? h(
+            'p',
+            { class: 'card-lede' },
+            'A deployment to more than one board, a group or a type starts here: a canary first, then stages.'
+          )
+        : h(
+            'ul',
+            { class: 'rows' },
+            rollouts.map((rollout) => rolloutRow(rollout, ctx))
+          )
+    )
   );
 }
 

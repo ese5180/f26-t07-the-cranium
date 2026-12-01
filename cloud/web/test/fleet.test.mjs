@@ -319,6 +319,44 @@ test('the Deployments page lists the staged rollouts and Update everything; Devi
   assert.equal(textOf(panel).includes('Fleet page'), false);
 });
 
+test('the staged rollouts fold, open when the page opens, and stay shut for a reader who shut them', async (t) => {
+  const { state, answers, ctx } = connected({ route: { view: 'deployments' }, deployments: loaded([]) });
+  answers.set('GET /api/fleet', FLEET);
+  answers.set('GET /api/rollouts', { rollouts: [{ ...DETAIL, stage: 'waves', stopped: null }] });
+  answers.set('GET /api/fleet/health?days=30', { types: [], updates: {}, attention: [] });
+  state.firmware.loadedAt = NOW;
+  state.devices.loadedAt = NOW;
+  await fleet.refreshFor('deployments', true);
+  // The browser's localStorage, kept in a Map, until the test ends.
+  const kept = new Map();
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (key) => kept.get(key) ?? null,
+      setItem: (key, value) => kept.set(key, String(value)),
+      removeItem: (key) => kept.delete(key),
+    },
+  });
+  t.after(() => {
+    delete globalThis.localStorage;
+  });
+  const rollouts = () => one(draw(fleet.rolloutsPanel(ctx)), 'details.ui-fold');
+  const open = rollouts();
+  assert.equal(textOf(one(open, 'summary')), 'Staged rollouts (1)');
+  assert.ok(open.hasAttribute('open'));
+  assert.equal(textOf(one(open, 'p.rollout-title')), '1.13.1+0nRF7002 DK Waves under way');
+  // The heading names the list: the card under it has no title of its own.
+  assert.equal(all(open, 'h2').length, 0);
+  // None yet: the fold stands, counts none, and says how one starts.
+  state.rollouts = { ...state.rollouts, value: [] };
+  const none = rollouts();
+  assert.equal(textOf(one(none, 'summary')), 'Staged rollouts (0)');
+  assert.match(textOf(none), /a canary first, then stages/);
+  // A reader who shut it finds it shut.
+  kept.set('cranium.fold.deployments.rollouts', 'shut');
+  assert.equal(rollouts().hasAttribute('open'), false);
+});
+
 test('the fleet asks the API at its own addresses only', async () => {
   const { asked, answers } = connected();
   answers.set('GET /api/fleet', FLEET);
