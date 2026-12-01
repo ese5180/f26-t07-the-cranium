@@ -23,24 +23,31 @@ the same software tested on CRDEMI0001's Pi.
 `sudo rpi-eeprom-update -a && sudo reboot`. An older Pi 4 bootloader can't do the A/B slots that updates use. A Pi 5
 needs nothing.
 
-Do this before campus, or give the helper Pi a phone hotspot or Ethernet: campus Wi-Fi needs a PennKey or a
-registered device.
+Do this before campus, or give the helper Pi a phone hotspot or Ethernet: the campus Wi-Fi takes only signed-in
+users or registered devices.
 
 ```bash
 sudo apt install -y git gdisk dosfstools
 git clone https://github.com/ese5180/f26-t07-the-cranium.git cranium && cd cranium
-git checkout build/cranium-mix-trixie      # until the PR is merged
 
 mkdir -p ~/.cranium && read -rs -p "API token: " t && printf '%s\n' "$t" > ~/.cranium/console-token && chmod 600 ~/.cranium/console-token; echo
 CRANIUM_CONSOLE_URL=https://craniumiot.com python3 scripts/console/golden-images.py --out images.json
 
-lsblk -d -o NAME,SIZE,MODEL                # the new card: ~15 GB, NOT mmcblk0
-sudo pi/bin/cranium-flash-golden --device /dev/sda --erase /dev/sda --from-console images.json --demo-home
+lsblk -d -o NAME,SIZE,MODEL                # find the new card: ~15 GB, NOT mmcblk0
+CARD=/dev/sdX                              # the card's name, as lsblk shows it (for example /dev/sda)
+sudo pi/bin/cranium-flash-golden --device "$CARD" --erase "$CARD" --from-console images.json --demo-home
 ```
 
-- **This erases the disk you name.** Check `/dev/sda` against `lsblk` first.
+- **This erases the disk you name.** Give the whole card, as `lsblk` lists it (`/dev/sda`, not `/dev/sda1`).
+- **A wrong name makes a file, not a card.** The flasher takes a path that is not a disk as a card image to create,
+  so a mistyped or missing name quietly makes an image file there and leaves the card as it was. Check the name
+  against `lsblk` first.
 - It ends with `Done`.
 - The download links last an hour. If it fails, run `golden-images.py` again.
+
+**From a Mac:** the flasher needs Linux (`losetup`, `sgdisk`, `mkfs`), so it does not run on a Mac. On the helper Pi,
+give a file instead of the card, `--device cranium-card.img --erase cranium-card.img`, to make a card image. Copy it
+to the Mac and write it to the card with Raspberry Pi Imager (*Use custom*) or `dd`.
 
 **With Demetrius's USB drive instead:** use Raspberry Pi Imager on any computer. Choose *Use custom* and pick
 `cranium-os-1.12.0-card.img.xz`. Answer **No** to OS customisation. About 10 minutes.
@@ -65,7 +72,7 @@ Same pins on a Pi 4B and a Pi 5. Straight across, no resistors: both sides are 3
 1. Card in the Pi. Plug in the screen, keyboard, mouse, the **FLX4**, and the DK's USB cable.
 2. Power on the Pi. It logs in by itself and **CRANIUM Mix opens full screen**. The plays link starts with it.
 3. **Board Wi-Fi.** Open the DK's serial console at 115200 baud (`screen /dev/ttyACM0 115200` on the Pi, or a Mac).
-   - On campus, type `WIFI|AirPennNet-Device|<password>`.
+   - On campus, type `WIFI|<the campus network for registered devices>|<password>`.
    - Type `STATUS` until it says `cloud connected`.
    - The board remembers one network only, so redo this after it has been used elsewhere.
 4. **First time only:** in CRANIUM Mix, open **MENU** → audio settings and pick the **DDJ-FLX4** as the output.

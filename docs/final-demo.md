@@ -1,7 +1,7 @@
 # Final demo, and a study guide for it
 
 The run sheet for the final demo of Cranium on 2026-12-01, then a study guide: the facts, numbers and answers to
-have ready for questions. It describes the system as it is live on that day: console 2.31.30, firmware 1.22.x on the
+have ready for questions. It describes the system as it is live on that day: console 2.31.31, firmware 1.22.x on the
 nRF7002 DK, and CRANIUM Mix on the Raspberry Pi 5 with its Pi OS updates through the board. Setting up a demo Pi
 from a blank card is in [demo-pi-setup.md](demo-pi-setup.md).
 
@@ -199,6 +199,6 @@ already in another account can't be claimed.
 and API's own tests, a local CI that runs the jobs a change calls for before anything merges, and every firmware
 build checked against flash and RAM floors. Releases go live only from the `prod` branch, after review.
 
-**What would you do with more time?** Faster Pi OS updates (the board's 1 KiB pieces make large updates slow), our
-own crash records and hourly health lines in place of the course's Memfault integration, and pages that reload
-themselves after a deploy.
+**What would you do with more time?** Faster Pi OS updates (the board's 1 KiB pieces make large updates slow), and
+our own crash records and hourly health lines in place of the course's Memfault integration: they were built, but
+never tried with a real crash on a board, so they are kept aside as the tag `archive/own-crash-record`.
