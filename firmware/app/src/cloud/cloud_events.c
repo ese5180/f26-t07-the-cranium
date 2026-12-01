@@ -117,7 +117,10 @@ static struct event ring[CLOUD_EVENTS_RING];
 static size_t oldest;
 static size_t waiting;
 static uint32_t next_seq = 1;
-/* Lines lost since the last one that got into the ring: the next one that is no hourly line says so. */
+/*
+ * Lines lost since the last one that got into the ring: the next one says so, unless it is the
+ * hourly line, which leaves them to the line after it.
+ */
 static uint32_t missing;
 static int64_t tokens = (int64_t)CLOUD_EVENTS_BURST * MILLI;
 static int64_t refilled_at;
@@ -347,8 +350,9 @@ static void refill_locked(int64_t now)
 }
 
 /*
- * From 1.22.0, the hourly heartbeat line (src/own/heartbeat_line.h), of which the cloud keeps the values
- * alone: it takes no count of the lines missing before it, and no network name is taken out of it.
+ * From 1.22.0, the hourly heartbeat line (src/own/heartbeat_line.h), of which the cloud keeps the
+ * values alone: it takes no count of the lines missing before it, and no network name is taken out
+ * of it.
  */
 static bool is_hourly_line(const struct event *event)
 {
@@ -361,8 +365,8 @@ static bool is_hourly_line(const struct event *event)
 }
 
 /*
- * lost lines are missing right before the line at place at in the ring: it says so, or else the first
- * after it that is no hourly line, or else the next to come.
+ * lost lines are missing right before the line at place at in the ring: it says so, or else the
+ * first after it that is no hourly line, or else the next to come.
  */
 static void hand_on_locked(size_t at, uint32_t lost)
 {
@@ -580,8 +584,8 @@ static bool send_oldest(const char *network, int64_t now, struct event *sent)
 	}
 
 	/*
-	 * Not the hourly line (src/own/heartbeat_line.h): digits, commas, a minus and a space, which a
-	 * network named with those only would turn into words the cloud cannot read.
+	 * Not the hourly line (src/own/heartbeat_line.h): digits, commas, a minus and a space,
+	 * which a network named with those only would turn into words the cloud cannot read.
 	 */
 	if (!is_hourly_line(sent)) {
 		take_out_network(sent->text, network);
