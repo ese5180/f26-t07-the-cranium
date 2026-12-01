@@ -18,7 +18,7 @@ brings up to date from the console by itself, on any network ([The app shell](..
 
 | Changes | Reaches the phones | How |
 | --- | --- | --- |
-| Anything on the screens: pages, words, the Bluetooth update flow, the sign-in pages | As soon as the app has fetched them (at its start, or back in the foreground) and nothing on the page would be lost, from console 2.31.30; before, at the app's next start; anywhere, free | Deploy the console (`cloud/deploy.sh` on the owner's laptop: [cloud/README.md](../cloud/README.md#deploy); the Deploy console workflow is off with the rest of GitHub Actions); each app checks every file against its SHA-256 before it uses it |
+| Anything on the screens: pages, words, the Bluetooth update flow, the sign-in pages | As soon as the app has fetched them (at its start, or back in the foreground) and nothing on the page would be lost, from console 2.31.31; before, at the app's next start; anywhere, free | Deploy the console (`cloud/deploy.sh` on the owner's laptop: [cloud/README.md](../cloud/README.md#deploy); the Deploy console workflow is off with the rest of GitHub Actions); each app checks every file against its SHA-256 before it uses it |
 | The native shell: what the bridge can do (Bluetooth, Face ID and the fingerprint, the clipboard, sharing), the web view | Only with a new app | Android: the app updates itself, as below. iPhone: SideStore, or `renew.sh` from the Mac |
 
 When the console's pages need more than an app's bridge offers, that app keeps the pages it has and its settings say it

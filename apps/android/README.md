@@ -25,7 +25,7 @@ APK**, on any network; only the shell itself needs an install, and that is the s
   own storage (no backup) and served to a web view at `https://appassets.androidplatform.net` through
   WebViewAssetLoader, never from the network. In the background the app fetches the console's
   `/app/manifest.json` and the files that changed, at most four at a time, and swaps the new bundle in
-  with one rename, keeping the one before; from console 2.31.30 the page shows it by itself as soon
+  with one rename, keeping the one before; from console 2.31.31 the page shows it by itself as soon
   as nothing on it would be lost (before, after **Reload** or at the next start). A bundle that
   has not started after two tries is set aside for good, and the copy built into the APK is the last
   resort (`shell/BundleStore.kt`).
