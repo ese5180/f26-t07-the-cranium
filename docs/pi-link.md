@@ -260,8 +260,9 @@ section below.
 
 ### In the build for a board wired to a Pi (from firmware 1.20.0)
 
-The build for a board wired to a Raspberry Pi (`scripts/firmware/build.sh --pi`, which has no Bluetooth) does more
-on this link, from firmware 1.20.0. Everything above stays as it is in that build too; this section adds to it.
+The build for a board wired to a Raspberry Pi (`scripts/firmware/build.sh --pi`, with Bluetooth only for pairing from
+1.20.3) does more on this link, from firmware 1.20.0. Everything above stays as it is in that build too; this section
+adds to it.
 
 **The link is shared.** The Pi's update requests travel in the same frames, on the same pins, and each gets its
 answer in the next transfer, as a DATA frame gets STATUS. Everything else still gets STATUS.

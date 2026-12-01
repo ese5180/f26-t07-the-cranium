@@ -31,7 +31,8 @@ the console. Everything reaches it through the nRF7002 DK, which downloads onto 
 - The requests share the Pi's message link (PR #58, merged 2026-11-29) as one link: its SPI peripheral (SPIS3 on D10 to
   D13), READY on D9, its 512-byte frames with a CRC-32, and its rule that the board answers each frame
   in the next transfer. A build without this is #58's.
-- A build with this has no Bluetooth (the RAM), and is built with `scripts/firmware/build.sh --pi`.
+- A build with this is built with `scripts/firmware/build.sh --pi`. It had no Bluetooth (the RAM) until 1.20.3, which
+  brings Bluetooth back for a short pairing window only (#447, `CONFIG_APP_BT_PAIR_ONLY`).
 - The board reports its card to the console with every heartbeat, as `pi` in the shadow
   ([The card in the shadow](#the-card-in-the-shadow)): the console offers Pi images only to boards
   that do.
@@ -650,10 +651,11 @@ For a paired PR later; nothing of it is in this one.
    `firmware/pi-<version>-<sha256>.cpd`. Keep the record (version, size, digest, block size, blocks).
 2. **Deploy:** a job with the document in [The job](#the-job), ID `pi-...`, a presigned URL
    (`expiresInSec` up to 3600; the board refreshes it), and an in-progress timeout of hours.
-3. **Which boards:** only boards running a Pi build. A Pi build has no Bluetooth, so the console
-   should also never send a Pi build to a board without a Pi. A Pi build reports its card with its
-   heartbeat ([The card in the shadow](#the-card-in-the-shadow)), which is what PR #285 reads; a Pi
-   build's image is not marked yet (it could carry a TLV, as #196 proposed with `0xa3`).
+3. **Which boards:** only boards running a Pi build. A Pi build has no Bluetooth update (from 1.20.3
+   only a pairing window), so the console should also never send a Pi build to a board without a Pi.
+   A Pi build reports its card with its heartbeat ([The card in the shadow](#the-card-in-the-shadow)),
+   which is what the console reads (#288, which replaced #285); a Pi build's image is not marked (it
+   could carry a TLV, as #196 proposed with `0xa3`).
 4. **Show progress:** the job's `step`, `progress`, `done`, `total`, and the final `fetched`,
    `changed`, `bytes`, `reason` ([The job](#the-job)).
 5. **Estimate before deploying:** what `tools/pi_image.py diff` computes (changed blocks and bytes
