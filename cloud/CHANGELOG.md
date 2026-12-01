@@ -7,6 +7,31 @@ everything, the middle only for something big, never the first (docs/versions.md
 have been 1.11.0. The first paragraph of an entry is what the console shows under "What's new". Versions before 1.9.1
 were given later, from the history; each names its commit.
 
+## 2.31.27
+
+An open console or customer site takes a new version by itself. A page left open across a deploy kept the old pages until someone reloaded it, as the Firmware page did after 2.31.25; now it looks at the page deployed at most every 5 minutes (as it comes back into view, when the live updates tell of a change, or on its own), and reloads where it is once that names newer pages. In the phone, desktop and Mac apps the newer pages that the app has fetched show at once, instead of at its next start. Never while that would lose something: the page waits while it is out of sight, a dialog is open, a file is chosen or on its way, something is typed, or a board is being set up, paired or updated, and takes the new version within 5 s of that being over.
+
+- **How a page knows.** Its scripts come from a folder named by their build (`/assets/<12 hex>/`). The page reads its
+  own folder from its script's address, and asks for its own page (`no-store`, without the sign-in's token) for the
+  folder that the page deployed names for that script: not in its first 5 minutes, then at most once every 5 minutes,
+  whatever the reason. A check that fails, or a page that names no folder, changes nothing; a page reloads only once
+  for the same news (`core.js` `createVersionWatch`).
+- **In the apps.** The page never asks: on `app.bundleReady` it calls `app.reload` by the same rule, which shows the
+  newer pages at the page it is on. The iPhone, Android, desktop and Mac apps have both already, so no new app is
+  needed; where `app.reload` fails, the page says, as before, that the new pages show the next time the app opens.
+- **What holds it on the console.** Whatever keeps the console from leaving for the sign-in page (a hidden tab, a
+  message over the page, an open dialog, a file in hand), the app renewing a sign-in, and every page that holds
+  still, shown or not: a firmware file, Pi package or Pi OS image on its way, a Bluetooth update or offline link, a
+  board's serial port, a board setup under way or a board connected with steps still to come, an invitation typed on
+  Customers or Team, alerts being saved or edited, a weekly report saving or exporting, an export from the Database
+  page. The other holds of Activity, Events and Database (more rows loaded, a record open) count only while shown.
+- **What holds it on the customer site.** A hidden page or a session being renewed; a board's dialog, a mix's dialog
+  or import, the web camera; a board being paired (a failed pairing only while its message is on the Devices page);
+  a claim code typed; the sign-in, password reset and account forms with something typed or under way; preferences
+  being saved; a search typed on Mixes or a session's page; and, where the page cannot keep it, a journal that only
+  the page holds.
+- A page opened on 2.31.26 or before has no such watch: it takes 2.31.27 at one reload by hand, or the app's next
+  start, and every version after that by itself.
 ## 2.31.30
 
 Lists on the console and the customer site now fold open and shut under a heading that names the list and its count, and each stays as you left it in this browser or app. On the Firmware page, each part folds its upload panel, its versions and releases, and its deployments, so the page no longer has to be scrolled to the foot to reach them. Each part's Deployments list now shows every deployment of its kind that the console reads, not only the newest five: the 25 newest of the board firmware, and the ten newest of the Pi OS.
