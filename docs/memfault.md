@@ -251,7 +251,11 @@ or a new machine. Never put the project key, the token or the slugs in the repos
    says so.
 6. **Commit, then build:** `scripts/firmware/build.sh --memfault` (from 1.22.0 only a build with `--memfault` has the
    SDK; 1.14.0 was built with `--version 1.14.0`). It uploads the image to the console, and the symbols and the release
-   to Memfault.
+   to Memfault. No local CI job builds this image (local CI builds the default, no-Bluetooth and Pi configurations, and
+   the host tests never compile `src/mflt/mflt.c`), so a change to `mflt.h`, `mflt.c`, `memfault.conf` or the code they
+   share can break it, or take it under its floor, while local CI stays green: before the demonstration, build it with
+   `--memfault --no-upload` and check it with `python3 -I tools/memory_budget.py --build <its build folder>
+   --configuration default`, and its `.config` for `CONFIG_MEMFAULT=y` and no `CONFIG_APP_OWN_CRASH_RECORD`.
 7. **Deploy 1.14.0** on the console, as any release: over the air, through AWS IoT Jobs, or send it from the phone app
    over Bluetooth, as was done on 2026-11-05.
 

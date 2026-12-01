@@ -213,8 +213,8 @@ needs one, and the Database page, the backups and the permissions follow it with
   of its days and its versions. The pages read every 5 minutes.
 - **Cost**: reads only, as the Issues: one Query per board per view, of its events in the window.
 - **Gaps that need firmware**: stage 3's heartbeat (firmware 1.22.0) gives a board's own Wi-Fi drops and MQTT
-  reconnects, the system work queue's stack and the supply voltage, and its crash record a fault's reason and address.
-  CPU use needs Zephyr's run-time statistics, which the default build leaves out.
+  reconnects, CPU since the last heartbeat (Zephyr's run-time statistics, which `prj.conf` asks for), the system work
+  queue's stack and the supply voltage, and its crash record a fault's reason and address.
   Still missing: failed MQTT connects (the board counts the ones that came back), time to connect, temperature (the
   application core has no sensor), update download speed and the other threads' stacks. Cloud only, also later: heap and
   signal kept longer than 7 days, as a daily summary the recorder writes, and the fleet's signal and memory from it.
