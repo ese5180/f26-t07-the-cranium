@@ -87,6 +87,10 @@ nothing.
 An alert e-mail that went out (the alerts' item `S#...`, from console 2.13.0) is `what: "alerts"`, for the team only:
 the page reads `GET /api/alerts` and shows each new alert as a toast, whatever page is open ([`alerts.md`](alerts.md)).
 
+A message also makes the page look, at most every 5 minutes, whether a newer console has been deployed; if so, it
+reloads where it is once nothing would be lost (console 2.31.31, `createVersionWatch` in `core.js`). In the phone and
+desktop apps the newer pages they have fetched show at once.
+
 ## The phone apps
 
 The pages inside the apps ([mobile-apps.md](mobile-apps.md#the-app-shell)) have the same code, and use the live API
@@ -117,11 +121,11 @@ poll, as before. The classic screens poll.
 - **A token that was copied** opens a WebSocket until it expires, as it opens the API; a member removed from the
   console's groups, or a disabled account, cannot connect again, and an open connection ends with its token, at most
   an hour later. The messages say only that something changed.
-- **Not shown in a test on AWS yet.** That API Gateway passes the subprotocol answer from the function on to the
-  browser is what AWS documents for a Lambda proxy integration on `$connect`; that the Lambda runtime has the API
-  Gateway management API's client (`@aws-sdk/client-apigatewaymanagementapi`) is what it documents for Node.js 22.
-  Both are for the first deployment to confirm: the console's Live mark shows once a WebSocket is open, and
-  `cloud/logs.sh live` has a line for each page that connects or is refused, and for each change told.
+- **What AWS is trusted for.** That API Gateway passes the subprotocol answer from the function on to the browser is
+  what AWS documents for a Lambda proxy integration on `$connect`; that the Lambda runtime has the API Gateway
+  management API's client (`@aws-sdk/client-apigatewaymanagementapi`) is what it documents for Node.js 22. The
+  console's Live mark shows once a WebSocket is open, and `cloud/logs.sh live` has a line for each page that connects
+  or is refused, and for each change told.
 
 ## Where the code is
 

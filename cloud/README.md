@@ -9,11 +9,11 @@ It updates the nRF boards. From console 2.30.0 its Firmware page also takes Rasp
 image packages and deploys them as `pi_delta` jobs (`pi-*`) to the nRF7002 DKs wired to a
 Pi, and the board passes on only the blocks that changed
 ([docs/aws-iot.md](../docs/aws-iot.md#the-raspberry-pi)). The board side, firmware 1.20.0
-built with `--pi`, is still in review in draft PR #321
+built with `--pi`, is on main with the Pi link (#58)
 ([docs/raspberry-pi-ota.md](../docs/raspberry-pi-ota.md)).
 
-Console 2.31.3 is the version deployed (tag `console-v2.31.3`); `cloud/VERSION` is 2.31.5,
-merged and not deployed yet. [docs/versions.md](../docs/versions.md) keeps which version is
+Console 2.31.31 is the version deployed (tag `console-v2.31.31`, 2026-12-01), and
+`cloud/VERSION` is 2.31.31. [docs/versions.md](../docs/versions.md) keeps which version is
 live, and `cloud/CHANGELOG.md` what each one changed. The team's console is at
 https://console.craniumiot.com. https://craniumiot.com is the customer site, whose Admin
 sign-in opens the same console at https://craniumiot.com/admin, and

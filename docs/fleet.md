@@ -216,7 +216,8 @@ image on a board checks it. The board's own check is the last word.
     staged rollout that is already in progress is **never** paused, stopped or cancelled because its creator loses
     their role: it carries on to the end as normal, with its later stages, its health gate and its waves.
 
-What is planned for the fleet: [`roadmap.md`](roadmap.md). Updating a whole fleet at once, and how Memfault could choose the boards while AWS still delivers: [`mass-updates.md`](mass-updates.md).
+What was planned for the fleet: [`roadmap.md`](roadmap.md). Updating a whole fleet at once, and how Memfault could
+choose the boards while AWS still delivers (a design that was not built): [`mass-updates.md`](mass-updates.md).
 
 ## Commands: `cranium/<thing>/commands`
 

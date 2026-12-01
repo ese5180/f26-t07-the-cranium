@@ -353,7 +353,7 @@ details.
 
 **The customer site** ([docs/customer-site.md](customer-site.md)) is a website for customers on a name of its own
 (`CustomerDomainName`, craniumiot.com), with accounts in a second user pool. One sign-in for both pools, with roles, is
-planned and not built. A customer sees their own boards, by an id of the
+not built (it was planned). A customer sees their own boards, by an id of the
 board's assignment, never by its thing name; a token of the customer pool opens only the customer API, and a staff token
 only the console's, at the gateway and again in each function. Release managers invite customers and give them boards
 on the console's Customers page, each change in the activity log. On that name the console is the site's **admin
@@ -883,8 +883,9 @@ that release, and refuses by name any that are not (`golden_not_running`, `golde
 lists the latest, and `GET /api/firmware` says whether the stack has the key. Each board's report carries its golden image
 (`golden: {version, counter, state}`). How the board does it: [`firmware/README.md`](../firmware/README.md#golden-image).
 
-**Raspberry Pi images** (console 2.30.0; needs firmware 1.20.0 built with `--pi`, which is still in review in draft
-PR #321, with the plays firmware in #322 and the tryboot design in #323; not yet tried against AWS or a board).
+**Raspberry Pi images** (console 2.30.0; needs firmware built with `--pi`, which is on main with the Pi link (#58);
+the drafts #321, #322 and #323 that carried the board's side were closed and taken into it). The console carries Pi
+OS releases from 1.3.0 to 1.12.3, and boards update their Pi from them.
 `POST /api/pi-images` takes a package's 512-byte header, checks it as the board does with the firmware signing key,
 keeps the record (state table, `PIIMG`) and answers with a URL to PUT the package to under `firmware/`, presigned for its
 size and "only if new"; the bucket's CORS allows that PUT and the console's Content-Security-Policy its origin
@@ -1108,7 +1109,7 @@ to. A Pi image deployment is a `pi_delta` job (`pi-*`) sent to that board's own 
 list or thing registry of the Pi's own, and the package goes from the browser straight to S3, because a Pi image is
 hundreds of megabytes and the console's API takes at most 1.4 MB. The board fetches only the blocks that changed onto
 its SD card. What the console does is under "Raspberry Pi images" in
-[The fleet](#the-fleet-board-types-groups-and-staged-rollouts); the board's side is still in review (draft PR #321),
+[The fleet](#the-fleet-board-types-groups-and-staged-rollouts); the board's side is on main with the Pi link (#58),
 and the design is in [raspberry-pi-ota.md](raspberry-pi-ota.md).
 
 ## Operating it

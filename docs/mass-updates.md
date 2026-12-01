@@ -1,7 +1,7 @@
 # Updating many boards at once
 
-Two ways to send one release to a whole fleet. The first is built and works today. The second would let Memfault decide
-who gets what, while AWS still delivers the image.
+Two ways to send one release to a whole fleet. The first is built and works. The second would have let Memfault decide
+who gets what, while AWS still delivers the image; it was not built, and the project ended on 2026-12-01 without it.
 
 ## 1. From the console (built)
 
@@ -57,6 +57,8 @@ A board takes only a release newer than the one it runs, so use the spares in or
 `Rebuild of <old version>`, then press Roll back to last good on the group or the Deployments page, read the preview, and start.
 
 ## 2. With Memfault deciding (not built)
+
+This part is a design record, kept in case the idea is taken up again. Nothing of it is in the console.
 
 Memfault has its own OTA side: **releases**, **cohorts** (named sets of devices) and **staged deployments** (a share of a
 cohort at a time, raised by hand or on a schedule). A device asks Memfault whether there is a release for it:
