@@ -42,10 +42,12 @@ CraniumMetrics.loadedCallback = function(deck) {
 };
 
 CraniumMetrics.reportLoaded = function(deck, group) {
-    var duration = engine.getValue(group, "duration");
+    // Mixxx sets track_samples and track_samplerate before track_loaded, but "duration" only
+    // afterwards: read here, it is still the previous track's. track_samples counts both channels.
+    var rate = engine.getValue(group, "track_samplerate");
+    var duration = rate > 0 ? engine.getValue(group, "track_samples") / rate / 2 : 0;
     if (!(duration > 0)) {
-        var rate = engine.getValue(group, "track_samplerate");
-        duration = rate > 0 ? engine.getValue(group, "track_samples") / rate / 2 : 0;
+        duration = engine.getValue(group, "duration");
     }
     console.warn("CRANIUM_LOADED " + JSON.stringify({t: Date.now(), deck: deck,
         duration: CraniumMetrics.round(duration, 1)}));
