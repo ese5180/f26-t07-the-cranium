@@ -10286,7 +10286,7 @@ function commandTools(device, ctx) {
             h(
               'span',
               { class: 'menu-note' },
-              'A Memfault heartbeat, and all it holds for Memfault, from firmware 1.14.0'
+              'Its heartbeat at once: to Memfault from firmware 1.14.0; from 1.22.0 our own, for Vitals, unless it is a Memfault build'
             )
           )
         )

@@ -139,6 +139,8 @@ test("Send Memfault data now is in the board's menu, beside Report now, for rele
   assert.equal(items.length, 2);
   assert.ok(items[0].startsWith('Report now'), items[0]);
   assert.ok(items[1].startsWith('Send Memfault data now'), items[1]);
+  // From firmware 1.22.0 a default board answers with our own heartbeat, for Vitals, and sends Memfault nothing.
+  assert.match(items[1], /from 1\.22\.0 our own, for Vitals, unless it is a Memfault build/);
   click(one(menu, 'button.menu-item', 'Send Memfault data now'));
   assert.deepEqual(pressed, [['memfaultNow', A]]);
   // An offline board would miss it.
