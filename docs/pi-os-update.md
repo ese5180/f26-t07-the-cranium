@@ -12,7 +12,8 @@ It sits next to the delta updates of [`docs/pi-delta-update.md`](pi-delta-update
 1.20.0, on PR #58 beside Demetrius's message link) on the same plumbing: the same Pi build (`scripts/firmware/build.sh --pi`), SD card, update thread,
 range downloader with resume and retries, SPI link and frames, and heartbeat report.
 
-**None of this has run on hardware** ([Untested on hardware](#untested-on-hardware)).
+**Part of this has run on hardware:** Pi OS updates from the console, on the board with its Pi, with no SSH (#445), and
+with plays going at the same time (#458). What has not is listed under [Untested on hardware](#untested-on-hardware).
 
 ## Contents
 
@@ -594,7 +595,10 @@ All 47 host suites the Makefile's test recipe names pass, built and run one targ
 
 ## Untested on hardware
 
-None of this has run on a board, a card or a Pi:
+Two things have run, on the nRF7002 DK CRDEMI0001 and its Pi 5. The first is #445: Pi OS 1.4.0 to 1.5.0 and then 1.6.0, each
+deployed from the console and kept, the second with nothing done on the Pi. The second is #458, on 2026-11-30: 1.6.0
+deployed while a song was playing (the Pi waited, then restarted and kept the trial), and a play reaching the console after
+the update. The rest has not run on a board, a card or a Pi:
 
 - The file area on a real SD card through Zephyr's SD host: placement at the card's end, single-sector
   writes, the read-back check's time for a few MB.

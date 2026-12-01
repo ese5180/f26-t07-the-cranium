@@ -902,7 +902,7 @@ the window can be accepted; a cloud update that waits for a button is shown but 
 
 Apps 0.9.1 (console 2.27.5) put the serial console's `BT_PASSKEY` and `BT_OFFLINE|NEW` on the activity log, never the passkey.
 
-**Not covered.** Firmware 1.19.0 runs on an nRF7002 DK; 1.19.1 and later (the first with sessions too) have not been used from a phone against a board. The Offline page has run in the iPhone Simulator and in a
+**Not covered.** Firmware 1.19.0 runs on an nRF7002 DK; 1.19.1 has been used from a phone (the iPhone app paired with it and read the Offline status card, #205); the builds after it have not. The Offline page has run in the iPhone Simulator and in a
 browser with a stand-in for the app's bridge, not yet against a board from a phone or a Mac. See the pull request for
 what was and was not tested.
 

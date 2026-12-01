@@ -331,7 +331,7 @@ with `--keep --no-upload`. Host tests: all, with the new window and passkey test
 
 ## 1.19.1
 
-Offline Bluetooth mode, as 1.19.0, together with listening sessions (1.18.0): 1.19.0 was built and uploaded from a source that did not have 1.18.0 yet, so this build, from the same source on top of 1.18.0, takes the next number. The phone and Mac apps show offline mode on the console's Offline page from console 2.27.0. Not yet used from a phone against a board.
+Offline Bluetooth mode, as 1.19.0, together with listening sessions (1.18.0): 1.19.0 was built and uploaded from a source that did not have 1.18.0 yet, so this build, from the same source on top of 1.18.0, takes the next number. The phone and Mac apps show offline mode on the console's Offline page from console 2.27.0. On 2026-11-11 the owner's board took it over the air (#205), and the iPhone app paired with it and read the Offline status card.
 
 Flash and RAM, nRF7002 DK, built with `--keep --no-upload --without-key`: signed image 884,909 bytes of a 933,888-byte slot;
 flash 753,664 of 794,474 bytes (40,810 free; 1.18.0 left 45,298, so offline mode takes about 4.5 KB); RAM 404,500 of 405,504

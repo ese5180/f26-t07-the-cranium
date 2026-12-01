@@ -7,6 +7,10 @@ gigabytes. This page covers the board's side: the design, the formats, the SPI p
 has to implement, the job, and what has not run on hardware yet. **The Pi's side is separate work, by
 the Pi's owner; this page is its contract.**
 
+**What a Pi gets today.** The `--pi` build (`firmware/app/pi_delta.conf`, #438) streams Pi OS updates from the server and
+has the SD card mirror off. The block deltas described on this page are therefore not what a Pi gets from it. The Pi
+OS's signed A/B deltas are (#419, made on demand since #445; see [`docs/pi-os-update.md`](pi-os-update.md)).
+
 **The Pi has no network.** It has no Wi-Fi, no AWS IoT thing and no certificate, and it never talks to
 the console. Everything reaches it through the nRF7002 DK, which downloads onto its own SD card.
 

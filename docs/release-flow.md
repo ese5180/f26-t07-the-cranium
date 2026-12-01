@@ -109,7 +109,7 @@ is set.
   the first time and move it after that. `../cranium-prod` can also be a separate clone instead of a worktree: the same
   two lines move it. Any other checkout works too, detached at `$commit` and clean, as long as its `origin` is the
   repository on GitHub. In a clone of your main clone, step 3 would push `prod` and the tag to that main clone (once it
-  has a `prod` branch, which `git switch prod` makes), `cloud/deploy.sh` would check against it, and GitHub's `prod`
+  has a `prod` branch, which `git switch prod` makes), `cloud/deploy.sh` would refuse it, as its `origin` is not GitHub's, and GitHub's `prod`
   would stay behind what is live.
 - The tests are the ones `cloud/deploy.sh` runs first.
 - The results go into the deploy package, with `$commit`.
@@ -150,7 +150,9 @@ and `prod` has already moved: see [Rolling back](#rolling-back).
   `cloud/deploy.sh` checks it again. The push names `refs/heads/prod` in full, as a `prod` tag would make the short
   name match two refs and the push fail after the approval, and `${commit}` keeps its braces, as zsh reads
   `$commit:r...` as `$commit` with its `:r` modifier.
-- `cloud/deploy.sh` checks that the commit checked out is on `prod` (its tip, or an older commit of it to roll back)
+- `cloud/deploy.sh` checks that `origin`, fetching and pushing, is the repository on GitHub by one of its three URLs
+  (`ORIGIN_URLS`), after `url.*.insteadOf` and `pushurl`, as a clone of another repository would have prod and main
+  read from, or prod pushed to, somewhere an unreviewed commit is on both. It also checks that the commit checked out is on `prod` (its tip, or an older commit of it to roll back)
   and on `main`, with `cloud/`, `firmware/keys/` and the changelogs as committed: a changed or an untracked file there
   stops it, even with git set to hide untracked files, and so does a file git was told not to look at
   (`--assume-unchanged` or `--skip-worktree`), a sparse checkout, a file whose bytes are not the commit's though
