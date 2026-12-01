@@ -16,14 +16,14 @@ was built instead is in the note below. Boot time was never measured (see
 > **This page is the record of the choice, not of what was built.** The Pi has no Wi-Fi and never talks to the console:
 > its updates go through the nRF board, not over the Pi's own Wi-Fi. Console 2.30.0 (#288) added the Firmware page's Pi
 > image upload, deployed as a `pi_delta` job (`pi-*`) to the nRF7002 DK wired to the Pi
-> ([aws-iot.md](../aws-iot.md#the-raspberry-pi)); later console versions added the Pi OS page, with releases, deltas made
-> on demand, and `pi_os` jobs. The board's side merged on 2026-11-29 with Demetrius's message link (#58, firmware
-> 1.20.0): only the changed blocks ([pi-delta-update.md](../pi-delta-update.md), whose card path never ran on hardware) and
-> Demetrius's A/B slots with tryboot ([pi-tryboot.md](../pi-tryboot.md), [pi-os-update.md](../pi-os-update.md)). The Pi OS
-> updates ran on hardware (#445, #458, #471). The earlier drafts #321, #323 and #196 were closed and are not on main.
-> Where this page below says the Pi follows AWS IoT jobs itself, over Wi-Fi, with its own identity, that is the earlier
-> plan (P9, option 7 and the update agent): RAUC and the update agent were not built. What replaced them is the three
-> pages above, and [demo-pi-setup.md](../demo-pi-setup.md) for the card that runs it.
+> ([aws-iot.md](../aws-iot.md#the-raspberry-pi)); later console versions added the Pi OS page, with releases, deltas
+> made on demand, and `pi_os` jobs. The board's side merged on 2026-11-29 with Demetrius's message link (#58, firmware
+> 1.20.0): only the changed blocks ([pi-delta-update.md](../pi-delta-update.md), whose card path never ran on hardware)
+> and Demetrius's A/B slots with tryboot ([pi-tryboot.md](../pi-tryboot.md), [pi-os-update.md](../pi-os-update.md)). The
+> Pi OS updates ran on hardware (#445, #458, #471). The earlier drafts #321, #323 and #196 were closed and are not on
+> main. Where this page below says the Pi follows AWS IoT jobs itself, over Wi-Fi, with its own identity, that is the
+> earlier plan (P9, option 7 and the update agent): RAUC and the update agent were not built. What replaced them is the
+> three pages above, and [demo-pi-setup.md](../demo-pi-setup.md) for the card that runs it.
 
 ## The problem
 

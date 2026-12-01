@@ -48,8 +48,9 @@ name second.
 About and Help are also in the foot of every page, the home page's top bar and foot, and the sign-in page.
 Every field has a label, every state has a word or an icon as well as a colour, and focus moves to each page's heading.
 Lists fold open and shut under a heading with their count, and each stays as the reader left it in the browser or app
-(console 2.31.30). An open page looks for a new version of the site at most every 5 minutes and takes it by itself once nothing would
-be lost: not while a dialog is open, something is typed or the camera is scanning (console 2.31.31, in the apps too).
+(console 2.31.30). An open page looks for a new version of the site at most every 5 minutes and takes it by itself
+once nothing would be lost: not while a dialog is open, something is typed or the camera is scanning (console 2.31.31,
+in the apps too).
 
 ### About
 
