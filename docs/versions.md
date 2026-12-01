@@ -1,17 +1,19 @@
 # Versions
 
-These things have their own version number, changelog and git tags. The rule is the same for all of them: the last number
-for almost everything (1.11.0 to 1.11.1), the middle one only for something big (1.11.x to 1.12.0), and never the
-first; see [Which number goes up](#which-number-goes-up). Each version is a git tag on the commit it was built from, so `git checkout <tag>` gives exactly that source.
+These things have their own version number, and all but the Raspberry Pi OS have a changelog and git tags. The rule
+is the same for all of them: the last number for almost everything (1.11.0 to 1.11.1), the middle one only for
+something big (1.11.x to 1.12.0), and never the first; see [Which number goes up](#which-number-goes-up). Each version
+is a git tag on the commit it was built from, so `git checkout <tag>` gives exactly that source.
 
-| What | Version lives in | Changelog | In the files (2026-11-29) | Shown |
+| What | Version lives in | Changelog | In the files (2026-12-01) | Shown |
 | --- | --- | --- | --- | --- |
-| Firmware | `firmware/app/VERSION` (`scripts/firmware/build.sh` sets the next one) | [`firmware/CHANGELOG.md`](../firmware/CHANGELOG.md) | 1.20.4 on main since 2026-11-30 (#466): the light heartbeat, the uptime alone every 5 s, so that the console (#460) can tell online from offline in about 15 s; board test pending. Main is 1.20.3 (the Pi build's Bluetooth for pairing only). | On the console's Firmware page, each release with its note from the changelog |
-| Console (website, API, AWS stack) | `cloud/VERSION` | [`cloud/CHANGELOG.md`](../cloud/CHANGELOG.md) | 2.31.31 on main (an open page takes a new version by itself, once nothing would be lost); prod is 2.31.26 (`console-v2.31.26`, deployed 2026-11-30). | At the foot of every page, What's new on its History page, and `GET /api/me` |
-| iPhone app | `MARKETING_VERSION` in `apps/ios/project.yml` (and `CURRENT_PROJECT_VERSION`, the build, counts the versions) | [`apps/ios/CHANGELOG.md`](../apps/ios/CHANGELOG.md) | 0.9.18 (build 57) in draft #437; main is 0.9.17 (build 56). | More, Help, About in the app; the console's Apps page and every member's SideStore source, each version as it was published (before the first, from the changelog as deployed) |
-| Android app | `craniumVersionName` in `apps/android/gradle.properties` | [`apps/android/CHANGELOG.md`](../apps/android/CHANGELOG.md) | 0.9.18 (versionCode 55) in draft #437; main is 0.9.17 (versionCode 54). | More, Help, About in the app; the console's Apps page, each version as it was published |
-| Desktop app, Windows and Linux (one each) | `extraMetadata.version` in `apps/desktop/electron-builder.<platform>.yml`, `windows` or `linux`; a checkout of `apps/desktop/` alone runs as 0.0.0 | `apps/desktop/CHANGELOG.<platform>.md` | 0.1.22 for each; the newest tags are `desktop-windows-v0.1.0` and `desktop-linux-v0.1.0` (the installers kept in `apps/dist/` are 0.1.0) | The app's Settings and About; the pages' foot names the app's version ([docs/desktop-app.md](desktop-app.md)) |
-| Mac app | `MARKETING_VERSION` in `apps/macos/project.yml` | [`apps/macos/CHANGELOG.md`](../apps/macos/CHANGELOG.md) | 0.4.3; no tag yet | The app's Settings and About ([docs/mac-app.md](mac-app.md)) |
+| Firmware | `firmware/app/VERSION` (`scripts/firmware/build.sh` sets the next one) | [`firmware/CHANGELOG.md`](../firmware/CHANGELOG.md) | 1.22.3 on main: 1.22.1 to 1.22.3 are the code of 1.20.4 under newer numbers, builds for the over-the-air demo (#474). 1.20.4 is the light heartbeat, the uptime alone every 5 s, so that the console (#460) can tell online from offline in about 15 s (#466). The console also holds 1.22.4, the test build of the archived #469, and 1.22.5 to 1.22.7, 1.20.4's code again, demo builds whose records are not in git. CR0CHRIS01, CRAdam0001 and CRVIHAAN01 run 1.22.5; CRDEMI0001 runs 1.20.3. | On the console's Firmware page, each release with its note from the changelog |
+| Console (website, API, AWS stack) | `cloud/VERSION` | [`cloud/CHANGELOG.md`](../cloud/CHANGELOG.md) | 2.31.31, live: prod is `74107ba5`, tagged `console-v2.31.31`, deployed 2026-12-01. | At the foot of every page, What's new on its History page, and `GET /api/me` |
+| iPhone app | `MARKETING_VERSION` in `apps/ios/project.yml` (and `CURRENT_PROJECT_VERSION`, the build, counts the versions) | [`apps/ios/CHANGELOG.md`](../apps/ios/CHANGELOG.md) | 0.9.20 (build 59); the newest tag is `ios-v0.9.1`. | More, Help, About in the app; the console's Apps page and every member's SideStore source, each version as it was published (before the first, from the changelog as deployed) |
+| Android app | `craniumVersionName` in `apps/android/gradle.properties` | [`apps/android/CHANGELOG.md`](../apps/android/CHANGELOG.md) | 0.9.19 (versionCode 56); the newest tag is `android-v0.9.1`. | More, Help, About in the app; the console's Apps page, each version as it was published |
+| Desktop app, Windows and Linux (one each) | `extraMetadata.version` in `apps/desktop/electron-builder.<platform>.yml`, `windows` or `linux`; a checkout of `apps/desktop/` alone runs as 0.0.0 | `apps/desktop/CHANGELOG.<platform>.md` | 0.1.21 for each; the newest tags are `desktop-windows-v0.1.0` and `desktop-linux-v0.1.0` (the installers kept in `apps/dist/` are 0.1.0) | The app's Settings and About; the pages' foot names the app's version ([docs/desktop-app.md](desktop-app.md)) |
+| Mac app | `MARKETING_VERSION` in `apps/macos/project.yml` | [`apps/macos/CHANGELOG.md`](../apps/macos/CHANGELOG.md) | 0.4.2; no tag | The app's Settings and About ([docs/mac-app.md](mac-app.md)) |
+| Raspberry Pi OS | The release's own version, given when it is made on a Pi (`pi/bin/cranium-make-release`) and written to its `/etc/cranium-os` | None in git; the console keeps each release | On the console: 1.3.0, 1.4.0, 1.5.0, 1.6.0, 1.7.0, 1.8.0, 1.9.0, 1.9.1, 1.11.0 to 1.11.4, 1.12.0 (the golden release) and 1.12.1 to 1.12.3. 1.12.x is for Pis whose card was made from the golden image ([demo-pi-setup.md](demo-pi-setup.md)), 1.11.x for CRDEMI0001's Pi. Git records none of these versions. | The Firmware page's Raspberry Pi OS part, each release and its deployments |
 
 ## Which number goes up
 
@@ -72,32 +74,44 @@ what the apps show without a new app version, and the app's settings say which c
 | 2026-11-28 | | 0.9.13 | | Android: the classic Serial console's STATUS form offers the Bluetooth section, between certs and update, as firmware 1.19.4 lists the sections (#385); the iPhone app only takes the number. 0.9.11 and 0.9.12 were skipped: the pull requests that had them took numbers after 0.9.13 |
 | 2026-11-28 | 2.31.8 | | | The Serial page's STATUS offers the bluetooth section, all six of the nRF7002 DK's (#387); the tick warns about a board that had finished a promotion it cancels (#388) |
 | 2026-11-29 | 2.31.10 | | | The tick's log names a board that sealed a promotion it cancels as an error, one that only took it as a warning; the repeated-revoke test pinned (#399) |
-| 2026-11-29 | 2.31.11 | 0.9.14 | 0.1.22 | Pi image package upload is available in apps, restricted to the configured firmware bucket (#421) |
-| 2026-11-30 | 2.31.23 | | | The customer site has no demo: the made-up sessions, the Explore demo switch and the sample file are gone, and the mixes show only what a board sent or the customer imported |
+| 2026-11-29 | 2.31.11 | 0.9.14 | | Pi image package upload is available in apps, restricted to the configured firmware bucket (#421); the desktop app took the same change with no new number |
+| 2026-11-29 | 2.31.12 | | | Raspberry Pi OS updates on the Firmware page: signed full packages and deltas, built on demand from uploaded boot and root images (#419) |
+| 2026-11-29 | 2.31.15 | 0.9.17 | | Customers claim a board with a one-time code from a release manager, and unclaim it (#433) |
+| 2026-11-29 | 2.31.16 | | | A play carries the Mixxx key and its original age, so the customer's mixes keep the order and time played (#427) |
+| 2026-11-29 | 2.31.17 | 0.9.18 | | Pair on Devices: the customer scans the board's printed label, and the board's identity is checked over Bluetooth (#439) |
+| 2026-11-30 | 2.31.20 | | | The customer site shows only real board and journal data, History holds sessions and transitions, and the laptop camera scans board labels (#443) |
+| 2026-11-30 | 2.31.21 | | | Staff use their own sign-in on the customer site; a release manager can claim a registered board while its pairing window is open (#443) |
+| 2026-11-30 | 2.31.22 | | | Pi OS releases made on the Pi and sent in parts, with deltas made on demand, and updates with no SSH (#445) |
+| 2026-11-30 | 2.31.23 | 0.9.20 (Android 0.9.19) | | The customer site has no demo: the made-up sessions, the Explore demo switch and the sample file are gone, and the mixes show only what a board sent or the customer imported |
 | 2026-11-30 | 2.31.24 | | | A journal that still held an import of the earlier versions' sample or demo no longer shows it (#451) |
 | 2026-11-30 | 2.31.25 | | | Board firmware and Pi OS look and work alike on the Firmware and Deployments pages: two titled parts, the same upload panel, open list with its search bar, rows, deploy dialog and deployment pages (#449) |
 | 2026-11-30 | 2.31.26 | | | A board shows as offline sooner: each board says its time and how long it has been silent, the pages read again when the first board's time runs out, and a board on firmware 1.20.4 counts as offline 13 s after its last light heartbeat (#460) |
-| 2026-12-01 | 2.31.30 | | | An open console or customer site takes a new version by itself, once nothing would be lost; in the phone and desktop apps the newer pages the app has show at once, not at its next start, and in the Mac app at its Reload (Command-R), which the page names (#462, which held 2.31.27 while 2.31.29 merged first) |
+| 2026-12-01 | 2.31.29 | | | The customer site's laptop camera reads a board label printed from the console too (#473) |
+| 2026-12-01 | 2.31.30 | | | Lists fold open and shut under a heading with their count, and stay as the reader left them (#464, which held 2.31.28) |
+| 2026-12-01 | 2.31.31 | | | An open console or customer site takes a new version by itself, once nothing would be lost; in the phone and desktop apps the newer pages the app has show at once, and in the Mac app at its Reload (Command-R) (#462, which held 2.31.27). Live since 2026-12-01 |
 
-The console's 2.18.0 to 2.28.0 and 2.31.0 to 2.31.3 are tagged `console-v<version>`, except 2.25.7 and 2.27.4, which have no tag (2.26.x, 2.27.1 to 2.27.3, 2.30.2, 2.31.4, 2.31.6 and 2.31.9 have no entry; 2.29.x and 2.30.x have no tags, nor have 2.31.5, 2.31.7, 2.31.8 and 2.31.10, not yet deployed). The apps' 0.8.17 to 0.8.20, 0.8.22, 0.9.2 to 0.9.7, 0.9.10 and 0.9.13, and
-the desktop app's 0.1.1 to 0.1.21 have no tags (the app tags are `ios-v0.8.21`, `ios-v0.9.0`, `ios-v0.9.1` and the same for
-Android).
+The console's 2.18.0 to 2.28.0 and 2.31.0 to 2.31.3 are tagged `console-v<version>`, except 2.25.7 and 2.27.4, which
+have no tag (2.26.x, 2.27.1 to 2.27.3, 2.30.2, 2.31.4, 2.31.6, 2.31.9, 2.31.27 and 2.31.28 have no entry; 2.29.x and
+2.30.x have no tags). From 2.31.3 a tag marks each prod deploy: `console-v2.31.11`, `.14`, `.18`, `.21`, `.22`, `.25`,
+`.26` and `.31`, the last on 2026-12-01; the versions between them went live inside the next deploy and have no tag of
+their own. The apps' 0.8.17 to 0.8.20, 0.8.22 and 0.9.2 to 0.9.20, and the desktop app's 0.1.1 to 0.1.21 have no tags
+(the app tags are `ios-v0.8.21`, `ios-v0.9.0`, `ios-v0.9.1` and the same for Android).
 
 ## On ice
 
 A board type put aside leaves `main`, and a branch keeps it ready to come back.
 
-| What | Since | Brought back by | The last `main` with it |
+| What | Since | Its way back | The last `main` with it |
 | --- | --- | --- | --- |
-| The nRF5340 DK (`nrf5340dk`, Bluetooth only): its board files, `CONFIG_APP_BT_ONLY` and `src/bt_only/`, `build.sh --board nrf5340dk`, the tools' and the console's board type and words, Board setup's path, its tests and the local CI job `firmware-nrf5340dk` | 2026-11-27 (#314) | The draft pull request "Bring back the nRF5340 DK": it reverts the removal | Tag `archive/nrf5340dk` |
+| The nRF5340 DK (`nrf5340dk`, Bluetooth only): its board files, `CONFIG_APP_BT_ONLY` and `src/bt_only/`, `build.sh --board nrf5340dk`, the tools' and the console's board type and words, Board setup's path, its tests and the local CI job `firmware-nrf5340dk` | 2026-11-27 (#314) | None open: the pull request that reverted the removal (#319) was closed unmerged on 2026-11-29 | Tag `archive/nrf5340dk` |
 
 What the nRF7002 DK uses stays on `main`: Bluetooth update (SMP), offline Bluetooth mode and the board's own passkey
 (`CONFIG_APP_BT_STATIC_PASSKEY`, `BT_PASSKEY`), and the image's board-type and layout TLVs (`0xA1`, `0xA2`) with every
 check of them. `.github/workflows/ci.yml` keeps its "nRF5340 DK" configuration and its `test_bt_only_check.py` line,
 since `.github/` is never edited; local CI skips both.
 
-Merge the branch's pull request only when the board comes off ice. When `main` changes in the files it touches, refresh
-it: replay its commits onto a new branch from `main` and open a new pull request in its place. Never force-push it.
+The project ended with the board still on ice. To bring it back, revert #314's commits on a branch from `main`; the
+tag holds the last `main` that had it.
 
 ## Making a version
 
@@ -110,8 +124,9 @@ it: replay its commits onto a new branch from `main` and open a new pull request
    `git push origin console-v2.1.1`. Tags are only ever added, never moved or deleted, and a tag deploys nothing.
 4. For a GitHub Release, `scripts/release/notes.sh <from> <to> <area>` writes the notes from the commits between two tags.
 
-Every version listed in a changelog with a commit should have its tag; most of the apps' 0.8.9 to 0.8.22, their 0.9.2 to 0.9.7, 0.9.10 and 0.9.13, and the desktop
-app's 0.1.1 to 0.1.21 have none, and nor has the Mac app. The firmware's 1.14.1 to 1.15.0, 1.18.0, 1.19.2 and 1.19.3 are tagged.
+Every version listed in a changelog with a commit should have its tag; most of the apps' 0.8.9 to 0.8.22 and their
+0.9.2 to 0.9.20, and the desktop app's 0.1.1 to 0.1.21 have none, and nor has the Mac app. The firmware's 1.14.1, 1.14.2,
+1.14.6, 1.15.0, 1.18.0, 1.19.2 and 1.19.3 are tagged; no firmware after 1.19.3 is.
 
 **Console tags mark deploys.** A `console-v<version>` tag goes on the `prod` commit that was deployed, with the deploy
 package's summary as its message ([`release-flow.md`](release-flow.md)); it deploys nothing. The Deploy console workflow,
