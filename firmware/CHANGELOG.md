@@ -7,6 +7,20 @@ choosing a release, in at most 440 characters. Anything after it is detail for t
 
 A version without an entry here still gets a note: the subjects of the firmware commits since the previous version.
 
+## 1.22.3
+
+The same code as 1.20.4 under a newer number, for trying the over-the-air demo: the third of three (1.22.1, 1.22.2, 1.22.3). Deploy them in that order: a board takes no version older than the one it runs.
+
+## 1.22.2
+
+The same code as 1.20.4 under a newer number, for trying the over-the-air demo: the second of three (1.22.1, 1.22.2, 1.22.3). Deploy them in that order: a board takes no version older than the one it runs.
+
+## 1.22.1
+
+The same code as 1.20.4 under a newer number, for trying the over-the-air demo: the first of three (1.22.1, 1.22.2, 1.22.3). Deploy them in that order: a board takes no version older than the one it runs.
+
+Built as 1.20.4's release was, for an nRF7002 DK wired to a Raspberry Pi (`scripts/firmware/build.sh --pi`), from main with only `firmware/app/VERSION` changed (PR #472). As with 1.7.5 to 1.7.9, nothing else is in them. They are numbered after 1.22.0, which the open PR #469 holds, so that they come after every firmware version of 2026-12-01: the next release takes 1.22.4 or later, and #469 renumbers when it merges.
+
 ## 1.20.4
 
 The board tells the console it is there every 5 seconds, not every 30: its uptime alone between its full reports, which say the pace ("beat": 5). A console that reads it (PR #460) shows a board that lost power or Wi-Fi as offline in about 15 seconds, not 90. Six times the shadow updates, and a link that stalls for half a minute now ends the connection for about a minute. Pi build (build.sh --pi), for boards wired to a Raspberry Pi.
