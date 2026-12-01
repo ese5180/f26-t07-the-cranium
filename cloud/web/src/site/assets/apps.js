@@ -30,7 +30,7 @@
 import { exactTime, fileSize, plainMessage, plural, sentence, timeAgo } from './core.js';
 import { readVersions } from './history.js';
 import { QrCode } from './qrcode.js';
-import { badge, card, empty, facts, h, icon, loading, loadProblem, mono, notice, pageHead } from './views.js';
+import { badge, card, empty, facts, fold, h, icon, loading, loadProblem, mono, notice, pageHead } from './views.js';
 
 // Links for a person to follow, to this project on GitHub. Nothing is fetched from there.
 export const REPOSITORY = 'https://github.com/ese5180/f26-t07-the-cranium.git';
@@ -498,10 +498,16 @@ function androidInstall() {
 
 function olderReleases(releases, ctx) {
   if (releases.length === 0) return null;
-  return h(
-    'details',
-    { class: 'app-older', key: 'older' },
-    h('summary', null, `Older versions (${releases.length})`),
+  return fold(
+    {
+      page: 'apps',
+      list: 'older-versions',
+      title: 'Older versions',
+      count: releases.length,
+      open: false,
+      key: 'older',
+      className: 'app-older',
+    },
     h(
       'ul',
       { class: 'app-older-list' },

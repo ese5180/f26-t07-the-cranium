@@ -10,7 +10,7 @@
  */
 
 import { dayLabel, exactTime, plural, timeAgo } from './core.js';
-import { badge, button, developerTabs, empty, h, icon, loading, mono, notice, pageHead } from './views.js';
+import { badge, button, developerTabs, empty, fold, h, icon, loading, mono, notice, pageHead } from './views.js';
 
 // A link that a person follows. Nothing is fetched from there.
 const COMMIT_BASE = 'https://github.com/ese5180/f26-t07-the-cranium/commit/';
@@ -193,10 +193,15 @@ function whatsNew(ctx) {
       entries.slice(0, NEW_SHOWN).map((entry) => newEntry(entry, current))
     ),
     entries.length > NEW_SHOWN
-      ? h(
-          'details',
-          { class: 'whats-new-more' },
-          h('summary', null, `Earlier versions (${entries.length - NEW_SHOWN})`),
+      ? fold(
+          {
+            page: 'history',
+            list: 'earlier-versions',
+            title: 'Earlier versions',
+            count: entries.length - NEW_SHOWN,
+            open: false,
+            className: 'whats-new-more',
+          },
           h(
             'ol',
             { class: 'whats-new-list' },

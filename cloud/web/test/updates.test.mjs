@@ -295,8 +295,11 @@ test('the sums of a list of updates, by how they came and how they ended', () =>
 
 test("a board's page shows its every update, and its jobs where the console has no history", async () => {
   const { state } = await consoleState(CALM);
-  const history = (drawn) => all(drawn, 'section.card').find((section) => /Update history/.test(textOf(section)));
+  const history = (drawn) => all(drawn, 'details.ui-fold').find((section) => /Update history/.test(textOf(section)));
   const own = history(page(views.deviceView, state, { view: 'device', thing: WAITING }));
+  // It is a fold, open until the reader shuts it, and its heading counts the rows.
+  assert.ok(own.hasAttribute('open'));
+  assert.match(textOf(one(own, 'summary')), /^Update history \(\d+\+?\)$/);
   assert.deepEqual(
     all(own, 'li.update-row').map((row) => textOf(one(row, '.row-title'))),
     ['1.2.4+0', '1.2.3+4', '1.2.3+4']

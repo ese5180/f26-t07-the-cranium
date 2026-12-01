@@ -28,6 +28,7 @@ import {
 import {
   badge,
   card,
+  fold,
   choice,
   facts,
   freshness,
@@ -236,23 +237,26 @@ function alertsCard(ctx) {
 function sentCard(ctx) {
   const alerts = ctx.state.alerts.value;
   if (!alerts) return null;
-  return card(
-    { key: 'sent', title: 'Sent lately' },
-    alerts.recent.length === 0
-      ? h('p', { class: 'quiet', key: 'none' }, 'No alert has gone out in the last 30 days.')
-      : h(
-          'ul',
-          { class: 'rows', key: 'rows' },
-          alerts.recent.map((item) => sentRow(item, ctx))
-        ),
-    alerts.recent.length > 0
-      ? h(
-          'p',
-          { class: 'ui-card-note card-note', key: 'when' },
-          'Newest first. ',
-          when(alerts.recent[0].at, ctx.state.now)
-        )
-      : null
+  return fold(
+    { page: 'alerts', list: 'sent', title: 'Sent lately', count: alerts.recent.length },
+    card(
+      { key: 'sent' },
+      alerts.recent.length === 0
+        ? h('p', { class: 'quiet', key: 'none' }, 'No alert has gone out in the last 30 days.')
+        : h(
+            'ul',
+            { class: 'rows', key: 'rows' },
+            alerts.recent.map((item) => sentRow(item, ctx))
+          ),
+      alerts.recent.length > 0
+        ? h(
+            'p',
+            { class: 'ui-card-note card-note', key: 'when' },
+            'Newest first. ',
+            when(alerts.recent[0].at, ctx.state.now)
+          )
+        : null
+    )
   );
 }
 

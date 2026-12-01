@@ -136,7 +136,9 @@ test("the client reads a board's plays, and keeps only what it knows", async () 
 test("a board's page lists what it played in order: title, artist, BPM, key, time played and when", () => {
   const state = { now: NOW, plays: new Map([[A, loaded(PLAYS_REPLY)]]) };
   const root = draw(plays.playsSection(A, { state, actions: {} }));
-  assert.match(textOf(one(root, 'h2', 'Plays')), /Plays/);
+  assert.ok(one(root, 'details.ui-fold'));
+  assert.ok(one(root, 'details.ui-fold').hasAttribute('open'));
+  assert.match(textOf(one(root, 'summary')), /^Plays \(\d+\)$/);
   const [head] = all(root, 'thead');
   const [body] = all(root, 'tbody');
   assert.deepEqual(all(head, 'th').map(textOf), ['#', 'Title', 'Artist', 'BPM', 'Key', 'Time played', 'When']);

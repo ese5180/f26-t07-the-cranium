@@ -22,7 +22,7 @@ import {
   plural,
   signalQuality,
 } from './core.js';
-import { badge, button, card, empty, h, icon, loading, mono, pageHead } from './views.js';
+import { badge, button, card, empty, fold, h, icon, loading, mono, pageHead } from './views.js';
 
 // A board's timeline is read again at most once a minute; its pages beyond the first only when asked for.
 export const TIMELINE_REFRESH_MS = 60_000;
@@ -231,13 +231,23 @@ export function timelineList(thing, ctx, { compact = false } = {}) {
 
 /** The Version timeline card of a board's page. */
 export function timelineSection(thing, ctx) {
-  return card(
-    { key: 'version-timeline', title: 'Version timeline', className: 'version-timeline' },
-    timelineList(thing, ctx),
-    h(
-      'p',
-      { class: 'ui-card-note card-note', key: 'note' },
-      'Every version this board ran, from its update history. Restarts and issues are its warnings while on each.'
+  const target = ctx.state.timelines?.get(thing);
+  const shown = target?.value?.versions?.length ?? null;
+  return fold(
+    {
+      page: 'device',
+      list: 'version-timeline',
+      title: 'Version timeline',
+      count: shown === null ? null : target.value.cursor ? `${shown}+` : shown,
+    },
+    card(
+      { key: 'version-timeline', className: 'version-timeline' },
+      timelineList(thing, ctx),
+      h(
+        'p',
+        { class: 'ui-card-note card-note', key: 'note' },
+        'Every version this board ran, from its update history. Restarts and issues are its warnings while on each.'
+      )
     )
   );
 }

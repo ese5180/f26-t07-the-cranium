@@ -9,7 +9,7 @@
  */
 
 import { PLAYS_SHOWN, clockTime, exactTime, isThing } from './core.js';
-import { badge, card, h, loading } from './views.js';
+import { badge, card, fold, h, loading } from './views.js';
 
 // A board's plays are read again at most once a minute.
 export const PLAYS_REFRESH_MS = 60_000;
@@ -122,14 +122,18 @@ export function playsTable(thing, ctx) {
 
 /** The Plays card of a board's page, the width of the page. */
 export function playsSection(thing, ctx) {
-  return card(
-    { key: 'plays', title: 'Plays', className: 'plays' },
-    playsTable(thing, ctx),
-    h(
-      'p',
-      { class: 'ui-card-note card-note', key: 'note' },
-      'Each track Mixxx played on this board’s Raspberry Pi, in order. Time played runs until the next track began, ',
-      'at most the track’s length. The key shows once the Pi sends it.'
+  const shown = ctx.state.plays?.get(thing)?.value?.plays?.length ?? null;
+  return fold(
+    { page: 'device', list: 'plays', title: 'Plays', count: shown },
+    card(
+      { key: 'plays', className: 'plays' },
+      playsTable(thing, ctx),
+      h(
+        'p',
+        { class: 'ui-card-note card-note', key: 'note' },
+        'Each track Mixxx played on this board’s Raspberry Pi, in order. Time played runs until the next track began, ',
+        'at most the track’s length. The key shows once the Pi sends it.'
+      )
     )
   );
 }

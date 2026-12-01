@@ -37,6 +37,7 @@ import {
   boardLabel,
   boardThing,
   card,
+  fold,
   empty,
   freshness,
   h,
@@ -447,9 +448,12 @@ export function mapView(ctx) {
             : h('p', { class: 'quiet' }, 'None yet.')
         ),
         unplaced.length > 0
-          ? card(
-              { key: 'unplaced', title: `Not on the map · ${unplaced.length}` },
-              h('ul', { class: 'map-rows', key: 'rows' }, [...unplaced].sort(named).map(unplacedRow))
+          ? fold(
+              { page: 'map', list: 'not-on-map', title: 'Not on the map', count: unplaced.length },
+              card(
+                { key: 'unplaced' },
+                h('ul', { class: 'map-rows', key: 'rows' }, [...unplaced].sort(named).map(unplacedRow))
+              )
             )
           : null,
         // What the marks mean, under the boards: on a phone that is the sheet over the map.

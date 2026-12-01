@@ -447,6 +447,10 @@ test('the Customers page shows the authenticator, and asks twice before a reset 
       })
     );
   let root = page();
+  // The boards nobody has are a fold, open until the reader shuts it, with their count in its heading.
+  const free = one(root, 'details.ui-fold');
+  assert.ok(free.hasAttribute('open'));
+  assert.match(textOf(one(free, 'summary')), /^Boards nobody has \(\d+\)$/);
   const row = one(root, 'li.customer', 'ada@example.invalid');
   assert.match(textOf(row), /Active.*Authenticator/);
   assert.ok(controls(row).includes('Reset password'));

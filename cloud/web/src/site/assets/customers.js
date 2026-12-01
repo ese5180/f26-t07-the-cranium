@@ -27,6 +27,7 @@ import {
   boardLabel,
   button,
   card,
+  fold,
   empty,
   failure,
   filterBar,
@@ -718,15 +719,18 @@ export function customersView(ctx) {
               onTheWebsite(ctx, 'customers', 'Invite on the website')
             )
           : inviteCard(ctx, data),
-        card(
-          { key: 'free', title: 'Boards nobody has' },
-          free.length === 0
-            ? h('p', { class: 'ui-card-note card-note' }, 'None: every board has a customer.')
-            : h(
-                'ul',
-                { class: 'customers-free' },
-                free.map((device) => h('li', { key: device.thing }, boardLabel(device)))
-              )
+        fold(
+          { page: 'customers', list: 'free-boards', title: 'Boards nobody has', count: free.length },
+          card(
+            { key: 'free' },
+            free.length === 0
+              ? h('p', { class: 'ui-card-note card-note' }, 'None: every board has a customer.')
+              : h(
+                  'ul',
+                  { class: 'customers-free' },
+                  free.map((device) => h('li', { key: device.thing }, boardLabel(device)))
+                )
+          )
         )
       )
     )

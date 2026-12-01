@@ -210,6 +210,8 @@ test('Android: the newest version with its note, size and SHA-256, Download, and
   // The older version is folded away, with its own Download.
   const older = one(android, 'details.app-older');
   assert.equal(textOf(one(older, 'summary')), 'Older versions (1)');
+  assert.ok(older.getAttribute('class').includes('ui-fold'));
+  assert.equal(older.hasAttribute('open'), false);
   assert.match(textOf(older), /0\.3\.0 11\.22 MiB · Published 23 h ago by manager@preview\.invalid A cleaner design\./);
   assert.ok(controls(older).includes('Download 0.3.0'));
   // A release manager is told that a newer version is in the changelog and not published.
@@ -606,6 +608,8 @@ test("What's new on the History page: the console's versions with their notes, n
   assert.match(textOf(shown[0]), /This console/);
   assert.equal(textOf(one(shown[1], 'p.whats-new-note')), 'What 1.9.1 brought.');
   assert.equal(textOf(one(section, 'summary')), 'Earlier versions (2)');
+  assert.ok(one(section, 'details.ui-fold').getAttribute('class').includes('whats-new-more'));
+  assert.equal(one(section, 'details.ui-fold').hasAttribute('open'), false);
 
   // Without the file, the page says where the list is.
   ctx.state.versions = resource({ missing: true });

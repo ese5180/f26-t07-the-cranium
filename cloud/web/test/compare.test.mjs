@@ -183,7 +183,9 @@ test("a board's page has its versions as a vertical timeline, newest first, with
   const { actions, calls } = recorder();
   const state = { now: NOW, timelines: new Map([[A, loaded(TIMELINE)]]) };
   const root = draw(compare.timelineSection(A, { state, actions }));
-  assert.match(textOf(one(root, 'h2', 'Version timeline')), /Version timeline/);
+  assert.ok(one(root, 'details.ui-fold'));
+  assert.ok(one(root, 'details.ui-fold').hasAttribute('open'));
+  assert.match(textOf(one(root, 'summary')), /^Version timeline \(\d+\+?\)$/);
   const items = all(root, 'li.vtimeline-item');
   assert.deepEqual(
     items.map((item) => all(item, 'span.vtimeline-version').map(textOf)[0]),

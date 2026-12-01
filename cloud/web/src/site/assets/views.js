@@ -4624,27 +4624,35 @@ export function deviceView(ctx) {
             'What this board reported over time, and every line it printed on its serial console, on the Events page.'
           )
         ),
-        card(
-          { key: 'history', title: 'Update history' },
-          boardHistory(thing, ctx) ??
-            (executions.length === 0
-              ? h('p', { class: 'quiet' }, 'This board has not been offered an update yet.')
-              : [
-                  h(
-                    'ul',
-                    { class: 'rows', key: 'rows' },
-                    executions.map((execution) =>
-                      historyRow(execution, state.now, execution === ended ? (device.ota?.last ?? null) : null)
-                    )
-                  ),
-                  older > 0
-                    ? h(
-                        'p',
-                        { class: 'ui-card-note card-note history-cut', key: 'cut' },
-                        `The newest ${executions.length} are shown. ${plural(older, 'older update is', 'older updates are')} not listed.`
+        fold(
+          {
+            page: 'device',
+            list: 'update-history',
+            title: 'Update history',
+            count: historyCount(thing, ctx, executions, older),
+          },
+          card(
+            { key: 'history' },
+            boardHistory(thing, ctx) ??
+              (executions.length === 0
+                ? h('p', { class: 'quiet' }, 'This board has not been offered an update yet.')
+                : [
+                    h(
+                      'ul',
+                      { class: 'rows', key: 'rows' },
+                      executions.map((execution) =>
+                        historyRow(execution, state.now, execution === ended ? (device.ota?.last ?? null) : null)
                       )
-                    : null,
-                ])
+                    ),
+                    older > 0
+                      ? h(
+                          'p',
+                          { class: 'ui-card-note card-note history-cut', key: 'cut' },
+                          `The newest ${executions.length} are shown. ${plural(older, 'older update is', 'older updates are')} not listed.`
+                        )
+                      : null,
+                  ])
+          )
         )
       )
     ),
@@ -4659,6 +4667,13 @@ export function deviceView(ctx) {
  * A board's every update however it came, from the update history; null until that has come, and
  * from a console that has none, where the board's executions in AWS IoT Jobs are what there is.
  */
+function historyCount(thing, ctx, executions, older) {
+  const feed = ctx.state.boardUpdates?.get(thing)?.value ?? null;
+  const shown = feed ? feed.updates.length : executions.length;
+  if (shown === 0) return null;
+  return (feed ? feed.cursor : older > 0) ? `${shown}+` : shown;
+}
+
 function boardHistory(thing, ctx) {
   const updates = ctx.state.boardUpdates?.get(thing)?.value?.updates ?? null;
   if (updates === null) return null;

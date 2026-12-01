@@ -265,14 +265,17 @@ test('the Map page puts the boards with a position on the map and in a list, and
     all(credit, 'a').map((link) => link.getAttribute('href')),
     ['https://www.openstreetmap.org/copyright', 'https://console.test/assets/build/leaflet-license.txt']
   );
-  const [on, off] = all(page, 'section.card').filter((section) => /map ·/.test(textOf(section)));
+  const on = all(page, 'section.card').find((section) => /^On the map · /.test(textOf(section)));
+  const off = one(page, 'details.ui-fold', 'Not on the map');
+  assert.ok(off.hasAttribute('open'));
+  assert.equal(textOf(one(off, 'summary')), 'Not on the map (3)');
   assert.match(textOf(on), /^On the map · 2/);
   assert.deepEqual(
     all(on, 'li.map-row').map((row) => textOf(one(row, 'p.map-row-name'))),
     [`${B}`, `CRVIHAAN01 ${A}`]
   );
   assert.match(textOf(on), /Within 25 m · placed 5 min ago/);
-  assert.match(textOf(off), /^Not on the map · 3/);
+  assert.match(textOf(off), /^Not on the map \(3\)/);
   const why = Object.fromEntries(
     all(off, 'li.map-row').map((row) => [textOf(one(row, 'p.map-row-name')), textOf(one(row, 'p.map-row-note'))])
   );
@@ -571,7 +574,9 @@ test('the Account page says who is signed in, what the alerts are, and lets a re
   assert.match(textOf(alerts), /At most one e-mail an hour for each board and kind/);
   click(one(alerts, 'button', 'Send alerts to manager@example.invalid'));
   assert.deepEqual(ctx.pressed, [['subscribeAlerts']]);
-  const sent = one(page, 'section.card', 'Sent lately');
+  const sent = one(page, 'details.ui-fold', 'Sent lately');
+  assert.ok(sent.hasAttribute('open'));
+  assert.match(textOf(one(sent, 'summary')), /^Sent lately \(2\)$/);
   assert.deepEqual(
     all(sent, 'li.alert-row').map((row) => textOf(one(row, 'a'))),
     [`${B} is offline`, 'CRVIHAAN01 restarted itself for being stuck (3 alerts)']
@@ -639,7 +644,7 @@ test('the Alerts page shows each rule with its switch and thresholds, and a rele
   const delivery = one(page, 'section.card', 'How they reach you');
   assert.match(textOf(delivery), /E-mail Not asked for/);
   assert.match(textOf(delivery), /not set up: the e-mail is that alert/);
-  assert.ok(one(page, 'section.card', 'Sent lately'));
+  assert.ok(one(page, 'details.ui-fold', 'Sent lately'));
 });
 
 test('a viewer reads the rules on the Alerts page and cannot change them', () => {
