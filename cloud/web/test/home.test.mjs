@@ -297,21 +297,53 @@ test("the console's names and the customer site's first serve the home page's tw
 });
 
 test('everything the home page refers to is served by the name that serves it', async () => {
+  const stylesheet = `/assets/${site.home.buildId}/home.css`;
+  const image = `/assets/${site.home.buildId}/home.render.jpg`;
   for (const [answer, name, path] of [
     [serve, HOME, '/'],
     [serve, HOME, '/about'],
     [serveAll, HOME, '/'],
     [serve, CONSOLE, '/about'],
+    [serveAll, CONSOLE, '/about'],
     [serveAll, CUSTOMER, '/about'],
   ]) {
     const page = await answer(request(path, name));
     // Each address on the same name, without what follows a #.
-    const links = [...page.body.matchAll(/\s(?:href|src)="(\/[^"#]*)[^"]*"/g)].map((match) => match[1]);
-    assert.ok(links.includes(`/assets/${site.home.buildId}/home.css`), `${name}${path}`);
+    const links = [...page.body.matchAll(/\s(?:href|src|srcset)="(\/[^"#]*)[^"]*"/g)].map((match) => match[1]);
+    assert.ok(links.includes(stylesheet), `${name}${path}`);
+    assert.ok(new RegExp(`<img src="${image}" alt="[^"]{20,}"`).test(page.body), `${name}${path}: the render`);
     for (const link of links) {
-      assert.equal((await answer(request(link, name))).statusCode, 200, `${name}${path}: ${link}`);
+      const reply = await answer(request(link, name));
+      assert.equal(reply.statusCode, 200, `${name}${path}: ${link}`);
+      if (link === image) {
+        assert.equal(reply.headers['content-type'], 'image/jpeg');
+        assert.equal(reply.isBase64Encoded, true);
+        assert.equal(reply.headers['cache-control'], 'public, max-age=31536000, immutable');
+        assert.deepEqual(Buffer.from(reply.body, 'base64'), jpeg);
+      }
     }
   }
+});
+
+test("the page's Log in is written for each name: its own sign-in, or on a home name the customer site's", async () => {
+  const marks = (site.home.page.match(/href="%LOGIN%"/g) ?? []).length;
+  // At the top and at the end, at least; and nowhere but in a link.
+  assert.ok(marks >= 2, `${marks} Log in links`);
+  assert.equal((site.home.page.match(/%LOGIN%/g) ?? []).length, marks);
+  for (const [answer, name, path, login] of [
+    [serve, CONSOLE, '/about', SIGN_IN],
+    [serveAll, CUSTOMER, '/about', SIGN_IN],
+    [serve, HOME, '/', SIGN_IN],
+    [serveAll, HOME, '/', `https://${CUSTOMER}${SIGN_IN}`],
+    [serveAll, WWW, '/about', `https://${CUSTOMER}${SIGN_IN}`],
+  ]) {
+    const { body } = await answer(request(path, name));
+    assert.equal(body.split(`href="${login}"`).length - 1, marks, `${name}${path}`);
+    assert.equal(body.includes('%LOGIN%'), false, `${name}${path}`);
+  }
+  // Where each leads: the sign-in of the console and of the customer site, as they serve it.
+  assert.match((await serve(request('/', CONSOLE))).body, /cranium-config/);
+  assert.match((await serveAll(request('/', CUSTOMER))).body, /cranium-config/);
 });
 
 test('a list of home hosts that is not a list of host names is refused when the handler is made', () => {
