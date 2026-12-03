@@ -1609,8 +1609,8 @@ main:focus {
 
 @media (prefers-color-scheme: dark) {
   .pv-shot::before {
-    left: -4%;
-    right: -4%;
+    left: 0;
+    right: 0;
     top: 8%;
     height: 104%;
     background: radial-gradient(
@@ -4157,10 +4157,11 @@ main:focus {
 /* Seven tiles, each a figure, a moving drawing and its claim; three on the stage. The plain rules are the finished
    frame: the comet at Confirm, the new image on trial, the blocks landed, the board offline. */
 
-/* Off screen, the screen and its loops are skipped. */
+/* Off screen, the screen and its loops are skipped. Until it is first drawn it holds about its own height (measured
+   at 390, 768 and 1440 px), so the page's length and the links to the screens below it do not jump. */
 .engineering {
   content-visibility: auto;
-  contain-intrinsic-size: auto 4400px;
+  contain-intrinsic-size: auto 2400px;
 }
 
 .eng-bento {
@@ -4794,7 +4795,7 @@ main:focus {
 
 @media (min-width: 720px) {
   .engineering {
-    contain-intrinsic-size: auto 2800px;
+    contain-intrinsic-size: auto 1700px;
   }
 
   .eng-tile {
@@ -5407,7 +5408,7 @@ main:focus {
 
 .team {
   content-visibility: auto;
-  contain-intrinsic-size: auto 1100px;
+  contain-intrinsic-size: auto 520px;
 }
 
 .crew {

@@ -11,7 +11,7 @@ were given later, from the history; each names its commit.
 
 The project page at `/about` is now visual first: each part of the story is one idea, one headline and one picture that moves, in under 800 words where there were 3,876, in the pitch deck's colours and type.
 
-- **What it shows.** The story in about eleven screens, and the engineering as measured numbers, with the full documents in the repository a link away.
+- **What it shows.** The story in twelve screens, and the engineering as measured numbers, with the full documents in the repository a link away.
 - **Motion is CSS only.** There is still no script. With reduced motion the page is still and complete, in light and dark, from a phone to a wide screen.
 - **Unchanged.** Where it is served, who is sent there, its policy, its two files, and Log in at the top and at the end.
 
