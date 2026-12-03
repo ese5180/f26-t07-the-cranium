@@ -3372,7 +3372,7 @@ main:focus {
 .mkt-flow.is-us::after {
   content: "";
   position: absolute;
-  left: 0;
+  left: 32px;
   bottom: calc(var(--mkt-rail) - 4px);
   width: 8px;
   height: 8px;
@@ -3545,7 +3545,7 @@ main:focus {
 
   100% {
     opacity: 0;
-    transform: translateX(calc(100cqw - 8px));
+    transform: translateX(calc(100cqw - 80px));
   }
 }
 
