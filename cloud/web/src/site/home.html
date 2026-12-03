@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#f3f1eb" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#f2f0eb" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#141312" media="(prefers-color-scheme: dark)">
 <title>CRANIUM · Keep your board. Lose the laptop.</title>
-<meta name="description" content="CRANIUM is a touchscreen upgrade for the DJ controller you already own, so an FLX4 owner can play without a laptop. The product, the business case and the engineering report of an ESE 5180 IoT Venture project.">
+<meta name="description" content="CRANIUM is a touchscreen upgrade for the DJ controller you already own, so an FLX4 owner can play without a laptop. The product, the business case and the engineering of an ESE 5180 IoT Venture project.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M23.78 8.22A11 11 0 1 0 23.78 23.78' fill='none' stroke='%23d9541e' stroke-width='6'/%3E%3Ccircle cx='16' cy='16' r='3.2' fill='%23d9541e'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/assets/%BUILD%/home.css">
 </head>
@@ -22,13 +22,11 @@
     </a>
     <nav class="nav" aria-label="On this page">
       <ul>
-        <li><a href="#problem">Problem</a></li>
         <li><a href="#product">Product</a></li>
         <li><a href="#how">How it works</a></li>
-        <li><a href="#competition">Competition</a></li>
         <li><a href="#market">Market</a></li>
-        <li><a href="#team">Team</a></li>
         <li><a href="#engineering">Engineering</a></li>
+        <li><a href="#team">Team</a></li>
       </ul>
     </nav>
     <a class="login" href="%LOGIN%">Log in</a>
@@ -37,815 +35,120 @@
 
 <main id="main" tabindex="-1">
 
-  <section class="hero" aria-labelledby="hero-title">
+  <!-- == Hero == -->
+  <section class="hero stage" aria-labelledby="hero-title">
     <div class="hero-copy">
       <p class="eyebrow">ESE 5180 / IoT Venture</p>
-      <h1 class="hero-title" id="hero-title"><span>Keep your board.</span> <span>Lose the laptop.</span></h1>
-      <p class="hero-lede">A touchscreen upgrade for the DJ controller you already own.</p>
-      <p class="hero-actions">
-        <a class="button is-primary" href="#how">See how it works <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 5v14M6 13l6 6 6-6"/></svg></a>
-        <a class="button" href="#engineering">Read the engineering report</a>
-      </p>
-      <ul class="hero-team" role="list" aria-label="The team">
-        <li>Adam</li>
-        <li>Chris</li>
-        <li>Demetrius</li>
-        <li>Vihaan</li>
-      </ul>
+      <h1 class="hero-title" id="hero-title"><span class="line">Keep your board.</span> <span class="line is-lit">Lose the laptop.</span></h1>
+      <p class="lede">A touchscreen upgrade for the DJ controller you already own.</p>
     </div>
-    <figure class="hero-art">
-      <div class="hero-render">
-        <img src="/assets/%BUILD%/home.render.jpg" alt="Concept render of CRANIUM: a black touchscreen unit with two USB music ports, mounted at the back of a Pioneer DJ FLX4 controller, above its mixer." width="922" height="556" fetchpriority="high" decoding="async">
+    <div class="scene">
+      <div class="render">
+        <img src="/assets/%BUILD%/home.render.jpg" alt="Concept render of CRANIUM: a black touchscreen unit with two USB music ports, mounted at the back of a Pioneer DJ FLX4 controller, above its mixer." width="922" height="556" fetchpriority="high" decoding="sync">
       </div>
-      <figcaption>Concept render of the product.</figcaption>
-    </figure>
-  </section>
-
-  <section class="section" id="problem" aria-labelledby="problem-title">
-    <div class="section-head">
-      <p class="eyebrow">The problem</p>
-      <h2 class="headline" id="problem-title">DJs want to lose the laptop, not their controller.</h2>
-      <p class="subline">What FLX4 owners told us in interviews.</p>
     </div>
-    <ul class="cards" role="list">
-      <li class="card">
-        <span class="card-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="4" y="5" width="16" height="10" rx="1.5"/><path d="M2 19h20M3 3l18 18"/></svg></span>
-        <h3>Laptop-free setup</h3>
-        <p>Play a whole set without a laptop on the table.</p>
-      </li>
-      <li class="card">
-        <span class="card-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg></span>
-        <h3>Familiar controls</h3>
-        <p>Keep the FLX4 jogs, pads and faders they already know.</p>
-      </li>
-      <li class="card">
-        <span class="card-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L2 12V2h10l8.6 8.6a2 2 0 0 1 0 2.8z"/><path d="M7 7h.01"/></svg></span>
-        <h3>Under $250</h3>
-        <p>Interviewees put their price ceiling below $250.</p>
-      </li>
-    </ul>
+    <a class="cue" href="#how">See how it works <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 4v15M6 13l6 6 6-6"/></svg></a>
+  </section>
+  <!-- == /Hero == -->
+
+  <!-- == Problem == -->
+  <section class="section problem" id="problem" aria-labelledby="problem-title">
+    <p class="eyebrow">The problem</p>
+    <h2 class="headline" id="problem-title">DJs want the laptop gone, not their controller.</h2>
+    <p class="subline">What FLX4 owners told us in interviews.</p>
     <p class="note">Paraphrased from Adam's interviews with FLX4 owners; broader willingness-to-pay testing is still needed.</p>
   </section>
+  <!-- == /Problem == -->
 
-  <section class="section" id="product" aria-labelledby="product-title">
-    <div class="section-head">
-      <p class="eyebrow">The product</p>
-      <h2 class="headline" id="product-title">CRANIUM makes your FLX4 standalone for $200.</h2>
-      <p class="subline">A touchscreen with two USB music ports that mounts on the controller you already own.</p>
-    </div>
-    <div class="product">
-      <div class="card is-ours product-card">
-        <h3>CRANIUM</h3>
-        <p class="price">$200 <span class="tag is-target">Target price</span></p>
-        <p>An add-on for the FLX4: browse and load tracks on its touchscreen, play them from a USB stick, and mix on the controller, with no laptop at any point.</p>
-        <p class="note">The picture above is a concept render. The working prototype runs on a Raspberry Pi 4 with an 800 × 480 touch display.</p>
-      </div>
-      <ul class="cards" role="list">
-        <li class="card">
-          <span class="card-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M6.5 10.5h2l1.5-3 2.5 6 1.5-3h3.5M9 21h6"/></svg></span>
-          <h3>Touchscreen</h3>
-          <p>Browse and load tracks.</p>
-        </li>
-        <li class="card">
-          <span class="card-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3v14M9 6l3-3 3 3M8 9v3.5l4 2.5 4-2.5V8"/><circle cx="12" cy="19" r="2"/></svg></span>
-          <h3>USB music ports</h3>
-          <p>Play from a stick.</p>
-        </li>
-        <li class="card">
-          <span class="card-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg></span>
-          <h3>Your FLX4</h3>
-          <p>Every jog, pad and fader stays.</p>
-        </li>
-        <li class="card">
-          <span class="card-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 2v6M15 2v6M7 8h10v4a5 5 0 0 1-10 0zM12 17v5"/></svg></span>
-          <h3>No laptop</h3>
-          <p>Plug in and play.</p>
-        </li>
-      </ul>
-    </div>
+  <!-- == Product == -->
+  <section class="section product" id="product" aria-labelledby="product-title">
+    <p class="eyebrow">The product</p>
+    <h2 class="headline" id="product-title">CRANIUM makes your FLX4 standalone for $200.</h2>
+    <p class="note">Concept render; $200 is a target price.</p>
   </section>
+  <!-- == /Product == -->
 
-  <section class="section" id="how" aria-labelledby="how-title">
-    <div class="section-head">
-      <p class="eyebrow">How it works</p>
-      <h2 class="headline" id="how-title">Wi-Fi carries updates and usage data, not the music.</h2>
-      <p class="subline">The music path is wired and works offline. The connected services are optional.</p>
-    </div>
-    <figure class="system" aria-label="How CRANIUM is connected">
-      <ol class="system-path" role="list" aria-label="The music path">
-        <li class="node">
-          <span class="node-name"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>Music USB</span>
-          <span class="node-text">Tracks and playlists</span>
-        </li>
-        <li class="link">
-          <span class="link-label">USB</span>
-          <span class="link-line" aria-hidden="true"></span>
-          <span class="sr-only">: the stick plugs into CRANIUM.</span>
-        </li>
-        <li class="node is-ours">
-          <span class="node-name"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/><path d="M9 2.5V6M15 2.5V6M9 18v3.5M15 18v3.5M2.5 9H6M2.5 15H6M18 9h3.5M18 15h3.5"/></svg>CRANIUM</span>
-          <span class="node-text">Raspberry Pi + touchscreen running our build of Mixxx, the open-source DJ software</span>
-        </li>
-        <li class="link is-both">
-          <span class="link-label">USB</span>
-          <span class="link-line" aria-hidden="true"></span>
-          <span class="sr-only">: both ways between CRANIUM and the FLX4.</span>
-        </li>
-        <li class="node">
-          <span class="node-name"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>FLX4</span>
-          <span class="node-text">Controls and audio interface</span>
-        </li>
-        <li class="link">
-          <span class="link-label">Audio</span>
-          <span class="link-line" aria-hidden="true"></span>
-          <span class="sr-only">: from the FLX4 to the speakers.</span>
-        </li>
-        <li class="node">
-          <span class="node-name"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="5" y="2.5" width="14" height="19" rx="2"/><circle cx="12" cy="14" r="3.5"/><path d="M12 6.5h.01"/></svg>Speakers</span>
-          <span class="node-text">Master + headphone cue</span>
-        </li>
-      </ol>
-      <ul class="legend" role="list">
-        <li><span class="legend-line" aria-hidden="true"></span>Music path: wired, works offline</li>
-        <li class="is-optional"><span class="legend-line" aria-hidden="true"></span>Connected services: optional</li>
-      </ul>
-      <ol class="system-path is-services" role="list" aria-label="The connected services">
-        <li class="link is-both is-optional is-activity">
-          <span class="link-line" aria-hidden="true"></span>
-          <span class="link-label">Activity data<span class="link-from" aria-hidden="true"> from CRANIUM</span></span>
-          <span class="sr-only">: both ways between CRANIUM and the nRF7002 DK.</span>
-        </li>
-        <li class="node">
-          <span class="node-name"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12.6a11 11 0 0 1 14 0M1.5 9a16 16 0 0 1 21 0M8.5 16.1a6 6 0 0 1 7 0M12 20h.01"/></svg>nRF7002 DK</span>
-          <span class="node-text">Zephyr. Device updates and activity data</span>
-        </li>
-        <li class="link is-both is-optional">
-          <span class="link-label">Wi-Fi</span>
-          <span class="link-line" aria-hidden="true"></span>
-          <span class="sr-only">: both ways between the nRF7002 DK and the cloud.</span>
-        </li>
-        <li class="node">
-          <span class="node-name"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M18 10h-1.3A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>Cloud (AWS)</span>
-          <span class="node-text">Fleet status, update rollout, activity history on web and mobile</span>
-        </li>
-      </ol>
-      <figcaption class="note system-note">In the planned product, connectivity moves onto the Pi and the Nordic board is no longer needed.</figcaption>
-    </figure>
+  <!-- == How it works == -->
+  <section class="section how stage" id="how" aria-labelledby="how-title">
+    <p class="eyebrow">How it works</p>
+    <h2 class="headline" id="how-title"><span class="line">The music stays wired.</span> <span class="line is-dim"><span class="nowrap">Wi-Fi</span> is optional.</span></h2>
+    <p class="subline">Wi-Fi carries updates and usage data, not the music.</p>
+    <p class="note">In the planned product, connectivity moves onto the Pi and the Nordic board is no longer needed.</p>
   </section>
+  <!-- == /How it works == -->
 
-  <section class="section" id="competition" aria-labelledby="competition-title">
-    <div class="section-head">
-      <p class="eyebrow">Competition</p>
-      <h2 class="headline" id="competition-title">CRANIUM costs under a fifth of a Pioneer standalone.</h2>
-      <p class="subline">What it costs an FLX4 owner to drop the laptop (U.S. list prices).</p>
-    </div>
-    <ol class="bars" role="list">
-      <li class="bar-row is-ours">
-        <p class="bar-name">CRANIUM <span class="bar-what">Add-on for your FLX4</span></p>
-        <p class="bar-track"><span class="bar is-cranium" aria-hidden="true"></span><span class="bar-price">$200 target</span></p>
-      </li>
-      <li class="bar-row">
-        <p class="bar-name">XDJ-RR <span class="bar-what">Pioneer DJ entry standalone</span></p>
-        <p class="bar-track"><span class="bar is-xdj-rr" aria-hidden="true"></span><span class="bar-price">$1,129</span></p>
-      </li>
-      <li class="bar-row">
-        <p class="bar-name">OMNIS-DUO <span class="bar-what">AlphaTheta, built-in battery</span></p>
-        <p class="bar-track"><span class="bar is-omnis-duo" aria-hidden="true"></span><span class="bar-price">$1,599</span></p>
-      </li>
-      <li class="bar-row">
-        <p class="bar-name">XDJ-RX3 <span class="bar-what">Pioneer DJ, 10.1-inch screen</span></p>
-        <p class="bar-track"><span class="bar is-xdj-rx3" aria-hidden="true"></span><span class="bar-price">$2,269</span></p>
-      </li>
-    </ol>
-    <p class="note">CRANIUM is a target price and excludes the FLX4 the DJ already owns ($299 MSRP). Competitor prices: U.S. list, checked Nov 21, 2026.</p>
+  <!-- == Setup == -->
+  <section class="section setup" id="setup" aria-labelledby="setup-title">
+    <p class="eyebrow">Setup</p>
+    <h2 class="headline" id="setup-title">Four steps from box to mix.</h2>
+    <p class="note">Core DJing works offline. Wi-Fi adds optional history sync and device updates.</p>
   </section>
+  <!-- == /Setup == -->
 
-  <section class="section" id="market" aria-labelledby="market-title">
-    <div class="section-head">
-      <p class="eyebrow">Market</p>
-      <h2 class="headline" id="market-title">1 in 20 U.S. FLX4 owners a year earns $1.4M.</h2>
-      <p class="subline">The U.S. first. Worldwide, the same 1 in 20 earns $4.8M a year.</p>
-    </div>
-    <div class="market">
-      <div class="market-group">
-        <div>
-          <h3>U.S. first</h3>
-          <div class="dots" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
-          <p class="note">If every U.S. owner bought once: 140k × $200 = $28M, one time.</p>
-        </div>
-        <dl class="figures">
-          <div class="figure"><dt>U.S. FLX4 owners (planning assumption)</dt><dd>140k</dd></div>
-          <div class="figure"><dt>Units a year, from 1 in 20 owners</dt><dd>7,000</dd></div>
-          <div class="figure is-key"><dt>Revenue a year at $200 each</dt><dd>$1.4M</dd></div>
-        </dl>
-      </div>
-      <div class="market-group">
-        <div>
-          <h3>Worldwide</h3>
-          <p class="note">90k to 150k new FLX4 owners every year. Team estimates, not measured demand.</p>
-        </div>
-        <dl class="figures">
-          <div class="figure"><dt>FLX4 owners worldwide ($96M at $200 each)</dt><dd>480k</dd></div>
-          <div class="figure"><dt>Units a year, from the same 1 in 20</dt><dd>24,000</dd></div>
-          <div class="figure is-key"><dt>Revenue a year</dt><dd>$4.8M</dd></div>
-        </dl>
-      </div>
-    </div>
+  <!-- == Competition == -->
+  <section class="section competition" id="competition" aria-labelledby="competition-title">
+    <p class="eyebrow">Competition</p>
+    <h2 class="headline" id="competition-title">Under a fifth of a Pioneer standalone.</h2>
+    <p class="subline">What it costs an FLX4 owner to drop the laptop.</p>
+    <p class="note">CRANIUM's is a target price, without the FLX4 the DJ already owns ($299 MSRP). The others are U.S. list prices, checked Nov 21, 2026.</p>
   </section>
+  <!-- == /Competition == -->
 
-  <section class="section" id="pricing" aria-labelledby="pricing-title">
-    <div class="section-head">
-      <p class="eyebrow">Pricing</p>
-      <h2 class="headline" id="pricing-title">At $200, CRANIUM earns a 40% gross margin today.</h2>
-      <p class="subline">What the current bill of materials leaves, and where an optimized one takes it.</p>
-    </div>
-    <div class="pricing">
-      <dl class="figures">
-        <div class="figure is-key"><dt>Gross margin today, at $200</dt><dd>40%</dd></div>
-        <div class="figure"><dt>Current BOM cost of goods (COGS)</dt><dd>$119.39</dd></div>
-        <div class="figure"><dt>Profit on each unit</dt><dd>$81</dd></div>
-        <div class="figure"><dt>Margin once COGS is optimized under $100</dt><dd>50%+</dd></div>
-      </dl>
-      <div class="split" aria-hidden="true">
-        <p class="split-title">Where the $200 goes, against the $250 ceiling</p>
-        <div class="split-bar">
-          <span class="split-cost">COGS $119.39</span>
-          <span class="split-profit">$81</span>
-          <span class="split-room"></span>
-        </div>
-        <div class="split-scale">
-          <span class="at-0">$0</span>
-          <span class="at-200">$200 price</span>
-          <span class="at-250">$250 ceiling</span>
-        </div>
-      </div>
-    </div>
-    <p class="note">Price ceiling DJs named: $250. Gross margin before channel, shipping and support costs.</p>
+  <!-- == Market == -->
+  <section class="section market stage" id="market" aria-labelledby="market-title">
+    <p class="eyebrow">Market</p>
+    <h2 class="headline" id="market-title">1 in 20 owners a year: $1.4M.</h2>
+    <p class="subline">The U.S. first. Worldwide, the same 1 in 20 earns $4.8M a year.</p>
+    <p class="note">140k U.S. owners is a planning assumption. Team estimates, not measured demand.</p>
   </section>
+  <!-- == /Market == -->
 
-  <section class="section" id="setup" aria-labelledby="setup-title">
-    <div class="section-head">
-      <p class="eyebrow">Setup</p>
-      <h2 class="headline" id="setup-title">Four steps from the box to the first mix.</h2>
-      <p class="subline">Core DJing works offline. Wi-Fi adds optional history sync and device updates.</p>
-    </div>
-    <ol class="steps" role="list">
-      <li>
-        <h3>Attach</h3>
-        <p>Mount CRANIUM and connect the FLX4 with its USB cable.</p>
-      </li>
-      <li>
-        <h3>Connect</h3>
-        <p>USB-C wall power, speakers and headphones.</p>
-      </li>
-      <li>
-        <h3>Browse</h3>
-        <p>Insert a music USB and pick a playlist on the touchscreen.</p>
-      </li>
-      <li>
-        <h3>Mix</h3>
-        <p>Load a deck and play on the FLX4's jogs, pads and faders.</p>
-      </li>
-    </ol>
+  <!-- == Pricing == -->
+  <section class="section pricing" id="pricing" aria-labelledby="pricing-title">
+    <p class="eyebrow">Pricing</p>
+    <h2 class="headline" id="pricing-title">A 40% gross margin at $200, today.</h2>
+    <p class="note">Gross margin before channel, shipping and support costs.</p>
   </section>
+  <!-- == /Pricing == -->
 
-  <section class="section" id="prototype" aria-labelledby="prototype-title">
-    <div class="section-head">
-      <p class="eyebrow">Prototype to product</p>
-      <h2 class="headline" id="prototype-title">The class prototype, and the product it is meant to become.</h2>
-      <p class="subline">What the prototype is built from today, and what the planned product changes.</p>
-    </div>
-    <div class="cards is-two">
-      <div class="card">
-        <div class="card-head"><h3>Class prototype</h3></div>
-        <dl class="rows">
-          <div class="row"><dt>Mixing, audio and touch</dt><dd>Raspberry Pi + touchscreen</dd></div>
-          <div class="row"><dt>Device updates, activity data, AWS fleet link</dt><dd>nRF7002 DK running Zephyr</dd></div>
-          <div class="row"><dt>System storage</dt><dd>microSD</dd></div>
-        </dl>
-      </div>
-      <div class="card">
-        <div class="card-head"><h3>Planned product</h3><span class="tag is-target">Planned, not implemented</span></div>
-        <dl class="rows">
-          <div class="row"><dt>Mixing, audio and touch</dt><dd>A Pi-based processor + touchscreen</dd></div>
-          <div class="row"><dt>Connectivity</dt><dd>On the Pi</dd></div>
-          <div class="row"><dt>System storage</dt><dd>An embedded storage option (a Compute Module with eMMC)</dd></div>
-        </dl>
-      </div>
-    </div>
+  <!-- == Roadmap == -->
+  <section class="section roadmap" id="roadmap" aria-labelledby="roadmap-title">
+    <p class="eyebrow">Roadmap</p>
+    <h2 class="headline" id="roadmap-title">Prototype today. Product next. Pro later.</h2>
   </section>
-
-  <section class="section" id="roadmap" aria-labelledby="roadmap-title">
-    <div class="section-head">
-      <p class="eyebrow">Roadmap</p>
-      <h2 class="headline" id="roadmap-title">A $200 base model first.</h2>
-      <p class="subline">Then a battery-powered Pro concept at about $300.</p>
-    </div>
-    <ol class="cards is-two" role="list">
-      <li class="card is-ours">
-        <div class="card-head"><h3>Base model</h3><span class="tag is-target">First</span></div>
-        <p class="price">$200</p>
-        <p>Wall powered, touchscreen + local mixing, reuses your controller.</p>
-      </li>
-      <li class="card">
-        <div class="card-head"><h3>Pro concept</h3><span class="tag is-target">Later</span></div>
-        <p class="price">~$300</p>
-        <p>Battery-powered.</p>
-      </li>
-    </ol>
-  </section>
-
-  <section class="section" id="team" aria-labelledby="team-title">
-    <div class="section-head">
-      <p class="eyebrow">The team</p>
-      <h2 class="headline" id="team-title">The four engineers building CRANIUM.</h2>
-      <p class="subline">ESE 5180, IoT Venture.</p>
-    </div>
-    <ul class="cards" role="list">
-      <li class="card">
-        <span class="member-mark" aria-hidden="true">A</span>
-        <h3>Adam</h3>
-        <p>Software / QA Engineer</p>
-      </li>
-      <li class="card">
-        <span class="member-mark" aria-hidden="true">C</span>
-        <h3>Chris</h3>
-        <p>Hardware Engineer</p>
-      </li>
-      <li class="card">
-        <span class="member-mark" aria-hidden="true">D</span>
-        <h3>Demetrius</h3>
-        <p>Software Engineer</p>
-      </li>
-      <li class="card">
-        <span class="member-mark" aria-hidden="true">V</span>
-        <h3>Vihaan</h3>
-        <p>Firmware Engineer</p>
-      </li>
-    </ul>
-  </section>
+  <!-- == /Roadmap == -->
 
 <!-- report:start -->
-  <div class="report">
-    <section class="section" id="engineering" aria-labelledby="engineering-title">
-      <div class="section-head">
-        <p class="eyebrow">Engineering report</p>
-        <h2 class="headline" id="engineering-title">Behind the pitch, a working prototype.</h2>
-        <p class="subline">An nRF7002 DK that updates itself over Wi-Fi, a console on AWS, a customer site with apps for iPhone, Android, desktop and Mac, and a Raspberry Pi that plays the music. Here is how each part is built, what we measured, and what is still missing.</p>
-      </div>
-      <ol class="report-parts">
-        <li><a href="#firmware"><span class="report-part-name">Firmware and updates</span> <span class="report-part-text">The nRF7002 DK, MCUboot, signed images and the update step by step</span></a></li>
-        <li><a href="#cloud"><span class="report-part-name">Cloud and console</span> <span class="report-part-text">The AWS side, the fleet and its deployments</span></a></li>
-        <li><a href="#apps"><span class="report-part-name">Customer site and apps</span> <span class="report-part-text">One set of pages on the web, iPhone, Android, desktop and Mac</span></a></li>
-        <li><a href="#pi"><span class="report-part-name">Raspberry Pi and CRANIUM Mix</span> <span class="report-part-text">The DJ application, and how the Pi is updated through the board</span></a></li>
-        <li><a href="#security"><span class="report-part-name">Security</span> <span class="report-part-text">Signatures, keys, identities and roles</span></a></li>
-        <li><a href="#requirements"><span class="report-part-name">Requirements and evidence</span> <span class="report-part-text">Eight requirements against recorded data</span></a></li>
-        <li><a href="#testing"><span class="report-part-name">Testing</span> <span class="report-part-text">What was tested, on what, when, and its limits</span></a></li>
-      </ol>
-      <p class="note">Every number in this report comes from the project's own records: the <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/README.md">README</a>, the <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/final-demo.md">final demo's study guide</a>, the <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/requirements-evidence.md">requirements evidence</a>, the <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/feature-catalog.md">feature catalog</a> and the <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/test-results.md">test results</a>, all in the public repository.</p>
-    </section>
-
-    <section class="section" id="firmware" aria-labelledby="firmware-title">
-      <div class="section-head">
-        <p class="eyebrow">Firmware and updates</p>
-        <h2 class="headline" id="firmware-title">Every image is signed, and a board updates itself in about three minutes.</h2>
-        <p class="subline">The board is a Nordic nRF7002 DK: an nRF5340 with the nRF7002 Wi-Fi 6 chip. Our Zephyr application (nRF Connect SDK v3.4.0) runs on the nRF5340's application core, non-secure beside TF-M, started by MCUboot.</p>
-      </div>
-      <div class="block">
-        <ul class="cards" role="list">
-          <li class="card">
-            <span class="card-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg></span>
-            <h3>On the board</h3>
-            <p>The nRF5340 runs the nRF7002 Wi-Fi chip on QSPI, Bluetooth LE with its controller on the network core, the SPI link to the Pi, the update slot in the DK's 8 MB external flash, and two buttons.</p>
-          </li>
-          <li class="card">
-            <span class="card-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg></span>
-            <h3>A golden image</h3>
-            <p>One sealed image in external flash that only the bootloader restores, from a button held at boot: the last way back with no laptop, Wi-Fi or cloud. Of 22 tests, 21 passed and 1 is partial because a part needs a person; a restore took 61 to 64 s.</p>
-          </li>
-          <li class="card">
-            <span class="card-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><path d="M20 11a8 8 0 1 0-2.34 5.66"/><path d="M20 4v7h-7"/></svg></span>
-            <h3>Stuck boards restart</h3>
-            <p>A board whose Wi-Fi chip or update hangs restarts itself and reports why, and its boot diary keeps the last eight boots. On hardware, after 15 minutes with no cloud a board restarted itself and came back.</p>
-          </li>
-          <li class="card">
-            <span class="card-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><path d="M7 7l10 10-5 4V3l5 4L7 17"/></svg></span>
-            <h3>Bluetooth</h3>
-            <p>Passkey pairing with LE Secure Connections. The first whole image over Bluetooth, 844,762 bytes, took 57 s, about 14.8 KB/s. In the Pi build, Bluetooth is for pairing only.</p>
-          </li>
-        </ul>
-      </div>
-      <div class="block report-split">
-        <figure class="flash-map" aria-labelledby="flash-title">
-          <figcaption id="flash-title">Where the firmware lives</figcaption>
-          <div class="flash-chip">
-            <p class="flash-name">Internal flash <span>nRF5340, 1 MB</span></p>
-            <ol class="flash-row is-internal">
-              <li class="flash-part"><strong>MCUboot</strong> <span>64 KiB</span></li>
-              <li class="flash-part is-primary"><strong>Primary slot, 912 KiB</strong> <span>TF-M + application: the image that runs</span></li>
-              <li class="flash-part"><strong>TF-M</strong> <span>storage</span></li>
-            </ol>
-          </div>
-          <p class="flash-swap"><svg class="icon flash-arrow" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 20V4M4 8l4-4 4 4M16 4v16M12 16l4 4 4-4"/></svg> <span><span class="flash-swap-label">Swap</span> MCUboot checks the signature, then swaps the slots</span></p>
-          <div class="flash-chip">
-            <p class="flash-name">External flash <span>8 MB</span></p>
-            <ol class="flash-row is-external">
-              <li class="flash-part is-secondary"><strong>Secondary slot, 912 KiB</strong> <span>the downloaded image, then the old one</span></li>
-              <li class="flash-part"><strong>Golden image</strong> <span>for recovery</span></li>
-            </ol>
-          </div>
-        </figure>
-        <div class="report-steps">
-          <h3>The update, step by step</h3>
-          <ol class="flow">
-            <li class="flow-step"><span class="flow-label">Upload</span> <span class="flow-text">A release manager uploads a signed image. The console checks its signature against our public key; a version can be uploaded only once, and only above every earlier one.</span></li>
-            <li class="flow-step"><span class="flow-label">Deploy</span> <span class="flow-text">That makes an AWS IoT job for the chosen boards.</span></li>
-            <li class="flow-step"><span class="flow-label">Job</span> <span class="flow-text">The board hears about it over MQTT and checks that the version is newer than its own and that it fits.</span></li>
-            <li class="flow-step"><span class="flow-label">Download</span> <span class="flow-text">Over HTTPS, from an S3 link signed for 10 minutes, into the secondary slot.</span></li>
-            <li class="flow-step"><span class="flow-label">Check</span> <span class="flow-text">The board compares the image's SHA-256 with the job's and checks the version in its header.</span></li>
-            <li class="flow-step"><span class="flow-label">Restart</span> <span class="flow-text">It asks MCUboot for a test swap and restarts.</span></li>
-            <li class="flow-step"><span class="flow-label">Swap</span> <span class="flow-text">MCUboot checks the signature, then swaps the slots.</span></li>
-            <li class="flow-step"><span class="flow-label">Trial</span> <span class="flow-text">The new image has 5 minutes to reach AWS IoT; once it does, it confirms itself and reports success to the job.</span></li>
-            <li class="flow-step"><span class="flow-label">Rollback</span> <span class="flow-text">If it never confirms, the next restart swaps the old image back, and the job reports the failure.</span></li>
-          </ol>
-        </div>
-      </div>
-      <div class="block">
-        <h3>Measured</h3>
-        <dl class="figures">
-          <div class="figure is-key">
-            <dt>Firmware deployments that succeeded and were kept, on all four boards</dt>
-            <dd>12 of 13</dd>
-          </div>
-          <div class="figure">
-            <dt>Five updates over Wi-Fi on 2026-12-01, start to end, each kept</dt>
-            <dd>177.5 to 178.9 <span class="unit">s</span></dd>
-          </div>
-          <div class="figure">
-            <dt>The signed image, about 883 KB, in a 912 KiB update slot</dt>
-            <dd>95 <span class="unit">%</span></dd>
-          </div>
-          <div class="figure">
-            <dt>From a board's first log line to AWS IoT, five power-on boots</dt>
-            <dd>11.099 to 11.109 <span class="unit">s</span></dd>
-          </div>
-        </dl>
-      </div>
-      <div class="block">
-        <h3>Memory, nearly full and checked on every build</h3>
-        <ul class="usage" role="list" aria-label="Memory used by each image of the Pi build of firmware 1.22.7">
-          <li class="usage-row"><span class="usage-name">Application, flash</span> <span class="usage-bar" aria-hidden="true"><span class="usage-fill is-app-flash"></span></span> <span class="usage-value">752,120 of 794,474 bytes</span></li>
-          <li class="usage-row"><span class="usage-name">Application, RAM</span> <span class="usage-bar" aria-hidden="true"><span class="usage-fill is-app-ram"></span></span> <span class="usage-value">403,056 of 405,504 bytes</span></li>
-          <li class="usage-row"><span class="usage-name">TF-M, flash</span> <span class="usage-bar" aria-hidden="true"><span class="usage-fill is-tfm-flash"></span></span> <span class="usage-value">130,008 of 130,560 bytes</span></li>
-          <li class="usage-row"><span class="usage-name">MCUboot, flash</span> <span class="usage-bar" aria-hidden="true"><span class="usage-fill is-mcuboot-flash"></span></span> <span class="usage-value">53,052 of 65,536 bytes</span></li>
-        </ul>
-        <p class="note">Every firmware build reports flash and RAM free, and a build below its floor fails. The Pi build of 1.22.7 keeps every memory floor (app: 42,354 B of flash free, floor 41,984; 2,448 B of RAM, floor 2,048); that build has not run on a board. The update times come from the live console.</p>
-      </div>
-    </section>
-
-    <section class="section" id="cloud" aria-labelledby="cloud-title">
-      <div class="section-head">
-        <p class="eyebrow">Cloud and console</p>
-        <h2 class="headline" id="cloud-title">One AWS stack runs the fleet, and the console shows it as it happens.</h2>
-        <p class="subline">Each board talks to AWS IoT Core over MQTT with mutual TLS. The console is a web app on AWS: API Gateway and Lambda in front of DynamoDB, S3 for the firmware images, Cognito for sign-in.</p>
-      </div>
-      <div class="block">
-        <ul class="cards is-trio" role="list">
-          <li class="card">
-            <span class="card-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><path d="M4 18a8 8 0 1 1 16 0"/><path d="M12 18l4-6"/></svg></span>
-            <h3>The fleet at a glance</h3>
-            <p>The Overview shows boards online, the newest release, the fleet health score (online, crash-free, update success, Wi-Fi signal) and what needs attention.</p>
-          </li>
-          <li class="card">
-            <span class="card-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg></span>
-            <h3>A page for every board</h3>
-            <p>Its firmware and the bootloader's two slots, signal, uptime, and its location from the Wi-Fi access points it hears: no GPS needed.</p>
-          </li>
-          <li class="card">
-            <span class="card-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></svg></span>
-            <h3>Deployments in waves</h3>
-            <p>Send a release to one board, a group or the fleet, in waves, with rollback to the last good. A canary that has not confirmed within 6 minutes halts the rest.</p>
-          </li>
-          <li class="card">
-            <span class="card-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg></span>
-            <h3>Online or offline in seconds</h3>
-            <p>A board sends its uptime every 5 s and a full report every 30 s. The console shows it offline after about 13 s of silence (2 × 5 s + 3 s), longer while it updates or restarts.</p>
-          </li>
-          <li class="card">
-            <span class="card-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></svg></span>
-            <h3>Everything on record</h3>
-            <p>Every action and every board event, with what changed field by field. An open page hears of a board connecting, updating or failing as it happens.</p>
-          </li>
-          <li class="card">
-            <span class="card-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg></span>
-            <h3>Diagnostics</h3>
-            <p>Memfault takes reboot reasons, coredumps, hourly metrics and update events over the board's own AWS link; our own Issues and Vitals pages read the events boards already send.</p>
-          </li>
-        </ul>
-      </div>
-      <div class="block">
-        <dl class="figures">
-          <div class="figure">
-            <dt>Between heartbeats: the board's uptime alone</dt>
-            <dd>5 <span class="unit">s</span></dd>
-          </div>
-          <div class="figure is-key">
-            <dt>Measured: a board unplugged by hand showed offline after it lost power</dt>
-            <dd>8 to 14 <span class="unit">s</span></dd>
-          </div>
-          <div class="figure">
-            <dt>Kinds of action in the activity log, in readable words</dt>
-            <dd>62</dd>
-          </div>
-          <div class="figure">
-            <dt>DynamoDB tables: state, audit, events, and the live updates' connections</dt>
-            <dd>4</dd>
-          </div>
-        </dl>
-        <p class="note">The Raspberry Pi's OS releases live on the same Firmware page: an on-demand Fargate task verifies their hashes, signs a full package and deltas, and each board's Pi gets the delta for the version it reports. Releases go live only from the prod branch, after review.</p>
-      </div>
-    </section>
-
-    <section class="section" id="apps" aria-labelledby="apps-title">
-      <div class="section-head">
-        <p class="eyebrow">Customer site and apps</p>
-        <h2 class="headline" id="apps-title">Owners see their own boards and nothing else, on the web and in every app.</h2>
-        <p class="subline">The customer site is where device owners sign in. Every app is a thin native shell around the same web pages, so a console change reaches all of them at once and they look exactly like the website.</p>
-      </div>
-      <div class="block">
-        <ul class="cards is-trio" role="list">
-          <li class="card">
-            <span class="card-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg></span>
-            <h3>The customer site</h3>
-            <p>E-mail and password, then an authenticator code; a team account always needs one. Each board with a health dot, its week in a sentence, restarts by day, firmware and last report; the Mixes with title, artist, BPM and key. Nothing is made up.</p>
-          </li>
-          <li class="card">
-            <span class="card-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4"/><path d="M8 12h8"/></svg></span>
-            <h3>Pairing by its label</h3>
-            <p>Hold Button 1 on the board for 5 s to open Bluetooth, and scan its printed label with the iPhone app or the laptop's camera. The app checks that the board answering is the one on the label, and links it to the account. Android pairing is deferred.</p>
-          </li>
-          <li class="card">
-            <span class="card-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><rect x="7" y="2" width="10" height="20" rx="2.5"/><path d="M11 18h2"/></svg></span>
-            <h3>iPhone</h3>
-            <p>Swift and WKWebView. The shell adds Bluetooth update and offline mode, Face ID sign-in and the camera for QR labels.</p>
-          </li>
-          <li class="card">
-            <span class="card-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><rect x="7" y="2" width="10" height="20" rx="2.5"/><path d="M10 5h4"/></svg></span>
-            <h3>Android</h3>
-            <p>Kotlin and WebView, with Bluetooth, USB serial to the board, the camera, and app updates from what is published on the console.</p>
-          </li>
-          <li class="card">
-            <span class="card-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></span>
-            <h3>Desktop</h3>
-            <p>Electron for Windows and Linux, with USB serial (Web Serial), Bluetooth, and keep-awake during long jobs.</p>
-          </li>
-          <li class="card">
-            <span class="card-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><rect x="4" y="5" width="16" height="11" rx="2"/><path d="M2 19h20"/></svg></span>
-            <h3>Mac</h3>
-            <p>macOS 13+ and WKWebView, with native serial, menus and a file picker.</p>
-          </li>
-        </ul>
-        <p class="note">Each app ships a copy of the web pages and also downloads the live ones. The built-in copy wins when it is newer, and an app falls back after two failed starts. The iPhone app has paired with a board and read its Offline status card; accepting an update that way has not been tried.</p>
-      </div>
-    </section>
-
-    <section class="section" id="pi" aria-labelledby="pi-title">
-      <div class="section-head">
-        <p class="eyebrow">Raspberry Pi and CRANIUM Mix</p>
-        <h2 class="headline" id="pi-title">The Pi plays the music; the board is its only link to the cloud.</h2>
-        <p class="subline">CRANIUM Mix, the team's DJ application, built from Mixxx, runs on the Raspberry Pi with the touchscreen and the FLX4. By design the Pi has no network of its own: everything it sends or receives goes through the board over SPI.</p>
-      </div>
-      <div class="block">
-        <ul class="cards" role="list">
-          <li class="card">
-            <span class="card-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg></span>
-            <h3>CRANIUM Mix</h3>
-            <p>SOURCE, BROWSE, TAG LIST, PLAYLIST, SEARCH, MENU and INFO along the top of the touchscreen; on the FLX4, LOAD1/LOAD2 load the selected track into each deck. The master goes to FLX4 channels 1-2, the headphones to 3-4.</p>
-          </li>
-          <li class="card">
-            <span class="card-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><rect x="7" y="9" width="10" height="13" rx="2"/><path d="M9 9V3h6v6M11 5.5v1M13 5.5v1"/></svg></span>
-            <h3>Safe music drives</h3>
-            <p>Music drives are mounted read-only, and the two-tap SHUT DOWN unmounts and checks each drive first. At boot the FLX4 is found even with music drives plugged in.</p>
-          </li>
-          <li class="card">
-            <span class="card-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1"/><path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"/></svg></span>
-            <h3>The link</h3>
-            <p>SPI: the Pi is the controller and the board the target, 512 bytes each way per transfer. The board's STATUS frame names the last DATA frame it accepted, and the Pi sends again, up to 5 times, until it does.</p>
-          </li>
-          <li class="card">
-            <span class="card-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><path d="M12 20V5M6 11l6-6 6 6"/></svg></span>
-            <h3>Plays reach the console</h3>
-            <p>A track played in CRANIUM Mix goes to the board over SPI, then to AWS IoT, and shows under Plays on the console and in the customer's Mixes.</p>
-          </li>
-        </ul>
-      </div>
-      <div class="block report-split is-even">
-        <div class="report-steps">
-          <h3>A Pi OS update, through the board</h3>
-          <ol class="flow">
-            <li class="flow-step"><span class="flow-label">Deploy</span> <span class="flow-text">A signed delta of about 10 KB, from the console's Firmware page.</span></li>
-            <li class="flow-step"><span class="flow-label">Fetch</span> <span class="flow-text">The board fetches it in 1 KiB pieces and hands it to the Pi over SPI.</span></li>
-            <li class="flow-step"><span class="flow-label">Wait</span> <span class="flow-text">If music is playing, the Pi waits, and takes it when the music stops.</span></li>
-            <li class="flow-step"><span class="flow-label">Write</span> <span class="flow-text">The Pi checks the signature before it writes anything, then writes it to its other A/B partition.</span></li>
-            <li class="flow-step"><span class="flow-label">Trial</span> <span class="flow-text">It boots it on trial (tryboot), keeping the old one until the new one comes up.</span></li>
-          </ol>
-        </div>
-        <dl class="figures is-pair">
-          <div class="figure">
-            <dt>Plays from the Pi's Mixxx that reached the console through the board</dt>
-            <dd>7</dd>
-          </div>
-          <div class="figure is-key">
-            <dt>Pi OS updates through the board, each succeeded and kept</dt>
-            <dd>9</dd>
-          </div>
-          <div class="figure">
-            <dt>Bench: messages over the link, nothing resent</dt>
-            <dd>100 in 5.5 <span class="unit">s</span></dd>
-          </div>
-          <div class="figure">
-            <dt>Hot Cues and Hot Loops kept across 71 tracks of a real export</dt>
-            <dd>180 of 180</dd>
-          </div>
-        </dl>
-      </div>
-      <p class="note">The unit the README specifies is a Raspberry Pi 4 (2 GB) with a 7-inch 800 x 480 touchscreen; the Pi on the board's link and in the final demo is a Pi 5. The stream through the board runs at about 1 KB/s, so a 98 MB update was canceled and Pi OS 1.11.0 went to the Pi over Wi-Fi, a one-time exception; the SD card path of delta updates was never run on hardware. The cues were kept on a copy of the export on the build machine, not yet on the Pi.</p>
-    </section>
-
-    <section class="section" id="security" aria-labelledby="security-title">
-      <div class="section-head">
-        <p class="eyebrow">Security</p>
-        <h2 class="headline" id="security-title">Only our signed firmware runs, and only a release manager can deploy it.</h2>
-        <p class="subline">The console checks an image when it is uploaded, the board checks it before it installs, MCUboot checks it at every boot, and AWS IoT checks the board on every connection.</p>
-      </div>
-      <div class="block">
-        <ul class="cards is-trio" role="list">
-          <li class="card">
-            <span class="card-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg></span>
-            <h3>Signed images</h3>
-            <p>MCUboot checks the ECDSA P-256 signature at every boot and refuses anything else; on the bench it refused an image signed with another key. The private key is never on the board or in the cloud; the console holds only the public key, and checks uploads with it too.</p>
-          </li>
-          <li class="card">
-            <span class="card-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></svg></span>
-            <h3>No going back</h3>
-            <p>Each upload must be newer than every earlier one, and the board refuses a job for a version that isn't newer than its own. Each image says which board and flash layout it is for; the board refuses others.</p>
-          </li>
-          <li class="card">
-            <span class="card-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><path d="M12 3v9"/><path d="M6.34 7.34a8 8 0 1 0 11.32 0"/></svg></span>
-            <h3>Power cuts and bad images</h3>
-            <p>The download goes to the secondary slot, so the running image is untouched, and the swap is resumable. A new image runs on trial. On 2026-11-01 two updates failed, and the board recovered by itself each time.</p>
-          </li>
-          <li class="card">
-            <span class="card-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="12" r="2.5"/><path d="M14 10h4M14 14h4"/></svg></span>
-            <h3>Board identity</h3>
-            <p>Each board has its own X.509 certificate and key, connects to AWS IoT Core with mutual TLS, and its IoT policy lets it use only its own topics, shadow and jobs.</p>
-          </li>
-          <li class="card">
-            <span class="card-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M15 8l2 2"/></svg></span>
-            <h3>Keys out of reach</h3>
-            <p>TF-M is the secure side of the nRF5340 (Arm TrustZone): it holds the keys and the crypto, and the application, on the non-secure side, can't read them.</p>
-          </li>
-          <li class="card">
-            <span class="card-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span>
-            <h3>People and roles</h3>
-            <p>People sign in with e-mail, password and an authenticator code. Release managers may upload and deploy; viewers may only look. Every action goes to the activity log.</p>
-          </li>
-          <li class="card">
-            <span class="card-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span>
-            <h3>Bluetooth</h3>
-            <p>Passkey pairing, no bonds kept, and three failed pairings close the window. The board's own 6-digit passkey locks after 3 wrong tries.</p>
-          </li>
-          <li class="card">
-            <span class="card-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4"/><path d="M9 12l2 2 4-4"/></svg></span>
-            <h3>Customers' boards</h3>
-            <p>A customer sees only their boards, and a board already in another account can't be claimed. A one-time handoff code is 256-bit, with a 24-hour expiry, hashed at rest.</p>
-          </li>
-          <li class="card">
-            <span class="card-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 12h16M12 4v16"/></svg></span>
-            <h3>The Pi</h3>
-            <p>Pi OS updates are signed, and the Pi checks the signature before it writes anything. If a new OS doesn't come up, the Pi boots the old one again.</p>
-          </li>
-        </ul>
-        <p class="note">Not yet run over the air: the failure scenarios (a corrupted download, a bad signature, an older version, a rollback) and ten updates in a row as one bench; nor the golden image promotion over the air, whose record is signed by a second, offline key.</p>
-      </div>
-    </section>
-
-    <section class="section" id="requirements" aria-labelledby="requirements-title">
-      <div class="section-head">
-        <p class="eyebrow">Requirements and evidence</p>
-        <h2 class="headline" id="requirements-title">Eight requirements, each checked against recorded data.</h2>
-        <p class="subline">None of the eight is met in full by recorded data yet. Each row gives the firmest number on record, and what is still missing.</p>
-      </div>
-      <dl class="rows">
-        <div class="row">
-          <dt>HW 01 Processors <span class="tag is-partly">Partly met</span></dt>
-          <dd>The nRF5340 clause is met for the DK's I/O: 5 firmware updates over Wi-Fi on 2026-12-01, 177.5 to 178.9 s each, and the 1.22.7 build keeps every memory floor. Missing: a record of the Pi 4's model and RAM; the Pi on the board's link is a Pi 5.</dd>
-        </div>
-        <div class="row">
-          <dt>HW 02 Operable without laptop <span class="tag is-partly">Partly met</span></dt>
-          <dd>The demo Pi restarted straight into CRANIUM Mix, up 11 s after boot (one run). Missing: a recorded run of a set with only the touchscreen and the FLX4 attached; the board's Wi-Fi is still set from a keyboard.</dd>
-        </div>
-        <div class="row">
-          <dt>HW 03 Deck Interface <span class="tag is-partly">Partly met</span></dt>
-          <dd>A 7-inch 800 x 480 capacitive display in the BOM; two-finger touch passed at 800×480 with injected touches. Missing: the unit's ports counted, and touch on the physical screen.</dd>
-        </div>
-        <div class="row">
-          <dt>HW 04 Wired Audio Outputs <span class="tag is-partly">Partly met</span></dt>
-          <dd>0 audio parts in the BOM; the master goes to FLX4 channels 1-2, the headphones to 3-4. Missing: any FLX4 output recorded on hardware.</dd>
-        </div>
-        <div class="row">
-          <dt>SRS 01 Boot and Device Detection <span class="tag is-partly">Partly met</span></dt>
-          <dd>5 power-on boots of a board: 11.099 to 11.109 s from its first log line to AWS IoT, against 30 s. Missing: power-on to a usable DJ screen, and the controller recognised within 5 s.</dd>
-        </div>
-        <div class="row">
-          <dt>SRS 03 MCU/PI Handshake <span class="tag is-partly">Partly met</span></dt>
-          <dd>Bench: 100 messages in 5.5 s, nothing resent; live: 7 plays and 9 Pi OS updates through the board. Missing: the link is SPI, not UART, and no power value is read.</dd>
-        </div>
-        <div class="row">
-          <dt>SRS 04 Library Support <span class="tag is-partly">Partly met</span></dt>
-          <dd>180 of 180 Hot Cues and Hot Loops kept across 71 tracks, and a 47-track playlist opened with one tap, on a copy of a real export. Missing: a recorded run on the Pi with a physical drive.</dd>
-        </div>
-        <div class="row">
-          <dt>SRS 05 Data Integrity <span class="tag is-partly">Partly met</span></dt>
-          <dd>42 of 42 storage tests pass; FAT16, FAT32 and exFAT images refuse writes with their hashes unchanged. Missing: a shutdown triggered by the MCU (none is built), and a recorded test of cutting the power while the unit runs.</dd>
-        </div>
-      </dl>
-      <p class="note">The evidence was gathered on 2026-12-01 without touching a board, from records dated 2026-11-01 to 2026-12-01. Not assessed here: HW 05 (Mechanical) and SRS 02 (Audio Performance). The full evidence, with its raw data, is in <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/requirements-evidence.md">docs/requirements-evidence.md</a>.</p>
-    </section>
-
-    <section class="section" id="testing" aria-labelledby="testing-title">
-      <div class="section-head">
-        <p class="eyebrow">Testing</p>
-        <h2 class="headline" id="testing-title">Tested on real boards, with the limits written down.</h2>
-        <p class="subline">Host tests of the firmware's logic, the console's and API's own tests, a local CI that runs the jobs a change calls for before anything merges, and every firmware build checked against flash and RAM floors.</p>
-      </div>
-      <div class="block">
-        <h3>On hardware</h3>
-        <dl class="rows">
-          <div class="row">
-            <dt>Updates over Wi-Fi</dt>
-            <dd>12 of 13 firmware deployments succeeded and were kept, on all four boards, in 173.1 to 179.2 s each; the other was canceled after 19 s, before it installed. The live console, 2026-11-30 to 2026-12-01.</dd>
-          </div>
-          <div class="row">
-            <dt>Updates over Bluetooth</dt>
-            <dd>The first whole image, 844,762 bytes in 57 s, from an iPhone on 2026-11-03; then 1.13.0 and 1.14.0 from the team's own iPhone app on 2026-11-05.</dd>
-          </div>
-          <div class="row">
-            <dt>The golden image</dt>
-            <dd>Of 22 tests on firmware 1.5.0 on 2026-11-01, 21 passed and 1 is partial because a part needs a person.</dd>
-          </div>
-          <div class="row">
-            <dt>The link to the Pi</dt>
-            <dd>A bench on an nRF7002 DK and a Pi 5 on 2026-11-09: all 9 steps passed, 100 messages in 5.5 s, nothing resent. Live from 2026-11-30 to 2026-12-01: 7 plays and 9 Pi OS updates through the board.</dd>
-          </div>
-          <div class="row">
-            <dt>Offline in seconds</dt>
-            <dd>Unplugged by hand on 2026-11-30, a board showed offline 8 to 14 s after it lost power.</dd>
-          </div>
-          <div class="row">
-            <dt>Wi-Fi signal</dt>
-            <dd>One board over 24 hours, in the console's 144 s means: -71 to -49 dBm, median -60 dBm.</dd>
-          </div>
-        </dl>
-      </div>
-      <div class="block">
-        <h3>In software</h3>
-        <dl class="rows">
-          <div class="row">
-            <dt>Firmware host tests</dt>
-            <dd>On a Mac, 2026-12-01: pi_rx 50,778 checks, pi_rx_frames 45 and app_pi 15,522, none failed.</dd>
-          </div>
-          <div class="row">
-            <dt>The Pi's helpers</dt>
-            <dd>On a Mac, 2026-12-01: link 11 of 11, collector 7 of 7; 42 of 42 storage tests; test_appliance.py 19 of 19 and test_kiosk.py 6 of 6; test_usb.py 26 of 26.</dd>
-          </div>
-          <div class="row">
-            <dt>The cloud</dt>
-            <dd>On a Mac, 2026-12-01: shadow 19 of 19, plays 11 of 11.</dd>
-          </div>
-          <div class="row">
-            <dt>CRANIUM Mix</dt>
-            <dd>250 checks with the Rekordbox USB suite: 233 passed, 17 optional skipped, none failed (2026-11-22).</dd>
-          </div>
-        </dl>
-        <p class="note">Not recorded yet: power-on to a usable DJ screen on the Pi 4 unit, the controller recognised within 5 s, sound from the FLX4's own outputs, any supply voltage (Memfault names none of the boards' metrics), and a power cut while the unit runs. Nothing records a hardware test of pairing over Bluetooth on the Pi build.</p>
-      </div>
-    </section>
-  </div>
+<div class="report">
+  <!-- == Engineering == -->
+  <section class="section engineering" id="engineering" aria-labelledby="engineering-title">
+    <p class="eyebrow">Engineering</p>
+    <h2 class="headline" id="engineering-title">Behind the pitch, a working prototype.</h2>
+    <p class="subline">Boards on an nRF7002 DK, one console, and apps for iPhone, Android, desktop and Mac.</p>
+  </section>
+  <!-- == /Engineering == -->
+</div>
 <!-- report:end -->
 
-  <section class="closing" aria-labelledby="closing-title">
-    <h2 class="closing-title" id="closing-title"><span>Keep your board.</span> <span>Lose the laptop.</span></h2>
-    <ul class="closing-points" role="list">
-      <li><strong>DJs asked for it.</strong> Laptop-free, with the controls they know, under $250.</li>
-      <li><strong>$200 vs $1,129+.</strong> A target price, against the cheapest Pioneer standalone.</li>
-      <li><strong>1 in 20 owners a year.</strong> $1.4M a year in the U.S., $4.8M worldwide: team estimates.</li>
-    </ul>
-    <p class="closing-actions">
-      <a class="login" href="%LOGIN%">Log in</a>
-      <span>Have an account? Sign in to see your boards.</span>
-    </p>
+  <!-- == Closing == -->
+  <section class="section closing stage" id="closing" aria-labelledby="closing-title">
+    <h2 class="closing-title" id="closing-title"><span class="line">Keep your board.</span> <span class="line is-lit">Lose the laptop.</span></h2>
+    <p class="closing-actions"><a class="login" href="%LOGIN%">Log in</a></p>
   </section>
+  <!-- == /Closing == -->
+
+  <!-- == Team == -->
+  <section class="section team" id="team" aria-labelledby="team-title">
+    <p class="eyebrow">Team</p>
+    <h2 class="headline" id="team-title">Four engineers, one board.</h2>
+    <ul class="crew" role="list">
+      <li><b>Adam</b> <span>Software / QA Engineer</span></li>
+      <li><b>Chris</b> <span>Hardware Engineer</span></li>
+      <li><b>Demetrius</b> <span>Software Engineer</span></li>
+      <li><b>Vihaan</b> <span>Firmware Engineer</span></li>
+    </ul>
+  </section>
+  <!-- == /Team == -->
 
 </main>
 
@@ -855,8 +158,11 @@
       <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path class="arc" d="M23.78 8.22A11 11 0 1 0 23.78 23.78"/><circle class="dot" cx="16" cy="16" r="3.2"/></svg>
       <span>CRANIUM</span>
     </a>
-    <p>An ESE 5180 IoT Venture project. CRANIUM's prices are targets, competitors' are U.S. list prices, and the market figures are the team's planning assumptions; the engineering report rests on the project's own records.</p>
-    <a href="https://github.com/ese5180/f26-t07-the-cranium">Source on GitHub</a>
+    <p>An ESE 5180 IoT Venture project. CRANIUM's prices are targets and its market figures planning assumptions.</p>
+    <ul class="foot-links" role="list">
+      <li><a href="https://github.com/ese5180/f26-t07-the-cranium/tree/main/docs">The full engineering report</a></li>
+      <li><a href="https://github.com/ese5180/f26-t07-the-cranium">Source on GitHub</a></li>
+    </ul>
   </div>
 </footer>
 </body>
