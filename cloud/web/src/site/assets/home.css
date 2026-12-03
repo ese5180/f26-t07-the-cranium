@@ -663,6 +663,513 @@ main:focus {
 
 /* == Hero == */
 
+/* The first stage: the promise in huge type; under it the product, cut out of its render, floats in front of the
+   console's arch on a glossy floor, with its own screen playing. The scene is sized from --hero-r, the render's box
+   width: the arch's box is 1.147 of it (the arch 1.055, about 1.1 times the product), the floor line 0.645 down
+   the scene, the product's base 0.657 down. The headline and the lede stay above the arch, off the orange. */
+
+.hero {
+  --hero-r: min(100vw - 2 * var(--frame) - 16px, 34rem);
+  --hero-fs: clamp(2.25rem, 11.6vw, 3.6rem);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  margin-top: var(--frame);
+  padding: clamp(24px, 3svh, 40px) var(--gutter) 28px;
+}
+
+.hero-copy {
+  position: relative;
+  z-index: 2;
+}
+
+.hero .eyebrow {
+  justify-content: center;
+}
+
+.hero .eyebrow::after {
+  display: none;
+}
+
+.hero-title {
+  margin: 0;
+  font-size: var(--hero-fs);
+  font-weight: 800;
+  letter-spacing: -0.045em;
+  line-height: 0.92;
+}
+
+.hero-title .line {
+  display: block;
+}
+
+/* The lit line, here and on the closing stage: orange that glows. */
+.hero-title .is-lit,
+.closing-title .is-lit {
+  color: var(--lit);
+  background: linear-gradient(180deg, #ff9a5e 8%, #ef6a2f 52%, #d9541e 92%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 0 0.35em rgb(239 106 47 / 0.32));
+}
+
+.hero .lede {
+  max-width: 30ch;
+  margin: 16px auto 0;
+  color: var(--text-2);
+  font-size: clamp(1.0625rem, 0.9rem + 0.6vw, 1.4rem);
+  font-weight: 500;
+  line-height: 1.35;
+  text-wrap: balance;
+}
+
+.hero .scene {
+  position: relative;
+  z-index: 1;
+  width: calc(100% + 2 * var(--gutter));
+  height: calc(var(--hero-r) * 0.74);
+  margin-top: 10px;
+}
+
+/* A soft orange halo, wider than tall, as if the arch lit the floor and the air around it. Static. */
+.hero .scene::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: calc(var(--hero-r) * -0.06);
+  width: calc(var(--hero-r) * 1.8);
+  height: calc(var(--hero-r) * 1.2);
+  translate: -50% 0;
+  background: radial-gradient(
+    closest-side,
+    rgb(239 106 47 / 0.42),
+    rgb(239 106 47 / 0.16) 58%,
+    rgb(239 106 47 / 0) 100%
+  );
+  pointer-events: none;
+}
+
+/* The glossy floor gives back the arch's legs, fading. */
+.hero .scene::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: calc(var(--hero-r) * 0.6446);
+  width: calc(var(--hero-r) * 1.0552);
+  height: calc(var(--hero-r) * 0.09);
+  translate: -50% 0;
+  background: linear-gradient(rgb(184 70 27 / 0.42), rgb(184 70 27 / 0));
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+  pointer-events: none;
+}
+
+.hero .arch {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: calc(var(--hero-r) * 1.147);
+  max-width: none;
+  height: auto;
+  translate: -50% 0;
+  overflow: hidden;
+}
+
+.hero .groove,
+.closing .groove {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 3;
+  stroke-dasharray: 1 1;
+}
+
+/* The floor: an orange glow under the product, and its contact shadow. */
+.hero .floor {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--hero-r) * 0.53);
+  z-index: 1;
+  width: calc(var(--hero-r) * 1.45);
+  height: calc(var(--hero-r) * 0.22);
+  translate: -50% 0;
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    rgb(255 120 56 / 0.9),
+    rgb(232 98 40 / 0.55) 38%,
+    rgb(217 84 30 / 0.2) 68%,
+    rgb(217 84 30 / 0) 100%
+  );
+  pointer-events: none;
+}
+
+.hero .floor::before {
+  content: "";
+  position: absolute;
+  left: 16%;
+  right: 16%;
+  top: 34%;
+  height: 34%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(20 12 8 / 0.8), rgb(20 12 8 / 0));
+}
+
+.hero .render,
+.hero .mirror {
+  position: absolute;
+  left: 50%;
+  width: var(--hero-r);
+  aspect-ratio: 922 / 556;
+  translate: -50% 0;
+}
+
+.hero .render {
+  top: calc(var(--hero-r) * 0.083);
+  z-index: 3;
+}
+
+/* The floor is glossy: the product again, upside down about its base line, fading into the glow. */
+.hero .mirror {
+  top: calc(var(--hero-r) * 0.6279);
+  z-index: 2;
+  opacity: 0.32;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(#000, rgb(0 0 0 / 0.35) 12%, transparent 30%);
+  mask-image: linear-gradient(#000, rgb(0 0 0 / 0.35) 12%, transparent 30%);
+}
+
+.hero .float,
+.hero .live {
+  position: absolute;
+  inset: 0;
+}
+
+.hero .float {
+  transform-origin: 50% 70%;
+}
+
+.hero .render img,
+.hero .mirror img {
+  width: 100%;
+  height: 100%;
+  clip-path: var(--cutout);
+}
+
+.hero .mirror img {
+  transform: scaleY(-1);
+}
+
+/* What plays on the render's own glass, placed in % of the image's box: two waveforms that scroll under a playhead. */
+.hero .live {
+  pointer-events: none;
+}
+
+.hero .glass {
+  position: absolute;
+  left: 35.41%;
+  top: 9.62%;
+  width: 23.7%;
+  height: 8.9%;
+  overflow: hidden;
+  background:
+    linear-gradient(#e86a1e, #e86a1e) 0.4% 12% / 1.3% 26% no-repeat,
+    linear-gradient(#e86a1e, #e86a1e) 0.4% 88% / 1.3% 30% no-repeat,
+    linear-gradient(#34312d, #34312d) 0 48.5% / 100% 1px no-repeat,
+    linear-gradient(#272421, #232220);
+}
+
+.hero .glass::after {
+  content: "";
+  position: absolute;
+  left: 50.7%;
+  top: 2%;
+  bottom: 2%;
+  width: max(1px, 0.7%);
+  background: #efe7df;
+  box-shadow: 0 0 6px rgb(255 214 170 / 0.8);
+}
+
+.hero .track {
+  position: absolute;
+  inset: 0 0.4% 0 3%;
+  overflow: hidden;
+}
+
+.hero .wave {
+  width: 200%;
+  max-width: none;
+  height: 100%;
+}
+
+/* Plain class selectors: they also reach the copies a <use> makes. */
+.hero-wave-a {
+  fill: #f07a2a;
+}
+
+.hero-wave-b {
+  fill: #ece4da;
+}
+
+/* The jog platters catch a slowly turning light. */
+.hero .jog {
+  position: absolute;
+  top: 35.62%;
+  width: 21.2%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  transform: scaleY(0.694);
+  background: conic-gradient(
+    from 300deg,
+    rgb(255 248 240 / 0) 0deg,
+    rgb(255 248 240 / 0.16) 26deg,
+    rgb(255 248 240 / 0) 60deg,
+    rgb(255 248 240 / 0) 180deg,
+    rgb(255 248 240 / 0.07) 206deg,
+    rgb(255 248 240 / 0) 236deg
+  );
+  -webkit-mask-image: radial-gradient(closest-side, #000 86%, transparent 100%);
+  mask-image: radial-gradient(closest-side, #000 86%, transparent 100%);
+}
+
+.hero .jog.is-left {
+  left: 12.6%;
+}
+
+.hero .jog.is-right {
+  left: 66%;
+}
+
+.hero .cue {
+  position: relative;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  margin-top: 4px;
+  padding: 10px 18px 10px 20px;
+  border: 1px solid rgb(245 242 236 / 0.2);
+  border-radius: 999px;
+  background: rgb(14 13 12 / 0.55);
+  color: var(--text);
+  font-size: 0.9375rem;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.hero .cue svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: var(--lit);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.hero .cue:hover {
+  border-color: var(--lit);
+}
+
+@media (min-width: 720px) {
+  .hero {
+    --hero-r: clamp(26rem, min(76vw, 102.5svh - 275px), 64rem);
+    --hero-fs: clamp(3.5rem, min(4.6vw + 2.4rem, 11.5svh), 9rem);
+    padding-bottom: 16px;
+  }
+
+  .hero .lede {
+    max-width: none;
+  }
+}
+
+@media (min-width: 1024px) {
+  .hero .cue {
+    position: absolute;
+    right: calc(var(--gutter) - 4px);
+    bottom: clamp(16px, 3svh, 32px);
+    margin: 0;
+  }
+}
+
+/* Motion: the product floats and tilts on a 16-beat swell, its reflection and the floor glow with it; its screen
+   scrolls under a playhead that flashes on the beat; the jogs' light turns; the arch rises into place once and its
+   grooves draw on, then once a bar a light runs outward through them, a third of a beat apart. */
+@media (prefers-reduced-motion: no-preference) {
+  .hero .float {
+    animation: hero-float 7.744s var(--ease-swing) -1.94s infinite;
+  }
+
+  .hero .mirror {
+    animation: hero-float-mirror 7.744s var(--ease-swing) -1.94s infinite;
+  }
+
+  .hero .floor {
+    animation: hero-glow 7.744s var(--ease-swing) -1.94s infinite;
+  }
+
+  .hero .wave {
+    animation: hero-scroll 3.872s linear infinite;
+  }
+
+  .hero .glass::after {
+    animation: hero-tick var(--beat) ease-out infinite;
+  }
+
+  .hero .jog {
+    animation: hero-spin 7.744s linear infinite;
+  }
+
+  .hero .jog.is-right {
+    animation-direction: reverse;
+  }
+
+  .hero .arch-body {
+    animation: stage-rise calc(var(--beat) * 3.5) var(--ease-out) calc(var(--beat) / 2) both;
+  }
+
+  .hero .groove {
+    animation:
+      draw calc(var(--beat) * 3) cubic-bezier(0.65, 0, 0.35, 1) var(--beat) both,
+      stage-ripple var(--bar) linear calc(var(--beat) * 4) infinite;
+  }
+
+  .hero .groove:nth-of-type(3) {
+    animation-delay: calc(var(--beat) * 1.2), calc(var(--beat) * 4.333);
+  }
+
+  .hero .groove:nth-of-type(4) {
+    animation-delay: calc(var(--beat) * 1.4), calc(var(--beat) * 4.667);
+  }
+
+  .hero .groove:nth-of-type(5) {
+    animation-delay: calc(var(--beat) * 1.6), calc(var(--beat) * 5);
+  }
+
+  .hero .cue svg {
+    animation: hero-nod var(--bar) var(--ease-swing) infinite;
+  }
+}
+
+@keyframes hero-float {
+  0%,
+  100% {
+    transform: perspective(1600px) translateY(0.8%) rotateX(3deg) rotateY(-1.2deg);
+  }
+
+  50% {
+    transform: perspective(1600px) translateY(-1.6%) rotateX(-0.5deg) rotateY(1.2deg);
+  }
+}
+
+@keyframes hero-float-mirror {
+  0%,
+  100% {
+    transform: perspective(1600px) translateY(-0.8%) rotateX(-3deg) rotateY(-1.2deg);
+  }
+
+  50% {
+    transform: perspective(1600px) translateY(1.6%) rotateX(0.5deg) rotateY(1.2deg);
+  }
+}
+
+@keyframes hero-glow {
+  0%,
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+
+  50% {
+    opacity: 0.78;
+    transform: scale(0.94, 0.88);
+  }
+}
+
+@keyframes hero-scroll {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes hero-tick {
+  to {
+    opacity: 0.6;
+  }
+}
+
+@keyframes hero-spin {
+  from {
+    transform: scaleY(0.694) rotate(0deg);
+  }
+
+  to {
+    transform: scaleY(0.694) rotate(360deg);
+  }
+}
+
+@keyframes hero-nod {
+  0%,
+  60%,
+  100% {
+    transform: none;
+  }
+
+  30% {
+    transform: translateY(3px);
+  }
+}
+
+/* The arch rises out of the floor (in the arch's own units: its box is 1000 wide), never out of sight. */
+@keyframes stage-rise {
+  from {
+    transform: translateY(150px);
+  }
+}
+
+/* Once a bar a light runs out through the grooves: each one flares, then rests dimmer until the next bar. */
+@keyframes stage-ripple {
+  0% {
+    opacity: 1;
+  }
+
+  30%,
+  100% {
+    opacity: 0.5;
+  }
+}
+
+@media (forced-colors: active) {
+  .hero .scene::before,
+  .hero .scene::after,
+  .hero .arch-fill,
+  .hero .floor,
+  .hero .mirror,
+  .hero .live {
+    display: none;
+  }
+
+  .hero .groove {
+    stroke: CanvasText;
+  }
+
+  .hero .cue {
+    border-color: CanvasText;
+  }
+}
+
+@media print {
+  .hero .scene::before,
+  .hero .scene::after,
+  .hero .arch,
+  .hero .floor,
+  .hero .mirror,
+  .hero .live {
+    display: none;
+  }
+}
+
 /* == Problem == */
 
 /* == Product == */
@@ -682,6 +1189,212 @@ main:focus {
 /* == Engineering == */
 
 /* == Closing == */
+
+/* The last stage answers the first, shorter: the promise again one size down, the proof in three chips, Log in as
+   the one big call to action, and the arch rising from the panel's bottom edge, cropped by it, with the product
+   standing in front. The scene is sized from --closing-r, the render's box width; the arch's box is 1.147 of it. */
+
+.closing {
+  --closing-r: min(100vw - 2 * var(--frame) - 24px, 32rem);
+  padding-top: clamp(64px, 3vw + 40px, 96px);
+  padding-bottom: 0;
+}
+
+.closing-title {
+  margin: 0 auto;
+  font-size: clamp(2rem, 9.8vw, 3rem);
+  font-weight: 800;
+  letter-spacing: -0.045em;
+  line-height: 0.92;
+}
+
+.closing-title .line {
+  display: block;
+}
+
+.closing .proof {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 10px;
+  margin: clamp(20px, 2.4vw, 32px) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.closing .proof li {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px 6px 12px;
+  border: 1px solid var(--hair);
+  border-radius: 999px;
+  color: var(--text-2);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+
+.closing .proof li::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.closing-actions {
+  margin: clamp(24px, 3vw, 40px) 0 0;
+}
+
+.closing .login {
+  height: 56px;
+  margin: 0;
+  padding-inline: 40px;
+  background: var(--stage-text);
+  color: var(--ink);
+  font-size: 1.125rem;
+  font-weight: 700;
+  box-shadow:
+    0 0 0 6px rgb(239 106 47 / 0.16),
+    0 12px 44px rgb(239 106 47 / 0.32);
+}
+
+.closing .login:hover {
+  background: var(--orange);
+  color: #fff;
+}
+
+.closing-scene {
+  position: relative;
+  height: calc(var(--closing-r) * 0.69);
+  margin-top: clamp(32px, 4vw, 56px);
+}
+
+/* The halo, as on the first stage. */
+.closing-scene::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: calc(var(--closing-r) * -0.06);
+  width: calc(var(--closing-r) * 1.8);
+  height: calc(var(--closing-r) * 1.2);
+  translate: -50% 0;
+  background: radial-gradient(
+    closest-side,
+    rgb(239 106 47 / 0.42),
+    rgb(239 106 47 / 0.16) 58%,
+    rgb(239 106 47 / 0) 100%
+  );
+  pointer-events: none;
+}
+
+/* The product's contact shadow on the arch's legs. */
+.closing-scene::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: calc(var(--closing-r) * 0.635);
+  z-index: 2;
+  width: calc(var(--closing-r) * 1.02);
+  height: calc(var(--closing-r) * 0.075);
+  translate: -50% 0;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(30 10 2 / 0.7), rgb(30 10 2 / 0));
+  pointer-events: none;
+}
+
+.closing .arch {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: calc(var(--closing-r) * 1.147);
+  max-width: none;
+  height: auto;
+  translate: -50% 0;
+  overflow: hidden;
+}
+
+.closing-scene img {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--closing-r) * 0.096);
+  z-index: 3;
+  width: var(--closing-r);
+  height: auto;
+  translate: -50% 0;
+  clip-path: var(--cutout);
+}
+
+@media (min-width: 720px) {
+  .closing {
+    --closing-r: clamp(24rem, 52vw, 30rem);
+  }
+
+  .closing-title {
+    font-size: clamp(3rem, min(3.8vw + 2rem, 9.5svh), 7.25rem);
+  }
+}
+
+/* Motion: the arch rises out of the panel's edge as the scene comes up the screen, in place once it is all in view;
+   once a bar a light runs out through its grooves, as on the first stage. */
+@media (prefers-reduced-motion: no-preference) {
+  .closing .groove {
+    animation: stage-ripple var(--bar) linear infinite;
+  }
+
+  .closing .groove:nth-of-type(3) {
+    animation-delay: calc(var(--beat) / 3);
+  }
+
+  .closing .groove:nth-of-type(4) {
+    animation-delay: calc(var(--beat) * 2 / 3);
+  }
+
+  .closing .groove:nth-of-type(5) {
+    animation-delay: var(--beat);
+  }
+
+  @supports (animation-timeline: view()) {
+    .closing-scene {
+      view-timeline: --closing-scene;
+    }
+
+    .closing .arch-body {
+      animation: stage-rise linear both;
+      animation-timeline: --closing-scene;
+      animation-range: entry 0% entry 100%;
+    }
+  }
+}
+
+@media (forced-colors: active) {
+  .closing-scene::before,
+  .closing-scene::after,
+  .closing .arch-fill {
+    display: none;
+  }
+
+  .closing .groove {
+    stroke: CanvasText;
+  }
+
+  .closing .proof li {
+    border-color: CanvasText;
+  }
+}
+
+@media print {
+  .closing-scene {
+    display: none;
+  }
+
+  .closing .login {
+    box-shadow: none;
+  }
+}
 
 /* == Team == */
 
