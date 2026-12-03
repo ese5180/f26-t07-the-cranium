@@ -1178,9 +1178,8 @@ main:focus {
 
 /* == Problem == */
 
-/* Three needs from the interviews, one tile each: a picture in a well, a title, one line. On a phone the picture sits
-   beside the words. In motion the strike draws itself through the laptop as it fades back, the jog turns once every
-   four bars, and $250 rises to sit under its ceiling. */
+/* Three needs, one tile each: a picture in a well, a title, one line (on a phone the picture sits beside the words).
+   The strike draws through the laptop as it fades, the jog turns once every four bars, $250 rises under its ceiling. */
 
 .needs {
   display: grid;
@@ -1416,12 +1415,10 @@ main:focus {
 
 /* == Product == */
 
-/* The render large, cut out of its paper, with three callouts. Points are in % of the image's box (922 x 556), measured
-   on the render: the selected playlist row (37.9, 20.7), the USB ports (64, 15.2) and (64, 24), the left jog's centre
-   (23.5, 52.9); the gap between the left pads and the pitch fader runs down at x 31.2. Lengths along those lines use
-   cqw of the shot (its height is 60.304% of its width). Below 1024 px the callouts are numbered dots over the render
-   and a numbered list under it; from 1024 px, hairline leaders draw themselves out to the words as the screen
-   scrolls in. */
+/* The render cut out, with three callouts placed in % of the image's box (922 x 556), measured on it: the playlist
+   row (37.9, 20.7), the USB ports (64, 15.2) and (64, 24), the left jog (23.5, 52.9), and the gap between its pads and
+   pitch fader at x 31.2. Leader lengths are cqw of the shot (its height is 60.304% of its width). Below 1024 px:
+   numbered dots and a numbered list; from 1024 px: leaders that draw themselves out to the words. */
 
 .pv {
   display: grid;
@@ -1454,8 +1451,7 @@ main:focus {
   height: auto;
 }
 
-/* A light turning slowly on each platter (centres 23.5% and 76.5% across, 52.9% down; 22% wide; seen at 0.647 of
-   its width), so the jogs look alive. */
+/* A light turning on each platter: centres 23.5% and 76.5% across, 52.9% down, 22% wide, seen at 0.647 of it. */
 .pv-jog {
   position: absolute;
   top: 34.66%;
@@ -1490,9 +1486,9 @@ main:focus {
   z-index: 1;
   display: grid;
   place-items: center;
-  width: 24px;
-  height: 24px;
-  margin: -12px 0 0 -12px;
+  width: 22px;
+  height: 22px;
+  margin: -11px 0 0 -11px;
   border-radius: 50%;
   background: #fff;
   color: var(--ink);
@@ -1520,7 +1516,7 @@ main:focus {
 }
 
 .pv-pin.is-usb {
-  left: 64%;
+  left: 71%;
   top: 19.6%;
 }
 
@@ -1789,8 +1785,7 @@ main:focus {
   }
 }
 
-/* Each callout in turn: its dot lands, its leader draws out, its words rise; then $200. While it plays, the dots
-   ring out one a beat. */
+/* Each callout in turn: its dot lands, its leader draws, its words rise; then $200. The dots ring a beat apart. */
 @media (prefers-reduced-motion: no-preference) {
   .pv-jog {
     animation: pv-spin 7.744s linear infinite;
@@ -1928,11 +1923,9 @@ main:focus {
 
 /* == How it works == */
 
-/* The system as a diagram in words: boxes are paragraphs, links are paragraphs, in reading order. The music path
-   (solid, lit) runs Music USB, CRANIUM, FLX4, Speakers; the connected services (dashed, dim) rise from CRANIUM to
-   the nRF7002 DK and the cloud. Below 1024 px the music path runs down the left, the services up the right. In
-   motion a comet of light runs the music path a beat a link, once a bar, lighting each box it reaches; the services
-   pulse every two bars, slower and dimmer. */
+/* The system as words in reading order: boxes and links are paragraphs. The music path (solid, lit) runs Music USB,
+   CRANIUM, FLX4, Speakers; the services (dashed, dim) rise from CRANIUM to the nRF7002 DK and the cloud. Below
+   1024 px the music path runs down the left and the services up the right. */
 
 .how::before {
   content: "";
@@ -2636,10 +2629,9 @@ main:focus {
 
 /* == Setup == */
 
-/* Four steps on one line (a column on a phone), each a line icon in an orange ring, joined by a line that fills
-   orange as the screen comes in. Once every four bars a light runs along it, a beat a step, and each ring flashes as
-   the light reaches it. The rings sit at the left of equal columns, so ring 1's centre is half a ring in and ring 4's
-   is 75cqw + 3/4 of a gap further (cqw of .su). On a phone the rows have one fixed height for the same reason. */
+/* Four steps on a line (a column on a phone) that fills orange as the screen comes in; every four bars a light runs
+   along it, a beat a step, and each ring lights as it arrives. Ring 4's centre is 75cqw + 3/4 gap from ring 1's (cqw
+   of .su); on a phone the rows share one fixed height for the same reason. */
 
 .su {
   --su-d: 56px;
