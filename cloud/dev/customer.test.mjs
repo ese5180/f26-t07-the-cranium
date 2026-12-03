@@ -138,7 +138,15 @@ test('one name serves the customer site at / and the console as admin mode at /a
   const policy = home.response.headers.get('content-security-policy');
   assert.match(policy, /require-trusted-types-for 'script'/);
   assert.match(policy, new RegExp(`connect-src 'self' ${config.idpOrigin}(;|$)`));
-  assert.match(home.page, /Your DJ controller, without the laptop\./);
+  // No home page of its own: a visitor is sent to the project's page, which the same name serves at /about.
+  assert.match(home.page, /<a href="\/about">About Cranium<\/a>/);
+  const about = await fetch(`${origin}/about`);
+  assert.equal(about.status, 200);
+  assert.doesNotMatch(about.headers.get('content-security-policy'), /script-src|connect-src/);
+  const project = await about.text();
+  assert.match(project, /Keep your board\./);
+  // Its Log in comes back to this name's sign-in.
+  assert.match(project, /href="\/#\/sign-in"/);
 
   const admin = await pageConfig(`${origin}/admin`);
   const consoleConfig = core.readConfig(admin.content);

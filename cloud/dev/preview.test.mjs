@@ -345,22 +345,38 @@ test('the gateway has the routes of the HTTP API, and the rest goes to the web f
 test('--home serves the home page through the web function, and the console stays out of it', async (t) => {
   const { origin } = await start(t, { home: true });
 
-  const page = await fetch(`${origin}/`);
-  assert.equal(page.status, 200);
-  const policy = page.headers.get('content-security-policy');
-  assert.doesNotMatch(policy, /script-src|connect-src/);
-  const html = await page.text();
-  assert.match(html, /A DJ controller,/);
-  assert.doesNotMatch(html, /cranium-config|<script/);
-  const assets = [...html.matchAll(/(?:href|src)="(\/assets\/[^"]+)"/g)].map((match) => match[1]);
-  assert.equal(assets.length, 1);
-  assert.equal((await fetch(`${origin}${assets[0]}`)).status, 200);
+  // The project's page, at / and at /about.
+  for (const path of ['/', '/about']) {
+    const page = await fetch(`${origin}${path}`);
+    assert.equal(page.status, 200, path);
+    const policy = page.headers.get('content-security-policy');
+    assert.doesNotMatch(policy, /script-src|connect-src/);
+    assert.match(policy, /img-src 'self' data:/);
+    const html = await page.text();
+    assert.match(html, /Keep your board\./);
+    assert.doesNotMatch(html, /cranium-config|<script|%LOGIN%/);
+    // Its stylesheet and its render; the image comes out of the function as base64 and leaves as bytes.
+    const assets = [...html.matchAll(/(?:href|src)="(\/assets\/[^"]+)"/g)].map((match) => match[1]);
+    assert.deepEqual(assets.map((asset) => asset.split('/').pop()).sort(), ['home.css', 'home.render.jpg']);
+    for (const asset of assets) {
+      const file = await fetch(`${origin}${asset}`);
+      assert.equal(file.status, 200, asset);
+      if (asset.endsWith('.jpg')) {
+        assert.equal(file.headers.get('content-type'), 'image/jpeg');
+        assert.deepEqual([...new Uint8Array(await file.arrayBuffer()).subarray(0, 3)], [0xff, 0xd8, 0xff]);
+      } else await file.text();
+    }
+  }
 
   const { origin: consoleOrigin } = await start(t);
   const other = await (await fetch(`${consoleOrigin}/`)).text();
   const consoleAssets = [...other.matchAll(/(?:href|src)="(\/assets\/[^"]+)"/g)].map((match) => match[1]);
   assert.equal(consoleAssets.length, 4);
   for (const asset of consoleAssets) assert.equal((await fetch(`${origin}${asset}`)).status, 404, asset);
+  // The console's name serves the project's page at /about, as deployed.
+  const about = await fetch(`${consoleOrigin}/about`);
+  assert.equal(about.status, 200);
+  assert.match(await about.text(), /Keep your board\./);
 });
 
 test('the API is behind the authorizer: no token, no answer', async (t) => {
