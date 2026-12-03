@@ -214,7 +214,112 @@
   <section class="section engineering" id="engineering" aria-labelledby="engineering-title">
     <p class="eyebrow">Engineering</p>
     <h2 class="headline" id="engineering-title">Behind the pitch, a working prototype.</h2>
-    <p class="subline">Boards on an nRF7002 DK, one console, and apps for iPhone, Android, desktop and Mac.</p>
+    <p class="subline">An nRF7002 DK, a console on AWS, and apps for iPhone, Android, desktop and Mac.</p>
+    <div class="visual eng-bento">
+      <div class="eng-tile eng-ota stage reveal">
+        <div class="eng-ring">
+          <svg class="eng-ring-art" viewBox="0 0 320 320" aria-hidden="true" focusable="false">
+            <defs>
+              <path id="eng-arc-1" d="M188.9 24.04A139 139 0 0 1 295.96 131.1"/>
+              <path id="eng-arc-2" d="M190.46 303.3A146.5 146.5 0 0 0 303.3 190.46"/>
+              <path id="eng-arc-3" d="M16.7 190.46A146.5 146.5 0 0 0 129.54 303.3"/>
+              <path id="eng-arc-4" d="M24.04 131.1A139 139 0 0 1 131.1 24.04"/>
+            </defs>
+            <g class="eng-grooves"><circle cx="160" cy="160" r="40"/><circle cx="160" cy="160" r="48"/><circle cx="160" cy="160" r="56"/><circle cx="160" cy="160" r="64"/><circle cx="160" cy="160" r="72"/><circle cx="160" cy="160" r="80"/><circle cx="160" cy="160" r="88"/><circle cx="160" cy="160" r="96"/><circle cx="160" cy="160" r="104"/></g>
+            <path class="eng-track" d="M172.96 36.68A124 124 0 0 1 283.32 147.04M283.32 172.96A124 124 0 0 1 172.96 283.32M147.04 283.32A124 124 0 0 1 36.68 172.96M36.68 147.04A124 124 0 0 1 147.04 36.68"/>
+            <text class="eng-step"><textPath href="#eng-arc-1" startOffset="50%">DOWNLOAD</textPath></text>
+            <text class="eng-step"><textPath href="#eng-arc-2" startOffset="50%">CHECK</textPath></text>
+            <text class="eng-step"><textPath href="#eng-arc-3" startOffset="50%">RESTART</textPath></text>
+            <text class="eng-step"><textPath href="#eng-arc-4" startOffset="50%">CONFIRM</textPath></text>
+          </svg>
+          <span class="eng-comet" aria-hidden="true"></span>
+          <p class="figure eng-fig">~3 <span class="eng-unit">min</span></p>
+        </div>
+        <p class="eng-say">A board updates itself over Wi-Fi in about three minutes.</p>
+        <p class="eng-rec">12 of 13 deployments kept, on all four boards.</p>
+      </div>
+      <div class="eng-tile eng-sign reveal">
+        <p class="figure eng-fig">P-256</p>
+        <svg class="eng-art eng-seal" viewBox="0 0 200 200" aria-hidden="true" focusable="false">
+          <circle class="eng-print" cx="100" cy="100" r="92"/>
+          <g class="eng-stamp">
+            <path class="eng-seal-edge" d="M100 16Q112.66 3.83 121.74 18.86Q137.12 10.38 142 27.25Q159.05 23.04 159.4 40.6Q176.96 40.95 172.75 58Q189.62 62.88 181.14 78.26Q196.17 87.34 184 100Q196.17 112.66 181.14 121.74Q189.62 137.12 172.75 142Q176.96 159.05 159.4 159.4Q159.05 176.96 142 172.75Q137.12 189.62 121.74 181.14Q112.66 196.17 100 184Q87.34 196.17 78.26 181.14Q62.88 189.62 58 172.75Q40.95 176.96 40.6 159.4Q23.04 159.05 27.25 142Q10.38 137.12 18.86 121.74Q3.83 112.66 16 100Q3.83 87.34 18.86 78.26Q10.38 62.88 27.25 58Q23.04 40.95 40.6 40.6Q40.95 23.04 58 27.25Q62.88 10.38 78.26 18.86Q87.34 3.83 100 16Z"/>
+            <g class="eng-seal-grooves"><circle cx="100" cy="100" r="50"/><circle cx="100" cy="100" r="58"/><circle cx="100" cy="100" r="66"/><circle cx="100" cy="100" r="74"/></g>
+            <path class="eng-seal-c" d="M115.56 84.44A22 22 0 1 0 115.56 115.56"/>
+            <circle class="eng-seal-dot" cx="100" cy="100" r="6.4"/>
+          </g>
+        </svg>
+        <p class="eng-say">Every image is signed. <span>The console checks it at upload, MCUboot at every boot.</span></p>
+      </div>
+      <div class="eng-tile eng-trial reveal">
+        <p class="figure eng-fig">2 <span class="eng-unit">slots</span></p>
+        <svg class="eng-art eng-slots" viewBox="0 0 240 144" aria-hidden="true" focusable="false">
+          <rect class="eng-slot" x="10" y="18" width="100" height="104" rx="14"/>
+          <rect class="eng-slot" x="130" y="18" width="100" height="104" rx="14"/>
+          <path class="eng-pins" d="M30 130v8M45 130v8M60 130v8M75 130v8M90 130v8M150 130v8M165 130v8M180 130v8M195 130v8M210 130v8"/>
+          <g class="eng-old"><rect x="140" y="28" width="80" height="84" rx="8"/><path d="M154 52h40M154 64h52M154 76h30"/></g>
+          <g class="eng-new"><rect x="20" y="28" width="80" height="84" rx="8"/><path d="M34 52h40M34 64h52M34 76h30"/></g>
+          <rect class="eng-on-trial" x="3" y="11" width="114" height="118" rx="20"/>
+        </svg>
+        <p class="eng-say">A new image runs on trial. <span>If it never confirms, the next restart swaps the old image back.</span></p>
+      </div>
+      <div class="eng-tile eng-pi is-wide reveal">
+        <p class="figure eng-fig">~10 <span class="eng-unit">KB</span></p>
+        <svg class="eng-art eng-flow" viewBox="0 0 360 140" aria-hidden="true" focusable="false">
+          <path class="eng-wire" d="M0 75H110M170 75H228"/>
+          <path class="eng-pin" d="M122 45v-8M134 45v-8M146 45v-8M158 45v-8M122 105v8M134 105v8M146 105v8M158 105v8"/>
+          <rect class="eng-chip" x="110" y="45" width="60" height="60" rx="8"/>
+          <rect class="eng-core" x="124" y="59" width="32" height="32" rx="4"/>
+          <rect class="eng-pi-box" x="228" y="26" width="124" height="98" rx="12"/>
+          <path class="eng-part" d="M240 75H340"/>
+          <rect class="eng-cell" x="242" y="46" width="16" height="16" rx="3"/><rect class="eng-cell" x="264" y="46" width="16" height="16" rx="3"/><rect class="eng-cell" x="286" y="46" width="16" height="16" rx="3"/><rect class="eng-cell" x="308" y="46" width="16" height="16" rx="3"/><rect class="eng-cell" x="330" y="46" width="16" height="16" rx="3"/>
+          <rect class="eng-cell" x="242" y="88" width="16" height="16" rx="3"/><rect class="eng-cell is-new" x="264" y="88" width="16" height="16" rx="3"/><rect class="eng-cell" x="286" y="88" width="16" height="16" rx="3"/><rect class="eng-cell is-new" x="308" y="88" width="16" height="16" rx="3"/><rect class="eng-cell is-new" x="330" y="88" width="16" height="16" rx="3"/>
+          <g class="eng-bits"><rect x="264" y="88" width="16" height="16" rx="3"/><rect x="308" y="88" width="16" height="16" rx="3"/><rect x="330" y="88" width="16" height="16" rx="3"/></g>
+        </svg>
+        <p class="eng-say">Signed deltas land on the Pi's other A/B partition.</p>
+        <p class="eng-rec">9 Pi OS updates through the board, each kept. Once, Pi OS 1.11.0 went over Wi-Fi.</p>
+      </div>
+      <div class="eng-tile eng-beat is-wide stage reveal">
+        <p class="figure eng-fig">~13 <span class="eng-unit">s</span></p>
+        <p class="eng-status" aria-hidden="true"><span class="eng-led"></span><span class="eng-state"><span class="is-on">Online</span> <span class="is-off">Offline</span></span></p>
+        <svg class="eng-art eng-pulse" viewBox="0 0 1000 260" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+          <path class="eng-trace" d="M0 170L124 170 130 161 136 170 144 170 148 177 154 72 160 196 164 170 174 170 181 157 188 170 274 170 280 161 286 170 294 170 298 177 304 72 310 196 314 170 324 170 331 157 338 170 424 170 430 161 436 170 444 170 448 177 454 72 460 196 464 170 474 170 481 157 488 170 840 170"/>
+          <path class="eng-flat" d="M852 170H1000"/>
+          <g class="eng-sweep"><rect class="eng-cover" x="0" y="0" width="1100" height="260"/><rect class="eng-haze" x="-14" y="24" width="24" height="212"/><rect class="eng-scan" x="-2" y="24" width="4" height="212"/></g>
+          <path class="eng-grid" d="M30 20V240M60 20V240M90 20V240M120 20V240M150 20V240M180 20V240M210 20V240M240 20V240M270 20V240M300 20V240M330 20V240M360 20V240M390 20V240M420 20V240M450 20V240M480 20V240M510 20V240M540 20V240M570 20V240M600 20V240M630 20V240M660 20V240M690 20V240M720 20V240M750 20V240M780 20V240M810 20V240M840 20V240M870 20V240M900 20V240M930 20V240M960 20V240M990 20V240M0 50H1000M0 90H1000M0 130H1000M0 170H1000M0 210H1000"/>
+          <path class="eng-span" d="M488 30v18M488 39H840M840 30v18"/>
+          <path class="eng-off-line" d="M840 56V240"/>
+        </svg>
+        <p class="eng-say">A heartbeat every 5 s. <span>After about 13 s of silence, a board shows offline.</span></p>
+      </div>
+      <div class="eng-tile eng-apps is-wide stage reveal">
+        <p class="figure eng-fig">5 <span class="eng-unit">screens</span></p>
+        <svg class="eng-art eng-screens" viewBox="0 0 360 92" aria-hidden="true" focusable="false">
+          <g class="eng-scr"><rect class="eng-shape" x="1" y="20" width="78" height="62" rx="6"/><path class="eng-shape" d="M1 32h78"/><rect class="eng-lit" x="1" y="20" width="78" height="62" rx="6"/><path class="eng-dome" d="M29 74V63a11 11 0 0 1 22 0v11z"/></g>
+          <g class="eng-scr"><rect class="eng-shape" x="92" y="10" width="34" height="72" rx="8"/><rect class="eng-lit" x="92" y="10" width="34" height="72" rx="8"/><rect class="eng-notch" x="103.5" y="14" width="11" height="4" rx="2"/><path class="eng-dome" d="M101 74v-9a8 8 0 0 1 16 0v9z"/></g>
+          <g class="eng-scr"><rect class="eng-shape" x="138" y="10" width="34" height="72" rx="5"/><rect class="eng-lit" x="138" y="10" width="34" height="72" rx="5"/><circle class="eng-notch" cx="155" cy="16" r="2"/><path class="eng-dome" d="M147 74v-9a8 8 0 0 1 16 0v9z"/></g>
+          <g class="eng-scr"><path class="eng-shape" d="M227 68v12M213 82h28"/><rect class="eng-shape" x="184" y="12" width="86" height="56" rx="4"/><rect class="eng-lit" x="184" y="12" width="86" height="56" rx="4"/><path class="eng-dome" d="M216 60V49a11 11 0 0 1 22 0v11z"/></g>
+          <g class="eng-scr"><path class="eng-shape" d="M282 74h78l-5 8h-68z"/><rect class="eng-shape" x="290" y="22" width="62" height="48" rx="4"/><rect class="eng-lit" x="290" y="22" width="62" height="48" rx="4"/><path class="eng-dome" d="M311 64v-8a10 10 0 0 1 20 0v8z"/></g>
+        </svg>
+        <p class="eng-say">The same console on the web and in four apps.</p>
+      </div>
+      <div class="eng-tile eng-reqs reveal">
+        <p class="eng-lead"><span class="figure eng-fig">8</span> <span class="eng-lead-words">requirements, each partly met by recorded data</span></p>
+        <ul class="eng-req-list" role="list">
+          <li class="req is-partly">HW 01</li>
+          <li class="req is-partly">HW 02</li>
+          <li class="req is-partly">HW 03</li>
+          <li class="req is-partly">HW 04</li>
+          <li class="req is-partly">SRS 01</li>
+          <li class="req is-partly">SRS 03</li>
+          <li class="req is-partly">SRS 04</li>
+          <li class="req is-partly">SRS 05</li>
+        </ul>
+        <p class="eng-say">None of the eight is met in full by recorded data.</p>
+        <a class="eng-link" href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/requirements-evidence.md">The evidence <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 12h15M13 6l6 6-6 6"/></svg></a>
+      </div>
+    </div>
+    <p class="eng-more"><a class="eng-link" href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/final-demo.md">The full engineering report <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 12h15M13 6l6 6-6 6"/></svg></a></p>
   </section>
   <!-- == /Engineering == -->
 </div>
@@ -240,11 +345,11 @@
   <section class="section team" id="team" aria-labelledby="team-title">
     <p class="eyebrow">Team</p>
     <h2 class="headline" id="team-title">Four engineers, one board.</h2>
-    <ul class="crew" role="list">
-      <li><b>Adam</b> <span>Software / QA Engineer</span></li>
-      <li><b>Chris</b> <span>Hardware Engineer</span></li>
-      <li><b>Demetrius</b> <span>Software Engineer</span></li>
-      <li><b>Vihaan</b> <span>Firmware Engineer</span></li>
+    <ul class="crew reveal" role="list">
+      <li><svg class="crew-disc" viewBox="0 0 120 120" aria-hidden="true" focusable="false"><circle class="crew-vinyl" cx="60" cy="60" r="58"/><g class="crew-grooves"><path d="M89 60A29 29 0 0 1 31 60A30.5 30.5 0 0 1 92 60A32 32 0 0 1 28 60A33.5 33.5 0 0 1 95 60A35 35 0 0 1 25 60A36.5 36.5 0 0 1 98 60A38 38 0 0 1 22 60A39.5 39.5 0 0 1 101 60M19 60A42.5 42.5 0 0 1 104 60A44 44 0 0 1 16 60A45.5 45.5 0 0 1 107 60A47 47 0 0 1 13 60A48.5 48.5 0 0 1 110 60A50 50 0 0 1 10 60A51.5 51.5 0 0 1 113 60A53 53 0 0 1 7 60A54.5 54.5 0 0 1 116 60"/><path class="crew-sheen" d="M86.29 10.55A56 56 0 0 1 104.13 25.52L83.64 41.53A30 30 0 0 0 74.08 33.51ZM33.71 109.45A56 56 0 0 1 15.87 94.48L36.36 78.47A30 30 0 0 0 45.92 86.49Z"/></g><path class="crew-initial" d="M48 75 60 49 72 75M52.2 66H67.8"/></svg> <b>Adam</b> <span>Software / QA Engineer</span></li>
+      <li><svg class="crew-disc" viewBox="0 0 120 120" aria-hidden="true" focusable="false"><circle class="crew-vinyl" cx="60" cy="60" r="58"/><g class="crew-grooves"><path d="M89 60A29 29 0 0 1 31 60A30.8 30.8 0 0 1 92.6 60A32.6 32.6 0 0 1 27.4 60A34.4 34.4 0 0 1 96.2 60A36.2 36.2 0 0 1 23.8 60M99.8 60A39.8 39.8 0 0 1 20.2 60A41.6 41.6 0 0 1 103.4 60A43.4 43.4 0 0 1 16.6 60A45.2 45.2 0 0 1 107 60A47 47 0 0 1 13 60M110.6 60A50.6 50.6 0 0 1 9.4 60A52.4 52.4 0 0 1 114.2 60A54.2 54.2 0 0 1 5.8 60"/><path class="crew-sheen" d="M86.29 10.55A56 56 0 0 1 104.13 25.52L83.64 41.53A30 30 0 0 0 74.08 33.51ZM33.71 109.45A56 56 0 0 1 15.87 94.48L36.36 78.47A30 30 0 0 0 45.92 86.49Z"/></g><path class="crew-initial" d="M70.69 50.81A13 13 0 1 0 70.69 69.19"/></svg> <b>Chris</b> <span>Hardware Engineer</span></li>
+      <li><svg class="crew-disc" viewBox="0 0 120 120" aria-hidden="true" focusable="false"><circle class="crew-vinyl" cx="60" cy="60" r="58"/><g class="crew-grooves"><path d="M89 60A29 29 0 0 1 31 60A30.3 30.3 0 0 1 91.6 60A31.6 31.6 0 0 1 28.4 60A32.9 32.9 0 0 1 94.2 60A34.2 34.2 0 0 1 25.8 60A35.5 35.5 0 0 1 96.8 60M23.2 60A38.1 38.1 0 0 1 99.4 60A39.4 39.4 0 0 1 20.6 60A40.7 40.7 0 0 1 102 60A42 42 0 0 1 18 60A43.3 43.3 0 0 1 104.6 60A44.6 44.6 0 0 1 15.4 60M107.2 60A47.2 47.2 0 0 1 12.8 60A48.5 48.5 0 0 1 109.8 60A49.8 49.8 0 0 1 10.2 60A51.1 51.1 0 0 1 112.4 60A52.4 52.4 0 0 1 7.6 60A53.7 53.7 0 0 1 115 60"/><path class="crew-sheen" d="M86.29 10.55A56 56 0 0 1 104.13 25.52L83.64 41.53A30 30 0 0 0 74.08 33.51ZM33.71 109.45A56 56 0 0 1 15.87 94.48L36.36 78.47A30 30 0 0 0 45.92 86.49Z"/></g><path class="crew-initial" d="M50 47H57A13 13 0 0 1 57 73H50Z"/></svg> <b>Demetrius</b> <span>Software Engineer</span></li>
+      <li><svg class="crew-disc" viewBox="0 0 120 120" aria-hidden="true" focusable="false"><circle class="crew-vinyl" cx="60" cy="60" r="58"/><g class="crew-grooves"><path d="M89 60A29 29 0 0 1 31 60A31.1 31.1 0 0 1 93.2 60A33.2 33.2 0 0 1 26.8 60A35.3 35.3 0 0 1 97.4 60A37.4 37.4 0 0 1 22.6 60A39.5 39.5 0 0 1 101.6 60A41.6 41.6 0 0 1 18.4 60M105.8 60A45.8 45.8 0 0 1 14.2 60A47.9 47.9 0 0 1 110 60A50 50 0 0 1 10 60A52.1 52.1 0 0 1 114.2 60"/><path class="crew-sheen" d="M86.29 10.55A56 56 0 0 1 104.13 25.52L83.64 41.53A30 30 0 0 0 74.08 33.51ZM33.71 109.45A56 56 0 0 1 15.87 94.48L36.36 78.47A30 30 0 0 0 45.92 86.49Z"/></g><path class="crew-initial" d="M48 43.7 60 69.7 72 43.7"/></svg> <b>Vihaan</b> <span>Firmware Engineer</span></li>
     </ul>
   </section>
   <!-- == /Team == -->
