@@ -14,7 +14,7 @@ A public page about Cranium now comes before the sign-in: a visitor who is not s
 - **What it holds.** The pitch deck's story first (the problem, the product, how it works, the competition, the market, the price, the setup in four steps, the road from prototype to product, the roadmap and the team), then the engineering report in the same style: the firmware and its over-the-air updates, the cloud and the console, the customer site and the apps, the Raspberry Pi, security, the requirements and their evidence, and the testing.
 - **Where and how it is served.** At `/about` on the console's name and on the customer site's name, one static page with no script and nothing read from an account or the database, under its own policy, with the product's concept render beside it. A home name, when one is deployed, serves it at `/` and `/about`. It is never part of the phone and desktop apps' bundle.
 - **Who is sent there.** A visitor at the bare address of either site. Deep links such as `#/devices/<thing>`, `#/sign-in` and `/admin` go to the sign-in as before, and then to the page asked for. A signed-in person goes straight in as before, and the phone and desktop apps never show the page. The invitation mails link to each site's bare address, so they now open this page, and its Log in leads on.
-- **Log in.** At the top and at the end of the page, it opens that name's own sign-in (`/#/sign-in`); every sign-in flow is kept.
+- **Log in.** At the top and at the end of the page, it opens the sign-in of the name it is served on (`/#/sign-in`), and on a home name the customer site's; every sign-in flow is kept.
 - **The customer site's earlier landing is gone.** Its marketing view is replaced by this page.
 
 ## 2.31.31
