@@ -338,7 +338,7 @@ main:focus {
     flex-basis: calc(100% + 2 * var(--gutter));
     justify-content: flex-start;
     margin-inline: calc(-1 * var(--gutter));
-    padding: 0 var(--gutter) 0.5rem;
+    padding: 0.5rem var(--gutter);
     overflow-x: auto;
     scrollbar-width: none;
   }
