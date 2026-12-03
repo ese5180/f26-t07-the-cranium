@@ -1203,7 +1203,8 @@ main:focus {
   display: flex;
   flex-wrap: wrap;
   gap: 0.4rem;
-  max-width: 17rem;
+  /* Ten to a row: two rows of the 20 owners. */
+  max-width: calc(10 * 0.875rem + 9 * 0.4rem);
   margin-top: 1.5rem;
 }
 
@@ -1330,6 +1331,11 @@ main:focus {
 
 .card .row {
   grid-template-columns: minmax(0, 1fr);
+}
+
+.card .row:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
 }
 
 .card-head {
