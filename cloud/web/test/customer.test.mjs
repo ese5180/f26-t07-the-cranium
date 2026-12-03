@@ -14,7 +14,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import { SHARED_ASSETS, customerPolicy, loadCustomerSite } from '../src/customer-site.mjs';
-import { createWebHandler, handler } from '../src/server.mjs';
+import { createWebHandler, handler, loadSite } from '../src/server.mjs';
 import { createCognito } from './cognito.mjs';
 import { createCustomerCognito } from './customer-cognito.mjs';
 import {
@@ -172,6 +172,8 @@ test('www., and any other name of the site, sends the browser to the one name', 
   for (const [path, to] of [
     ['/', '/'],
     ['/admin', '/admin'],
+    // The project's page, which a visitor of the site is sent to.
+    ['/about', '/about'],
     ['/assets/x/app.css', '/'],
     ['/anything', '/'],
   ]) {
@@ -204,7 +206,7 @@ test('the customer site permits its own camera for QR scans while the console ke
   assert.match(admin.headers['permissions-policy'], /camera=\(\)/);
 });
 
-test("every other name gets what it got before, apart from the console's link back to the customer site", async () => {
+test('every other name gets what it got before, apart from the links that now lead to the customer site', async () => {
   const before = createWebHandler({
     clientId: 'staffclient',
     loginOrigin: 'https://login.example',
@@ -214,16 +216,25 @@ test("every other name gets what it got before, apart from the console's link ba
     log: () => {},
   });
   const after = webHandler({ homeHosts: ['home.example'] });
+  const projectPage = loadSite(SITE_DIR).home.page;
   for (const [host, path] of [
     ['console.example', '/'],
     ['home.example', '/'],
     ['console.example', '/admin'],
     ['home.example', '/admin'],
+    ['console.example', '/about'],
+    ['home.example', '/about'],
   ]) {
     const [a, b] = [await before(request(host, path)), await after(request(host, path))];
-    // The one difference: the console's settings now name the customer site, for its link back.
+    let expected = a.body;
+    // The console's settings now name the customer site, for its link back.
     const link = ',&quot;customerSite&quot;:&quot;https://cranium.example/&quot;}';
-    const expected = host === 'console.example' ? a.body.replace('}">', `${link}">`) : a.body;
+    if (host === 'console.example' && path !== '/about') expected = a.body.replace('}">', `${link}">`);
+    // A home name has no sign-in of its own: the project page's Log in now leads to the customer site's.
+    if (host === 'home.example' && path !== '/admin') {
+      assert.equal(a.body, projectPage.replaceAll('%LOGIN%', '/#/sign-in'), `${host}${path}`);
+      expected = projectPage.replaceAll('%LOGIN%', 'https://cranium.example/#/sign-in');
+    }
     assert.deepEqual([b.statusCode, b.headers, b.body], [a.statusCode, a.headers, expected], `${host}${path}`);
   }
 });
@@ -323,20 +334,22 @@ test('the page has no inline script, style or handler, and refers only to its ow
   assert.deepEqual(
     [...new Set(fetched)].sort(),
     [
-      'app.css',
-      'core.js',
-      'customer-core.js',
-      'customer-mix-views.js',
-      'customer-mixes.js',
-      'customer-stats.js',
-      'customer-team-photos.js',
-      'customer-views.js',
-      'customer.css',
-      'customer.js',
-      'views.js',
-    ]
-      .map((name) => `/assets/%BUILD%/${name}`)
-      .sort()
+      ...[
+        'app.css',
+        'core.js',
+        'customer-core.js',
+        'customer-mix-views.js',
+        'customer-mixes.js',
+        'customer-stats.js',
+        'customer-team-photos.js',
+        'customer-views.js',
+        'customer.css',
+        'customer.js',
+        'views.js',
+      ].map((name) => `/assets/%BUILD%/${name}`),
+      // The project's page, which the noscript links to (server.mjs serves it on this name).
+      '/about',
+    ].sort()
   );
   assert.equal((page.match(/%CONFIG%/g) ?? []).length, 1);
   assert.match(page, /<noscript>[\s\S]+<\/noscript>/);
@@ -379,19 +392,26 @@ test('nothing the site is made of makes a session up: no demo, no sample file, n
   }
 });
 
-test('the home page says what is built and what is not, and promises nothing more', () => {
+test("the site's page has no home page of its own: before its script runs it shows nothing, and the project's page says what Cranium is", () => {
+  const landing =
+    /<div class="cs-landing" id="landing">([\s\S]*?)<\/div>\s*<div class="cs-app" id="app" hidden><\/div>/.exec(
+      page
+    )[1];
+  // One element in it, the noscript, and so nothing to see where scripts run, before the move to /about.
+  assert.equal(
+    landing
+      .replace(/<noscript>[\s\S]*?<\/noscript>/, '')
+      .replace(/<\/?main\b[^>]*>/g, '')
+      .trim(),
+    ''
+  );
+  assert.match(landing, /<main class="cs-landing-main" id="landing-main" tabindex="-1">/);
+  const noscript = /<noscript>([\s\S]*?)<\/noscript>/.exec(landing)[1];
+  assert.match(noscript, /Signing in needs JavaScript\./);
+  assert.match(noscript, /<a href="\/about">About Cranium<\/a>/);
+  // The old home page's bands, navigation and foot are gone.
+  assert.doesNotMatch(page, /cs-landing-(?:top|nav|foot)|cs-hero|cs-band|cs-feature|href="#how"|Not built yet/);
   const words = page.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
-  for (const fact of [
-    'In development',
-    'there is no sign-up',
-    'every 30 seconds',
-    '5 minutes',
-    'Not built yet',
-    'tested on one board',
-  ]) {
-    assert.ok(words.includes(fact), fact);
-  }
-  assert.equal((words.match(/Not built yet/g) ?? []).length, 5);
   for (const claim of [/for sale/i, /buy/i, /price/i, /\bfree\b/i, /guarantee/i]) assert.doesNotMatch(words, claim);
 });
 
@@ -1325,6 +1345,8 @@ async function openSite(
   const listeners = new Map();
   let address = hash;
   const navigations = [];
+  // Where location.replace() sent the tab: in place of this page, kept apart from the navigations.
+  const replaced = [];
   const location = {
     pathname: '/',
     search: '',
@@ -1338,6 +1360,7 @@ async function openSite(
       for (const listener of [...(listeners.get('hashchange') ?? [])]) listener({ type: 'hashchange' });
     },
     assign: (url) => navigations.push(url),
+    replace: (url) => replaced.push(url),
     reload: () => navigations.push('reload'),
   };
   const requests = [];
@@ -1528,6 +1551,7 @@ async function openSite(
     addresses,
     appCalls,
     navigations,
+    replaced,
     accounts,
     app,
     landing: document.getElementById('landing'),
@@ -1575,9 +1599,36 @@ async function signInAsCustomer(tab, password = 'her own password') {
   tab.submit();
 }
 
-test('signed out, the home page is shown; a page of the studio asks for a sign-in first, and Help does not', async (t) => {
+test("a visitor at the site's root, or at an address of no page, goes to the project's page in place of it", async (t) => {
+  for (const hash of ['', '#', '#/', '#how', '#/nothing-here']) {
+    const tab = await openSite(t, { hash });
+    // location.replace: Back does not return to a page that was never shown. Nothing of the site is drawn.
+    assert.deepEqual(tab.replaced, ['/about'], JSON.stringify(hash));
+    assert.equal(tab.app.hidden, true, JSON.stringify(hash));
+    assert.equal(tab.document.getElementById('signin-email'), null, JSON.stringify(hash));
+    assert.deepEqual(tab.navigations, [], JSON.stringify(hash));
+    assert.equal(tab.requests.filter((line) => line.includes('/api/')).length, 0, JSON.stringify(hash));
+    t.mock.timers.reset();
+  }
+});
+
+test("the project page's Log in, #/sign-in, opens the sign-in; signed in, the site's root is the overview", async (t) => {
+  const tab = await openSite(t, { hash: '#/sign-in' });
+  await until(() => tab.document.getElementById('signin-email') !== null, 'the sign-in page');
+  assert.deepEqual(tab.replaced, []);
+  await signInAsCustomer(tab);
+  await until(() => /Hello, Ada\./.test(tab.text()), 'the overview');
+  tab.go('#/');
+  await until(() => tab.location.hash === '#/overview', 'the overview again');
+  tab.go('#how');
+  await until(() => tab.location.hash === '#/overview', 'the overview, for an address of no page');
+  assert.deepEqual(tab.replaced, []);
+  assert.deepEqual(tab.navigations, []);
+});
+
+test('signed out, a page of the studio asks for a sign-in first, and Help does not', async (t) => {
   const tab = await openSite(t);
-  assert.equal(tab.landing.hidden, false);
+  assert.deepEqual(tab.replaced, ['/about']);
   assert.equal(tab.app.hidden, true);
   tab.go('#/devices');
   await until(
@@ -2206,6 +2257,7 @@ test("in the phone app the site opens on its sign-in, and the customer's refresh
   const tab = await openSite(t, { app: {} });
   await until(() => tab.document.getElementById('signin-email') !== null, 'the sign-in page');
   assert.equal(tab.landing.hidden, true, 'no home page in the app');
+  assert.deepEqual(tab.replaced, [], "nor the project's page");
   assert.deepEqual(
     tab.appCalls.slice(0, 2).map((message) => message.method),
     ['app.hello', 'app.config']
@@ -2667,14 +2719,12 @@ function checkAbout(tab) {
   }
 }
 
-test('About: signed out, the home page links to it, and it says what Cranium is and who makes it', async (t) => {
-  for (const nav of ['cs-landing-nav', 'cs-landing-foot-nav']) {
-    assert.match(page, new RegExp(`class="${nav}"[^>]*>[^]*?<a href="#/about">About</a>[^]*?</nav>`), nav);
-  }
-  const tab = await openSite(t);
-  tab.go('#/about');
+test('About: signed out, it opens at its address and from the sign-in page, and says what Cranium is and who makes it', async (t) => {
+  const tab = await openSite(t, { hash: '#/about' });
   await until(() => /The team/.test(tab.text()), 'the about page');
   assert.equal(tab.location.hash, '#/about');
+  // A page of the site, so not sent to the project's page.
+  assert.deepEqual(tab.replaced, []);
   assert.equal(tab.landing.hidden, true);
   assert.equal(tab.document.title, 'About · Cranium');
   checkAbout(tab);
@@ -3046,7 +3096,7 @@ const appReloads = (tab) => tab.appCalls.filter((call) => call.method === 'app.r
 
 test('newer pages: the page deployed is asked for every 5 minutes at most, and an idle page reloads itself once', async (t) => {
   let deployed = OWN_BUILD;
-  const tab = await openSite(t, { build: OWN_BUILD, answer: pageDeployed(() => deployed) });
+  const tab = await openSite(t, { hash: '#/help', build: OWN_BUILD, answer: pageDeployed(() => deployed) });
   // Not before the page has been open 5 minutes.
   t.mock.timers.tick(FIVE_MINUTES - 5000);
   await settle();
@@ -3070,8 +3120,8 @@ test('newer pages: the page deployed is asked for every 5 minutes at most, and a
   await settle();
   assert.deepEqual(tab.navigations, [], 'not over what she typed');
 
-  // Home again: nothing would be lost, and the new version is taken, once.
-  tab.go('#/');
+  // Help again: nothing would be lost, and the new version is taken, once.
+  tab.go('#/help');
   t.mock.timers.tick(5000);
   await until(() => tab.navigations.length > 0, 'the reload');
   t.mock.timers.tick(2 * FIVE_MINUTES);
@@ -3089,7 +3139,7 @@ test('newer pages: a look at the page deployed that fails, or finds no version n
     () => new Response('<!doctype html><p>Back soon.</p>', { headers: { 'content-type': 'text/html' } }),
   ];
   let failing = failures[0];
-  const tab = await openSite(t, { build: OWN_BUILD, answer: pageDeployed(() => failing()) });
+  const tab = await openSite(t, { hash: '#/help', build: OWN_BUILD, answer: pageDeployed(() => failing()) });
   for (const [index, failure] of failures.entries()) {
     failing = failure;
     t.mock.timers.tick(FIVE_MINUTES - 5000);
@@ -3102,7 +3152,8 @@ test('newer pages: a look at the page deployed that fails, or finds no version n
   t.mock.timers.tick(30000);
   await settle();
   assert.deepEqual(tab.navigations, []);
-  assert.equal(tab.landing.hidden, false, 'the page goes on as it was');
+  assert.deepEqual(tab.replaced, []);
+  assert.match(tab.text(), /How can we help\?/, 'the page goes on as it was');
 });
 
 test('newer pages wait while a dialog is open, the rename or the import, and are taken once it closes', async (t) => {
