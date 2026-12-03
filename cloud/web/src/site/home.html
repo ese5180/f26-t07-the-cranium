@@ -57,7 +57,7 @@
       <div class="hero-render">
         <img src="/assets/%BUILD%/home.render.jpg" alt="Concept render of CRANIUM: a black touchscreen unit with two USB music ports, mounted at the back of a Pioneer DJ FLX4 controller, above its mixer." width="922" height="556" fetchpriority="high" decoding="async">
       </div>
-      <figcaption>Concept render. The working prototype runs on a Raspberry Pi 4 with an 800 × 480 touch display.</figcaption>
+      <figcaption>Concept render of the product.</figcaption>
     </figure>
   </section>
 
@@ -67,6 +67,24 @@
       <h2 class="headline" id="problem-title">DJs want to lose the laptop, not their controller.</h2>
       <p class="subline">What FLX4 owners told us in interviews.</p>
     </div>
+    <ul class="cards" role="list">
+      <li class="card">
+        <span class="card-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="4" y="5" width="16" height="10" rx="1.5"/><path d="M2 19h20M3 3l18 18"/></svg></span>
+        <h3>Laptop-free setup</h3>
+        <p>Play a whole set without a laptop on the table.</p>
+      </li>
+      <li class="card">
+        <span class="card-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg></span>
+        <h3>Familiar controls</h3>
+        <p>Keep the FLX4 jogs, pads and faders they already know.</p>
+      </li>
+      <li class="card">
+        <span class="card-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L2 12V2h10l8.6 8.6a2 2 0 0 1 0 2.8z"/><path d="M7 7h.01"/></svg></span>
+        <h3>Under $250</h3>
+        <p>Interviewees put their price ceiling below $250.</p>
+      </li>
+    </ul>
+    <p class="note">Paraphrased from Adam's interviews with FLX4 owners; broader willingness-to-pay testing is still needed.</p>
   </section>
 
   <section class="section" id="product" aria-labelledby="product-title">
@@ -74,6 +92,36 @@
       <p class="eyebrow">The product</p>
       <h2 class="headline" id="product-title">CRANIUM makes your FLX4 standalone for $200.</h2>
       <p class="subline">A touchscreen with two USB music ports that mounts on the controller you already own.</p>
+    </div>
+    <div class="product">
+      <div class="card is-ours product-card">
+        <h3>CRANIUM</h3>
+        <p class="price">$200 <span class="tag is-target">Target price</span></p>
+        <p>An add-on for the FLX4: browse and load tracks on its touchscreen, play them from a USB stick, and mix on the controller, with no laptop at any point.</p>
+        <p class="note">The picture above is a concept render. The working prototype runs on a Raspberry Pi 4 with an 800 × 480 touch display.</p>
+      </div>
+      <ul class="cards" role="list">
+        <li class="card">
+          <span class="card-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M6.5 10.5h2l1.5-3 2.5 6 1.5-3h3.5M9 21h6"/></svg></span>
+          <h3>Touchscreen</h3>
+          <p>Browse and load tracks.</p>
+        </li>
+        <li class="card">
+          <span class="card-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3v14M9 6l3-3 3 3M8 9v3.5l4 2.5 4-2.5V8"/><circle cx="12" cy="19" r="2"/></svg></span>
+          <h3>USB music ports</h3>
+          <p>Play from a stick.</p>
+        </li>
+        <li class="card">
+          <span class="card-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg></span>
+          <h3>Your FLX4</h3>
+          <p>Every jog, pad and fader stays.</p>
+        </li>
+        <li class="card">
+          <span class="card-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 2v6M15 2v6M7 8h10v4a5 5 0 0 1-10 0zM12 17v5"/></svg></span>
+          <h3>No laptop</h3>
+          <p>Plug in and play.</p>
+        </li>
+      </ul>
     </div>
   </section>
 
@@ -83,6 +131,66 @@
       <h2 class="headline" id="how-title">Wi-Fi carries updates and usage data, not the music.</h2>
       <p class="subline">The music path is wired and works offline. The connected services are optional.</p>
     </div>
+    <figure class="system" aria-label="How CRANIUM is connected">
+      <ol class="system-path" role="list" aria-label="The music path">
+        <li class="node">
+          <span class="node-name"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>Music USB</span>
+          <span class="node-text">Tracks and playlists</span>
+        </li>
+        <li class="link">
+          <span class="link-label">USB</span>
+          <span class="link-line" aria-hidden="true"></span>
+          <span class="sr-only">: the stick plugs into CRANIUM.</span>
+        </li>
+        <li class="node is-ours">
+          <span class="node-name"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/><path d="M9 2.5V6M15 2.5V6M9 18v3.5M15 18v3.5M2.5 9H6M2.5 15H6M18 9h3.5M18 15h3.5"/></svg>CRANIUM</span>
+          <span class="node-text">Raspberry Pi + touchscreen running our build of Mixxx, the open-source DJ software</span>
+        </li>
+        <li class="link is-both">
+          <span class="link-label">USB</span>
+          <span class="link-line" aria-hidden="true"></span>
+          <span class="sr-only">: both ways between CRANIUM and the FLX4.</span>
+        </li>
+        <li class="node">
+          <span class="node-name"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>FLX4</span>
+          <span class="node-text">Controls and audio interface</span>
+        </li>
+        <li class="link">
+          <span class="link-label">Audio</span>
+          <span class="link-line" aria-hidden="true"></span>
+          <span class="sr-only">: from the FLX4 to the speakers.</span>
+        </li>
+        <li class="node">
+          <span class="node-name"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="5" y="2.5" width="14" height="19" rx="2"/><circle cx="12" cy="14" r="3.5"/><path d="M12 6.5h.01"/></svg>Speakers</span>
+          <span class="node-text">Master + headphone cue</span>
+        </li>
+      </ol>
+      <ul class="legend" role="list">
+        <li><span class="legend-line" aria-hidden="true"></span>Music path: wired, works offline</li>
+        <li class="is-optional"><span class="legend-line" aria-hidden="true"></span>Connected services: optional</li>
+      </ul>
+      <ol class="system-path is-services" role="list" aria-label="The connected services">
+        <li class="link is-both is-optional is-activity">
+          <span class="link-line" aria-hidden="true"></span>
+          <span class="link-label">Activity data<span class="link-from" aria-hidden="true"> from CRANIUM</span></span>
+          <span class="sr-only">: both ways between CRANIUM and the nRF7002 DK.</span>
+        </li>
+        <li class="node">
+          <span class="node-name"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12.6a11 11 0 0 1 14 0M1.5 9a16 16 0 0 1 21 0M8.5 16.1a6 6 0 0 1 7 0M12 20h.01"/></svg>nRF7002 DK</span>
+          <span class="node-text">Zephyr. Device updates and activity data</span>
+        </li>
+        <li class="link is-both is-optional">
+          <span class="link-label">Wi-Fi</span>
+          <span class="link-line" aria-hidden="true"></span>
+          <span class="sr-only">: both ways between the nRF7002 DK and the cloud.</span>
+        </li>
+        <li class="node">
+          <span class="node-name"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M18 10h-1.3A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>Cloud (AWS)</span>
+          <span class="node-text">Fleet status, update rollout, activity history on web and mobile</span>
+        </li>
+      </ol>
+      <figcaption class="note system-note">In the planned product, connectivity moves onto the Pi and the Nordic board is no longer needed.</figcaption>
+    </figure>
   </section>
 
   <section class="section" id="competition" aria-labelledby="competition-title">
@@ -91,6 +199,25 @@
       <h2 class="headline" id="competition-title">CRANIUM costs under a fifth of a Pioneer standalone.</h2>
       <p class="subline">What it costs an FLX4 owner to drop the laptop (U.S. list prices).</p>
     </div>
+    <ol class="bars" role="list">
+      <li class="bar-row is-ours">
+        <p class="bar-name">CRANIUM <span class="bar-what">Add-on for your FLX4</span></p>
+        <p class="bar-track"><span class="bar is-cranium" aria-hidden="true"></span><span class="bar-price">$200 target</span></p>
+      </li>
+      <li class="bar-row">
+        <p class="bar-name">XDJ-RR <span class="bar-what">Pioneer DJ entry standalone</span></p>
+        <p class="bar-track"><span class="bar is-xdj-rr" aria-hidden="true"></span><span class="bar-price">$1,129</span></p>
+      </li>
+      <li class="bar-row">
+        <p class="bar-name">OMNIS-DUO <span class="bar-what">AlphaTheta, built-in battery</span></p>
+        <p class="bar-track"><span class="bar is-omnis-duo" aria-hidden="true"></span><span class="bar-price">$1,599</span></p>
+      </li>
+      <li class="bar-row">
+        <p class="bar-name">XDJ-RX3 <span class="bar-what">Pioneer DJ, 10.1-inch screen</span></p>
+        <p class="bar-track"><span class="bar is-xdj-rx3" aria-hidden="true"></span><span class="bar-price">$2,269</span></p>
+      </li>
+    </ol>
+    <p class="note">CRANIUM is a target price and excludes the FLX4 the DJ already owns ($299 MSRP). Competitor prices: U.S. list, checked Nov 21, 2026.</p>
   </section>
 
   <section class="section" id="market" aria-labelledby="market-title">
@@ -98,6 +225,31 @@
       <p class="eyebrow">Market</p>
       <h2 class="headline" id="market-title">1 in 20 U.S. FLX4 owners a year earns $1.4M.</h2>
       <p class="subline">The U.S. first. Worldwide, the same 1 in 20 earns $4.8M a year.</p>
+    </div>
+    <div class="market">
+      <div class="market-group">
+        <div>
+          <h3>U.S. first</h3>
+          <div class="dots" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+          <p class="note">If every U.S. owner bought once: 140k × $200 = $28M, one time.</p>
+        </div>
+        <dl class="figures">
+          <div class="figure"><dt>U.S. FLX4 owners (planning assumption)</dt><dd>140k</dd></div>
+          <div class="figure"><dt>Units a year, from 1 in 20 owners</dt><dd>7,000</dd></div>
+          <div class="figure is-key"><dt>Revenue a year at $200 each</dt><dd>$1.4M</dd></div>
+        </dl>
+      </div>
+      <div class="market-group">
+        <div>
+          <h3>Worldwide</h3>
+          <p class="note">90k to 150k new FLX4 owners every year. Team estimates, not measured demand.</p>
+        </div>
+        <dl class="figures">
+          <div class="figure"><dt>FLX4 owners worldwide ($96M at $200 each)</dt><dd>480k</dd></div>
+          <div class="figure"><dt>Units a year, from the same 1 in 20</dt><dd>24,000</dd></div>
+          <div class="figure is-key"><dt>Revenue a year</dt><dd>$4.8M</dd></div>
+        </dl>
+      </div>
     </div>
   </section>
 
@@ -107,6 +259,28 @@
       <h2 class="headline" id="pricing-title">At $200, CRANIUM earns a 40% gross margin today.</h2>
       <p class="subline">What the current bill of materials leaves, and where an optimized one takes it.</p>
     </div>
+    <div class="pricing">
+      <dl class="figures">
+        <div class="figure is-key"><dt>Gross margin today, at $200</dt><dd>40%</dd></div>
+        <div class="figure"><dt>Current BOM cost of goods (COGS)</dt><dd>$119.39</dd></div>
+        <div class="figure"><dt>Profit on each unit</dt><dd>$81</dd></div>
+        <div class="figure"><dt>Margin once COGS is optimized under $100</dt><dd>50%+</dd></div>
+      </dl>
+      <div class="split" aria-hidden="true">
+        <p class="split-title">Where the $200 goes, against the $250 ceiling</p>
+        <div class="split-bar">
+          <span class="split-cost">COGS $119.39</span>
+          <span class="split-profit">$81</span>
+          <span class="split-room"></span>
+        </div>
+        <div class="split-scale">
+          <span class="at-0">$0</span>
+          <span class="at-200">$200 price</span>
+          <span class="at-250">$250 ceiling</span>
+        </div>
+      </div>
+    </div>
+    <p class="note">Price ceiling DJs named: $250. Gross margin before channel, shipping and support costs.</p>
   </section>
 
   <section class="section" id="setup" aria-labelledby="setup-title">
@@ -115,6 +289,24 @@
       <h2 class="headline" id="setup-title">Four steps from the box to the first mix.</h2>
       <p class="subline">Core DJing works offline. Wi-Fi adds optional history sync and device updates.</p>
     </div>
+    <ol class="steps" role="list">
+      <li>
+        <h3>Attach</h3>
+        <p>Mount CRANIUM and connect the FLX4 with its USB cable.</p>
+      </li>
+      <li>
+        <h3>Connect</h3>
+        <p>USB-C wall power, speakers and headphones.</p>
+      </li>
+      <li>
+        <h3>Browse</h3>
+        <p>Insert a music USB and pick a playlist on the touchscreen.</p>
+      </li>
+      <li>
+        <h3>Mix</h3>
+        <p>Load a deck and play on the FLX4's jogs, pads and faders.</p>
+      </li>
+    </ol>
   </section>
 
   <section class="section" id="prototype" aria-labelledby="prototype-title">
@@ -122,6 +314,24 @@
       <p class="eyebrow">Prototype to product</p>
       <h2 class="headline" id="prototype-title">The class prototype, and the product it is meant to become.</h2>
       <p class="subline">What the prototype is built from today, and what the planned product changes.</p>
+    </div>
+    <div class="cards is-two">
+      <div class="card">
+        <div class="card-head"><h3>Class prototype</h3></div>
+        <dl class="rows">
+          <div class="row"><dt>Mixing, audio and touch</dt><dd>Raspberry Pi + touchscreen</dd></div>
+          <div class="row"><dt>Device updates, activity data, AWS fleet link</dt><dd>nRF7002 DK running Zephyr</dd></div>
+          <div class="row"><dt>System storage</dt><dd>microSD</dd></div>
+        </dl>
+      </div>
+      <div class="card">
+        <div class="card-head"><h3>Planned product</h3><span class="tag is-target">Planned, not implemented</span></div>
+        <dl class="rows">
+          <div class="row"><dt>Mixing, audio and touch</dt><dd>A Pi-based processor + touchscreen</dd></div>
+          <div class="row"><dt>Connectivity</dt><dd>On the Pi</dd></div>
+          <div class="row"><dt>System storage</dt><dd>An embedded storage option (a Compute Module with eMMC)</dd></div>
+        </dl>
+      </div>
     </div>
   </section>
 
@@ -131,6 +341,18 @@
       <h2 class="headline" id="roadmap-title">A $200 base model first.</h2>
       <p class="subline">Then a battery-powered Pro concept at about $300.</p>
     </div>
+    <ol class="cards is-two" role="list">
+      <li class="card is-ours">
+        <div class="card-head"><h3>Base model</h3><span class="tag is-target">First</span></div>
+        <p class="price">$200</p>
+        <p>Wall powered, touchscreen + local mixing, reuses your controller.</p>
+      </li>
+      <li class="card">
+        <div class="card-head"><h3>Pro concept</h3><span class="tag is-target">Later</span></div>
+        <p class="price">~$300</p>
+        <p>Battery-powered.</p>
+      </li>
+    </ol>
   </section>
 
   <section class="section" id="team" aria-labelledby="team-title">
@@ -139,6 +361,28 @@
       <h2 class="headline" id="team-title">The four engineers building CRANIUM.</h2>
       <p class="subline">ESE 5180, IoT Venture.</p>
     </div>
+    <ul class="cards" role="list">
+      <li class="card">
+        <span class="member-mark" aria-hidden="true">A</span>
+        <h3>Adam</h3>
+        <p>Software / QA Engineer</p>
+      </li>
+      <li class="card">
+        <span class="member-mark" aria-hidden="true">C</span>
+        <h3>Chris</h3>
+        <p>Hardware Engineer</p>
+      </li>
+      <li class="card">
+        <span class="member-mark" aria-hidden="true">D</span>
+        <h3>Demetrius</h3>
+        <p>Software Engineer</p>
+      </li>
+      <li class="card">
+        <span class="member-mark" aria-hidden="true">V</span>
+        <h3>Vihaan</h3>
+        <p>Firmware Engineer</p>
+      </li>
+    </ul>
   </section>
 
 <!-- report:start -->
