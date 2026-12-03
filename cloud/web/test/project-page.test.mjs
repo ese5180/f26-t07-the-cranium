@@ -399,6 +399,6 @@ test('keyframes move only transform, translate, opacity, filter and stroke-dasho
 
 test('focus stays visible and in page order', () => {
   assert.match(css, /^:focus-visible \{\s*outline: 2px solid /m);
-  assert.doesNotMatch(css.replace(/^main:focus \{\s*outline: none;\s*\}/m, ''), /outline: (none|0)\b/);
+  assert.doesNotMatch(css.replace(/^main:focus \{\s*outline:\s*none;\s*\}/m, ''), /outline:\s*(none|0)\b/);
   assert.doesNotMatch(html, /\stabindex="[1-9]/);
 });
