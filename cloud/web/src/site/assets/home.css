@@ -2313,13 +2313,14 @@ main:focus {
   padding-inline: 40px;
   background: var(--stage-text);
   color: var(--ink);
-  font-size: 1.125rem;
+  font-size: 1.25rem;
   font-weight: 700;
   box-shadow:
     0 0 0 6px rgb(239 106 47 / 0.16),
     0 12px 44px rgb(239 106 47 / 0.32);
 }
 
+/* 20 px bold is large text, so white on orange keeps AA when hovered. */
 .closing .login:hover {
   background: var(--orange);
   color: #fff;
