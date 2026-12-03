@@ -3377,8 +3377,10 @@ main:focus {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 14px 4px rgb(239 106 47 / 0.6);
+  background: var(--text);
+  box-shadow:
+    0 0 0 2px var(--accent),
+    0 0 16px 5px rgb(239 106 47 / 0.7);
   opacity: 0;
 }
 
@@ -3837,6 +3839,7 @@ main:focus {
 }
 
 .rdm-line {
+  container-type: inline-size;
   position: relative;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -3960,6 +3963,20 @@ main:focus {
   color: var(--text-2);
 }
 
+/* A spark that travels the dashed road from today to later: still, it is not there. */
+.rdm-stop.is-today::after {
+  content: "";
+  position: absolute;
+  top: calc(var(--rdm-y) - 4px);
+  left: calc(50% - 4px);
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 12px 3px var(--accent);
+  opacity: 0;
+}
+
 @media (max-width: 639px) {
   .rdm {
     --rdm-dev: 92px;
@@ -4006,6 +4023,10 @@ main:focus {
   .rdm-device {
     margin-bottom: 18px;
   }
+
+  .rdm-stop.is-today::after {
+    display: none;
+  }
 }
 
 /* The prototype is the one that plays: its waveform moves on the beat. */
@@ -4038,6 +4059,23 @@ main:focus {
   }
 }
 
+@keyframes rdm-road {
+  0% {
+    opacity: 0;
+    transform: none;
+  }
+
+  15%,
+  80% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+    transform: translateX(calc((100cqw - 2 * var(--col-gap)) / 3 * 2 + 2 * var(--col-gap)));
+  }
+}
+
 @keyframes rdm-pop {
   from {
     opacity: 0;
@@ -4054,6 +4092,10 @@ main:focus {
 @media (prefers-reduced-motion: no-preference) {
   .is-today .wave {
     animation: rdm-play var(--beat) var(--ease-out) infinite;
+  }
+
+  .rdm-stop.is-today::after {
+    animation: rdm-road calc(var(--bar) * 2) var(--ease-swing) infinite;
   }
 
   @supports (animation-timeline: view()) {
