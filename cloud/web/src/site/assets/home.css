@@ -1817,7 +1817,7 @@ main:focus {
 }
 
 .flash-row.is-internal {
-  grid-template-columns: minmax(6.5rem, 1fr) minmax(0, 3.2fr) minmax(4.75rem, 0.9fr);
+  grid-template-columns: minmax(6.5rem, 1fr) minmax(0, 3.2fr) minmax(5.75rem, 0.9fr);
 }
 
 .flash-row.is-external {
@@ -1829,7 +1829,7 @@ main:focus {
   flex-direction: column;
   gap: 0.125rem;
   min-width: 0;
-  padding: 0.75rem 0.875rem 0.875rem;
+  padding: 0.75rem 0.75rem 0.875rem;
   border: 1px solid var(--line-strong);
   border-radius: 10px;
   background: var(--page);
