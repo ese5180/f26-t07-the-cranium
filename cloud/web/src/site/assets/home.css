@@ -4167,6 +4167,12 @@ main:focus {
    stage (the update ring, the heartbeat, the five screens); the rest on the paper's surface. The plain rules are the
    finished frame: the comet at Confirm, the new image on trial, the blocks landed, the board shown offline. */
 
+/* Off screen, the screen and its loops are skipped. */
+.engineering {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 4400px;
+}
+
 .eng-bento {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
@@ -4765,7 +4771,20 @@ main:focus {
   background: var(--surface);
 }
 
+@media (forced-colors: active) {
+  .eng-reqs .req::before {
+    forced-color-adjust: none;
+    background: linear-gradient(90deg, CanvasText 50%, Canvas 50%);
+    box-shadow: none;
+    border: 1px solid CanvasText;
+  }
+}
+
 @media (min-width: 720px) {
+  .engineering {
+    contain-intrinsic-size: auto 2800px;
+  }
+
   .eng-tile {
     grid-column: span 6;
   }
@@ -5373,6 +5392,11 @@ main:focus {
 
 /* The credits: four records, each an initial cut into an orange disc of grooves, each pressed a little differently
    (its pitch and its gaps between tracks) and turning very slowly, at its own speed. */
+
+.team {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 1100px;
+}
 
 .crew {
   display: grid;
