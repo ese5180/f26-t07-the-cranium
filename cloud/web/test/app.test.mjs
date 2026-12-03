@@ -144,6 +144,7 @@ function navigatorSerial() {
  * @param {object} [options.world]        what the API has (world.mjs)
  * @param {boolean} [options.viewer]      signed in as a viewer
  * @param {string} [options.hash]         the address the tab is opened at
+ * @param {string} [options.pathname]     its path: / on the console's names, /admin in admin mode
  * @param {string} [options.search]       its query string, as after coming back from sign-in
  * @param {number|null} [options.session] seconds the stored token is still good for; null for none
  * @param {object} [options.stored]       what else session storage holds
@@ -167,6 +168,7 @@ async function openTab(t, options = {}) {
     world = WORLD,
     viewer = false,
     hash = '#/overview',
+    pathname = '/',
     search = '',
     session = 3600,
     stored = {},
@@ -196,6 +198,8 @@ async function openTab(t, options = {}) {
   const requests = [];
   const headersSent = [];
   const navigations = [];
+  // Where location.replace() sent the tab: in place of this page, kept apart from the navigations.
+  const replaced = [];
   const document = createDocument(['skip', 'main', 'nav', 'account', 'toasts', 'announcer']);
   document.querySelector = (selector) =>
     selector === 'meta[name="cranium-config"]'
@@ -220,7 +224,7 @@ async function openTab(t, options = {}) {
   };
   let address = hash;
   const location = {
-    pathname: '/',
+    pathname,
     origin,
     search,
     get hash() {
@@ -231,6 +235,7 @@ async function openTab(t, options = {}) {
       tell('hashchange');
     },
     assign: (url) => navigations.push(url),
+    replace: (url) => replaced.push(url),
     reload: () => navigations.push('reload'),
   };
   const history = {
@@ -381,6 +386,7 @@ async function openTab(t, options = {}) {
     requests,
     headersSent,
     navigations,
+    replaced,
     replies,
     storage,
     main,
@@ -1881,6 +1887,67 @@ test('the AWS sign-in page is always one press away, and so is a forgotten passw
   assert.equal(codeCalls(tab).length, 0);
 });
 
+// The project's page (server.mjs, /about), which a visitor sees first.
+
+test("a visitor who opens the console's website without an address is sent to the project's page, in place", async (t) => {
+  for (const hash of ['', '#', '#/']) {
+    const tab = await openTab(t, { session: null, hash });
+    assert.deepEqual(tab.replaced, ['/about'], JSON.stringify(hash));
+    // No sign-in form, nothing asked of anybody, no other way out.
+    assert.equal(signInPage(tab), null, JSON.stringify(hash));
+    assert.equal(tab.document.getElementById('signin-email'), null);
+    assert.deepEqual(tab.requests, []);
+    assert.deepEqual(tab.cognito.calls, []);
+    assert.deepEqual(tab.navigations, []);
+    t.mock.timers.reset();
+  }
+});
+
+test("the project's page's Log in, #/sign-in, opens the sign-in, and after it the overview without a word", async (t) => {
+  const tab = await openTab(t, { session: null, hash: '#/sign-in' });
+  await asked(tab);
+  assert.equal(textOf(one(tab.main, 'h1')), 'Sign in');
+  assert.deepEqual(tab.replaced, []);
+  await signInHere(tab);
+  await until(() => tab.document.title === 'Overview · Cranium', 'the overview');
+  assert.equal(tab.location.hash, '#/overview');
+  // Not "That address is not a page of this console": it was the way in.
+  assert.deepEqual(tab.toasts(), []);
+  assert.deepEqual(tab.replaced, []);
+  assert.deepEqual(tab.navigations, []);
+});
+
+test('a link into the console still leads to the sign-in and then to its page, not to the project page', async (t) => {
+  const tab = await openTab(t, { session: null, hash: `#/devices/${WAITING}` });
+  await asked(tab);
+  assert.deepEqual(tab.replaced, []);
+  await signInHere(tab);
+  await until(() => tab.document.title === 'cranium-0000… · Cranium', "the board's page");
+  assert.equal(tab.location.hash, `#/devices/${WAITING}`);
+  assert.deepEqual(tab.toasts(), []);
+  assert.deepEqual(tab.replaced, []);
+});
+
+test('admin mode, a signed-in tab and one just signed out are never sent to the project page', async (t) => {
+  // The console at /admin of the customer site: its sign-in, as before.
+  for (const hash of ['', '#/']) {
+    const admin = await openTab(t, { session: null, hash, pathname: '/admin' });
+    await asked(admin);
+    assert.deepEqual(admin.replaced, [], JSON.stringify(hash));
+    t.mock.timers.reset();
+  }
+  // Signed in: the overview, at once.
+  const signedIn = await openTab(t, { hash: '' });
+  assert.equal(signedIn.location.hash, '#/overview');
+  assert.equal(signedIn.document.title, 'Overview · Cranium');
+  assert.deepEqual(signedIn.replaced, []);
+  t.mock.timers.reset();
+  // Signed out a moment ago in this tab: the page that says so.
+  const out = await openTab(t, { session: null, hash: '', stored: { 'cranium.signedout': '1' } });
+  assert.equal(textOf(one(out.main, 'h1')), 'You are signed out');
+  assert.deepEqual(out.replaced, []);
+});
+
 test('a minute before the token ends the console asks for the password again, in place', async (t) => {
   const tab = await openTab(t, { session: 100, hash: `#/devices/${WAITING}` });
   await tab.wait(35000);
@@ -3187,6 +3254,33 @@ test('in the app, a saved sign-in the biometric can no longer open asks for the 
   const tab = await openTab(t, { session: null, app: { 'auth.session': { refuse: 'locked' } } });
   await until(() => textOf(tab.main).includes('can no longer open the saved sign-in'), 'the sign-in page');
   assert.ok(tab.document.getElementById('signin-email'));
+});
+
+test('in the app, with no saved sign-in, the console opens on its sign-in, never on the project page', async (t) => {
+  for (const hash of ['', '#', '#/']) {
+    const tab = await openTab(t, { session: null, hash, app: { 'auth.session': { signedIn: false } } });
+    await asked(tab);
+    assert.deepEqual(tab.replaced, [], JSON.stringify(hash));
+    assert.deepEqual(tab.navigations, []);
+    t.mock.timers.reset();
+  }
+});
+
+test("in the app, a step only the website does opens the console's website at its sign-in, not at the project page", async (t) => {
+  const tab = await openTab(t, {
+    session: null,
+    hash: '',
+    app: { 'auth.session': { signedIn: false }, 'app.open': {} },
+  });
+  await asked(tab);
+  await tab.press(tab.main, 'button', 'Forgot your password?');
+  await until(() => textOf(tab.main).includes('The console is open in the browser'), 'the words of why');
+  assert.deepEqual(
+    tab.appCalls.filter((message) => message.method === 'app.open').map((message) => message.params),
+    [{ url: `${APP_API}/#/sign-in` }]
+  );
+  assert.deepEqual(tab.replaced, []);
+  assert.deepEqual(tab.navigations, []);
 });
 
 // Live updates (live.js, docs/live.md).
