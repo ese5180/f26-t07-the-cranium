@@ -302,7 +302,8 @@ test('it is a file of the console and only of the console, served as JSON', () =
     [...withFile.home.assets.keys()].some((name) => name.includes('history')),
     false
   );
-  assert.equal(withFile.home.page.includes('history'), false);
+  // The page speaks of activity history in its words, but never names the file.
+  assert.equal(withFile.home.page.includes('history.json'), false);
 
   // The console starts without it, and a home page file by that type is still refused.
   writeFileSync(join(site, 'assets', 'home.json'), '{}');
