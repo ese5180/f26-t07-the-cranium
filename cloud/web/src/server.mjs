@@ -8,9 +8,15 @@
  * the path says.
  *
  * The host name decides which of the two a request gets, and each has its own table:
- * a name in HOME_HOSTS gets the home page and its stylesheet, and every other name gets
+ * a name in HOME_HOSTS gets the home page and its two files, and every other name gets
  * the console. The home page signs nobody in, so it carries no sign-in settings and
  * none of the console's files can be reached from it.
+ *
+ * The home page is the project's public page, and it is also at /about on the console's
+ * names and on the customer site's first: a visitor who is not signed in is sent there
+ * first, by the pages' own scripts (assets/app.js, customer/assets/customer.js), and its
+ * Log in links (%LOGIN%) lead back to the sign-in. Its two files are served after those
+ * of the site of the name. It is not in the phone apps' copy.
  *
  * Assets are served under /assets/<build id>/, where the build id is a hash of the
  * files of that site, and may be cached for ever; any other build id is a 404. A page
@@ -42,9 +48,15 @@ const SITE = new URL('./site/', import.meta.url);
 const CUSTOMER = new URL('./customer/', import.meta.url);
 // Where the customer site serves the console, for admins.
 const ADMIN_PATH = '/admin';
+// Where the console's names and the customer site's serve the home page, the project's public page.
+const ABOUT_PATH = '/about';
+// The sign-in of the console and of the customer site: what the home page's Log in leads to.
+const SIGN_IN = '/#/sign-in';
 const BUILD_ID_LENGTH = 12;
 const BUILD_MARK = '%BUILD%';
 const CONFIG_MARK = '%CONFIG%';
+// The home page's Log in links, written for the name that serves it when the handler is made.
+const LOGIN_MARK = '%LOGIN%';
 
 const CONSOLE_PAGE = 'index.html';
 const HOME_PAGE = 'home.html';
@@ -290,12 +302,12 @@ function consolePolicy(loginOrigin, idpOrigin, liveOrigin = null, uploadOrigin =
   ];
 }
 
-// The home page has no script and calls nothing. Its only image is the icon written out
-// in its head; the drawings are inline.
+// The home page has no script and calls nothing. Its images are its render, from its own
+// origin, and the icon written out in its head; the drawings are inline.
 const HOME_POLICY = Object.freeze([
   "default-src 'none'",
   "style-src 'self'",
-  'img-src data:',
+  "img-src 'self' data:",
   "base-uri 'none'",
   "form-action 'none'",
   "frame-ancestors 'none'",
@@ -424,6 +436,14 @@ export function createWebHandler({
     customerHeaders = securityHeaders(customerPolicy(userPoolApi, liveOrigin), '()', '(self)');
   }
 
+  // The home page as each name serves it. Its Log in leads to the sign-in of the site of that name; on a
+  // home name, which has none, to the customer site's when there is one.
+  const aboutPage = site.home.page.replaceAll(LOGIN_MARK, escapeAttribute(SIGN_IN));
+  const homePage = site.home.page.replaceAll(
+    LOGIN_MARK,
+    escapeAttribute(customer === null ? SIGN_IN : `https://${customer.hosts[0]}${SIGN_IN}`)
+  );
+
   function respond(headers, statusCode, type, cacheControl, body, extra) {
     return {
       statusCode,
@@ -454,6 +474,20 @@ export function createWebHandler({
   /** A file of a site's table, for ever: an image's body is base64, as the golden image's is. */
   function assetAnswer(headers, asset) {
     return { ...respond(headers, 200, asset.type, CACHE_ASSET, asset.body), isBase64Encoded: asset.base64 === true };
+  }
+
+  /**
+   * One of the home page's two files, served after those of the console and the customer site, with the
+   * home page's own headers; null for any other path. The path is a key, as everywhere here.
+   */
+  function homeAssetAnswer(path) {
+    const asset = typeof path === 'string' ? site.home.assets.get(path) : undefined;
+    return asset ? assetAnswer(homeHeaders, asset) : null;
+  }
+
+  /** The home page, with its Log in written for the name, revalidated on every load. */
+  function homeAnswer(body) {
+    return respond(homeHeaders, 200, HTML, CACHE_PAGE, body);
   }
 
   /**
@@ -519,14 +553,15 @@ export function createWebHandler({
 
   /**
    * A request to a name of the customer site. The first name serves the site, the console at
-   * /admin and the files of both; any other, such as www., sends the browser to the first, so
-   * that a sign-in is kept in one origin and the staff client has one more return address, not two.
+   * /admin, the home page at /about and the files of all three; any other, such as www., sends the
+   * browser to the first, so that a sign-in is kept in one origin and the staff client has one more
+   * return address, not two.
    */
   function customerAnswer(event, host) {
     const path = event.rawPath;
     const [canonical] = customer.hosts;
     if (host !== canonical) {
-      const to = path === ADMIN_PATH ? ADMIN_PATH : '/';
+      const to = path === ADMIN_PATH || path === ABOUT_PATH ? path : '/';
       return respond(customerHeaders, 308, PLAIN, CACHE_NEVER, 'Moved\n', { location: `https://${canonical}${to}` });
     }
     const asked = preflight(event, customerHeaders);
@@ -536,12 +571,13 @@ export function createWebHandler({
     }
     if (path === '/') return customerPage(event);
     if (path === ADMIN_PATH) return page(event, true);
+    if (path === ABOUT_PATH) return homeAnswer(aboutPage);
     const bundled = bundleAnswer(customerHeaders, path) ?? goldenAnswer(customerHeaders, path);
     if (bundled) return bundled;
     const asset =
       typeof path === 'string' ? (customerSite.assets.get(path) ?? site.console.assets.get(path)) : undefined;
     if (asset) return assetAnswer(customerHeaders, asset);
-    return respond(customerHeaders, 404, PLAIN, CACHE_NEVER, 'Not found\n');
+    return homeAssetAnswer(path) ?? respond(customerHeaders, 404, PLAIN, CACHE_NEVER, 'Not found\n');
   }
 
   function answer(event) {
@@ -555,13 +591,17 @@ export function createWebHandler({
       return respond(headers, 405, PLAIN, CACHE_NEVER, 'Method not allowed\n', { allow: 'GET' });
     }
     const path = event.rawPath;
-    if (path === '/') return home ? respond(headers, 200, HTML, CACHE_PAGE, site.home.page) : page(event);
-    const bundled = home ? null : (bundleAnswer(headers, path) ?? goldenAnswer(headers, path));
+    if (home) {
+      if (path === '/' || path === ABOUT_PATH) return homeAnswer(homePage);
+      return homeAssetAnswer(path) ?? respond(headers, 404, PLAIN, CACHE_NEVER, 'Not found\n');
+    }
+    if (path === '/') return page(event);
+    if (path === ABOUT_PATH) return homeAnswer(aboutPage);
+    const bundled = bundleAnswer(headers, path) ?? goldenAnswer(headers, path);
     if (bundled) return bundled;
-    const { assets } = home ? site.home : site.console;
-    const asset = typeof path === 'string' ? assets.get(path) : undefined;
+    const asset = typeof path === 'string' ? site.console.assets.get(path) : undefined;
     if (asset) return assetAnswer(headers, asset);
-    return respond(headers, 404, PLAIN, CACHE_NEVER, 'Not found\n');
+    return homeAssetAnswer(path) ?? respond(headers, 404, PLAIN, CACHE_NEVER, 'Not found\n');
   }
 
   return async function webHandler(event) {
