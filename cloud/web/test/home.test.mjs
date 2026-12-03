@@ -1,7 +1,8 @@
 /**
  * Tests for the public home page: which host names get it, that the console does not
- * change because of it, what is on it, and what the template and the deployment script
- * promise about it.
+ * change because of it, how it and its files are served, and what the template and the
+ * deployment script promise about it. What is on it: project-page.test.mjs and
+ * project-report.test.mjs.
  */
 
 import assert from 'node:assert/strict';
@@ -32,6 +33,7 @@ const HOME_CSP =
 const read = (name) => readFileSync(new URL(name, SITE), 'utf8');
 const html = read('home.html');
 const css = read('assets/home.css');
+const jpeg = readFileSync(new URL('assets/home.render.jpg', SITE));
 const consoleCss = read('assets/app.css');
 const template = readFileSync(new URL('../../infra/template.yaml', import.meta.url), 'utf8');
 const deployScript = readFileSync(new URL('../../deploy.sh', import.meta.url), 'utf8');
@@ -117,10 +119,9 @@ test("a home host gets the home page, with a stricter policy and none of the con
 
 test('every reply on a home host carries the same security headers as the console', async () => {
   const consolePage = await serve(request('/', CONSOLE));
-  const stylesheet = [...site.home.assets.keys()][0];
   for (const [path, method] of [
     ['/', 'GET'],
-    [stylesheet, 'GET'],
+    ...[...site.home.assets.keys()].map((path) => [path, 'GET']),
     ['/nothing', 'GET'],
     ['/', 'HEAD'],
     ['/', 'POST'],
@@ -151,13 +152,28 @@ test('every reply on a home host carries the same security headers as the consol
   assert.equal((await serve(request('/api/me', HOME, 'OPTIONS'))).statusCode, 405);
 });
 
-test('a home host serves its stylesheet and cannot reach a file of the console', async () => {
-  assert.deepEqual([...site.home.assets.keys()], [`/assets/${site.home.buildId}/home.css`]);
+test('a home host serves its stylesheet and its image, and cannot reach a file of the console', async () => {
+  assert.deepEqual([...site.home.assets.keys()].sort(), [
+    `/assets/${site.home.buildId}/home.css`,
+    `/assets/${site.home.buildId}/home.render.jpg`,
+  ]);
   const stylesheet = await serve(request(`/assets/${site.home.buildId}/home.css`, HOME));
   assert.equal(stylesheet.statusCode, 200);
   assert.equal(stylesheet.body, css);
+  assert.equal(stylesheet.isBase64Encoded, false);
   assert.equal(stylesheet.headers['content-type'], 'text/css; charset=utf-8');
   assert.equal(stylesheet.headers['cache-control'], 'public, max-age=31536000, immutable');
+
+  // The image, as base64 that API Gateway decodes: the very bytes of the file.
+  const image = await serve(request(`/assets/${site.home.buildId}/home.render.jpg`, HOME));
+  assert.equal(image.statusCode, 200);
+  assert.equal(image.isBase64Encoded, true);
+  assert.equal(image.headers['content-type'], 'image/jpeg');
+  assert.equal(image.headers['cache-control'], 'public, max-age=31536000, immutable');
+  assert.deepEqual(Buffer.from(image.body, 'base64'), jpeg);
+  assert.deepEqual([...jpeg.subarray(0, 3)], [0xff, 0xd8, 0xff]);
+  // Small enough to load quickly on a phone.
+  assert.ok(jpeg.length < 300 * 1024, `${jpeg.length} bytes`);
 
   const paths = [
     ...site.console.assets.keys(),
@@ -286,6 +302,8 @@ test('the function does not start with a file in the site that it does not expec
       (directory) => writeFileSync(join(directory, 'assets', 'home.print.css'), 'x'),
     ],
     ['an image', unexpected, (directory) => writeFileSync(join(directory, 'assets', 'logo.png'), 'x')],
+    ['an image for the console', unexpected, (directory) => writeFileSync(join(directory, 'assets', 'logo.jpg'), 'x')],
+    ['a second home image', unexpected, (directory) => writeFileSync(join(directory, 'assets', 'home.photo.jpg'), 'x')],
     ['a subdirectory', unexpected, (directory) => mkdirSync(join(directory, 'assets', 'more'))],
     [
       'settings in the home page',
@@ -294,247 +312,17 @@ test('the function does not start with a file in the site that it does not expec
     ],
     ['no home page', /ENOENT/, (directory) => rmSync(join(directory, 'home.html'))],
     ['no home stylesheet', /home\.css is missing/, (directory) => rmSync(join(directory, 'assets', 'home.css'))],
+    [
+      'no home image',
+      /home\.render\.jpg is missing/,
+      (directory) => rmSync(join(directory, 'assets', 'home.render.jpg')),
+    ],
   ];
   for (const [name, expected, add] of strays) {
     const { directory, load } = copyOfSite(t);
     load();
     add(directory);
     assert.throws(load, expected, name);
-  }
-});
-
-test('the page has no script, no inline style and no event handler', () => {
-  assert.doesNotMatch(html, /<script/i);
-  assert.doesNotMatch(html, /<style[\s>]/i);
-  assert.doesNotMatch(html, /\sstyle\s*=/i);
-  assert.doesNotMatch(html, /\son[a-z]+\s*=/i);
-  assert.doesNotMatch(html, /javascript:/i);
-  assert.doesNotMatch(html, /<(?:img|iframe|object|embed|form|input|video|audio)\b/i);
-});
-
-test('the page says what it is, and that it is in development', () => {
-  const text = html
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/\s+/g, ' ');
-  for (const fact of [
-    'mounted attachment',
-    'Pioneer FLX4',
-    'without the laptop',
-    'Bluetooth audio',
-    'Raspberry Pi',
-    'In development',
-    'student team at Penn',
-    'not for sale',
-  ]) {
-    assert.ok(text.includes(fact), fact);
-  }
-  for (const fact of ['ECDSA P-256', 'MCUboot', 'Button 1', 'previous image back', 'Automatic rollback']) {
-    assert.ok(text.includes(fact), fact);
-  }
-});
-
-test('the page does not say that every update needs a button, and keeps what was measured with one', () => {
-  const text = html
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/&ndash;/g, '-')
-    .replace(/\s+/g, ' ');
-  assert.doesNotMatch(text, /Button 1 pressed|person says yes|A person presses a button|Nothing is downloaded until/);
-  assert.ok(text.includes('A release manager deploys it'));
-  assert.ok(text.includes('the board then installs it with nobody at the board'));
-  // The frozen image is older firmware, and it still asks.
-  assert.ok(text.includes('it still waits for Button 1 on the board'));
-  // The times came from runs that had a press, and that is what they are called.
-  assert.ok(text.includes('From the button press to confirmed'));
-  assert.ok(text.includes('181-227'));
-  assert.ok(text.includes('That firmware waited for Button 1, so the time starts at the press'));
-  assert.ok(text.includes('that has not been timed'));
-});
-
-test("the page says no more than the project's own documents do", () => {
-  const text = html
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/&ndash;/g, '-')
-    .replace(/\s+/g, ' ');
-  // What the update path promises holds over the air, and it says so.
-  assert.ok(text.includes('Over the air, a board takes only what was signed'));
-  assert.doesNotMatch(text, /A board runs only what was signed/);
-  assert.doesNotMatch(text, /it only verifies and swaps/);
-  // What is not built is said, and what is built only as a design is told as a design.
-  assert.ok(text.includes('The board has no audio yet'));
-  assert.ok(text.includes('How it is designed to connect'));
-  assert.ok(text.includes('The enclosure and the mount'));
-  assert.ok(text.includes('Updating the Raspberry Pi with RAUC'));
-  assert.ok(text.includes('To be authenticated before it reaches your other devices'));
-  // The limits that the documents state and a reader of them would look for.
-  for (const limit of [
-    'Serial recovery',
-    'no version check',
-    'network core',
-    'device key',
-    'debug port is open',
-    'TLS 1.2',
-    'not encrypted',
-    'no hardware counter',
-    'no such build yet',
-  ]) {
-    assert.ok(text.includes(limit), limit);
-  }
-  // The number of download attempts is the firmware's default.
-  const kconfig = readFileSync(new URL('../../../firmware/app/Kconfig', import.meta.url), 'utf8');
-  assert.match(kconfig, /config APP_OTA_DOWNLOAD_ATTEMPTS[\s\S]*?default 5\b/);
-  assert.ok(text.includes('up to five attempts'));
-  // Measured results, with what they do not cover.
-  assert.ok(text.includes('181-227'));
-  assert.ok(text.includes('with firmware 1.1.30 to 1.1.39'));
-  assert.ok(text.includes('not through the console'));
-});
-
-test('the page links to the console and the repository, and fetches nothing elsewhere', () => {
-  assert.match(html, /<a class="[^"]*" href="https:\/\/console\.craniumiot\.com">Developer console<\/a>/);
-  const links = new Set([...html.matchAll(/<a\b[^>]*\shref="([^"]+)"/g)].map((match) => match[1]));
-  for (const link of links) {
-    assert.ok(
-      /^(?:#[a-z]+|\/|https:\/\/console\.craniumiot\.com|https:\/\/github\.com\/ese5180\/f26-t07-the-cranium)$/.test(
-        link
-      ),
-      link
-    );
-  }
-  assert.ok(links.has('https://github.com/ese5180/f26-t07-the-cranium'));
-  // Every in-page link has somewhere to go.
-  for (const link of links) {
-    if (link.startsWith('#')) assert.ok(html.includes(` id="${link.slice(1)}"`), link);
-  }
-  const resources = [...html.matchAll(/<link\b[^>]*\srel="([^"]+)"[^>]*\shref="([^"]+)"/g)].map((match) => [
-    match[1],
-    match[2].slice(0, 22),
-  ]);
-  assert.deepEqual(resources, [
-    ['canonical', 'https://craniumiot.com'],
-    ['icon', 'data:image/svg+xml,%3C'],
-    ['stylesheet', '/assets/%BUILD%/home.c'],
-  ]);
-});
-
-test('the page invents nothing: no price, sale, customer, person or address', () => {
-  const words = html.replace(/<svg[\s\S]*?<\/svg>/g, ' ').replace(/<[^>]+>/g, ' ');
-  for (const pattern of [
-    /[$€£]/,
-    /@/,
-    /\bprices?\b/i,
-    /\bbuy\b/i,
-    /\bpurchase/i,
-    /\bpre-?order/i,
-    /\bcustomers?\b/i,
-    /\btestimonial/i,
-    /\bmarket/i,
-    /\brevenue/i,
-    /\bships?\b/i,
-    /\bshipping\b/i,
-    /\bavailable\b/i,
-    /\bsubscribe\b/i,
-    /\bwaitlist\b/i,
-    /\bBosket\b/i,
-    /\bShalabi\b/i,
-    /\bDurante\b/i,
-    /\bRavishankar\b/i,
-    /\bupenn\b/i,
-    /\bMemfault\b/i,
-    /\barn:/i,
-    /amazonaws/i,
-    /execute-api/i,
-    /amazoncognito/i,
-  ]) {
-    assert.doesNotMatch(words, pattern);
-  }
-  // A year stands only where it dates a status or a measurement, not as a copyright or a claim.
-  const undated = words.replace('as of November 2026', '').replace('On October 31, 2026,', '');
-  assert.doesNotMatch(undated, /\b20\d\d\b/);
-});
-
-test('the page does not depend on what is deployed or on the day it is read', () => {
-  const text = html
-    .replace(/<svg[\s\S]*?<\/svg>/g, ' ')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/\s+/g, ' ');
-  // The status is dated, so that it stays true when things change. A date is added by hand
-  // on purpose: one written at deployment would claim a check that nobody made.
-  assert.ok(text.includes('Where it stands, as of November 2026'));
-  for (const pattern of [
-    /\btoday\b/i,
-    /\bdeployed\b/i,
-    /\bright now\b/i,
-    /\bcurrently\b/i,
-    /\bat the moment\b/i,
-    /\bthese days\b/i,
-    /\bthis build\b/i,
-    /\bwhat works\b/i,
-    /\bearlier firmware\b/i,
-    /\blatest\b/i,
-  ]) {
-    assert.doesNotMatch(text, pattern);
-  }
-  // No run went through a console sign-in (docs/test-results.md, "These results have four limits").
-  assert.doesNotMatch(text, /updated over the air, through the developer console/);
-  assert.ok(text.includes('those tests did not go through its sign-in'));
-});
-
-test('the stylesheet needs nothing from elsewhere, and provides for both themes and for reduced motion', () => {
-  assert.doesNotMatch(css, /@import/);
-  assert.doesNotMatch(css, /url\(/);
-  assert.doesNotMatch(css, /@font-face/);
-  assert.doesNotMatch(css, /https?:\/\//i);
-  assert.match(css, /@media \(prefers-color-scheme: dark\)/);
-  assert.match(css, /@media \(forced-colors: active\)/);
-  const reduced = css.split('@media (prefers-reduced-motion: reduce)')[1];
-  assert.match(reduced, /animation: none !important/);
-  assert.match(reduced, /transition: none !important/);
-  // Without its animation a groove would stay undrawn.
-  assert.match(reduced, /\.art-groove \{\s+stroke-dashoffset: 0;/);
-  // The heaviest rule of the panel in the dark theme, where it is what sets it off from the page.
-  assert.match(css, /box-shadow: inset 0 3px 0 var\(--ink\)/);
-});
-
-/** The colour tokens of the block that follows this text, as name -> value. */
-function colours(text, after, start = 0) {
-  const at = text.indexOf(after, start);
-  assert.notEqual(at, -1, after);
-  const open = text.indexOf('{', at + after.length - 1);
-  const close = text.indexOf('}', open);
-  const found = new Map();
-  for (const [, name, value] of text.slice(open, close).matchAll(/(--[a-z0-9-]+):\s*(#[0-9a-f]{3,8});/g)) {
-    found.set(name, value);
-  }
-  assert.equal(found.size > 0, true, after);
-  return found;
-}
-
-test("the home page uses the console's colours, value for value, in both themes and on ink", () => {
-  const darkOf = (text) => text.indexOf('@media (prefers-color-scheme: dark)');
-  const darkInkOf = (text) => text.indexOf('@media (prefers-color-scheme: dark)', darkOf(text) + 1);
-  const blocks = [
-    ['light', (text) => colours(text, ':root {')],
-    ['dark', (text) => colours(text, ':root {', darkOf(text))],
-    ['ink', (text) => colours(text, '.on-ink')],
-    ['dark ink', (text) => colours(text, '.on-ink', darkInkOf(text))],
-  ];
-  // The console's older names are aliases of its tokens v2 (app.css): the home page keeps the older names.
-  const V2 = {
-    '--line': '--border',
-    '--line-field': '--border-strong',
-    '--accent-wash': '--accent-soft',
-    '--good-wash': '--good-soft',
-    '--warn-wash': '--warn-soft',
-    '--bad-wash': '--bad-soft',
-    '--work': '--info',
-    '--work-wash': '--info-soft',
-  };
-  for (const [name, of] of blocks) {
-    const console = of(consoleCss);
-    for (const [token, value] of of(css)) {
-      assert.equal(value, console.get(V2[token] ?? token), `${name}: ${token}`);
-    }
   }
 });
 

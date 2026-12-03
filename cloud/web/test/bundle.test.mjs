@@ -164,9 +164,9 @@ test("the deployed bundle: both sites, their pages with the app's settings tag, 
       assert.ok(paths.includes(reference.slice(1)), `${page} refers to ${reference}`);
     }
   }
-  // No home page: the app has no use for it.
+  // No home page, nor its stylesheet or image: the app has no use for them.
   assert.equal(
-    paths.some((path) => path.endsWith('home.css') || path.endsWith('home.html')),
+    paths.some((path) => /(^|\/)home\.[^/]*$/.test(path)),
     false
   );
 });
