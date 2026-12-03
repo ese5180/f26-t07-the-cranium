@@ -50,7 +50,7 @@
   --hair: rgb(29 29 31 / 0.14);
   --muted: var(--taupe);
   --tint: #fbe3d8;
-  --header: rgb(242 240 235 / 0.92);
+  --header: var(--paper);
   --login: var(--ink);
   --on-login: var(--paper);
   --stage-edge: transparent;
@@ -84,10 +84,8 @@
     32% 30.13%,
     32.25% 32.1%,
     33.32% 33.9%,
-    33.64% 34.08%,
-    33.76% 34.44%,
-    33.59% 34.98%,
-    33.61% 35.34%,
+    41.2% 33.9%,
+    41.2% 35.4%,
     11.87% 35.52%,
     11.14% 35.88%,
     10.66% 36.42%,
@@ -110,9 +108,8 @@
     89.23% 36.78%,
     88.64% 35.88%,
     87.93% 35.52%,
-    66.52% 35.34%,
-    66.04% 34.44%,
-    65.7% 34.26%,
+    58.5% 35.4%,
+    58.5% 33.9%,
     66.65% 33.72%,
     67.55% 32.1%,
     67.87% 29.77%,
@@ -134,7 +131,7 @@
     --hair: rgb(242 240 235 / 0.14);
     --muted: #4a443d;
     --tint: #35201a;
-    --header: rgb(20 19 18 / 0.92);
+    --header: #141312;
     --login: var(--paper);
     --on-login: var(--ink);
     --stage-edge: rgb(255 255 255 / 0.07);
@@ -316,7 +313,8 @@ main:focus {
 .nav ul {
   display: flex;
   align-items: center;
-  gap: 20px;
+  justify-content: space-between;
+  gap: 12px;
   height: 42px;
   margin: 0;
   padding: 0;
@@ -342,7 +340,6 @@ main:focus {
   background: var(--accent);
   transform: scaleX(0);
   transform-origin: left;
-  transition: transform calc(var(--beat) / 2) var(--ease-out);
 }
 
 .nav a:hover {
@@ -351,6 +348,12 @@ main:focus {
 
 .nav a:hover::after {
   transform: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .nav a::after {
+    transition: transform calc(var(--beat) / 2) var(--ease-out);
+  }
 }
 
 .login {
@@ -369,7 +372,7 @@ main:focus {
 }
 
 .login:hover {
-  background: var(--orange);
+  background: var(--rust);
   color: #fff;
 }
 
@@ -479,7 +482,7 @@ main:focus {
   font-weight: 500;
   line-height: 1.35;
   letter-spacing: -0.01em;
-  text-wrap: pretty;
+  text-wrap: balance;
 }
 
 .visual {
@@ -3272,6 +3275,13 @@ main:focus {
   row-gap: 12px;
 }
 
+@media (min-width: 600px) {
+  .mkt-flow {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+    justify-items: start;
+  }
+}
+
 /* The rail the flow runs on, through the middle of its figures; each figure sits on the stage and breaks it. */
 .mkt-flow::before {
   content: "";
@@ -3823,6 +3833,10 @@ main:focus {
 /* Three stations on one line: solid up to today, dashed after. Each station draws its device: the prototype in solid
    lines, the planned ones dashed. A column on phones. */
 
+.roadmap .headline .phrase {
+  display: inline-block;
+}
+
 .rdm {
   --rdm-dev: clamp(96px, 4rem + 6vw, 168px);
   --rdm-node: 22px;
@@ -3867,6 +3881,7 @@ main:focus {
   position: relative;
   display: grid;
   justify-items: center;
+  grid-template-rows: repeat(5, auto) 1fr;
   align-content: start;
   text-align: center;
 }
@@ -3950,6 +3965,7 @@ main:focus {
 }
 
 .rdm-stop .tag {
+  align-self: end;
   margin: 16px 0 0;
   color: var(--text-2);
 }
@@ -4693,11 +4709,12 @@ main:focus {
 }
 
 .eng-lead-words {
-  max-width: 17ch;
+  max-width: 24ch;
   font-size: clamp(1.0625rem, 0.95rem + 0.4vw, 1.375rem);
   font-weight: 700;
   line-height: 1.2;
   letter-spacing: -0.015em;
+  text-wrap: balance;
 }
 
 .eng-req-list {
@@ -4707,6 +4724,13 @@ main:focus {
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+@media (min-width: 1024px) {
+  .eng-req-list {
+    display: grid;
+    grid-template-columns: repeat(4, max-content);
+  }
 }
 
 .eng-reqs .req {
@@ -4756,7 +4780,6 @@ main:focus {
   fill: none;
   stroke: var(--accent);
   stroke-width: 2.2;
-  transition: transform calc(var(--beat) / 2) var(--ease-out);
 }
 
 .eng-link:hover {
@@ -5109,6 +5132,10 @@ main:focus {
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .eng-link svg {
+    transition: transform calc(var(--beat) / 2) var(--ease-out);
+  }
+
   .eng-comet {
     animation: eng-turn calc(var(--bar) * 4) linear infinite;
   }

@@ -6,7 +6,7 @@ archived, what was planned and not done, and what stayed on hold, in plain words
 
 ## Done recently
 
-Newest first. Console 2.31.31 is live (deployed 2026-12-01), so every console version below is live. The ordered work
+Newest first. Console 2.31.32 is live (deployed 2026-12-03), so every console version below is live. The ordered work
 list was the pinned issue #128.
 
 - **The final demo** (2026-12-01): its run sheet and study guide ([`final-demo.md`](final-demo.md)), and a demo Pi set
