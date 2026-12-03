@@ -205,7 +205,7 @@ the record.
 ## Open, for the owner to decide
 
 These were left to the owner. None was decided before the project ended on 2026-12-01, so each stays as described. The
-last prod deploy, console 2.31.31 (`74107ba5`, tag `console-v2.31.31`, 2026-12-01), followed the flow above.
+last prod deploy, console 2.31.32 (`d5cd8e9d`, tag `console-v2.31.32`, 2026-12-03), was made on the owner's own permission, by the same steps (fast-forward, deploy, smoke test, tag); the one before, console 2.31.31 (`74107ba5`, 2026-12-01), followed the flow above.
 
 - **Protecting `prod` on GitHub: not done.** The fast-forward rule is git's, on the client: `prod` has no branch
   protection or ruleset on GitHub (the repository has no rulesets), so a force push or a delete would go through. A
@@ -227,4 +227,4 @@ last prod deploy, console 2.31.31 (`74107ba5`, tag `console-v2.31.31`, 2026-12-0
 
 This is history. `prod` was created on 2026-11-28 at `16c5ffb2`, the commit console 2.31.2 was deployed from
 (`console-v2.31.2`). The console 2.31.3 deploy of the same day moved it to `021d2209` (`console-v2.31.3`). It has
-moved only by fast-forward since: its last deploy, on 2026-12-01, is console 2.31.31 at `74107ba5`.
+moved only by fast-forward since: its last deploy, on 2026-12-03, is console 2.31.32 at `d5cd8e9d`.

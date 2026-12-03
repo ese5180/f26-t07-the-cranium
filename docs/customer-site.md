@@ -18,7 +18,7 @@ Below, `example.com` stands for the customer site's name, so that the steps fit 
 | Address | Who | What |
 | --- | --- | --- |
 | `https://example.com/` | anybody | Signed in, the overview; a visitor who is not signed in is sent to `/about` (in the apps, the sign-in) |
-| `https://example.com/about` | anybody | The project page (`cloud/web/src/site/home.html`): the pitch deck's story and the engineering report, static, with no script; its Log in opens `#/sign-in` |
+| `https://example.com/about` | anybody | The project page (`cloud/web/src/site/home.html`): the pitch deck's story in pictures and the engineering in measured numbers, static, with no script; its Log in opens `#/sign-in` |
 | `#/sign-in` | everybody | One form: e-mail and password; then the code of an authenticator app, in six boxes, when the account asks for one (a team account always); a new password at a customer's first sign-in. A staff account stays on the site |
 | `#/forgot` | everybody | A password reset with a code e-mailed by Cognito |
 | `#/overview` | a customer | The boards first, then the latest real session from the board or the customer's journal; an empty state until one exists |

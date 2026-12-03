@@ -7,6 +7,14 @@ everything, the middle only for something big, never the first (docs/versions.md
 have been 1.11.0. The first paragraph of an entry is what the console shows under "What's new". Versions before 1.9.1
 were given later, from the history; each names its commit.
 
+## 2.31.33
+
+The project page at `/about` is now visual first: each part of the story is one idea, one headline and one picture that moves, in under 800 words where there were 3,876, in the pitch deck's colours and type.
+
+- **What it shows.** The story in about eleven screens, and the engineering as measured numbers, with the full documents in the repository a link away.
+- **Motion is CSS only.** There is still no script. With reduced motion the page is still and complete, in light and dark, from a phone to a wide screen.
+- **Unchanged.** Where it is served, who is sent there, its policy, its two files, and Log in at the top and at the end.
+
 ## 2.31.32
 
 A public page about Cranium now comes before the sign-in: a visitor who is not signed in, at the console's address or at the customer site, first reads what the project is, and its Log in button leads on to the sign-in.
