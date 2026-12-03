@@ -49,8 +49,11 @@ const CONFIG_MARK = '%CONFIG%';
 const CONSOLE_PAGE = 'index.html';
 const HOME_PAGE = 'home.html';
 const HOME_STYLE = 'home.css';
+const HOME_IMAGE = 'home.render.jpg';
 // In assets/, a file with this prefix belongs to the home page, and any other to the console.
 const HOME_PREFIX = 'home.';
+// The home page's files in assets/: these two, both there, and no other.
+const HOME_ASSETS = Object.freeze([HOME_STYLE, HOME_IMAGE]);
 
 const ASSET_NAME = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 const ASSET_TYPES = new Map([
@@ -60,6 +63,8 @@ const ASSET_TYPES = new Map([
   // The licence of Leaflet, served beside it (leaflet-license.txt): the map's attribution links to it.
   ['txt', 'text/plain; charset=utf-8'],
 ]);
+// An image, for the home page only: the console's files stay text, as the phone apps' bundle holds text only.
+const HOME_IMAGE_TYPES = new Map([['jpg', 'image/jpeg']]);
 const HTML = 'text/html; charset=utf-8';
 const JSON_TYPE = 'application/json; charset=utf-8';
 const PLAIN = 'text/plain; charset=utf-8';
@@ -95,10 +100,15 @@ function buildIdOf(files) {
   return hash.digest('hex').slice(0, BUILD_ID_LENGTH);
 }
 
+/** Each file by its path: a text file's body as text, an image's as base64, which API Gateway decodes. */
 function assetTable(files, buildId) {
   const assets = new Map();
-  for (const { file, type, bytes } of files) {
-    if (file !== undefined) assets.set(`/assets/${buildId}/${file}`, { type, body: bytes.toString('utf8') });
+  for (const { file, type, bytes, image } of files) {
+    if (file === undefined) continue;
+    assets.set(
+      `/assets/${buildId}/${file}`,
+      image ? { type, body: bytes.toString('base64'), base64: true } : { type, body: bytes.toString('utf8') }
+    );
   }
   return assets;
 }
@@ -126,15 +136,18 @@ export function loadSite(base) {
   const assetsDir = new URL('assets/', base);
   for (const entry of readdirSync(assetsDir, { withFileTypes: true })) {
     if (entry.name.startsWith('.')) continue;
-    const type = ASSET_TYPES.get(entry.name.slice(entry.name.lastIndexOf('.') + 1));
+    const extension = entry.name.slice(entry.name.lastIndexOf('.') + 1);
     const ofHome = entry.name.startsWith(HOME_PREFIX);
-    if (!entry.isFile() || !ASSET_NAME.test(entry.name) || !type || (ofHome && entry.name !== HOME_STYLE)) {
+    const image = ofHome ? HOME_IMAGE_TYPES.get(extension) : undefined;
+    const type = ASSET_TYPES.get(extension) ?? image;
+    if (!entry.isFile() || !ASSET_NAME.test(entry.name) || !type || (ofHome && !HOME_ASSETS.includes(entry.name))) {
       throw new Error(`Unexpected entry in site/assets/: ${entry.name}`);
     }
     (ofHome ? homeFiles : consoleFiles).push({
       name: `assets/${entry.name}`,
       file: entry.name,
       type,
+      image: image !== undefined,
       bytes: readFileSync(new URL(entry.name, assetsDir)),
     });
   }
@@ -150,8 +163,8 @@ export function loadSite(base) {
   if (homePage.includes(CONFIG_MARK)) {
     throw new Error(`${HOME_PAGE} must not contain ${CONFIG_MARK}: it signs nobody in`);
   }
-  if (homeFiles.length !== 2) {
-    throw new Error(`site/assets/${HOME_STYLE} is missing`);
+  for (const name of HOME_ASSETS) {
+    if (!homeFiles.some((file) => file.file === name)) throw new Error(`site/assets/${name} is missing`);
   }
 
   return {
@@ -438,6 +451,11 @@ export function createWebHandler({
     return { ...respond(headers, 200, BINARY, CACHE_ASSET, body), isBase64Encoded: true };
   }
 
+  /** A file of a site's table, for ever: an image's body is base64, as the golden image's is. */
+  function assetAnswer(headers, asset) {
+    return { ...respond(headers, 200, asset.type, CACHE_ASSET, asset.body), isBase64Encoded: asset.base64 === true };
+  }
+
   /**
    * A browser asks first, with OPTIONS, before a page of another origin calls the API with a token:
    * the phone apps' pages, from the bundle (docs/mobile-apps.md, "The app shell"). The $default route
@@ -522,7 +540,7 @@ export function createWebHandler({
     if (bundled) return bundled;
     const asset =
       typeof path === 'string' ? (customerSite.assets.get(path) ?? site.console.assets.get(path)) : undefined;
-    if (asset) return respond(customerHeaders, 200, asset.type, CACHE_ASSET, asset.body);
+    if (asset) return assetAnswer(customerHeaders, asset);
     return respond(customerHeaders, 404, PLAIN, CACHE_NEVER, 'Not found\n');
   }
 
@@ -542,7 +560,7 @@ export function createWebHandler({
     if (bundled) return bundled;
     const { assets } = home ? site.home : site.console;
     const asset = typeof path === 'string' ? assets.get(path) : undefined;
-    if (asset) return respond(headers, 200, asset.type, CACHE_ASSET, asset.body);
+    if (asset) return assetAnswer(headers, asset);
     return respond(headers, 404, PLAIN, CACHE_NEVER, 'Not found\n');
   }
 
