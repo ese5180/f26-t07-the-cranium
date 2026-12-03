@@ -2346,6 +2346,990 @@ main:focus {
 
 /* == Engineering == */
 
+/* A bento of seven tiles: each a big figure, a small moving drawing and a line from the claims. Three sit on the
+   stage (the update ring, the heartbeat, the five screens); the rest on the paper's surface. The plain rules are the
+   finished frame: the comet at Confirm, the new image on trial, the blocks landed, the board shown offline. */
+
+.eng-bento {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: clamp(12px, 1.4vw, 20px);
+}
+
+.eng-tile {
+  position: relative;
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: start;
+  align-items: start;
+  gap: clamp(14px, 1.4vw, 20px) 20px;
+  min-width: 0;
+  padding: clamp(22px, 2.4vw, 36px);
+  border: 1px solid var(--hair);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  overflow: clip;
+}
+
+.eng-tile.stage {
+  margin-inline: 0;
+  border-color: transparent;
+  border-radius: var(--radius);
+  background: var(--stage);
+  text-align: start;
+}
+
+.eng-tile > * {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.eng-tile > .figure {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.eng-tile > .eng-art {
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: end;
+  align-self: center;
+}
+
+.eng-tile.is-wide > .eng-art {
+  grid-column: 1 / -1;
+  grid-row: auto;
+  justify-self: center;
+  width: 100%;
+}
+
+.eng-fig {
+  margin: 0;
+  font-size: clamp(2.75rem, 1.9rem + 2.4vw, 4.25rem);
+  white-space: nowrap;
+}
+
+.eng-unit {
+  color: var(--text-2);
+  font-size: 0.4em;
+  font-weight: 700;
+  letter-spacing: -0.005em;
+}
+
+.eng-say {
+  max-width: 38ch;
+  margin: 0;
+  font-size: clamp(1rem, 0.95rem + 0.22vw, 1.1875rem);
+  font-weight: 600;
+  line-height: 1.32;
+  letter-spacing: -0.012em;
+  text-wrap: pretty;
+}
+
+.eng-say span {
+  color: var(--text-2);
+}
+
+.eng-rec {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: -4px 0 0;
+  color: var(--text-2);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+
+.eng-rec::before {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--tint);
+  translate: 0 -1px;
+}
+
+/* The update: a ring of four steps, a comet going round on the bar. */
+
+.eng-ota {
+  grid-template-columns: minmax(0, 1fr);
+  align-content: space-between;
+}
+
+.eng-ring {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: min(100%, 440px);
+  aspect-ratio: 1;
+  margin: 0 auto;
+}
+
+.eng-ring > * {
+  grid-area: 1 / 1;
+}
+
+.eng-ring-art {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.eng-grooves {
+  fill: none;
+  stroke: var(--hair);
+  stroke-width: 1;
+}
+
+.eng-track {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 8;
+}
+
+.eng-step {
+  fill: var(--text-2);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-anchor: middle;
+}
+
+.eng-comet {
+  position: absolute;
+  inset: 10%;
+  border-radius: 50%;
+}
+
+.eng-comet::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 0deg,
+    rgb(239 106 47 / 0) 0deg 190deg,
+    rgb(239 106 47 / 0.22) 270deg,
+    var(--accent) 350deg,
+    #ffd8c2 359deg,
+    rgb(239 106 47 / 0) 359.5deg
+  );
+  mask-image: radial-gradient(closest-side, transparent 93.2%, #000 94%, #000 99.2%, transparent 100%);
+}
+
+.eng-comet::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 1.56%;
+  width: 4.4%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #fff1e6;
+  box-shadow:
+    0 0 10px 3px rgb(239 106 47 / 0.8),
+    0 0 30px 10px rgb(239 106 47 / 0.3);
+  translate: -50% -50%;
+}
+
+.eng-ring .eng-fig {
+  position: relative;
+  font-size: clamp(3.25rem, 2rem + 3.4vw, 5.5rem);
+}
+
+/* The signature: a seal of grooves that stamps on the beat. */
+
+.eng-seal {
+  width: clamp(96px, 10vw, 148px);
+  overflow: visible;
+}
+
+.eng-seal-edge {
+  fill: var(--accent);
+}
+
+.eng-seal-grooves {
+  fill: none;
+  stroke: var(--surface);
+  stroke-width: 2.5;
+}
+
+.eng-seal-c {
+  fill: none;
+  stroke: var(--surface);
+  stroke-width: 12;
+}
+
+.eng-seal-dot {
+  fill: var(--surface);
+}
+
+.eng-print {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  opacity: 0;
+}
+
+.eng-stamp,
+.eng-print {
+  transform-box: view-box;
+  transform-origin: 50% 50%;
+}
+
+/* The trial: two slots, the new image on trial in the first, the old one kept in the second. */
+
+.eng-sign,
+.eng-trial,
+.eng-tile.is-wide {
+  align-content: space-between;
+}
+
+.eng-slots {
+  width: clamp(150px, 15vw, 210px);
+}
+
+.eng-slot {
+  fill: var(--page);
+  stroke: var(--text-2);
+  stroke-opacity: 0.4;
+  stroke-width: 1.5;
+}
+
+.eng-pins {
+  fill: none;
+  stroke: var(--text-2);
+  stroke-opacity: 0.5;
+  stroke-width: 3;
+}
+
+.eng-old rect {
+  fill: var(--muted);
+}
+
+.eng-new rect {
+  fill: var(--accent);
+}
+
+.eng-old path,
+.eng-new path {
+  fill: none;
+  stroke: var(--surface);
+  stroke-width: 5;
+  stroke-linecap: round;
+}
+
+.eng-on-trial {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-dasharray: 7 6;
+}
+
+/* The Pi: changed blocks travel through the board into the other partition. */
+
+.eng-flow {
+  max-width: 440px;
+}
+
+.eng-wire {
+  fill: none;
+  stroke: var(--text-2);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-dasharray: 0.5 7;
+}
+
+.eng-pin {
+  fill: none;
+  stroke: var(--text-2);
+  stroke-width: 2.5;
+}
+
+.eng-chip {
+  fill: var(--surface);
+  stroke: var(--text);
+  stroke-width: 2;
+}
+
+.eng-core {
+  fill: var(--muted);
+}
+
+.eng-pi-box {
+  fill: var(--page);
+  stroke: var(--text);
+  stroke-width: 2;
+}
+
+.eng-part {
+  fill: none;
+  stroke: var(--hair);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 4;
+}
+
+.eng-cell {
+  fill: var(--muted);
+}
+
+.eng-cell.is-new,
+.eng-bits rect {
+  fill: var(--accent);
+}
+
+.eng-bits rect {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+}
+
+.eng-bits rect:nth-child(1) {
+  --x: 264px;
+}
+
+.eng-bits rect:nth-child(2) {
+  --x: 308px;
+}
+
+.eng-bits rect:nth-child(3) {
+  --x: 330px;
+}
+
+/* The heartbeat: a blip every bar, then the silence, then the board shown offline. */
+
+.eng-status {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 7px 12px;
+  border: 1px solid var(--hair);
+  border-radius: 999px;
+  color: var(--text-2);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.eng-led {
+  position: relative;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.eng-led::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 8px var(--accent);
+  opacity: 0;
+}
+
+.eng-state {
+  display: grid;
+}
+
+.eng-state > span {
+  grid-area: 1 / 1;
+}
+
+.eng-state .is-on {
+  opacity: 0;
+}
+
+/* The trace stretches to its box (taller on a phone); its lines keep their width. */
+.eng-pulse {
+  height: auto;
+  aspect-ratio: 1000 / 400;
+}
+
+.eng-pulse path {
+  vector-effect: non-scaling-stroke;
+}
+
+.eng-grid {
+  fill: none;
+  stroke: var(--hair);
+  stroke-width: 1;
+  opacity: 0.55;
+}
+
+.eng-trace {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.eng-flat {
+  fill: none;
+  stroke: var(--text-2);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-dasharray: 1 7;
+}
+
+.eng-sweep {
+  transform: translateX(1040px);
+}
+
+.eng-cover {
+  fill: var(--page);
+}
+
+.eng-scan {
+  fill: var(--accent);
+}
+
+.eng-haze {
+  fill: var(--accent);
+  opacity: 0.16;
+}
+
+.eng-span {
+  fill: none;
+  stroke: var(--text-2);
+  stroke-width: 1.5;
+}
+
+.eng-off-line {
+  fill: none;
+  stroke: var(--text-2);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 4;
+}
+
+/* The console: five screens, lit in turn. */
+
+.eng-screens {
+  max-width: 440px;
+  overflow: visible;
+}
+
+.eng-shape {
+  fill: none;
+  stroke: var(--text-2);
+  stroke-width: 1.5;
+}
+
+.eng-lit {
+  fill: var(--tint);
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.eng-notch {
+  fill: var(--text-2);
+}
+
+.eng-dome {
+  fill: var(--accent);
+}
+
+/* The requirements: eight pills, each half filled. */
+
+.eng-lead {
+  display: flex;
+  align-items: center;
+  gap: clamp(14px, 1.6vw, 24px);
+  margin: 0;
+}
+
+.eng-lead .eng-fig {
+  font-size: clamp(4rem, 2.6rem + 4vw, 6.5rem);
+  line-height: 0.8;
+}
+
+.eng-lead-words {
+  max-width: 17ch;
+  font-size: clamp(1.0625rem, 0.95rem + 0.4vw, 1.375rem);
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+}
+
+.eng-req-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.eng-reqs .req {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 13px 7px 9px;
+  border: 1px solid var(--hair);
+  border-radius: 999px;
+  background: var(--page);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.eng-reqs .req::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: linear-gradient(90deg, var(--accent) 50%, transparent 50%);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+
+.eng-reqs > .eng-say {
+  color: var(--text-2);
+  font-weight: 500;
+}
+
+.eng-link {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 10px;
+  min-height: 44px;
+  color: var(--text);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.eng-link svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.2;
+  transition: transform calc(var(--beat) / 2) var(--ease-out);
+}
+
+.eng-link:hover {
+  color: var(--accent-ink);
+}
+
+.eng-link:hover svg {
+  transform: translateX(4px);
+}
+
+.eng-reqs > .eng-link {
+  margin-top: -8px;
+}
+
+.eng-more {
+  display: flex;
+  justify-content: flex-end;
+  margin: clamp(20px, 2.4vw, 32px) 0 0;
+}
+
+.eng-more .eng-link {
+  padding: 0 22px;
+  border: 1px solid var(--hair);
+  border-radius: 999px;
+  background: var(--surface);
+}
+
+@media (min-width: 720px) {
+  .eng-tile {
+    grid-column: span 6;
+  }
+
+  .eng-pulse {
+    aspect-ratio: 1000 / 300;
+  }
+
+  .eng-ota {
+    grid-column: 1 / -1;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: center;
+    column-gap: clamp(24px, 4vw, 48px);
+  }
+
+  .eng-ota > .eng-ring {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+  }
+
+  .eng-ota > .eng-say {
+    grid-column: 2;
+    align-self: end;
+  }
+
+  .eng-ota > .eng-rec {
+    grid-column: 2;
+    align-self: start;
+    margin: 0;
+  }
+}
+
+@media (min-width: 1024px) {
+  .eng-ota {
+    grid-column: 1 / span 7;
+    grid-row: 1 / span 2;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .eng-ota > .eng-ring {
+    grid-row: auto;
+  }
+
+  .eng-ota > .eng-say,
+  .eng-ota > .eng-rec {
+    grid-column: 1;
+  }
+
+  .eng-ota > .eng-rec {
+    margin: -4px 0 0;
+  }
+
+  .eng-pulse {
+    aspect-ratio: 1000 / 260;
+  }
+
+  .eng-sign {
+    grid-column: 8 / -1;
+    grid-row: 1;
+  }
+
+  .eng-trial {
+    grid-column: 8 / -1;
+    grid-row: 2;
+  }
+
+  .eng-pi {
+    grid-column: 1 / span 5;
+    grid-row: 3;
+  }
+
+  .eng-beat {
+    grid-column: 6 / -1;
+    grid-row: 3;
+  }
+
+  .eng-apps {
+    grid-column: 1 / span 5;
+    grid-row: 4;
+  }
+
+  .eng-reqs {
+    grid-column: 6 / -1;
+    grid-row: 4;
+  }
+}
+
+/* Motion: loops on the bar, each around the finished frame above. */
+
+@keyframes eng-turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@keyframes eng-stamp {
+  0%,
+  100% {
+    transform: none;
+  }
+
+  6% {
+    transform: translateY(-4px) scale(1.06) rotate(-6deg);
+  }
+
+  12.5% {
+    transform: scale(0.95);
+  }
+
+  20% {
+    transform: none;
+  }
+}
+
+@keyframes eng-print {
+  0%,
+  12% {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+
+  13% {
+    opacity: 0.6;
+    transform: scale(0.95);
+  }
+
+  45%,
+  100% {
+    opacity: 0;
+    transform: scale(1.24);
+  }
+}
+
+@keyframes eng-new {
+  0% {
+    opacity: 0;
+    transform: translateX(120px);
+  }
+
+  4%,
+  6.25% {
+    opacity: 1;
+    transform: translateX(120px);
+  }
+
+  12.5% {
+    transform: translate(60px, -16px);
+  }
+
+  18.75%,
+  68.75% {
+    opacity: 1;
+    transform: none;
+  }
+
+  75% {
+    transform: translate(60px, -16px);
+  }
+
+  81.25% {
+    opacity: 1;
+    transform: translateX(120px);
+  }
+
+  100% {
+    opacity: 0;
+    transform: translateX(120px);
+  }
+}
+
+@keyframes eng-old {
+  0%,
+  6.25% {
+    transform: translateX(-120px);
+  }
+
+  12.5% {
+    transform: translate(-60px, 16px);
+  }
+
+  18.75%,
+  68.75% {
+    transform: none;
+  }
+
+  75% {
+    transform: translate(-60px, 16px);
+  }
+
+  81.25%,
+  100% {
+    transform: translateX(-120px);
+  }
+}
+
+@keyframes eng-trial {
+  0%,
+  17% {
+    opacity: 0;
+  }
+
+  18.75%,
+  25%,
+  31.25%,
+  37.5%,
+  43.75%,
+  50%,
+  56.25%,
+  62.5% {
+    opacity: 1;
+  }
+
+  23%,
+  29%,
+  35.5%,
+  41.5%,
+  48%,
+  54%,
+  60.5% {
+    opacity: 0.3;
+  }
+
+  67%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes eng-bit {
+  0% {
+    opacity: 0;
+    transform: translate(calc(-24px - var(--x)), -21px);
+  }
+
+  10% {
+    opacity: 1;
+  }
+
+  36%,
+  50% {
+    transform: translate(calc(132px - var(--x)), -21px) scale(0.7);
+  }
+
+  72% {
+    transform: translate(calc(214px - var(--x)), -21px);
+  }
+
+  86%,
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes eng-sweep {
+  0% {
+    transform: none;
+  }
+
+  83.33% {
+    transform: translateX(1000px);
+  }
+
+  86.67%,
+  100% {
+    transform: translateX(1040px);
+  }
+}
+
+@keyframes eng-online {
+  0%,
+  69% {
+    opacity: 1;
+  }
+
+  70%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes eng-offline {
+  0%,
+  69% {
+    opacity: 0;
+  }
+
+  70%,
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes eng-lit {
+  0%,
+  14% {
+    opacity: 1;
+  }
+
+  22%,
+  94% {
+    opacity: 0;
+  }
+
+  100% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .eng-comet {
+    animation: eng-turn calc(var(--bar) * 4) linear infinite;
+  }
+
+  .eng-stamp {
+    animation: eng-stamp calc(var(--bar) * 2) var(--ease-swing) infinite;
+  }
+
+  .eng-print {
+    animation: eng-print calc(var(--bar) * 2) var(--ease-out) infinite;
+  }
+
+  .eng-new {
+    animation: eng-new calc(var(--bar) * 4) var(--ease-swing) infinite;
+  }
+
+  .eng-old {
+    animation: eng-old calc(var(--bar) * 4) var(--ease-swing) infinite;
+  }
+
+  .eng-on-trial {
+    animation: eng-trial calc(var(--bar) * 4) linear infinite;
+  }
+
+  .eng-bits rect {
+    animation: eng-bit calc(var(--bar) * 4) var(--ease-swing) infinite;
+  }
+
+  .eng-bits rect:nth-child(2) {
+    animation-delay: calc(var(--beat) * -15);
+  }
+
+  .eng-bits rect:nth-child(3) {
+    animation-delay: calc(var(--beat) * -14);
+  }
+
+  .eng-sweep {
+    animation: eng-sweep calc(var(--bar) * 8) linear infinite;
+  }
+
+  .eng-led::after,
+  .eng-state .is-on {
+    animation: eng-online calc(var(--bar) * 8) linear infinite;
+  }
+
+  .eng-state .is-off {
+    animation: eng-offline calc(var(--bar) * 8) linear infinite;
+  }
+
+  .eng-lit {
+    animation: eng-lit calc(var(--beat) * 10) linear infinite;
+  }
+
+  .eng-scr:nth-of-type(2) .eng-lit {
+    animation-delay: calc(var(--beat) * -8);
+  }
+
+  .eng-scr:nth-of-type(3) .eng-lit {
+    animation-delay: calc(var(--beat) * -6);
+  }
+
+  .eng-scr:nth-of-type(4) .eng-lit {
+    animation-delay: calc(var(--beat) * -4);
+  }
+
+  .eng-scr:nth-of-type(5) .eng-lit {
+    animation-delay: calc(var(--beat) * -2);
+  }
+}
+
 /* == Closing == */
 
 /* The last stage answers the first, shorter: the promise again one size down, the proof in three chips, Log in as
@@ -2569,6 +3553,106 @@ main:focus {
 }
 
 /* == Team == */
+
+/* The credits: four records, each an initial cut into an orange disc of grooves, each pressed a little differently
+   (its pitch and its gaps between tracks) and turning very slowly, at its own speed. */
+
+.crew {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(36px, 4vw, 56px) var(--col-gap);
+  margin: var(--head-gap) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.crew li {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.crew-disc {
+  width: clamp(104px, 10vw, 144px);
+  margin-bottom: clamp(12px, 1.4vw, 20px);
+  overflow: visible;
+}
+
+.crew-vinyl {
+  fill: var(--accent);
+}
+
+.crew-grooves {
+  transform-box: view-box;
+  transform-origin: 50% 50%;
+}
+
+.crew-grooves path {
+  fill: none;
+  stroke: var(--page);
+  stroke-width: 1.3;
+}
+
+.crew-grooves .crew-sheen {
+  fill: #fff;
+  stroke: none;
+  opacity: 0.16;
+}
+
+.crew-initial {
+  fill: none;
+  stroke: var(--page);
+  stroke-width: 5.5;
+}
+
+.crew b {
+  font-size: clamp(1.625rem, 1.1rem + 1.5vw, 2.5rem);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 1;
+}
+
+.crew span {
+  color: var(--text-2);
+  font-size: clamp(0.9375rem, 0.9rem + 0.15vw, 1.0625rem);
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+@media (min-width: 900px) {
+  .crew {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@keyframes crew-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .crew-grooves {
+    animation: crew-spin calc(var(--bar) * 16) linear infinite;
+  }
+
+  .crew li:nth-child(2) .crew-grooves {
+    animation-duration: calc(var(--bar) * 19);
+    animation-delay: calc(var(--bar) * -6);
+  }
+
+  .crew li:nth-child(3) .crew-grooves {
+    animation-duration: calc(var(--bar) * 14);
+    animation-delay: calc(var(--bar) * -3);
+  }
+
+  .crew li:nth-child(4) .crew-grooves {
+    animation-duration: calc(var(--bar) * 21);
+    animation-delay: calc(var(--bar) * -11);
+  }
+}
 
 /* == Footer == */
 
