@@ -308,23 +308,16 @@ function go(route) {
 function follow() {
   const route = parseRoute(window.location.hash);
   const signedIn = state.customer || state.admin;
-  // An anchor of the home page, such as #how: the home page, scrolled there by the browser.
-  if (route === null) {
-    if (signedIn) {
-      go({ view: 'overview' });
-      return;
-    }
-    // The app is not a place to be told what Cranium is: it opens on the sign-in.
-    if (appBridge) {
-      go({ view: 'sign-in' });
-      return;
-    }
-    state.route = { view: 'landing' };
-    draw();
-    return;
+  // No address, or one that names no page, such as an anchor of the old home page (#how). Signed in, the
+  // overview. The app is not a place to be told what Cranium is: it opens on the sign-in. A visitor of the
+  // website gets the project's page (server.mjs, /about) in place of this one; its Log in comes back here
+  // at #/sign-in.
+  if (route === null || route.view === 'landing') {
+    if (signedIn) return go({ view: 'overview' });
+    if (appBridge) return go({ view: 'sign-in' });
+    window.location.replace('/about');
+    return undefined;
   }
-  if (route.view === 'landing' && signedIn) return go({ view: 'overview' });
-  if (route.view === 'landing' && appBridge) return go({ view: 'sign-in' });
   if (!PUBLIC_VIEWS.includes(route.view) && !signedIn) {
     state.after = route;
     return go({ view: 'sign-in' });
