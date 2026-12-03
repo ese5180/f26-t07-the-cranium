@@ -207,6 +207,28 @@ test("the pitch's numbers and words are on the page as the deck states them", ()
   }
 });
 
+test('each screen carries its own figures, not only the closing that sums them up', () => {
+  const screenText = (id) => {
+    const from = html.search(new RegExp(`<section\\b[^>]*\\sid="${id}"`));
+    assert.ok(from > 0, id);
+    return html
+      .slice(from, html.indexOf('</section>', from))
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/\s+/g, ' ');
+  };
+  for (const [id, figures] of [
+    ['problem', ['$250']],
+    ['product', ['$200', 'target']],
+    ['competition', ['$2,269', '$1,599', '$1,129', '$200 target', '$299 MSRP']],
+    ['market', ['1 in 20', '140k', '7,000', '$1.4M', '480k', '24,000', '$4.8M', '$28M', '$96M', 'planning assumption']],
+    ['pricing', ['$119.39', '$81', '40%', '50%+', '$250']],
+    ['roadmap', ['~$300', 'Planned, not implemented']],
+  ]) {
+    const words = screenText(id);
+    for (const figure of figures) assert.ok(words.includes(figure), `${id}: ${figure}`);
+  }
+});
+
 test('the diagram is text: every box and every link has words, in reading order', () => {
   const how = html.indexOf('<figure', html.search(/<section\b[^>]*\sid="how"/));
   const system = html.slice(how, html.indexOf('</figure>', how));
