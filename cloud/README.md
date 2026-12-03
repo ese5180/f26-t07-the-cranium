@@ -13,7 +13,7 @@ built with `--pi`, is on main with the Pi link (#58)
 ([docs/pi-delta-update.md](../docs/pi-delta-update.md), [docs/pi-os-update.md](../docs/pi-os-update.md)).
 
 Console 2.31.31 is the version deployed (tag `console-v2.31.31`, 2026-12-01), and
-`cloud/VERSION` is 2.31.31. [docs/versions.md](../docs/versions.md) keeps which version is
+`cloud/VERSION` is 2.31.32. [docs/versions.md](../docs/versions.md) keeps which version is
 live, and `cloud/CHANGELOG.md` what each one changed. The team's console is at
 https://console.craniumiot.com. https://craniumiot.com is the customer site, whose Admin
 sign-in opens the same console at https://craniumiot.com/admin, and
@@ -111,7 +111,8 @@ The address API Gateway assigned goes on working and stays a valid place to sign
 The home page (`web/src/site/home.html`) is the project page: the pitch deck's story and the engineering report, one static
 page with no script. A visitor who is not signed in meets it first, at `/about` on the console's name and on the customer
 site's name, and its Log in leads to that name's sign-in. On a home name it is served at `/` and `/about`, and there its
-Log in goes to the customer site's sign-in. The rest of this section is about a home name.
+Log in goes to the customer site's sign-in, so `HomeDomainName` needs `CustomerDomainName` too; without it, Log in
+leads back to the same page. The rest of this section is about a home name.
 
 **Not deployed now.** craniumiot.com, which had the home page, is the customer site
 (below), and the customer site uses the certificate the home page had. `HomeDomainName`

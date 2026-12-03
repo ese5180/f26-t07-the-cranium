@@ -17,7 +17,8 @@ Below, `example.com` stands for the customer site's name, so that the steps fit 
 
 | Address | Who | What |
 | --- | --- | --- |
-| `https://example.com/` | anybody | The site's own front page: what Cranium is, what an account shows, how updates work, what is coming, where the project stands. Plain HTML, readable without JavaScript |
+| `https://example.com/` | anybody | Signed in, the overview; a visitor who is not signed in is sent to `/about` (in the apps, the sign-in) |
+| `https://example.com/about` | anybody | The project page (`cloud/web/src/site/home.html`): the pitch deck's story and the engineering report, static, with no script; its Log in opens `#/sign-in` |
 | `#/sign-in` | everybody | One form: e-mail and password; then the code of an authenticator app, in six boxes, when the account asks for one (a team account always); a new password at a customer's first sign-in. A staff account stays on the site |
 | `#/forgot` | everybody | A password reset with a code e-mailed by Cognito |
 | `#/overview` | a customer | The boards first, then the latest real session from the board or the customer's journal; an empty state until one exists |
@@ -45,7 +46,7 @@ from the sides and the foot, concentric with an iPhone 17 Pro's 55 pt corners (2
 in), the current tab a pill inside it, and the page runs on under it; a dialog on a phone is a sheet 8 px in with the
 screen's corners, radius 47. Words are 13 px or more, tables 14 px; a board is named by its label first and its own
 name second.
-About and Help are also in the foot of every page, the project page's top bar and foot, and the sign-in page.
+About and Help are also in the foot of every page and on the sign-in page.
 Every field has a label, every state has a word or an icon as well as a colour, and focus moves to each page's heading.
 Lists fold open and shut under a heading with their count, and each stays as the reader left it in the browser or app
 (console 2.31.30). An open page looks for a new version of the site at most every 5 minutes and takes it by itself
@@ -594,7 +595,7 @@ boards, Ben with one, Cleo with an unused invitation, and a board nobody has; th
 
 | | |
 | --- | --- |
-| `cloud/web/src/customer/` | The site: its page; a visitor who is not signed in is sent to the project page at `/about` (`cloud/web/src/site/home.html`) first, `customer.js`, `customer-core.js`, `customer-views.js`, `customer.css`, and the About page's photos in `customer-team-photos.js` |
+| `cloud/web/src/customer/` | The site: its page, `customer.js`, `customer-core.js`, `customer-views.js`, `customer.css`, and the About page's photos in `customer-team-photos.js`; a visitor who is not signed in is sent first to the project page at `/about` (`cloud/web/src/site/home.html`) |
 | `cloud/web/team-photos/`, `cloud/web/build-team-photos.mjs` | The team's photos, and the script that writes them into `customer-team-photos.js` |
 | `cloud/web/src/customer-site.mjs` | How the web function loads it, with the console's three shared files, and its policy |
 | `cloud/web/src/server.mjs` | `CUSTOMER_HOSTS`: the site, `/admin`, `www.` |
