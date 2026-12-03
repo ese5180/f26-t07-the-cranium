@@ -320,3 +320,85 @@ test('scroll-driven motion is offered only where the browser can run it', () => 
     );
   }
 });
+
+/** The stylesheet without its @keyframes and without what only runs with motion on: the still frame. */
+function stillFrame(source) {
+  let out = source.replace(/\/\*[\s\S]*?\*\//g, '');
+  for (const opener of [/@keyframes [\w-]+ \{/g, /@media \(prefers-reduced-motion: no-preference\)[^{]*\{/g]) {
+    let match;
+    while ((match = opener.exec(out))) {
+      let depth = 0;
+      let end = match.index;
+      for (let i = out.indexOf('{', match.index); i < out.length; i += 1) {
+        if (out[i] === '{') depth += 1;
+        if (out[i] === '}' && --depth === 0) {
+          end = i + 1;
+          break;
+        }
+      }
+      out = out.slice(0, match.index) + out.slice(end);
+      opener.lastIndex = match.index;
+    }
+  }
+  return out;
+}
+
+/** The classes of elements inside aria-hidden="true" (or carrying it), from a walk over the page's tags. */
+function hiddenClasses(page) {
+  const stack = [];
+  const hiddenOnly = new Set();
+  const shown = new Set();
+  for (const [tag, close, name, attributes, selfClosing] of page.matchAll(/<(\/?)([a-zA-Z][\w-]*)([^>]*?)(\/?)>/g)) {
+    if (close) {
+      while (stack.length && stack.pop().name !== name);
+      continue;
+    }
+    const hidden = /\saria-hidden="true"/.test(attributes) || stack.some((open) => open.hidden);
+    for (const cls of (attributes.match(/\sclass="([^"]*)"/)?.[1] ?? '').split(/\s+/).filter(Boolean)) {
+      (hidden ? hiddenOnly : shown).add(cls);
+    }
+    if (!selfClosing && !/^(img|meta|link|br|hr|input)$/i.test(name)) stack.push({ name, hidden });
+  }
+  for (const cls of shown) hiddenOnly.delete(cls);
+  return hiddenOnly;
+}
+
+test('the still frame hides nothing a reader needs: what waits hidden for an animation is decoration', () => {
+  const decorative = hiddenClasses(html);
+  const still = stillFrame(css);
+  for (const [, selectors, block] of still.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (!/(^|;)\s*(opacity:\s*0(\.0+)?\s*(;|$)|visibility:\s*hidden|transform:\s*scale[XY]?\(0[,)])/m.test(block))
+      continue;
+    for (const selector of selectors.split(',').map((s) => s.trim())) {
+      if (/::(before|after)$/.test(selector)) continue;
+      const last = selector.match(/\.([\w-]+)[^.]*$/)?.[1];
+      assert.ok(last && decorative.has(last), `${selector} waits hidden in the still frame, and it is not decoration`);
+    }
+  }
+});
+
+test('the margin bar and the market circles are drawn to scale', () => {
+  const columns = css.match(/\.prc-row \{[^}]*grid-template-columns: ([0-9.]+)% ([0-9.]+)% /);
+  assert.ok(columns, '.prc-row sets its columns in %');
+  assert.ok(Math.abs(Number(columns[1]) - (119.39 / 250) * 100) < 0.01, 'the cost bar: $119.39 of $250');
+  assert.ok(Math.abs(Number(columns[2]) - ((200 - 119.39) / 250) * 100) < 0.01, 'the margin bar: $80.61 of $250');
+  const r = (name) => Number(html.match(new RegExp(`<circle class="${name}" [^>]*\\br="([0-9.]+)"`))[1]);
+  assert.ok(Math.abs(r('mkt-inner') / r('mkt-outer') - Math.sqrt(28 / 96)) < 0.005, '$28M inside $96M, by area');
+});
+
+test('keyframes move only transform, translate, opacity, filter and stroke-dashoffset', () => {
+  for (const [, name, body] of css.matchAll(/@keyframes ([\w-]+) \{([\s\S]*?)\n\}/g)) {
+    for (const [, property] of body.matchAll(/^\s+([a-z-]+):/gm)) {
+      assert.ok(
+        ['transform', 'translate', 'opacity', 'filter', 'stroke-dashoffset'].includes(property),
+        `${name}: ${property}`
+      );
+    }
+  }
+});
+
+test('focus stays visible and in page order', () => {
+  assert.match(css, /^:focus-visible \{\s*outline: 2px solid /m);
+  assert.doesNotMatch(css.replace(/^main:focus \{\s*outline: none;\s*\}/m, ''), /outline: (none|0)\b/);
+  assert.doesNotMatch(html, /\stabindex="[1-9]/);
+});
