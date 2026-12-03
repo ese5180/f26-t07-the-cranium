@@ -45,7 +45,7 @@ from the sides and the foot, concentric with an iPhone 17 Pro's 55 pt corners (2
 in), the current tab a pill inside it, and the page runs on under it; a dialog on a phone is a sheet 8 px in with the
 screen's corners, radius 47. Words are 13 px or more, tables 14 px; a board is named by its label first and its own
 name second.
-About and Help are also in the foot of every page, the home page's top bar and foot, and the sign-in page.
+About and Help are also in the foot of every page, the project page's top bar and foot, and the sign-in page.
 Every field has a label, every state has a word or an icon as well as a colour, and focus moves to each page's heading.
 Lists fold open and shut under a heading with their count, and each stays as the reader left it in the browser or app
 (console 2.31.30). An open page looks for a new version of the site at most every 5 minutes and takes it by itself
@@ -594,7 +594,7 @@ boards, Ben with one, Cleo with an unused invitation, and a board nobody has; th
 
 | | |
 | --- | --- |
-| `cloud/web/src/customer/` | The site: its page (with the home page), `customer.js`, `customer-core.js`, `customer-views.js`, `customer.css`, and the About page's photos in `customer-team-photos.js` |
+| `cloud/web/src/customer/` | The site: its page; a visitor who is not signed in is sent to the project page at `/about` (`cloud/web/src/site/home.html`) first, `customer.js`, `customer-core.js`, `customer-views.js`, `customer.css`, and the About page's photos in `customer-team-photos.js` |
 | `cloud/web/team-photos/`, `cloud/web/build-team-photos.mjs` | The team's photos, and the script that writes them into `customer-team-photos.js` |
 | `cloud/web/src/customer-site.mjs` | How the web function loads it, with the console's three shared files, and its policy |
 | `cloud/web/src/server.mjs` | `CUSTOMER_HOSTS`: the site, `/admin`, `www.` |
