@@ -32,14 +32,19 @@ test('the page runs nothing and asks for nothing', () => {
   assert.doesNotMatch(html, /<(?:iframe|object|embed|form|input|video|audio)\b/i);
 });
 
-test('its one image is the concept render, with alt text and its size', () => {
+test('its images are the concept render, the first with alt text, the rest decorative', () => {
   const images = [...html.matchAll(/<img\b[^>]*>/gi)].map((match) => match[0]);
-  assert.equal(images.length, 1);
-  const [image] = images;
-  assert.match(image, /\ssrc="\/assets\/%BUILD%\/home\.render\.jpg"/);
-  assert.match(image, /\salt="Concept render of CRANIUM: [^"]{20,}"/);
-  assert.match(image, /\swidth="922"/);
-  assert.match(image, /\sheight="556"/);
+  assert.ok(images.length >= 1 && images.length <= 4, `${images.length} images`);
+  images.forEach((image, i) => {
+    assert.match(image, /\ssrc="\/assets\/%BUILD%\/home\.render\.jpg"/);
+    assert.match(image, /\swidth="922"/);
+    assert.match(image, /\sheight="556"/);
+    if (i === 0) {
+      assert.match(image, /^<img src="[^"]*" alt="Concept render of CRANIUM: [^"]{20,}"/);
+    } else {
+      assert.match(image, /\salt=""/);
+    }
+  });
   assert.doesNotMatch(html, /\ssrcset=/i);
 });
 
@@ -65,6 +70,7 @@ test('Log in is there twice: top right and at the end, after the report', () => 
   const first = html.indexOf('%LOGIN%');
   assert.ok(html.indexOf('<header') < first && first < html.indexOf('<main'));
   assert.ok(html.lastIndexOf('%LOGIN%') > html.indexOf('<!-- report:end -->'));
+  assert.ok(html.lastIndexOf('%LOGIN%') > html.indexOf('id="closing"'));
 });
 
 test('the head loads only the icon, written out, and the stylesheet', () => {
@@ -88,36 +94,48 @@ test('it has landmarks, one h1, and every section named by its heading', () => {
     assert.match(html, landmark);
   }
   const sections = [...html.matchAll(/<section\b[^>]*>/g)].map((match) => match[0]);
-  assert.ok(sections.length >= 12);
+  assert.ok(sections.length >= 9 && sections.length <= 14, `${sections.length} sections`);
   for (const section of sections) {
     const name = section.match(/\saria-labelledby="([^"]+)"/)?.[1];
     assert.ok(name && new RegExp(`<h[1-4]\\b[^>]*\\sid="${name}"`).test(html), section);
   }
+  // Headings in order: the first is an h1, and none skips a level on the way down.
+  const levels = [...html.matchAll(/<h([1-6])\b/g)].map((match) => Number(match[1]));
+  assert.equal(levels[0], 1);
+  levels.forEach((level, i) => assert.ok(i === 0 || level <= levels[i - 1] + 1, `heading ${i} is h${level}`));
 });
 
-test("the deck's sections come in its order, then the report between its marks", () => {
-  const order = [
-    'problem',
-    'product',
-    'how',
-    'competition',
-    'market',
-    'pricing',
-    'setup',
-    'prototype',
-    'roadmap',
-    'team',
-  ];
-  const at = order.map((id) => html.indexOf(`<section class="section" id="${id}"`));
+test("the deck's screens come in its order, then the report between its marks, then the closing", () => {
+  const order = ['problem', 'product', 'how', 'setup', 'competition', 'market', 'pricing', 'roadmap'];
+  const at = order.map((id) => html.search(new RegExp(`<section\\b[^>]*\\sid="${id}"`)));
   at.forEach((index, i) => assert.ok(index > 0, order[i]));
   for (let i = 1; i < at.length; i += 1) assert.ok(at[i - 1] < at[i], order[i]);
-  const start = html.indexOf('<!-- report:start -->');
-  const end = html.indexOf('<!-- report:end -->');
-  assert.ok(at.at(-1) < start && start < end);
+  for (const id of order) {
+    const from = html.search(new RegExp(`<section\\b[^>]*\\sid="${id}"`));
+    const screen = html.slice(from, html.indexOf('</section>', from));
+    assert.match(
+      screen,
+      new RegExp(`^<section\\b[^>]*>\\s*<p class="eyebrow">[^<]+</p>\\s*<h2 class="headline" id="${id}-title">`),
+      `${id} opens with its eyebrow and headline`
+    );
+  }
   assert.equal(html.split('<!-- report:start -->').length, 2);
   assert.equal(html.split('<!-- report:end -->').length, 2);
-  assert.match(html.slice(start, end), /<div class="report">[\s\S]*<section class="section" id="engineering"/);
-  for (const id of order.concat('engineering')) assert.ok(ids.has(id), id);
+  const start = html.indexOf('<!-- report:start -->');
+  const end = html.indexOf('<!-- report:end -->');
+  assert.ok(at.at(-1) < start && start < html.indexOf('id="engineering"') && html.indexOf('id="engineering"') < end);
+  assert.ok(end < html.indexOf('id="closing"') && html.indexOf('id="closing"') < html.indexOf('id="team"'));
+});
+
+test('the page stays within its budget: 800 words, 150 KB with its stylesheet', () => {
+  const body = html.slice(html.indexOf('<body'));
+  const words = body
+    .replace(/<!--[\s\S]*?-->/g, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean);
+  assert.ok(words.length <= 800, `${words.length} words`);
+  assert.ok(Buffer.byteLength(html) + Buffer.byteLength(css) <= 150 * 1024);
 });
 
 test("the pitch's numbers and words are on the page as the deck states them", () => {
@@ -126,18 +144,22 @@ test("the pitch's numbers and words are on the page as the deck states them", ()
     '$1,129',
     '$1,599',
     '$2,269',
+    '$299 MSRP',
     '140k',
     '7,000',
     '$1.4M',
     '480k',
     '24,000',
     '$4.8M',
-    '$119.39',
-    '40%',
-    '$250',
-    '$299 MSRP',
     '$28M',
     '$96M',
+    '$119.39',
+    '$81',
+    '40%',
+    '50%+',
+    '$250',
+    '~$300',
+    '1 in 20',
   ]) {
     assert.ok(text.includes(figure), figure);
   }
@@ -147,16 +169,31 @@ test("the pitch's numbers and words are on the page as the deck states them", ()
     'ESE 5180 / IoT Venture',
     'Keep your board. Lose the laptop.',
     'A touchscreen upgrade for the DJ controller you already own.',
-    'DJs want to lose the laptop, not their controller.',
+    'DJs want the laptop gone, not their controller.',
+    'What FLX4 owners told us in interviews.',
+    "Paraphrased from Adam's interviews with FLX4 owners",
+    'CRANIUM makes your FLX4 standalone for $200.',
+    'The music stays wired. Wi-Fi is optional.',
     'Wi-Fi carries updates and usage data, not the music.',
     'Music path: wired, works offline',
     'Connected services: optional',
-    'CRANIUM costs under a fifth of a Pioneer standalone.',
+    'In the planned product, connectivity moves onto the Pi and the Nordic board is no longer needed.',
+    'Four steps from box to mix.',
+    'Core DJing works offline.',
+    'Under a fifth of a Pioneer standalone.',
+    'What it costs an FLX4 owner to drop the laptop.',
     'checked Nov 21, 2026',
+    '1 in 20 owners a year: $1.4M.',
+    'The U.S. first. Worldwide, the same 1 in 20 earns $4.8M a year.',
+    'planning assumption',
     'Team estimates, not measured demand.',
+    'A 40% gross margin at $200, today.',
     'Gross margin before channel, shipping and support costs.',
+    'Prototype today. Product next. Pro later.',
     'Planned, not implemented',
     'Concept render',
+    'target price',
+    'Behind the pitch, a working prototype.',
   ]) {
     assert.ok(text.includes(words), words);
   }
@@ -171,10 +208,8 @@ test("the pitch's numbers and words are on the page as the deck states them", ()
 });
 
 test('the diagram is text: every box and every link has words, in reading order', () => {
-  const system = html.slice(
-    html.indexOf('<figure class="system"'),
-    html.indexOf('</figure>', html.indexOf('<figure class="system"'))
-  );
+  const how = html.indexOf('<figure', html.search(/<section\b[^>]*\sid="how"/));
+  const system = html.slice(how, html.indexOf('</figure>', how));
   const words = system.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
   const flow = [
     'Music USB',
@@ -199,20 +234,22 @@ test('the diagram is text: every box and every link has words, in reading order'
 });
 
 test('the bars are drawn to scale, each price over $2,269, and each price is written', () => {
-  for (const [name, price] of [
-    ['is-cranium', 200],
-    ['is-xdj-rr', 1129],
-    ['is-omnis-duo', 1599],
-    ['is-xdj-rx3', 2269],
+  const competition = html.slice(html.search(/<section\b[^>]*\sid="competition"/));
+  const screen = competition.slice(0, competition.indexOf('</section>'));
+  const written = screen.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+  for (const [name, price, words] of [
+    ['is-cranium', 200, '$200 target'],
+    ['is-xdj-rr', 1129, '$1,129'],
+    ['is-omnis-duo', 1599, '$1,599'],
+    ['is-xdj-rx3', 2269, '$2,269'],
   ]) {
-    const share = Number(css.match(new RegExp(`\\.bar\\.${name} \\{[^}]*--share: ([0-9.]+)`))?.[1]);
-    assert.ok(Math.abs(share - price / 2269) < 0.0005, `${name}: ${share}`);
-    assert.match(
-      html,
-      new RegExp(
-        `<span class="bar ${name}" aria-hidden="true"></span><span class="bar-price">\\$${price.toLocaleString('en-US')}`
-      )
+    const rule = [...css.matchAll(/([^{}]*)\{([^{}]*)\}/g)].find(
+      ([, selector, block]) => new RegExp(`\\.${name}\\b`).test(selector) && /--share:/.test(block)
     );
+    assert.ok(rule, `${name} has a rule that sets --share`);
+    const share = Number(rule[2].match(/--share:\s*([0-9.]+)/)[1]);
+    assert.ok(Math.abs(share - price / 2269) < 0.0005, `${name}: ${share}`);
+    assert.ok(written.includes(words), words);
   }
 });
 
@@ -237,37 +274,27 @@ test('the stylesheet loads nothing, and answers dark mode, forced colours and re
   assert.match(css, /@media \(forced-colors: active\) \{/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{/);
   assert.match(css, /^body \{[^}]*background: var\(--page\);/m);
-  // The report's own rules go below this line, and only there.
-  assert.equal(css.split('/* The engineering report */').length, 2);
+  const reduced = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce) {'));
+  assert.match(reduced.slice(0, reduced.indexOf('\n}')), /animation: none !important/);
 });
 
-test('the stylesheet has every part the report is written with', () => {
-  for (const selector of [
-    '.section',
-    '.section-head',
-    '.eyebrow',
-    '.headline',
-    '.subline',
-    '.cards',
-    '.card',
-    '.card.is-ours',
-    '.card-icon',
-    '.figures',
-    '.figure',
-    '.unit',
-    '.steps',
-    '.report',
-    '.flow',
-    '.flow-step',
-    '.flow-label',
-    '.flow-text',
-    '.rows',
-    '.row',
-    '.tag.is-met',
-    '.tag.is-partly',
-    '.tag.is-target',
-    '.note',
-  ]) {
-    assert.match(css, new RegExp(`^${selector.replaceAll('.', '\\.')}[ ,]`, 'm'), selector);
+test('scroll-driven motion is offered only where the browser can run it', () => {
+  // Blocks of every @supports (animation-timeline ...) rule, found by counting braces.
+  const spans = [];
+  for (const start of css.matchAll(/@supports \(animation-timeline/g)) {
+    let depth = 0;
+    for (let i = css.indexOf('{', start.index); i < css.length; i += 1) {
+      if (css[i] === '{') depth += 1;
+      if (css[i] === '}' && --depth === 0) {
+        spans.push([start.index, i]);
+        break;
+      }
+    }
+  }
+  for (const use of css.matchAll(/animation-timeline:/g)) {
+    assert.ok(
+      spans.some(([from, to]) => from < use.index && use.index < to),
+      `animation-timeline at ${use.index} is inside @supports`
+    );
   }
 });
