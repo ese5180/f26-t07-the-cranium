@@ -972,9 +972,11 @@ main:focus {
   border-color: var(--lit);
 }
 
+/* From 720 px the scene is sized by the screen's height too, so that the headline, the whole product and the cue fit
+   the first screen; the cue moves beside the floor only where the screen is wide enough to keep it off the arch. */
 @media (min-width: 720px) {
   .hero {
-    --hero-r: clamp(26rem, min(76vw, 102.5svh - 275px), 64rem);
+    --hero-r: clamp(26rem, min(76vw, 102.5svh - 343px), 64rem);
     --hero-fs: clamp(3.5rem, min(4.6vw + 2.4rem, 11.5svh), 9rem);
     padding-bottom: 16px;
   }
@@ -984,7 +986,11 @@ main:focus {
   }
 }
 
-@media (min-width: 1024px) {
+@media (min-width: 1024px) and (min-aspect-ratio: 7 / 5) {
+  .hero {
+    --hero-r: clamp(26rem, min(76vw, 102.5svh - 275px), 64rem);
+  }
+
   .hero .cue {
     position: absolute;
     right: calc(var(--gutter) - 4px);
@@ -1338,8 +1344,8 @@ main:focus {
   }
 }
 
-/* Motion: the arch rises out of the panel's edge as the scene comes up the screen, in place once it is all in view;
-   once a bar a light runs out through its grooves, as on the first stage. */
+/* Motion: the arch rises out of the panel's edge as the scene comes up the screen, the product with it but less, both
+   in place once the scene is all in view; once a bar a light runs out through the grooves, as on the first stage. */
 @media (prefers-reduced-motion: no-preference) {
   .closing .groove {
     animation: stage-ripple var(--bar) linear infinite;
@@ -1367,6 +1373,19 @@ main:focus {
       animation-timeline: --closing-scene;
       animation-range: entry 0% entry 100%;
     }
+
+    .closing-scene img {
+      animation: closing-lift linear both;
+      animation-timeline: --closing-scene;
+      animation-range: entry 0% entry 100%;
+    }
+  }
+}
+
+/* The product lifts less than the arch rises, so the two part in depth as the scene comes in. */
+@keyframes closing-lift {
+  from {
+    transform: translateY(7%);
   }
 }
 
