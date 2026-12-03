@@ -1770,13 +1770,14 @@ const ELSEWHERE_WORDS = {
 /** Leave for the AWS sign-in page, the way the console signed in before it had its own. */
 function toAwsPage(challenge = null) {
   if (state.gate?.leaving) return;
-  // The app has no managed login pages: such a step is done on the console's website, in the browser.
+  // The app has no managed login pages: such a step is done on the console's website, in the browser,
+  // opened at its sign-in rather than at the project's page that a visitor without an address sees.
   if (appBridge) {
     state.signIn = null;
     auth.cancelPasswordSignIn();
     const opened =
       appBridge.has('open') && appConfig
-        ? appBridge.call('app.open', { url: `${appConfig.consoleUrl}/` }).then(
+        ? appBridge.call('app.open', { url: `${appConfig.consoleUrl}/#/sign-in` }).then(
             () => true,
             () => false
           )
@@ -2169,9 +2170,10 @@ function showRoute() {
   // A page this app cannot show (no serial port in the iPhone app) is not a page here.
   if (route && SERIAL_PAGES.includes(route.view) && serialPagesHidden(window)) route = null;
   if (!route) {
-    // A console that opens without an address has simply been opened. Any other address
-    // was meant to lead somewhere, and leading elsewhere without a word would be odd.
-    const lost = !['', '#', '#/'].includes(location.hash);
+    // A console that opens without an address has simply been opened, and #/sign-in is where the
+    // project's page (/about) sends its Log in. Any other address was meant to lead somewhere, and
+    // leading elsewhere without a word would be odd.
+    const lost = !['', '#', '#/', '#/sign-in'].includes(location.hash);
     history.replaceState(null, '', location.pathname + routeHash(null));
     if (lost) notify('That address is not a page of this console. Here is the overview.');
     showRoute();
@@ -4058,6 +4060,13 @@ async function boot() {
             : 'Unlock it to go on, or sign in with your password and code.',
         action: { label: outcome.reason === 'network' ? 'Try again' : 'Unlock', run: () => window.location.reload() },
       });
+      return;
+    }
+    // A visitor who opens the console's website without an address sees the project's page first
+    // (server.mjs, /about), whose Log in comes back here at #/sign-in. A link into the console, admin
+    // mode (/admin) and the apps lead to the sign-in, as before.
+    if (!appBridge && !outcome.reason && location.pathname === '/' && ['', '#', '#/'].includes(location.hash)) {
+      window.location.replace('/about');
       return;
     }
     beginSignIn(
