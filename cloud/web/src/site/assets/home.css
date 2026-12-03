@@ -3061,17 +3061,18 @@ main:focus {
   box-shadow: 0 10px 28px -10px var(--accent);
 }
 
-/* The ping at the tip of CRANIUM's bar: still, it is not there; moving, it rings on the beat. */
-.cmp .is-cranium .cmp-price::before {
+/* CRANIUM's bar throbs on the beat: a glow of its own colour that flares and fades. Still, it is not there. */
+.cmp .is-cranium .cmp-bar {
+  position: relative;
+}
+
+.cmp .is-cranium .cmp-bar::after {
   content: "";
   position: absolute;
-  left: calc(-1 * var(--cmp-gap) - 10px);
-  top: 50%;
-  width: 20px;
-  height: 20px;
-  margin-top: -10px;
-  border: 2px solid var(--accent);
-  border-radius: 50%;
+  inset: -3px;
+  border-radius: inherit;
+  background: var(--accent);
+  filter: blur(10px);
   opacity: 0;
 }
 
@@ -3154,16 +3155,14 @@ main:focus {
   }
 }
 
-@keyframes cmp-ping {
+@keyframes cmp-throb {
   0% {
-    opacity: 0.9;
-    transform: scale(0.5);
+    opacity: 0.8;
   }
 
-  75%,
+  60%,
   100% {
     opacity: 0;
-    transform: scale(1.9);
   }
 }
 
@@ -3175,8 +3174,8 @@ main:focus {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .cmp .is-cranium .cmp-price::before {
-    animation: cmp-ping var(--beat) var(--ease-out) infinite;
+  .cmp .is-cranium .cmp-bar::after {
+    animation: cmp-throb var(--beat) var(--ease-out) infinite;
   }
 
   @supports (animation-timeline: view()) {
