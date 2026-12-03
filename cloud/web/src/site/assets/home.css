@@ -1186,11 +1186,1063 @@ main:focus {
 
 /* == Competition == */
 
+/* Four bars on one scale, $0 to $2,269, longest first, so CRANIUM's lands last, right under the fifth of the XDJ-RR
+   that it fits inside. A bar is --share of the track, less the room its price needs. */
+
+.cmp {
+  --cmp-fs: clamp(1.125rem, 0.65rem + 1.7vw, 2.5rem);
+  --cmp-room: calc(var(--cmp-fs) * 3.9 + 18px);
+  --cmp-h: clamp(28px, 0.75rem + 2.9vw, 68px);
+  --cmp-gap: clamp(12px, 1.2vw, 18px);
+}
+
+.cmp .is-xdj-rx3 {
+  --share: 1;
+}
+
+.cmp .is-omnis-duo {
+  --share: 0.7047;
+}
+
+.cmp .is-xdj-rr {
+  --share: 0.4976;
+}
+
+.cmp .is-cranium {
+  --share: 0.0881;
+}
+
+.cmp-rows {
+  display: grid;
+  gap: clamp(28px, 2.6vw, 36px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cmp-row {
+  display: grid;
+  row-gap: 10px;
+  align-items: center;
+}
+
+.cmp-name {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 0.8125rem;
+  line-height: 1.35;
+}
+
+.cmp-name b {
+  margin-right: 8px;
+  color: var(--text);
+  font-size: 1rem;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+}
+
+.cmp-track {
+  container-type: inline-size;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--cmp-gap);
+  margin: 0;
+}
+
+.cmp-bar {
+  flex: none;
+  width: calc(var(--share) * (100% - var(--cmp-room)));
+  height: var(--cmp-h);
+  border-radius: calc(var(--cmp-h) / 5);
+  background: var(--muted);
+  transform-origin: left center;
+}
+
+.cmp-price {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: var(--cmp-fs);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.cmp-price .tag {
+  letter-spacing: 0.08em;
+}
+
+.cmp .is-cranium .cmp-name b,
+.cmp .is-cranium .cmp-price {
+  color: var(--accent-ink);
+}
+
+.cmp .is-cranium .cmp-bar {
+  background: var(--accent);
+  box-shadow: 0 10px 28px -10px var(--accent);
+}
+
+/* The ping at the tip of CRANIUM's bar: still, it is not there; moving, it rings on the beat. */
+.cmp .is-cranium .cmp-price::before {
+  content: "";
+  position: absolute;
+  left: calc(-1 * var(--cmp-gap) - 10px);
+  top: 50%;
+  width: 20px;
+  height: 20px;
+  margin-top: -10px;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  opacity: 0;
+}
+
+/* One fifth of the XDJ-RR's bar, bracketed under it: CRANIUM's bar, just below, ends inside it. */
+.cmp-fifth {
+  position: absolute;
+  left: 0;
+  top: calc(50% + var(--cmp-h) / 2 + 6px);
+  width: calc(var(--share) * (100% - var(--cmp-room)) / 5);
+  height: 8px;
+  border: 1.5px solid var(--accent-ink);
+  border-top: 0;
+  border-radius: 0 0 3px 3px;
+}
+
+.cmp-fifth::after {
+  content: "⅕";
+  position: absolute;
+  left: calc(100% + 6px);
+  top: 0;
+  color: var(--accent-ink);
+  font-size: 1rem;
+  font-weight: 800;
+  line-height: 0.6;
+}
+
+@media (min-width: 768px) {
+  .cmp-row {
+    grid-template-columns: minmax(10rem, 3fr) minmax(0, 9fr);
+    column-gap: var(--col-gap);
+  }
+
+  .cmp-name b {
+    display: block;
+    margin: 0 0 2px;
+    font-size: clamp(1.125rem, 0.75rem + 0.8vw, 1.625rem);
+    letter-spacing: -0.01em;
+  }
+}
+
+@keyframes cmp-grow {
+  from {
+    transform: scaleX(0);
+  }
+
+  80% {
+    transform: scaleX(1.04);
+  }
+}
+
+@keyframes cmp-ride {
+  from {
+    transform: translateX(calc(var(--share) * (var(--cmp-room) - 100cqw)));
+  }
+
+  80% {
+    transform: translateX(calc(var(--share) * (100cqw - var(--cmp-room)) * 0.04));
+  }
+}
+
+@keyframes cmp-ping {
+  0% {
+    opacity: 0.9;
+    transform: scale(0.5);
+  }
+
+  75%,
+  100% {
+    opacity: 0;
+    transform: scale(2.4);
+  }
+}
+
+@keyframes cmp-show {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .cmp .is-cranium .cmp-price::before {
+    animation: cmp-ping var(--beat) var(--ease-out) infinite;
+  }
+
+  @supports (animation-timeline: view()) {
+    .cmp {
+      view-timeline-name: --cmp;
+    }
+
+    .cmp-bar {
+      animation: cmp-grow var(--ease-out) both;
+      animation-timeline: --cmp;
+      animation-range: entry 0% entry 40%;
+    }
+
+    .cmp-price {
+      animation: cmp-ride var(--ease-out) both;
+      animation-timeline: --cmp;
+      animation-range: entry 0% entry 40%;
+    }
+
+    .cmp .is-omnis-duo :is(.cmp-bar, .cmp-price) {
+      animation-range: entry 22% entry 62%;
+    }
+
+    .cmp .is-xdj-rr :is(.cmp-bar, .cmp-price) {
+      animation-range: entry 45% entry 82%;
+    }
+
+    .cmp .is-cranium :is(.cmp-bar, .cmp-price) {
+      animation-range: entry 78% entry 100%;
+    }
+
+    .cmp-fifth {
+      animation: cmp-show linear both;
+      animation-timeline: --cmp;
+      animation-range: entry 70% entry 85%;
+    }
+  }
+}
+
 /* == Market == */
+
+/* Twenty owners, one lit; the two flows from owners to a year's revenue, the U.S. lit and worldwide quiet; and the
+   deck's circles to scale by area: $28M (every U.S. owner once) inside $96M (worldwide), resting on its base. */
+
+.mkt {
+  --mkt-dot: clamp(20px, 1rem + 1.2vw, 34px);
+  --mkt-dot-gap: clamp(10px, 0.4rem + 0.8vw, 20px);
+  --mkt-fs: clamp(1.75rem, 1rem + 2.4vw, 3.5rem);
+  --mkt-rail: calc(0.8125rem * 1.35 + 8px + var(--mkt-fs) / 2);
+  display: grid;
+  gap: clamp(56px, 6vw, 96px);
+  justify-items: center;
+}
+
+.mkt-dots {
+  display: grid;
+  grid-template-columns: repeat(10, var(--mkt-dot));
+  gap: var(--mkt-dot-gap);
+}
+
+.mkt-dots i {
+  width: var(--mkt-dot);
+  height: var(--mkt-dot);
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.mkt-dots .is-lit {
+  position: relative;
+  background: var(--accent);
+  box-shadow:
+    0 0 0 calc(var(--mkt-dot) / 4) var(--tint),
+    0 0 40px 8px rgb(239 106 47 / 0.45);
+}
+
+.mkt-dots .is-lit::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  opacity: 0;
+}
+
+.mkt-flows {
+  display: grid;
+  gap: clamp(32px, 3.4vw, 48px);
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+
+.mkt-flow {
+  container-type: inline-size;
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  justify-content: space-between;
+  align-items: end;
+  row-gap: 12px;
+}
+
+/* The rail the flow runs on, through the middle of its figures; each figure sits on the stage and breaks it. */
+.mkt-flow::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--mkt-rail) - 1px);
+  height: 2px;
+  background: var(--accent);
+}
+
+.mkt-flow.is-world::before {
+  background: repeating-linear-gradient(90deg, var(--text-2) 0 6px, transparent 6px 12px);
+  opacity: 0.5;
+}
+
+.mkt-where {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--text-2);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  line-height: 1.3;
+  text-transform: uppercase;
+}
+
+.is-us .mkt-where {
+  color: var(--accent-ink);
+}
+
+.mkt-step {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding-inline: 0 14px;
+  background: var(--page);
+  color: var(--text-2);
+  font-size: 0.8125rem;
+  line-height: 1.35;
+}
+
+.mkt-step + .mkt-step {
+  padding-inline: 18px 14px;
+}
+
+.mkt-step:last-child {
+  padding-right: 0;
+}
+
+.mkt-step b {
+  color: var(--text);
+  font-size: var(--mkt-fs);
+  font-weight: 800;
+  letter-spacing: -0.045em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+/* An arrowhead where the rail meets the next figure. */
+.mkt-step + .mkt-step::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: calc(var(--mkt-rail) - 5px);
+  width: 10px;
+  height: 10px;
+  border-top: 2px solid var(--accent);
+  border-right: 2px solid var(--accent);
+  transform: rotate(45deg);
+}
+
+.is-us .is-money b {
+  color: var(--accent);
+}
+
+.is-world .mkt-step b {
+  color: var(--text-2);
+}
+
+.is-world .mkt-step + .mkt-step::before {
+  border-color: var(--text-2);
+  opacity: 0.6;
+}
+
+/* The comet that runs along the U.S. rail: still, it waits hidden behind the first figure. */
+.mkt-flow.is-us::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: calc(var(--mkt-rail) - 4px);
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 14px 4px rgb(239 106 47 / 0.6);
+  opacity: 0;
+}
+
+.mkt-tam {
+  display: grid;
+  justify-items: center;
+  gap: 18px;
+  width: min(100%, 18rem);
+  margin: 0;
+}
+
+.mkt-rings {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  view-timeline-name: --mkt-rings;
+}
+
+.mkt-rings svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.mkt-outer {
+  fill: rgb(245 242 236 / 0.035);
+  stroke: rgb(245 242 236 / 0.3);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.mkt-inner {
+  fill: rgb(239 106 47 / 0.16);
+  stroke: var(--accent);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+
+.mkt-outer,
+.mkt-inner {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+}
+
+.mkt-world,
+.mkt-us {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  margin: 0;
+  translate: 0 -50%;
+  color: var(--text-2);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+
+.mkt-world {
+  top: 24%;
+}
+
+.mkt-us {
+  top: 72.8%;
+}
+
+.mkt-world b,
+.mkt-us b {
+  color: var(--text);
+  font-size: clamp(1.75rem, 1rem + 2vw, 3rem);
+  letter-spacing: -0.045em;
+  line-height: 1;
+  text-transform: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.mkt-us b {
+  color: var(--accent);
+}
+
+.mkt-tam figcaption {
+  color: var(--text-2);
+  font-size: 0.875rem;
+}
+
+@media (min-width: 600px) {
+  .mkt-tam {
+    width: min(100%, 23rem);
+  }
+}
+
+@media (min-width: 1000px) {
+  .mkt {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    column-gap: clamp(56px, 7vw, 128px);
+    align-items: center;
+  }
+
+  .mkt-dots {
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(20, var(--mkt-dot));
+  }
+}
+
+@keyframes mkt-kick {
+  0% {
+    transform: scale(1.25);
+  }
+
+  45%,
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes mkt-ring {
+  0% {
+    opacity: 0.8;
+    transform: none;
+  }
+
+  100% {
+    opacity: 0;
+    transform: scale(2.8);
+  }
+}
+
+@keyframes mkt-comet {
+  0% {
+    opacity: 0;
+    transform: none;
+  }
+
+  12%,
+  88% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+    transform: translateX(calc(100cqw - 8px));
+  }
+}
+
+@keyframes mkt-swell {
+  from {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mkt-dots .is-lit {
+    animation: mkt-kick var(--beat) var(--ease-out) infinite;
+  }
+
+  .mkt-dots .is-lit::after {
+    animation: mkt-ring var(--beat) var(--ease-out) infinite;
+  }
+
+  .mkt-flow.is-us::after {
+    animation: mkt-comet var(--bar) var(--ease-swing) infinite;
+  }
+
+  @supports (animation-timeline: view()) {
+    .mkt-step,
+    .mkt-world,
+    .mkt-us {
+      animation: rise var(--ease-out) both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 90%;
+    }
+
+    .mkt-outer,
+    .mkt-inner {
+      animation: mkt-swell var(--ease-out) both;
+      animation-timeline: --mkt-rings;
+      animation-range: entry 0% entry 60%;
+    }
+
+    .mkt-inner {
+      animation-range: entry 35% entry 100%;
+    }
+  }
+}
 
 /* == Pricing == */
 
+/* One bar at $200 on a $0 to $250 scale: the cost and the margin to scale, 40% over the margin, the price ceiling
+   DJs named dashed at the scale's end; under it, the optimised case, drawn as a target. */
+
+.prc {
+  --prc-h: clamp(52px, 1.5rem + 4.6vw, 116px);
+  position: relative;
+  display: grid;
+  gap: clamp(40px, 4.6vw, 64px);
+}
+
+.prc-row {
+  display: grid;
+  grid-template-columns: 47.756% 32.244% minmax(0, 1fr);
+  align-items: end;
+}
+
+.prc-row.is-target {
+  grid-template-columns: 40% 40% minmax(0, 1fr);
+}
+
+.prc-pct {
+  grid-column: 2 / -1;
+  grid-row: 1;
+  margin: 0 0 clamp(12px, 1.4vw, 20px);
+  color: var(--accent);
+  font-size: var(--fs-figure);
+  font-weight: 800;
+  letter-spacing: -0.05em;
+  line-height: 0.82;
+  font-variant-numeric: tabular-nums;
+}
+
+.prc-cost,
+.prc-margin {
+  grid-row: 2;
+  height: var(--prc-h);
+}
+
+.prc-cost {
+  grid-column: 1;
+  border-radius: 14px 0 0 14px;
+  background: var(--muted);
+}
+
+.prc-margin {
+  grid-column: 2;
+  border-radius: 0 14px 14px 0;
+  background: var(--accent);
+  box-shadow: 0 14px 36px -16px var(--accent);
+  transform-origin: left center;
+}
+
+.prc-part {
+  grid-row: 3;
+  margin: 14px 0 0;
+  padding-right: 12px;
+  color: var(--text-2);
+  font-size: 0.875rem;
+  line-height: 1.3;
+}
+
+.prc-part b {
+  display: block;
+  color: var(--text);
+  font-size: clamp(1.125rem, 0.75rem + 1.1vw, 1.875rem);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.prc-part.is-margin {
+  grid-column: 2;
+}
+
+.prc-part.is-margin b {
+  color: var(--accent-ink);
+}
+
+.prc-part.is-price {
+  grid-column: 3;
+  grid-row: 2;
+  align-self: center;
+  margin: 0;
+  padding-left: clamp(10px, 1.2vw, 18px);
+}
+
+/* The optimised case: the same scale, outlined, a target. */
+.is-target .prc-pct {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  font-size: clamp(2rem, 1rem + 3.4vw, 4.5rem);
+  line-height: 0.9;
+}
+
+.is-target .prc-pct .tag {
+  letter-spacing: 0.08em;
+}
+
+.is-target .prc-cost,
+.is-target .prc-margin {
+  height: calc(var(--prc-h) * 0.55);
+  box-shadow: none;
+}
+
+.is-target .prc-cost {
+  border: 2px dashed var(--text-2);
+  border-right: 0;
+  background: none;
+  opacity: 0.6;
+}
+
+.is-target .prc-margin {
+  border: 2px dashed var(--accent);
+  background: var(--tint);
+}
+
+/* The ceiling: a dashed line at $250, the scale's end, through both bars; its label under it on a phone, over it
+   from 600 px. */
+.prc {
+  --prc-label: calc(0.875rem * 1.3 + clamp(1.125rem, 0.75rem + 1.1vw, 1.875rem) * 1.1);
+}
+
+.prc::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: calc(var(--prc-label) + 12px);
+  border-right: 2px dashed var(--text-2);
+  transform-origin: center top;
+}
+
+.prc-ceiling {
+  justify-self: end;
+  margin: 0;
+  padding-right: 0;
+  color: var(--text-2);
+  font-size: 0.875rem;
+  line-height: 1.3;
+  text-align: right;
+}
+
+.prc-ceiling b {
+  display: block;
+  color: var(--text);
+  font-size: clamp(1.125rem, 0.75rem + 1.1vw, 1.875rem);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (min-width: 600px) {
+  .prc-ceiling {
+    position: absolute;
+    top: 0;
+    right: 0;
+  }
+
+  .prc::after {
+    top: calc(var(--prc-label) + 12px);
+    bottom: 0;
+  }
+}
+
+@keyframes prc-drop {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .prc {
+      view-timeline-name: --prc;
+    }
+
+    .prc-margin {
+      animation: grow-x var(--ease-out) both;
+      animation-timeline: --prc;
+      animation-range: entry 15% entry 55%;
+    }
+
+    .is-target .prc-margin {
+      animation-range: entry 60% entry 95%;
+    }
+
+    .prc-pct {
+      animation: rise var(--ease-out) both;
+      animation-timeline: --prc;
+      animation-range: entry 10% entry 50%;
+    }
+
+    .is-target .prc-pct {
+      animation-range: entry 55% entry 90%;
+    }
+
+    .prc::after {
+      animation: prc-drop var(--ease-out) both;
+      animation-timeline: --prc;
+      animation-range: entry 30% entry 100%;
+    }
+  }
+}
+
 /* == Roadmap == */
+
+/* Three stations on one line: solid up to today, dashed after. Each station draws its device: the prototype in solid
+   lines, the planned ones dashed. A column on phones. */
+
+.rdm {
+  --rdm-dev: clamp(96px, 4rem + 6vw, 168px);
+  --rdm-node: 22px;
+  --rdm-y: calc(var(--rdm-dev) + 30px + var(--rdm-node) / 2);
+}
+
+.rdm-line {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: var(--col-gap);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rdm-line::before,
+.rdm-line::after {
+  content: "";
+  position: absolute;
+  top: calc(var(--rdm-y) - 1px);
+  height: 2px;
+}
+
+.rdm-line::before {
+  left: 0;
+  width: calc((100% - 2 * var(--col-gap)) / 6);
+  background: var(--accent);
+  transform-origin: left center;
+}
+
+.rdm-line::after {
+  left: calc((100% - 2 * var(--col-gap)) / 6);
+  right: 0;
+  background: repeating-linear-gradient(90deg, var(--text-2) 0 7px, transparent 7px 14px);
+  opacity: 0.7;
+  transform-origin: left center;
+}
+
+.rdm-stop {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  text-align: center;
+}
+
+.rdm-device {
+  order: -1;
+  width: auto;
+  height: var(--rdm-dev);
+  overflow: visible;
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.rdm-device * {
+  vector-effect: non-scaling-stroke;
+}
+
+.rdm-device .wave,
+.rdm-device .bolt {
+  stroke: var(--accent);
+  stroke-dasharray: none;
+}
+
+.rdm-stop:not(.is-today) .rdm-device {
+  stroke: var(--text-2);
+  stroke-dasharray: 5 5;
+}
+
+/* The station's node on the line: solid for today, hollow for what is planned. */
+.rdm-stop::before {
+  content: "";
+  position: relative;
+  z-index: 1;
+  width: var(--rdm-node);
+  height: var(--rdm-node);
+  margin: 30px 0 26px;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  background: var(--page);
+}
+
+.rdm-stop.is-today::before {
+  background: var(--accent);
+  box-shadow: 0 0 0 7px var(--tint);
+}
+
+.rdm-when {
+  margin: 0 0 10px;
+  color: var(--text-2);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  line-height: 1.3;
+  text-transform: uppercase;
+}
+
+.is-today .rdm-when {
+  color: var(--accent-ink);
+}
+
+.rdm-what {
+  margin: 0;
+  font-size: clamp(1.5rem, 1rem + 1.3vw, 2.375rem);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 1.02;
+  font-variant-numeric: tabular-nums;
+}
+
+.rdm-how {
+  max-width: 26ch;
+  margin: 12px 0 0;
+  color: var(--text-2);
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  text-wrap: balance;
+}
+
+.rdm-stop .tag {
+  margin: 16px 0 0;
+  color: var(--text-2);
+}
+
+@media (max-width: 639px) {
+  .rdm {
+    --rdm-dev: 92px;
+  }
+
+  .rdm-line {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 48px;
+    padding-left: 48px;
+  }
+
+  .rdm-line::before,
+  .rdm-line::after {
+    left: 10px;
+    width: 2px;
+    height: auto;
+    transform-origin: center top;
+  }
+
+  .rdm-line::before {
+    top: 0;
+    bottom: auto;
+    height: calc(var(--rdm-dev) / 2);
+  }
+
+  .rdm-line::after {
+    top: calc(var(--rdm-dev) / 2);
+    bottom: 0;
+    background: repeating-linear-gradient(180deg, var(--text-2) 0 7px, transparent 7px 14px);
+  }
+
+  .rdm-stop {
+    justify-items: start;
+    text-align: left;
+  }
+
+  .rdm-stop::before {
+    position: absolute;
+    left: calc(-48px + 11px - var(--rdm-node) / 2);
+    top: calc(var(--rdm-dev) / 2 - var(--rdm-node) / 2);
+    margin: 0;
+  }
+
+  .rdm-device {
+    margin-bottom: 18px;
+  }
+}
+
+@keyframes rdm-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+}
+
+@keyframes rdm-grow-y {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .rdm {
+      view-timeline-name: --rdm;
+    }
+
+    .rdm-line::before {
+      animation: grow-x var(--ease-out) both;
+      animation-timeline: --rdm;
+      animation-range: entry 45% entry 65%;
+    }
+
+    .rdm-line::after {
+      animation: grow-x linear both;
+      animation-timeline: --rdm;
+      animation-range: entry 60% entry 100%;
+    }
+
+    .rdm-stop::before {
+      animation: rdm-pop var(--ease-out) both;
+      animation-timeline: --rdm;
+      animation-range: entry 55% entry 70%;
+    }
+
+    .rdm-stop:nth-child(2)::before {
+      animation-range: entry 72% entry 86%;
+    }
+
+    .rdm-stop:nth-child(3)::before {
+      animation-range: entry 86% entry 100%;
+    }
+
+    .rdm-device {
+      animation: rise var(--ease-out) both;
+      animation-timeline: --rdm;
+      animation-range: entry 0% entry 45%;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) and (max-width: 639px) {
+  @supports (animation-timeline: view()) {
+    .rdm-line::before {
+      animation-name: rdm-grow-y;
+      animation-range: entry 0% entry 15%;
+    }
+
+    .rdm-line::after {
+      animation-name: rdm-grow-y;
+      animation-range: entry 10% entry 100%;
+    }
+
+    .rdm-stop::before {
+      animation-range: entry 5% entry 20%;
+    }
+
+    .rdm-stop:nth-child(2)::before {
+      animation-range: entry 40% entry 55%;
+    }
+
+    .rdm-stop:nth-child(3)::before {
+      animation-range: entry 75% entry 90%;
+    }
+  }
+}
 
 /* == Engineering == */
 
