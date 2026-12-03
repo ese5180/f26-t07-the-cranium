@@ -26,8 +26,18 @@ const SETTINGS = {
   userPoolId: 'xx-test-1_Pool0Tests',
 };
 
+// The customer site's names: the first serves it, and the home page at /about.
+const CUSTOMER = 'site.example.test';
+const CUSTOMER_WWW = `www.${CUSTOMER}`;
+const WITH_CUSTOMER = {
+  ...SETTINGS,
+  customer: { hosts: [CUSTOMER, CUSTOMER_WWW], userPoolId: 'xx-test-1_Customer0Pool', clientId: 'customer-client' },
+};
+// Where the page's Log in leads: the sign-in of the site of the name that serves it.
+const SIGN_IN = '/#/sign-in';
+
 const HOME_CSP =
-  "default-src 'none'; style-src 'self'; img-src data:; base-uri 'none'; " +
+  "default-src 'none'; style-src 'self'; img-src 'self' data:; base-uri 'none'; " +
   "form-action 'none'; frame-ancestors 'none'";
 
 const read = (name) => readFileSync(new URL(name, SITE), 'utf8');
@@ -44,11 +54,22 @@ function request(rawPath, domainName, method = 'GET') {
 
 const quiet = (settings) => createWebHandler({ ...settings, log: () => {} });
 const serve = quiet({ ...SETTINGS, homeHosts: [HOME, WWW] });
+const serveAll = quiet({ ...WITH_CUSTOMER, homeHosts: [HOME, WWW] });
 const site = loadSite(SITE);
+
+/** The home page as a name serves it: the Log in written for that name. */
+const pageFor = (login) => site.home.page.replaceAll('%LOGIN%', login);
 
 test('a console host gets the same bytes and headers as when there is no home page', async () => {
   const without = quiet(SETTINGS);
-  const paths = ['/', '/nothing', '/assets/000000000000/app.js', ...site.console.assets.keys()];
+  const paths = [
+    '/',
+    '/about',
+    '/nothing',
+    '/assets/000000000000/app.js',
+    ...site.console.assets.keys(),
+    ...site.home.assets.keys(),
+  ];
   for (const path of paths) {
     for (const method of ['GET', 'POST', 'HEAD']) {
       assert.deepEqual(
@@ -94,26 +115,76 @@ test('an unknown host gets the console, and only the exact names get the home pa
   }
 });
 
-test("a home host gets the home page, with a stricter policy and none of the console's settings", async () => {
-  for (const name of [HOME, WWW]) {
-    const page = await serve(request('/', name));
-    assert.equal(page.statusCode, 200);
-    assert.equal(page.headers['content-type'], 'text/html; charset=utf-8');
-    assert.equal(page.headers['cache-control'], 'no-cache');
-    assert.equal(page.headers['content-security-policy'], HOME_CSP);
-    assert.match(page.body, /^<!doctype html>/);
-    assert.doesNotMatch(page.body, /%BUILD%|%CONFIG%|cranium-config/);
-    const everything = JSON.stringify(page);
-    for (const secretless of [
-      SETTINGS.clientId,
-      LOGIN,
-      SETTINGS.userPoolId,
-      'cognito-idp',
-      'cranium/console',
-      'oauth2',
-    ]) {
-      assert.equal(everything.includes(secretless), false, secretless);
+test("a home host gets the home page at / and /about, with a stricter policy and none of the console's settings", async () => {
+  for (const [answer, login] of [
+    [serve, SIGN_IN],
+    // A home name has no sign-in of its own: Log in leads to the customer site's, when there is one.
+    [serveAll, `https://${CUSTOMER}${SIGN_IN}`],
+  ]) {
+    for (const name of [HOME, WWW]) {
+      for (const path of ['/', '/about']) {
+        const page = await answer(request(path, name));
+        assert.equal(page.statusCode, 200);
+        assert.equal(page.headers['content-type'], 'text/html; charset=utf-8');
+        assert.equal(page.headers['cache-control'], 'no-cache');
+        assert.equal(page.headers['content-security-policy'], HOME_CSP);
+        assert.equal(page.isBase64Encoded, false);
+        assert.match(page.body, /^<!doctype html>/);
+        assert.equal(page.body, pageFor(login), `${name}${path}`);
+        assert.doesNotMatch(page.body, /%BUILD%|%CONFIG%|%LOGIN%|cranium-config/);
+        const everything = JSON.stringify(page);
+        for (const secretless of [
+          SETTINGS.clientId,
+          LOGIN,
+          SETTINGS.userPoolId,
+          WITH_CUSTOMER.customer.clientId,
+          WITH_CUSTOMER.customer.userPoolId,
+          'cognito-idp',
+          'cranium/console',
+          'oauth2',
+        ]) {
+          assert.equal(everything.includes(secretless), false, secretless);
+        }
+      }
     }
+  }
+});
+
+test("the console's names and the customer site's first serve the home page at /about, its Log in to their sign-in", async () => {
+  const homeOf = await serve(request('/', HOME));
+  for (const [answer, name] of [
+    [serve, CONSOLE],
+    [serveAll, CONSOLE],
+    [quiet(SETTINGS), 'a1b2c3d4e5.execute-api.region-1.cloud.test'],
+    [serveAll, CUSTOMER],
+  ]) {
+    const page = await answer(request('/about', name));
+    assert.equal(page.statusCode, 200, name);
+    assert.equal(page.body, pageFor(SIGN_IN), name);
+    assert.doesNotMatch(page.body, /%BUILD%|%CONFIG%|%LOGIN%|cranium-config/, name);
+    // The home page's own headers, whichever name serves it: not the console's, nor the customer site's.
+    assert.deepEqual(page.headers, homeOf.headers, name);
+    assert.equal(page.headers['content-security-policy'], HOME_CSP, name);
+    assert.equal(page.headers['cache-control'], 'no-cache', name);
+    // Only GET, as everywhere; and only that path.
+    assert.equal((await answer(request('/about', name, 'POST'))).statusCode, 405, name);
+    for (const near of ['/about/', '/About', '/about.html', '/about?x', '/home.html']) {
+      assert.equal((await answer(request(near, name))).statusCode, 404, `${name}${near}`);
+    }
+  }
+});
+
+test("the customer site's other names send /about to the first, as they do / and /admin", async () => {
+  for (const [path, to] of [
+    ['/about', '/about'],
+    ['/admin', '/admin'],
+    ['/', '/'],
+    ['/other', '/'],
+    ['/about/', '/'],
+  ]) {
+    const moved = await serveAll(request(path, CUSTOMER_WWW));
+    assert.equal(moved.statusCode, 308, path);
+    assert.equal(moved.headers.location, `https://${CUSTOMER}${to}`, path);
   }
 });
 
@@ -193,17 +264,54 @@ test('a home host serves its stylesheet and its image, and cannot reach a file o
   }
 });
 
-test('a console host cannot reach the home page or its stylesheet', async () => {
-  for (const path of [...site.home.assets.keys(), '/home.html', `/assets/${site.console.buildId}/home.css`]) {
-    assert.equal((await serve(request(path, CONSOLE))).statusCode, 404, path);
+test("the console's names and the customer site's first serve the home page's two files, and no other path of it", async () => {
+  const stylesheet = `/assets/${site.home.buildId}/home.css`;
+  const image = `/assets/${site.home.buildId}/home.render.jpg`;
+  const onHome = { css: await serve(request(stylesheet, HOME)), image: await serve(request(image, HOME)) };
+  for (const [answer, name] of [
+    [serve, CONSOLE],
+    [serveAll, CONSOLE],
+    [serveAll, CUSTOMER],
+  ]) {
+    // Byte for byte and header for header as on a home name: the home page's files keep its headers.
+    assert.deepEqual(await answer(request(stylesheet, name)), onHome.css, name);
+    const picture = await answer(request(image, name));
+    assert.deepEqual(picture, onHome.image, name);
+    assert.equal(picture.statusCode, 200, name);
+    assert.equal(picture.isBase64Encoded, true, name);
+    assert.equal(picture.headers['content-type'], 'image/jpeg', name);
+    assert.equal(picture.headers['cache-control'], 'public, max-age=31536000, immutable', name);
+    assert.deepEqual(Buffer.from(picture.body, 'base64'), jpeg, name);
+    for (const path of [
+      '/home.html',
+      '/home.css',
+      `/assets/${site.console.buildId}/home.css`,
+      `/assets/${site.console.buildId}/home.render.jpg`,
+      `/assets/${site.home.buildId}/app.js`,
+      `/assets/${site.home.buildId}/home.html`,
+      `/assets/${site.home.buildId}/`,
+    ]) {
+      assert.equal((await answer(request(path, name))).statusCode, 404, `${name}${path}`);
+    }
   }
 });
 
-test('everything the home page refers to is served, from the same host', async () => {
-  const page = await serve(request('/', HOME));
-  const links = [...page.body.matchAll(/(?:href|src)="(\/[^"]*)"/g)].map((match) => match[1]);
-  assert.deepEqual(links.sort(), ['/', `/assets/${site.home.buildId}/home.css`]);
-  for (const link of links) assert.equal((await serve(request(link, HOME))).statusCode, 200, link);
+test('everything the home page refers to is served by the name that serves it', async () => {
+  for (const [answer, name, path] of [
+    [serve, HOME, '/'],
+    [serve, HOME, '/about'],
+    [serveAll, HOME, '/'],
+    [serve, CONSOLE, '/about'],
+    [serveAll, CUSTOMER, '/about'],
+  ]) {
+    const page = await answer(request(path, name));
+    // Each address on the same name, without what follows a #.
+    const links = [...page.body.matchAll(/\s(?:href|src)="(\/[^"#]*)[^"]*"/g)].map((match) => match[1]);
+    assert.ok(links.includes(`/assets/${site.home.buildId}/home.css`), `${name}${path}`);
+    for (const link of links) {
+      assert.equal((await answer(request(link, name))).statusCode, 200, `${name}${path}: ${link}`);
+    }
+  }
 });
 
 test('a list of home hosts that is not a list of host names is refused when the handler is made', () => {
