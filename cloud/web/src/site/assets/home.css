@@ -3225,6 +3225,16 @@ main:focus {
   justify-items: center;
 }
 
+/* Under 360 px (a small phone, or a larger one zoomed in) the row of twenty and a flow's three figures fit inside
+   the stage only a size down. */
+@media (max-width: 359px) {
+  .mkt {
+    --mkt-dot: 18px;
+    --mkt-dot-gap: 8px;
+    --mkt-fs: 1.375rem;
+  }
+}
+
 .mkt-dots {
   display: grid;
   grid-template-columns: repeat(10, var(--mkt-dot));

@@ -397,6 +397,28 @@ test('keyframes move only transform, translate, opacity, filter and stroke-dasho
   }
 });
 
+test('nothing moves unless motion is on: every transition and animation sits in a no-preference block', () => {
+  const moving = stillFrame(css).match(/^\s*(transition|animation)(-[\w-]+)?:(?!\s*none\b)[^;]*;/gm);
+  assert.equal(moving, null, `outside prefers-reduced-motion: no-preference: ${moving}`);
+});
+
+test('the header is opaque in both themes, and Log in keeps 4.5:1 on hover', () => {
+  const headers = [...css.matchAll(/^\s*--header:\s*([^;]+);/gm)].map((match) => match[1]);
+  assert.ok(headers.length >= 2, '--header in light and dark');
+  for (const value of headers) assert.doesNotMatch(value, /\/|rgba|hsla|transparent|color-mix|#([0-9a-f]{4}){1,2}\b/i);
+  const hover = css.match(/^\.login:hover \{([^}]*)\}/m)?.[1] ?? '';
+  assert.match(hover, /\bcolor: #fff;/);
+  const token = hover.match(/background: var\((--[\w-]+)\)/)?.[1];
+  const shades = [...css.matchAll(new RegExp(`^\\s*${token}:\\s*(#[0-9a-f]{6});`, 'gim'))].map((match) => match[1]);
+  assert.ok(shades.length > 0, `the hover background ${token} is a colour of its own`);
+  const luminance = (hex) =>
+    [1, 3, 5]
+      .map((at) => parseInt(hex.slice(at, at + 2), 16) / 255)
+      .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+      .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0);
+  for (const hex of shades) assert.ok(1.05 / (luminance(hex) + 0.05) >= 4.5, `white on ${hex}`);
+});
+
 test('focus stays visible and in page order', () => {
   assert.match(css, /^:focus-visible \{\s*outline: 2px solid /m);
   assert.doesNotMatch(css.replace(/^main:focus \{\s*outline:\s*none;\s*\}/m, ''), /outline:\s*(none|0)\b/);
