@@ -4204,6 +4204,12 @@ main:focus {
   text-align: start;
 }
 
+/* A low orange light behind the heartbeat and the screens, as on the stage. */
+.eng-beat.stage,
+.eng-apps.stage {
+  background: radial-gradient(ellipse 70% 55% at 50% 62%, rgb(239 106 47 / 0.09), rgb(239 106 47 / 0) 70%), var(--stage);
+}
+
 .eng-tile > * {
   grid-column: 1 / -1;
   min-width: 0;
@@ -4296,6 +4302,14 @@ main:focus {
 
 .eng-ring > * {
   grid-area: 1 / 1;
+}
+
+.eng-ring::before {
+  content: "";
+  position: absolute;
+  inset: -18%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(239 106 47 / 0.16), rgb(239 106 47 / 0.05) 55%, rgb(239 106 47 / 0));
 }
 
 .eng-ring-art {
