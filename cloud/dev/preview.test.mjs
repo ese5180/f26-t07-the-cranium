@@ -355,8 +355,9 @@ test('--home serves the home page through the web function, and the console stay
     const html = await page.text();
     assert.match(html, /Keep your board\./);
     assert.doesNotMatch(html, /cranium-config|<script|%LOGIN%/);
-    // Its stylesheet and its render; the image comes out of the function as base64 and leaves as bytes.
-    const assets = [...html.matchAll(/(?:href|src)="(\/assets\/[^"]+)"/g)].map((match) => match[1]);
+    // Its stylesheet and its render (the page shows the render more than once); the image comes out of the
+    // function as base64 and leaves as bytes.
+    const assets = [...new Set([...html.matchAll(/(?:href|src)="(\/assets\/[^"]+)"/g)].map((match) => match[1]))];
     assert.deepEqual(assets.map((asset) => asset.split('/').pop()).sort(), ['home.css', 'home.render.jpg']);
     for (const asset of assets) {
       const file = await fetch(`${origin}${asset}`);
