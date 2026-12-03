@@ -4154,9 +4154,8 @@ main:focus {
 
 /* == Engineering == */
 
-/* A bento of seven tiles: each a big figure, a small moving drawing and a line from the claims. Three sit on the
-   stage (the update ring, the heartbeat, the five screens); the rest on the paper's surface. The plain rules are the
-   finished frame: the comet at Confirm, the new image on trial, the blocks landed, the board shown offline. */
+/* Seven tiles, each a figure, a moving drawing and its claim; three on the stage. The plain rules are the finished
+   frame: the comet at Confirm, the new image on trial, the blocks landed, the board offline. */
 
 /* Off screen, the screen and its loops are skipped. */
 .engineering {
@@ -4380,6 +4379,14 @@ main:focus {
 
 .eng-seal-edge {
   fill: var(--accent);
+}
+
+.eng-seal-bumps {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 16;
+  stroke-linecap: round;
+  stroke-dasharray: 0 1;
 }
 
 .eng-seal-grooves {
