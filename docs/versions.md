@@ -89,7 +89,7 @@ what the apps show without a new app version, and the app's settings say which c
 | 2026-12-01 | 2.31.29 | | | The customer site's laptop camera reads a board label printed from the console too (#473) |
 | 2026-12-01 | 2.31.30 | | | Lists fold open and shut under a heading with their count, and stay as the reader left them (#464, which held 2.31.28) |
 | 2026-12-01 | 2.31.31 | | | An open console or customer site takes a new version by itself, once nothing would be lost; in the phone and desktop apps the newer pages the app has show at once, and in the Mac app at its Reload (Command-R) (#462, which held 2.31.27). Live since 2026-12-01 |
-| 2026-12-03 | 2.31.32 | | | A public page about Cranium, the pitch deck's story and the engineering report, comes before the sign-in at `/about` on the console and the customer site; Log in leads to the sign-in (#477) Live since 2026-12-03 |
+| 2026-12-03 | 2.31.32 | | | A public page about Cranium, the pitch deck's story and the engineering report, comes before the sign-in at `/about` on the console and the customer site; Log in leads to the sign-in (#477). Live since 2026-12-03 |
 | 2026-12-03 | 2.31.33 | | | The project page is visual first: one idea, one headline and one moving picture a screen, in CSS only, with the engineering as measured numbers and the full documents a link away (#478) |
 
 The console's 2.18.0 to 2.28.0 and 2.31.0 to 2.31.3 are tagged `console-v<version>`, except 2.25.7 and 2.27.4, which
