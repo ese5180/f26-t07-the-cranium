@@ -1178,11 +1178,1786 @@ main:focus {
 
 /* == Problem == */
 
+/* Three needs from the interviews, one tile each: a picture in a well, a title, one line. On a phone the picture sits
+   beside the words. In motion the strike draws itself through the laptop as it fades back, the jog turns once every
+   four bars, and $250 rises to sit under its ceiling. */
+
+.needs {
+  display: grid;
+  gap: 12px;
+  margin: var(--head-gap) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.need {
+  display: grid;
+  grid-template-columns: clamp(104px, 30vw, 136px) minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  align-content: center;
+  column-gap: 16px;
+  padding: 8px;
+}
+
+.need-art {
+  grid-row: 1 / span 2;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 3;
+  border-radius: max(8px, var(--radius) - 8px);
+  background: var(--page);
+}
+
+.need-title {
+  align-self: end;
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.need-text {
+  align-self: start;
+  margin: 4px 0 0;
+  color: var(--text-2);
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+
+.need-ln {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.need-glass {
+  fill: var(--muted);
+  opacity: 0.6;
+}
+
+/* The laptop has left: faded back, struck through. */
+.need-laptop {
+  opacity: 0.3;
+}
+
+.need-gap,
+.need-strike {
+  fill: none;
+  stroke-linecap: round;
+  stroke-dasharray: 1 1;
+}
+
+.need-gap {
+  stroke: var(--page);
+  stroke-width: 15;
+}
+
+.need-strike {
+  stroke: var(--accent);
+  stroke-width: 6;
+}
+
+.need-pit {
+  fill: var(--muted);
+  opacity: 0.45;
+}
+
+.need-platter {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.need-disc {
+  fill: var(--surface);
+  stroke: var(--text);
+  stroke-width: 3;
+}
+
+.need-groove {
+  fill: none;
+  stroke: var(--text-2);
+  stroke-width: 1.2;
+  opacity: 0.55;
+}
+
+.need-c {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 5;
+}
+
+.need-dot,
+.need-cue {
+  fill: var(--accent);
+}
+
+/* $250 under its ceiling: an orange lid with its two short legs, the figure just beneath it. */
+.need-ceiling {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 7%;
+}
+
+.need-ceiling::before {
+  content: "";
+  width: 66%;
+  height: 12px;
+  border: 2.5px solid var(--accent);
+  border-bottom: 0;
+  border-radius: 4px 4px 0 0;
+}
+
+.need-big {
+  font-size: clamp(2.25rem, 1rem + 4vw, 4.5rem);
+  font-weight: 800;
+  letter-spacing: -0.045em;
+  line-height: 0.8;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (min-width: 768px) {
+  .needs {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--col-gap);
+  }
+
+  .need {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    align-content: start;
+    padding: 10px 10px clamp(20px, 2vw, 28px);
+  }
+
+  .need-art {
+    grid-row: auto;
+    aspect-ratio: 16 / 11;
+    margin-bottom: clamp(16px, 1.8vw, 26px);
+  }
+
+  .need-title,
+  .need-text {
+    padding-inline: clamp(8px, 1vw, 16px);
+  }
+
+  .need-title {
+    font-size: clamp(1.25rem, 0.95rem + 0.55vw, 1.5rem);
+  }
+
+  .need-text {
+    margin-top: 6px;
+    font-size: 1rem;
+  }
+
+  .need-big {
+    font-size: clamp(3.25rem, 0.5rem + 5.6vw, 7rem);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .need-platter {
+    animation: need-spin 7.744s linear infinite;
+  }
+
+  @supports (animation-timeline: view()) {
+    .need {
+      view-timeline: --need block;
+    }
+
+    .need-laptop {
+      animation: need-fade linear both;
+      animation-timeline: --need;
+      animation-range: entry 35% entry 90%;
+    }
+
+    .need-gap,
+    .need-strike {
+      animation: draw linear both;
+      animation-timeline: --need;
+      animation-range: entry 45% entry 95%;
+    }
+
+    .need-ceiling::before {
+      animation: grow-x linear both;
+      animation-timeline: --need;
+      animation-range: entry 30% entry 75%;
+    }
+
+    .need-big {
+      animation: need-rise linear both;
+      animation-timeline: --need;
+      animation-range: entry 45% entry 95%;
+    }
+  }
+}
+
+@keyframes need-fade {
+  from {
+    opacity: 1;
+  }
+}
+
+@keyframes need-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@keyframes need-rise {
+  from {
+    opacity: 0.2;
+    transform: translateY(40%);
+  }
+}
+
 /* == Product == */
+
+/* The render large, cut out of its paper, with three callouts. Points are in % of the image's box (922 x 556), measured
+   on the render: the selected playlist row (37.9, 20.7), the USB ports (64, 15.2) and (64, 24), the left jog's centre
+   (23.5, 52.9); the gap between the left pads and the pitch fader runs down at x 31.2. Lengths along those lines use
+   cqw of the shot (its height is 60.304% of its width). Below 1024 px the callouts are numbered dots over the render
+   and a numbered list under it; from 1024 px, hairline leaders draw themselves out to the words as the screen
+   scrolls in. */
+
+.pv {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin: var(--head-gap) 0 0;
+}
+
+.pv-shot {
+  position: relative;
+  container-type: inline-size;
+  width: calc(100% + 2 * var(--gutter) - 8px);
+  margin-inline: calc(4px - var(--gutter));
+}
+
+/* The floor: a soft shadow under the controller (a soft light in the dark). */
+.pv-shot::before {
+  content: "";
+  position: absolute;
+  left: 3%;
+  right: 3%;
+  top: 86%;
+  height: 16%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(29 29 31 / 0.28), rgb(29 29 31 / 0));
+}
+
+.pv-shot img {
+  position: relative;
+  width: 100%;
+  height: auto;
+}
+
+/* A light turning slowly on each platter (centres 23.5% and 76.5% across, 52.9% down; 22% wide; seen at 0.647 of
+   its width), so the jogs look alive. */
+.pv-jog {
+  position: absolute;
+  top: 34.66%;
+  width: 22%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  transform: scaleY(0.647);
+  background: conic-gradient(
+    from 300deg,
+    rgb(255 248 240 / 0) 0deg,
+    rgb(255 248 240 / 0.18) 28deg,
+    rgb(255 248 240 / 0) 64deg,
+    rgb(255 248 240 / 0) 180deg,
+    rgb(255 248 240 / 0.08) 208deg,
+    rgb(255 248 240 / 0) 240deg
+  );
+  -webkit-mask-image: radial-gradient(closest-side, #000 90%, transparent 100%);
+  mask-image: radial-gradient(closest-side, #000 90%, transparent 100%);
+  pointer-events: none;
+}
+
+.pv-jog.is-left {
+  left: 12.5%;
+}
+
+.pv-jog.is-right {
+  left: 65.5%;
+}
+
+.pv-pin {
+  position: absolute;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin: -12px 0 0 -12px;
+  border-radius: 50%;
+  background: #fff;
+  color: var(--ink);
+  box-shadow:
+    0 0 0 2px var(--orange),
+    0 4px 14px rgb(0 0 0 / 0.35);
+  font-size: 0.75rem;
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.pv-pin::before {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border: 2px solid var(--orange);
+  border-radius: 50%;
+  opacity: 0;
+}
+
+.pv-pin.is-screen {
+  left: 37.9%;
+  top: 20.7%;
+}
+
+.pv-pin.is-usb {
+  left: 64%;
+  top: 19.6%;
+}
+
+.pv-pin.is-jog {
+  left: 23.5%;
+  top: 52.9%;
+}
+
+@media (max-width: 1023px) {
+  .pv-pin.is-screen::after {
+    content: "1";
+  }
+
+  .pv-pin.is-usb::after {
+    content: "2";
+  }
+
+  .pv-pin.is-jog::after {
+    content: "3";
+  }
+}
+
+.pv-notes {
+  counter-reset: pv;
+  display: grid;
+  gap: 18px;
+  margin: 28px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pv-note {
+  counter-increment: pv;
+  position: relative;
+  padding-left: 40px;
+}
+
+.pv-note::before {
+  content: counter(pv);
+  position: absolute;
+  left: 2px;
+  top: 0;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #fff;
+  color: var(--ink);
+  box-shadow: 0 0 0 2px var(--orange);
+  font-size: 0.75rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.pv-note b {
+  display: block;
+  font-size: 1.0625rem;
+  font-weight: 750;
+  letter-spacing: -0.012em;
+  line-height: 1.4;
+}
+
+.pv-note span {
+  display: block;
+  color: var(--text-2);
+  font-size: 0.9375rem;
+  line-height: 1.4;
+}
+
+.pv-price {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  margin: clamp(32px, 4vw, 48px) 0 0;
+}
+
+.pv-figure {
+  color: var(--accent);
+  font-size: var(--fs-figure);
+  font-weight: 800;
+  letter-spacing: -0.045em;
+  line-height: 0.82;
+  font-variant-numeric: tabular-nums;
+}
+
+.pv-price .tag {
+  margin-top: 0.25em;
+}
+
+@media (prefers-color-scheme: dark) {
+  .pv-shot::before {
+    left: -4%;
+    right: -4%;
+    top: 8%;
+    height: 104%;
+    background: radial-gradient(
+      closest-side,
+      rgb(242 240 235 / 0.1),
+      rgb(242 240 235 / 0.03) 70%,
+      rgb(242 240 235 / 0)
+    );
+  }
+}
+
+@media (min-width: 600px) {
+  .pv-notes {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--col-gap);
+  }
+}
+
+@media (min-width: 1024px) {
+  .section.product > .headline {
+    grid-column: 1 / span 11;
+  }
+
+  .pv-shot,
+  .pv-notes {
+    grid-area: 1 / 1;
+    width: min(100%, 1040px);
+    margin-inline: auto;
+  }
+
+  .pv-notes {
+    position: relative;
+    display: block;
+    margin-top: 0;
+  }
+
+  .pv-note {
+    position: absolute;
+    width: max-content;
+    max-width: 15rem;
+    padding: 0;
+  }
+
+  .pv-note::before {
+    display: none;
+  }
+
+  .pv-note b {
+    font-size: 1.1875rem;
+    letter-spacing: -0.018em;
+  }
+
+  .pv-note span {
+    font-size: 1rem;
+  }
+
+  .pv-note.is-screen {
+    right: calc(73% + 12px);
+    top: 20.7%;
+    translate: 0 -50%;
+    text-align: right;
+  }
+
+  .pv-note.is-usb {
+    left: calc(73% + 12px);
+    top: 19.6%;
+    translate: 0 -50%;
+  }
+
+  .pv-note.is-jog {
+    left: calc(31.2% + 16px);
+    top: calc(100% + 14px);
+  }
+
+  .pv-price {
+    grid-area: 2 / 1;
+    justify-self: end;
+    margin-top: 20px;
+  }
+
+  /* The pins become small lit dots, and each grows its leader. */
+  .pv-pin {
+    width: 13px;
+    height: 13px;
+    margin: -6.5px 0 0 -6.5px;
+    background: var(--orange);
+    box-shadow:
+      0 0 0 3px rgb(255 255 255 / 0.95),
+      0 2px 10px rgb(0 0 0 / 0.45);
+  }
+
+  .pv-pin::before {
+    inset: -3px;
+  }
+
+  .pv-pin::after {
+    content: "";
+    position: absolute;
+  }
+
+  .pv-pin.is-screen::after {
+    top: calc(50% - 0.75px);
+    right: calc(100% + 3px);
+    width: calc(10.9cqw - 9.5px);
+    border-top: 1.5px solid var(--orange);
+    transform-origin: right;
+  }
+
+  .pv-pin.is-jog::after {
+    top: calc(50% - 0.75px);
+    left: calc(100% + 3px);
+    width: calc(7.7cqw - 9.5px);
+    height: calc(28.4cqw + 28px);
+    border-top: 1.5px solid var(--orange);
+    border-right: 1.5px solid var(--orange);
+    border-top-right-radius: 12px;
+    transform-origin: 0 0;
+  }
+
+  /* The two USB ports: a dot on each, joined by a bracket, then the leader. */
+  .pv-pin.is-usb {
+    left: 64%;
+    top: 15.2%;
+    width: 6cqw;
+    height: 8.8%;
+    margin: 0;
+    border: 1.5px solid var(--orange);
+    border-left: 0;
+    border-radius: 0 10px 10px 0;
+    background: none;
+    box-shadow: none;
+    transform-origin: 0 50%;
+  }
+
+  .pv-pin.is-usb::before {
+    inset: auto;
+    left: -4.5px;
+    top: -5.25px;
+    width: 9px;
+    height: 9px;
+    border: 0;
+    background: var(--orange);
+    box-shadow:
+      0 0 0 2.5px #fff,
+      0 5.3067cqw 0 0 var(--orange),
+      0 5.3067cqw 0 2.5px #fff;
+    opacity: 1;
+  }
+
+  .pv-pin.is-usb::after {
+    top: calc(50% - 0.75px);
+    left: 100%;
+    width: 3cqw;
+    border-top: 1.5px solid var(--orange);
+    transform-origin: left;
+  }
+}
+
+@media (forced-colors: active) {
+  .pv-shot::before,
+  .pv-jog {
+    display: none;
+  }
+
+  .pv-pin,
+  .pv-note::before {
+    forced-color-adjust: none;
+    background: Canvas;
+    color: CanvasText;
+    box-shadow: none;
+    border: 2px solid CanvasText;
+  }
+}
+
+/* Each callout in turn: its dot lands, its leader draws out, its words rise; then $200. While it plays, the dots
+   ring out one a beat. */
+@media (prefers-reduced-motion: no-preference) {
+  .pv-jog {
+    animation: pv-spin 7.744s linear infinite;
+  }
+
+  .pv-pin::before {
+    animation: pv-ring var(--bar) var(--ease-out) infinite;
+  }
+
+  .pv-pin.is-usb::before {
+    animation-delay: var(--beat);
+  }
+
+  .pv-pin.is-jog::before {
+    animation-delay: calc(2 * var(--beat));
+  }
+
+  @supports (animation-timeline: view()) {
+    .pv {
+      view-timeline: --pv block;
+    }
+
+    .pv-pin {
+      animation: pv-land linear both;
+      animation-timeline: --pv;
+      animation-range: entry 18% entry 34%;
+    }
+
+    .pv-pin.is-usb {
+      animation-range: entry 24% entry 40%;
+    }
+
+    .pv-pin.is-jog {
+      animation-range: entry 44% entry 58%;
+    }
+
+    .pv-note {
+      animation: pv-rise linear both;
+      animation-timeline: --pv;
+      animation-range: entry 40% entry 62%;
+    }
+
+    .pv-note.is-usb {
+      animation-range: entry 46% entry 68%;
+    }
+
+    .pv-note.is-jog {
+      animation-range: entry 66% entry 90%;
+    }
+
+    .pv-price {
+      animation: rise linear both;
+      animation-timeline: --pv;
+      animation-range: entry 70% entry 100%;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) and (min-width: 1024px) {
+  .pv-pin.is-usb::before {
+    animation: none;
+  }
+
+  @supports (animation-timeline: view()) {
+    .pv-pin::after {
+      animation: pv-draw linear both;
+      animation-timeline: --pv;
+      animation-range: entry 32% entry 50%;
+    }
+
+    .pv-pin.is-usb::after {
+      animation-range: entry 38% entry 56%;
+    }
+
+    .pv-pin.is-jog::after {
+      animation: pv-unfold linear both;
+      animation-timeline: --pv;
+      animation-range: entry 56% entry 76%;
+    }
+
+    .pv-pin.is-usb {
+      animation-name: pv-draw;
+    }
+  }
+}
+
+@keyframes pv-spin {
+  from {
+    transform: scaleY(0.647) rotate(0deg);
+  }
+
+  to {
+    transform: scaleY(0.647) rotate(1turn);
+  }
+}
+
+@keyframes pv-land {
+  from {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+}
+
+@keyframes pv-draw {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes pv-unfold {
+  from {
+    transform: scale(0);
+  }
+}
+
+@keyframes pv-rise {
+  from {
+    opacity: 0.2;
+    transform: translateY(18px);
+  }
+}
+
+@keyframes pv-ring {
+  0% {
+    opacity: 0.75;
+    transform: scale(1);
+  }
+
+  70%,
+  100% {
+    opacity: 0;
+    transform: scale(2.4);
+  }
+}
 
 /* == How it works == */
 
+/* The system as a diagram in words: boxes are paragraphs, links are paragraphs, in reading order. The music path
+   (solid, lit) runs Music USB, CRANIUM, FLX4, Speakers; the connected services (dashed, dim) rise from CRANIUM to
+   the nRF7002 DK and the cloud. Below 1024 px the music path runs down the left, the services up the right. In
+   motion a comet of light runs the music path a beat a link, once a bar, lighting each box it reaches; the services
+   pulse every two bars, slower and dimmer. */
+
+.how::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: radial-gradient(60% 45% at 50% 100%, rgb(217 84 30 / 0.14), transparent 70%),
+    radial-gradient(40% 30% at 50% 0%, rgb(255 236 214 / 0.05), transparent 70%);
+}
+
+.how > * {
+  position: relative;
+}
+
+.flow {
+  --gx: 4.75rem;
+  --gy: 3.25rem;
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--gx) minmax(0, 1fr);
+  grid-template-rows: auto var(--gy) auto var(--gy) auto var(--gy) auto auto;
+  text-align: left;
+}
+
+.section > .flow {
+  margin: var(--head-gap) -8px 0;
+}
+
+.how > .note {
+  text-wrap: balance;
+}
+
+.fl-node {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  min-width: 0;
+  margin: 0;
+  padding: 13px 12px 12px;
+  border: 1px solid var(--stage-line);
+  border-radius: 16px;
+  background: linear-gradient(180deg, #1c1a17, #141210);
+}
+
+.fl-node svg {
+  width: 22px;
+  height: 22px;
+  margin-bottom: 8px;
+  fill: none;
+  stroke: var(--lit);
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.fl-node b {
+  font-size: 1rem;
+  font-weight: 750;
+  letter-spacing: -0.015em;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.fl-node span {
+  color: var(--text-2);
+  font-size: 0.8125rem;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.fl-node.is-core {
+  border-color: rgb(239 106 47 / 0.85);
+  background: radial-gradient(120% 90% at 0% 0%, rgb(239 106 47 / 0.24), transparent 60%),
+    linear-gradient(180deg, #2a1810, #1a110c);
+  box-shadow:
+    0 0 0 1px rgb(239 106 47 / 0.25),
+    0 18px 60px -12px rgb(217 84 30 / 0.55);
+}
+
+.fl-node.is-core svg {
+  stroke: none;
+}
+
+.fl-node.is-core .arc {
+  fill: none;
+  stroke: var(--lit);
+  stroke-width: 6;
+}
+
+.fl-node.is-core .dot {
+  fill: var(--lit);
+}
+
+.fl-node.is-air {
+  border-style: dashed;
+  border-color: #4a443d;
+  background: linear-gradient(180deg, #171513, #121110);
+}
+
+.fl-node.is-air svg {
+  stroke: var(--stage-text-2);
+}
+
+/* The flash when a pulse arrives: a ring of light over the box. */
+.fl-node::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  box-shadow:
+    0 0 0 1.5px rgb(255 150 96 / 0.95),
+    0 0 28px 2px rgb(239 106 47 / 0.55);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.n-usb {
+  grid-area: 1 / 1;
+}
+
+.l-usb {
+  grid-area: 2 / 1;
+}
+
+.n-cranium {
+  grid-area: 3 / 1;
+}
+
+.l-ctl {
+  grid-area: 4 / 1;
+}
+
+.n-flx4 {
+  grid-area: 5 / 1;
+}
+
+.l-audio {
+  grid-area: 6 / 1;
+}
+
+.n-spk {
+  grid-area: 7 / 1;
+}
+
+.l-data {
+  grid-area: 3 / 2;
+}
+
+.n-nrf {
+  grid-area: 3 / 3;
+}
+
+.l-wifi {
+  grid-area: 2 / 3;
+}
+
+.n-cloud {
+  grid-area: 1 / 3;
+}
+
+.fl-legend {
+  grid-area: 8 / 1 / 9 / 4;
+  display: grid;
+  justify-content: center;
+  gap: 10px 28px;
+  margin-top: 32px;
+  color: var(--text-2);
+  font-size: 0.8125rem;
+  line-height: 1.3;
+}
+
+.fl-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+}
+
+.fl-key::before {
+  content: "";
+  width: 26px;
+  height: 2px;
+  background: var(--orange);
+  box-shadow: 0 0 8px rgb(239 106 47 / 0.6);
+}
+
+.fl-key.is-air::before {
+  background: repeating-linear-gradient(90deg, #8d867d 0 5px, transparent 5px 9px);
+  box-shadow: none;
+}
+
+/* The links: a line, its words, and (in motion) a pulse of light running along it. */
+.fl-link {
+  position: relative;
+  z-index: -1;
+  margin: 0;
+  color: var(--lit);
+  font-size: 0.6875rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  line-height: 1.25;
+  text-transform: uppercase;
+}
+
+.fl-link.is-air {
+  color: var(--stage-text-2);
+}
+
+.fl-link::before,
+.fl-link::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+}
+
+.fl-link span {
+  position: absolute;
+  white-space: nowrap;
+}
+
+/* A vertical link: the line down the middle, the words beside it. */
+.fl-link::before {
+  left: 50%;
+  top: -2px;
+  bottom: -2px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--orange);
+  box-shadow: 0 0 10px rgb(239 106 47 / 0.55);
+}
+
+.fl-link span {
+  left: calc(50% + 12px);
+  top: 50%;
+  translate: 0 -50%;
+}
+
+.fl-link.is-air::before {
+  background: repeating-linear-gradient(180deg, #7d766d 0 6px, transparent 6px 11px);
+  box-shadow: none;
+}
+
+/* A horizontal link: the line across the middle, the words above it. */
+.flow .l-data::before {
+  left: -2px;
+  right: -2px;
+  top: 50%;
+  bottom: auto;
+  width: auto;
+  height: 2px;
+  margin: -1px 0 0;
+  background: repeating-linear-gradient(90deg, #7d766d 0 6px, transparent 6px 11px);
+}
+
+.flow .l-data span {
+  left: 50%;
+  top: auto;
+  bottom: calc(50% + 8px);
+  translate: -50% 0;
+  white-space: normal;
+  width: 100%;
+  text-align: center;
+}
+
+/* The pulse: a comet of light, drawn at one end of a box as large as the link and moved by its own size. */
+.fl-link::after {
+  inset: 0;
+  opacity: 0;
+  background:
+    radial-gradient(closest-side, #fff6ee, rgb(255 168 110 / 0.85) 45%, rgb(239 106 47 / 0) 100%) 50% 100% / 16px 16px
+      no-repeat,
+    linear-gradient(180deg, rgb(239 106 47 / 0), rgb(255 140 80 / 0.9)) 50% calc(100% - 7px) / 2px 3.25rem no-repeat;
+  translate: 0 -100%;
+}
+
+.fl-link.is-air::after {
+  background:
+    radial-gradient(closest-side, #f4efe8, rgb(214 207 196 / 0.55) 45%, rgb(214 207 196 / 0) 100%) 50% 0 / 12px 12px
+      no-repeat,
+    linear-gradient(0deg, rgb(214 207 196 / 0), rgb(214 207 196 / 0.6)) 50% 6px / 2px 2.5rem no-repeat;
+  translate: 0 100%;
+}
+
+.flow .l-data::after {
+  background:
+    radial-gradient(closest-side, #f4efe8, rgb(214 207 196 / 0.55) 45%, rgb(214 207 196 / 0) 100%) 100% 50% / 12px 12px
+      no-repeat,
+    linear-gradient(90deg, rgb(214 207 196 / 0), rgb(214 207 196 / 0.6)) calc(100% - 6px) 50% / 2.5rem 2px no-repeat;
+  translate: -100% 0;
+}
+
+@media (min-width: 600px) {
+  .section > .flow {
+    width: 100%;
+    max-width: 600px;
+    margin-inline: auto;
+  }
+
+  .fl-legend {
+    grid-auto-flow: column;
+  }
+}
+
+@media (min-width: 1024px) {
+  /* Two tiers: the connected services above, dim and dashed; the music path below, lit. */
+  .flow {
+    --gx: clamp(3.5rem, 6vw, 7rem);
+    --gy: 4.5rem;
+    grid-template-columns:
+      minmax(0, 1fr) var(--gx) minmax(0, 1fr) var(--gx) minmax(0, 1fr) var(--gx)
+      minmax(0, 1fr);
+    grid-template-rows: auto var(--gy) auto;
+  }
+
+  .section > .flow {
+    max-width: 1120px;
+  }
+
+  .fl-node {
+    padding: 18px 18px 16px;
+    border-radius: 18px;
+  }
+
+  .fl-node svg {
+    width: 26px;
+    height: 26px;
+    margin-bottom: 12px;
+  }
+
+  .fl-node b {
+    font-size: 1.1875rem;
+  }
+
+  .fl-node span {
+    font-size: 0.9375rem;
+  }
+
+  .n-usb {
+    grid-area: 3 / 1;
+  }
+
+  .l-usb {
+    grid-area: 3 / 2;
+  }
+
+  .n-cranium {
+    grid-area: 3 / 3;
+  }
+
+  .l-ctl {
+    grid-area: 3 / 4;
+  }
+
+  .n-flx4 {
+    grid-area: 3 / 5;
+  }
+
+  .l-audio {
+    grid-area: 3 / 6;
+  }
+
+  .n-spk {
+    grid-area: 3 / 7;
+  }
+
+  .l-data {
+    grid-area: 2 / 3;
+  }
+
+  .n-nrf {
+    grid-area: 1 / 3;
+  }
+
+  .l-wifi {
+    grid-area: 1 / 4;
+  }
+
+  .n-cloud {
+    grid-area: 1 / 5;
+  }
+
+  .fl-legend {
+    grid-area: 1 / 1 / 2 / 3;
+    grid-auto-flow: row;
+    align-self: center;
+    justify-content: start;
+    margin: 0;
+    padding: 0 0 0 4px;
+  }
+
+  /* The music path runs across. */
+  .l-usb::before,
+  .l-ctl::before,
+  .l-audio::before {
+    left: -2px;
+    right: -2px;
+    top: 50%;
+    bottom: auto;
+    width: auto;
+    height: 2px;
+    margin: -1px 0 0;
+  }
+
+  .l-usb span,
+  .l-ctl span,
+  .l-audio span {
+    left: 50%;
+    top: auto;
+    bottom: calc(50% + 9px);
+    translate: -50% 0;
+  }
+
+  .l-usb::after,
+  .l-ctl::after,
+  .l-audio::after {
+    background:
+      radial-gradient(closest-side, #fff6ee, rgb(255 168 110 / 0.85) 45%, rgb(239 106 47 / 0) 100%) 100% 50% / 16px 16px
+        no-repeat,
+      linear-gradient(90deg, rgb(239 106 47 / 0), rgb(255 140 80 / 0.9)) calc(100% - 7px) 50% / 3.25rem 2px no-repeat;
+    translate: -100% 0;
+  }
+
+  /* The services rise from CRANIUM to the board, then cross to the cloud. */
+  .flow .l-data::before {
+    left: 50%;
+    right: auto;
+    top: -2px;
+    bottom: -2px;
+    width: 2px;
+    height: auto;
+    margin: 0 0 0 -1px;
+    background: repeating-linear-gradient(180deg, #7d766d 0 6px, transparent 6px 11px);
+  }
+
+  .flow .l-data span {
+    left: calc(50% + 12px);
+    bottom: auto;
+    top: 50%;
+    width: auto;
+    translate: 0 -50%;
+    white-space: nowrap;
+    text-align: left;
+  }
+
+  .flow .l-data::after {
+    background:
+      radial-gradient(closest-side, #f4efe8, rgb(214 207 196 / 0.55) 45%, rgb(214 207 196 / 0) 100%) 50% 0 / 12px 12px
+        no-repeat,
+      linear-gradient(0deg, rgb(214 207 196 / 0), rgb(214 207 196 / 0.6)) 50% 6px / 2px 2.5rem no-repeat;
+    translate: 0 100%;
+  }
+
+  .flow .l-wifi::before {
+    left: -2px;
+    right: -2px;
+    top: 50%;
+    bottom: auto;
+    width: auto;
+    height: 2px;
+    margin: -1px 0 0;
+    background: repeating-linear-gradient(90deg, #7d766d 0 6px, transparent 6px 11px);
+  }
+
+  .flow .l-wifi span {
+    left: 50%;
+    top: auto;
+    bottom: calc(50% + 9px);
+    translate: -50% 0;
+  }
+
+  .flow .l-wifi::after {
+    background:
+      radial-gradient(closest-side, #f4efe8, rgb(214 207 196 / 0.55) 45%, rgb(214 207 196 / 0) 100%) 100% 50% / 12px
+        12px no-repeat,
+      linear-gradient(90deg, rgb(214 207 196 / 0), rgb(214 207 196 / 0.6)) calc(100% - 6px) 50% / 2.5rem 2px no-repeat;
+    translate: -100% 0;
+  }
+}
+
+@media (forced-colors: active) {
+  .how::before,
+  .fl-link::after,
+  .fl-node::before {
+    display: none;
+  }
+
+  .fl-link::before,
+  .fl-key::before {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+
+  .fl-node {
+    border: 1px solid CanvasText;
+  }
+}
+
+/* The music runs a bar at a time, one beat a link, and lights each box it reaches; the services run every two bars,
+   slower and dimmer. The diagram also builds as it comes up the screen, along the music path, then up the services;
+   its first state is faint, never empty. */
+@media (prefers-reduced-motion: no-preference) {
+  .l-usb::after,
+  .l-ctl::after,
+  .l-audio::after {
+    animation: how-run-down var(--bar) var(--ease-swing) -0.27s infinite;
+  }
+
+  .l-ctl::after {
+    animation-delay: 0.214s;
+  }
+
+  .l-audio::after {
+    animation-delay: 0.698s;
+  }
+
+  .n-cranium::before,
+  .n-flx4::before,
+  .n-spk::before {
+    animation: how-flash var(--bar) ease-out infinite;
+  }
+
+  .n-cranium::before {
+    animation-delay: 0.166s;
+  }
+
+  .n-flx4::before {
+    animation-delay: 0.65s;
+  }
+
+  .n-spk::before {
+    animation-delay: 1.134s;
+  }
+
+  .l-data::after {
+    animation: how-run-across 3.872s var(--ease-swing) -0.5s infinite;
+  }
+
+  .l-wifi::after {
+    animation: how-run-up 3.872s var(--ease-swing) 0.468s infinite;
+  }
+
+  @media (min-width: 1024px) {
+    .l-usb::after,
+    .l-ctl::after,
+    .l-audio::after {
+      animation-name: how-run-right;
+    }
+
+    .l-data::after {
+      animation-name: how-run-up;
+    }
+
+    .l-wifi::after {
+      animation-name: how-run-across;
+    }
+  }
+
+  @supports (animation-timeline: view()) {
+    .flow > .fl-node,
+    .flow > .fl-link,
+    .fl-legend {
+      animation: how-enter linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 60%;
+    }
+
+    .l-usb {
+      animation-range: entry 6% entry 66%;
+    }
+
+    .n-cranium {
+      animation-range: entry 12% entry 72%;
+    }
+
+    .l-ctl {
+      animation-range: entry 18% entry 78%;
+    }
+
+    .n-flx4 {
+      animation-range: entry 24% entry 84%;
+    }
+
+    .l-audio {
+      animation-range: entry 30% entry 90%;
+    }
+
+    .n-spk {
+      animation-range: entry 36% entry 96%;
+    }
+  }
+}
+
+@keyframes how-enter {
+  from {
+    opacity: 0.2;
+    translate: 0 1.5rem;
+  }
+}
+
+@keyframes how-run-down {
+  0% {
+    opacity: 0;
+    transform: translateY(0);
+  }
+
+  4%,
+  25% {
+    opacity: 1;
+  }
+
+  25% {
+    transform: translateY(calc(100% + 3.25rem));
+  }
+
+  25.1%,
+  100% {
+    opacity: 0;
+    transform: translateY(calc(100% + 3.25rem));
+  }
+}
+
+@keyframes how-run-right {
+  0% {
+    opacity: 0;
+    transform: translateX(0);
+  }
+
+  4%,
+  25% {
+    opacity: 1;
+  }
+
+  25% {
+    transform: translateX(calc(100% + 3.25rem));
+  }
+
+  25.1%,
+  100% {
+    opacity: 0;
+    transform: translateX(calc(100% + 3.25rem));
+  }
+}
+
+@keyframes how-run-up {
+  0% {
+    opacity: 0;
+    transform: translateY(0);
+  }
+
+  6%,
+  25% {
+    opacity: 0.9;
+  }
+
+  25% {
+    transform: translateY(calc(-100% - 2.5rem));
+  }
+
+  25.1%,
+  100% {
+    opacity: 0;
+    transform: translateY(calc(-100% - 2.5rem));
+  }
+}
+
+@keyframes how-run-across {
+  0% {
+    opacity: 0;
+    transform: translateX(0);
+  }
+
+  6%,
+  25% {
+    opacity: 0.9;
+  }
+
+  25% {
+    transform: translateX(calc(100% + 2.5rem));
+  }
+
+  25.1%,
+  100% {
+    opacity: 0;
+    transform: translateX(calc(100% + 2.5rem));
+  }
+}
+
+@keyframes how-flash {
+  0% {
+    opacity: 1;
+  }
+
+  45%,
+  100% {
+    opacity: 0;
+  }
+}
+
 /* == Setup == */
+
+/* Four steps on one line (a column on a phone), each a line icon in an orange ring, joined by a line that fills
+   orange as the screen comes in. Once every four bars a light runs along it, a beat a step, and each ring flashes as
+   the light reaches it. The rings sit at the left of equal columns, so ring 1's centre is half a ring in and ring 4's
+   is 75cqw + 3/4 of a gap further (cqw of .su). On a phone the rows have one fixed height for the same reason. */
+
+.su {
+  --su-d: 56px;
+  --su-row: 5.5rem;
+  --su-gap: 12px;
+  --su-len: calc(3 * (var(--su-row) + var(--su-gap)));
+  position: relative;
+  container-type: inline-size;
+}
+
+.su-line {
+  position: absolute;
+  left: calc(var(--su-d) / 2 - 1px);
+  top: calc(var(--su-row) / 2);
+  width: 2px;
+  height: var(--su-len);
+  background: var(--muted);
+}
+
+.su-fill {
+  position: absolute;
+  inset: 0;
+  background: var(--accent);
+  transform-origin: top;
+}
+
+.su-run {
+  --su-x: 0px;
+  --su-y: var(--su-len);
+  position: absolute;
+  left: -6px;
+  top: -6px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, #fff8f2, #ffc29e 40%, rgb(239 106 47 / 0));
+  opacity: 0;
+}
+
+.su-steps {
+  position: relative;
+  display: grid;
+  grid-auto-rows: var(--su-row);
+  row-gap: var(--su-gap);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.su-step {
+  display: grid;
+  grid-template-columns: var(--su-d) minmax(0, 1fr);
+  grid-template-areas:
+    "ring num"
+    "ring title"
+    "ring text";
+  align-content: center;
+  column-gap: 18px;
+}
+
+.su-ring {
+  position: relative;
+  grid-area: ring;
+  align-self: center;
+  display: grid;
+  place-items: center;
+  width: var(--su-d);
+  height: var(--su-d);
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  background: var(--page);
+}
+
+.su-ring svg {
+  position: relative;
+  width: 44%;
+  height: 44%;
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.su-ring .su-cue {
+  fill: var(--accent);
+  stroke: none;
+}
+
+/* When the light arrives the ring fills and glows. */
+.su-ring::before {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border-radius: 50%;
+  background: var(--accent);
+  opacity: 0;
+}
+
+.su-ring::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 5px var(--tint),
+    0 0 24px 6px rgb(217 84 30 / 0.45);
+  opacity: 0;
+}
+
+.su-num {
+  grid-area: num;
+  color: var(--accent-ink);
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+
+.su-title {
+  grid-area: title;
+  font-size: 1.25rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.su-text {
+  grid-area: text;
+  margin-top: 2px;
+  color: var(--text-2);
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+
+@media (min-width: 768px) {
+  .su {
+    --su-d: clamp(60px, 5vw, 72px);
+    --su-gap: var(--col-gap);
+    --su-len: calc(75cqw + 0.75 * var(--su-gap));
+  }
+
+  .su-line {
+    left: calc(var(--su-d) / 2);
+    top: calc(var(--su-d) / 2 - 1px);
+    width: var(--su-len);
+    height: 2px;
+  }
+
+  .su-fill {
+    transform-origin: left;
+  }
+
+  .su-run {
+    --su-x: var(--su-len);
+    --su-y: 0px;
+  }
+
+  .su-steps {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-auto-rows: auto;
+    column-gap: var(--su-gap);
+  }
+
+  .su-step {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "ring"
+      "num"
+      "title"
+      "text";
+    align-content: start;
+  }
+
+  .su-ring {
+    justify-self: start;
+    margin-bottom: clamp(20px, 2.2vw, 32px);
+  }
+
+  .su-num {
+    margin-bottom: 6px;
+  }
+
+  .su-title {
+    font-size: clamp(1.375rem, 1rem + 0.8vw, 1.875rem);
+    letter-spacing: -0.03em;
+  }
+
+  .su-text {
+    margin-top: 6px;
+    font-size: 1rem;
+  }
+}
+
+@media (forced-colors: active) {
+  .su-line,
+  .su-fill {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+
+  .su-run,
+  .su-ring::after {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .su-run {
+    animation: su-run 7.744s linear infinite;
+  }
+
+  .su-ring::before,
+  .su-ring::after {
+    animation: su-flash 7.744s ease-out infinite;
+  }
+
+  .su-step:nth-child(2) .su-ring::before,
+  .su-step:nth-child(2) .su-ring::after {
+    animation-delay: var(--beat);
+  }
+
+  .su-step:nth-child(3) .su-ring::before,
+  .su-step:nth-child(3) .su-ring::after {
+    animation-delay: calc(2 * var(--beat));
+  }
+
+  .su-step:nth-child(4) .su-ring::before,
+  .su-step:nth-child(4) .su-ring::after {
+    animation-delay: calc(3 * var(--beat));
+  }
+
+  @supports (animation-timeline: view()) {
+    .su {
+      view-timeline: --su block;
+    }
+
+    .su-fill {
+      animation: su-grow-y linear both;
+      animation-timeline: --su;
+      animation-range: entry 15% entry 90%;
+    }
+
+    .su-ring {
+      animation: su-pop linear both;
+      animation-timeline: --su;
+      animation-range: entry 10% entry 35%;
+    }
+
+    .su-step:nth-child(2) .su-ring {
+      animation-range: entry 25% entry 50%;
+    }
+
+    .su-step:nth-child(3) .su-ring {
+      animation-range: entry 40% entry 65%;
+    }
+
+    .su-step:nth-child(4) .su-ring {
+      animation-range: entry 55% entry 80%;
+    }
+  }
+
+  @media (min-width: 768px) {
+    @supports (animation-timeline: view()) {
+      .su-fill {
+        animation-name: grow-x;
+      }
+    }
+  }
+}
+
+@keyframes su-grow-y {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+@keyframes su-pop {
+  from {
+    opacity: 0.2;
+    transform: scale(0.6);
+  }
+}
+
+@keyframes su-run {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0);
+  }
+
+  1.5% {
+    opacity: 1;
+  }
+
+  18.75% {
+    opacity: 1;
+    transform: translate(var(--su-x), var(--su-y));
+  }
+
+  22%,
+  100% {
+    opacity: 0;
+    transform: translate(var(--su-x), var(--su-y));
+  }
+}
+
+@keyframes su-flash {
+  0% {
+    opacity: 1;
+  }
+
+  8%,
+  100% {
+    opacity: 0;
+  }
+}
 
 /* == Competition == */
 

@@ -62,6 +62,44 @@
     <p class="eyebrow">The problem</p>
     <h2 class="headline" id="problem-title">DJs want the laptop gone, not their controller.</h2>
     <p class="subline">What FLX4 owners told us in interviews.</p>
+    <ul class="needs" role="list">
+      <li class="need card">
+        <svg class="need-art" viewBox="0 0 160 120" aria-hidden="true" focusable="false">
+          <g class="need-laptop">
+            <rect class="need-glass" x="45" y="23" width="70" height="44" rx="2"/>
+            <rect class="need-ln" x="38" y="16" width="84" height="58" rx="6"/>
+            <path class="need-ln" d="M24 80h112l9 12.5a2 2 0 0 1-1.6 3.1H16.6a2 2 0 0 1-1.6-3.1z"/>
+            <path class="need-ln" d="M68 87.5h24"/>
+          </g>
+          <path class="need-gap" pathLength="1" d="M32 12 128 106"/>
+          <path class="need-strike" pathLength="1" d="M32 12 128 106"/>
+        </svg>
+        <h3 class="need-title">Laptop-free setup</h3>
+        <p class="need-text">A whole set, no laptop on the table.</p>
+      </li>
+      <li class="need card">
+        <svg class="need-art" viewBox="0 0 160 120" aria-hidden="true" focusable="false">
+          <circle class="need-pit" cx="80" cy="60" r="56"/>
+          <g class="need-platter">
+            <circle class="need-disc" cx="80" cy="60" r="50"/>
+            <circle class="need-groove" cx="80" cy="60" r="42.5"/>
+            <circle class="need-groove" cx="80" cy="60" r="35.5"/>
+            <circle class="need-groove" cx="80" cy="60" r="29"/>
+            <circle class="need-groove" cx="80" cy="60" r="23"/>
+            <path class="need-c" d="M87.78 52.22A11 11 0 1 0 87.78 67.78"/>
+            <circle class="need-dot" cx="80" cy="60" r="3.2"/>
+            <circle class="need-cue" cx="80" cy="14" r="4.5"/>
+          </g>
+        </svg>
+        <h3 class="need-title">Familiar controls</h3>
+        <p class="need-text">Keep the jogs, pads and faders they know.</p>
+      </li>
+      <li class="need card">
+        <div class="need-art need-ceiling" aria-hidden="true"><span class="need-big">$250</span></div>
+        <h3 class="need-title">Under $250</h3>
+        <p class="need-text">Where interviewees put their price ceiling.</p>
+      </li>
+    </ul>
     <p class="note">Paraphrased from Adam's interviews with FLX4 owners; broader willingness-to-pay testing is still needed.</p>
   </section>
   <!-- == /Problem == -->
@@ -70,6 +108,22 @@
   <section class="section product" id="product" aria-labelledby="product-title">
     <p class="eyebrow">The product</p>
     <h2 class="headline" id="product-title">CRANIUM makes your FLX4 standalone for $200.</h2>
+    <figure class="pv">
+      <div class="pv-shot">
+        <img src="/assets/%BUILD%/home.render.jpg" alt="" width="922" height="556" loading="lazy" class="cutout">
+        <span class="pv-jog is-left" aria-hidden="true"></span>
+        <span class="pv-jog is-right" aria-hidden="true"></span>
+        <span class="pv-pin is-screen" aria-hidden="true"></span>
+        <span class="pv-pin is-usb" aria-hidden="true"></span>
+        <span class="pv-pin is-jog" aria-hidden="true"></span>
+      </div>
+      <ol class="pv-notes" role="list">
+        <li class="pv-note is-screen"><b>Touchscreen</b> <span>Browse and load tracks.</span></li>
+        <li class="pv-note is-usb"><b>USB music ports</b> <span>Play from a stick.</span></li>
+        <li class="pv-note is-jog"><b>Your FLX4</b> <span>Every jog, pad and fader stays.</span></li>
+      </ol>
+      <p class="pv-price"><span class="pv-figure">$200</span> <span class="tag">target</span></p>
+    </figure>
     <p class="note">Concept render; $200 is a target price.</p>
   </section>
   <!-- == /Product == -->
@@ -79,6 +133,20 @@
     <p class="eyebrow">How it works</p>
     <h2 class="headline" id="how-title"><span class="line">The music stays wired.</span> <span class="line is-dim"><span class="nowrap">Wi-Fi</span> is optional.</span></h2>
     <p class="subline">Wi-Fi carries updates and usage data, not the music.</p>
+    <figure class="flow">
+      <p class="fl-node n-usb"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 2.5h6v5H9zM7 7.5h10v11a3 3 0 0 1-3 3h-4a3 3 0 0 1-3-3zM11 4.5h.01M13 4.5h.01"/></svg><b>Music USB</b> <span>Tracks, playlists</span></p>
+      <p class="fl-link l-usb is-wire"><span>USB</span></p>
+      <p class="fl-node n-cranium is-core"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path class="arc" d="M23.78 8.22A11 11 0 1 0 23.78 23.78"/><circle class="dot" cx="16" cy="16" r="3.2"/></svg><b>CRANIUM</b> <span>Pi + touchscreen</span></p>
+      <p class="fl-link l-ctl is-wire"><span>USB</span></p>
+      <p class="fl-node n-flx4"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 3v18M12 3v18M19 3v18M3 8h4M10 15h4M17 10h4"/></svg><b>FLX4</b> <span>Controls, audio</span></p>
+      <p class="fl-link l-audio is-wire"><span>Audio</span></p>
+      <p class="fl-node n-spk"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 2.5h12a1.5 1.5 0 0 1 1.5 1.5v16a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 20V4A1.5 1.5 0 0 1 6 2.5z"/><circle cx="12" cy="14.5" r="4"/><circle cx="12" cy="6.5" r="1"/></svg><b>Speakers</b> <span>Master, cue</span></p>
+      <p class="fl-link l-data is-air"><span>Activity data</span></p>
+      <p class="fl-node n-nrf is-air"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4"/></svg><b>nRF7002 DK</b> <span>Updates, data</span></p>
+      <p class="fl-link l-wifi is-air"><span>Wi-Fi</span></p>
+      <p class="fl-node n-cloud is-air"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 18.5h10.5a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.6 9.1 4.75 4.75 0 0 0 7 18.5z"/></svg><b>Cloud (AWS)</b> <span>Fleet, history</span></p>
+      <figcaption class="fl-legend"><span class="fl-key is-wire">Music path: wired, works offline</span> <span class="fl-key is-air">Connected services: optional</span></figcaption>
+    </figure>
     <p class="note">In the planned product, connectivity moves onto the Pi and the Nordic board is no longer needed.</p>
   </section>
   <!-- == /How it works == -->
@@ -87,6 +155,27 @@
   <section class="section setup" id="setup" aria-labelledby="setup-title">
     <p class="eyebrow">Setup</p>
     <h2 class="headline" id="setup-title">Four steps from box to mix.</h2>
+    <div class="visual su">
+      <div class="su-line" aria-hidden="true"><span class="su-fill"></span><span class="su-run"></span></div>
+      <ol class="su-steps" role="list">
+        <li class="su-step">
+          <span class="su-ring"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8.5 3v4M15.5 3v4M6.5 7h11v4.5a5.5 5.5 0 0 1-11 0zM12 17v4.5"/></svg></span>
+          <span class="su-num">01</span> <b class="su-title">Attach</b> <span class="su-text">One USB cable to the FLX4.</span>
+        </li>
+        <li class="su-step">
+          <span class="su-ring"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4.5 16.5v-4a7.5 7.5 0 0 1 15 0v4M4.5 15h3.5v6H6a1.5 1.5 0 0 1-1.5-1.5zM19.5 15H16v6h2a1.5 1.5 0 0 0 1.5-1.5z"/></svg></span>
+          <span class="su-num">02</span> <b class="su-title">Connect</b> <span class="su-text">Wall power, speakers, headphones.</span>
+        </li>
+        <li class="su-step">
+          <span class="su-ring"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3.5 6h13M3.5 11h13M3.5 16h7M15 14.5v6l5-3z"/></svg></span>
+          <span class="su-num">03</span> <b class="su-title">Browse</b> <span class="su-text">Insert a USB, pick a playlist.</span>
+        </li>
+        <li class="su-step">
+          <span class="su-ring"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle class="su-cue" cx="12" cy="5.5" r="1.2"/></svg></span>
+          <span class="su-num">04</span> <b class="su-title">Mix</b> <span class="su-text">Load a deck and play.</span>
+        </li>
+      </ol>
+    </div>
     <p class="note">Core DJing works offline. Wi-Fi adds optional history sync and device updates.</p>
   </section>
   <!-- == /Setup == -->
