@@ -1007,6 +1007,7 @@ main:focus {
 }
 
 .system-note {
+  grid-column: 1 / -1;
   margin-top: 2rem;
 }
 
@@ -1189,7 +1190,7 @@ main:focus {
   border-top: 1px solid var(--line);
 }
 
-.market-group:first-of-type {
+.market-group:first-child {
   padding-top: 0;
   border-top: 0;
 }
@@ -1290,28 +1291,19 @@ main:focus {
   left: 0;
 }
 
+/* $200 of the $250 scale ends at 80%: the price's label ends there, the ceiling's at the end. */
 .split-scale .at-200 {
-  left: 80%;
-  transform: translateX(-50%);
+  right: 20%;
 }
 
 .split-scale .at-250 {
+  top: 1.35rem;
   right: 0;
 }
 
-.split-scale .at-200::before,
-.split-scale .at-250::before {
-  content: "";
-  position: absolute;
-  top: -0.75rem;
-  left: 50%;
-  height: 0.5rem;
-  border-left: 1px solid var(--ink-3);
-}
-
-.split-scale .at-250::before {
-  right: 0;
-  left: auto;
+.split-title {
+  margin-bottom: 1rem;
+  font-weight: 750;
 }
 
 @media (max-width: 899px) {
@@ -1346,6 +1338,62 @@ main:focus {
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem 1rem;
+}
+
+.card .price {
+  color: var(--accent);
+}
+
+.card.is-ours .tag {
+  background: var(--surface);
+}
+
+.cards.is-two {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+}
+
+/* The product: its own tinted card beside the four things it does */
+
+.product {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr);
+  gap: 1rem;
+}
+
+.product-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.product-card h3 {
+  font-size: 1.5rem;
+  letter-spacing: 0.08em;
+}
+
+.product-card .price {
+  margin-top: 0;
+}
+
+.product-card .note {
+  margin-top: auto;
+  padding-top: 1rem;
+}
+
+.product .cards {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (max-width: 899px) {
+  .product {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 539px) {
+  .product .cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* The team */
