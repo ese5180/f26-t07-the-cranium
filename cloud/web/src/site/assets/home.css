@@ -1337,6 +1337,28 @@ main:focus {
   }
 }
 
+@media (forced-colors: active) {
+  .cmp-bar {
+    forced-color-adjust: none;
+    background: GrayText;
+  }
+
+  .cmp .is-cranium .cmp-bar {
+    background: Highlight;
+  }
+
+  .cmp-fifth {
+    border-color: CanvasText;
+  }
+}
+
+@media print {
+  .cmp-bar {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
+
 @keyframes cmp-grow {
   from {
     transform: scaleX(0);
@@ -1366,7 +1388,7 @@ main:focus {
   75%,
   100% {
     opacity: 0;
-    transform: scale(2.4);
+    transform: scale(1.9);
   }
 }
 
@@ -1690,6 +1712,26 @@ main:focus {
   }
 }
 
+@media (forced-colors: active) {
+  .mkt-dots i,
+  .mkt-flow::before {
+    forced-color-adjust: none;
+    background: GrayText;
+  }
+
+  .mkt-dots .is-lit,
+  .mkt-flow.is-us::before {
+    background: Highlight;
+  }
+}
+
+@media print {
+  .mkt-dots i {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
+
 @keyframes mkt-kick {
   0% {
     transform: scale(1.25);
@@ -1743,7 +1785,7 @@ main:focus {
   }
 
   .mkt-dots .is-lit::after {
-    animation: mkt-ring var(--beat) var(--ease-out) infinite;
+    animation: mkt-ring calc(var(--beat) * 2) var(--ease-out) infinite;
   }
 
   .mkt-flow.is-us::after {
@@ -1939,6 +1981,32 @@ main:focus {
   .prc::after {
     top: calc(var(--prc-label) + 12px);
     bottom: 0;
+  }
+}
+
+@media (forced-colors: active) {
+  .prc-cost,
+  .prc-margin {
+    forced-color-adjust: none;
+    background: GrayText;
+  }
+
+  .prc-margin {
+    background: Highlight;
+  }
+
+  .is-target .prc-cost,
+  .is-target .prc-margin {
+    border-color: CanvasText;
+    background: Canvas;
+  }
+}
+
+@media print {
+  .prc-cost,
+  .prc-margin {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
 }
 
@@ -2165,6 +2233,36 @@ main:focus {
   }
 }
 
+/* The prototype is the one that plays: its waveform moves on the beat. */
+.is-today .wave {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@media (forced-colors: active) {
+  .rdm-line::before,
+  .rdm-line::after {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+
+  .rdm-stop.is-today::before {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+}
+
+@keyframes rdm-play {
+  0% {
+    transform: scaleY(1.12);
+  }
+
+  50%,
+  100% {
+    transform: scaleY(0.8);
+  }
+}
+
 @keyframes rdm-pop {
   from {
     opacity: 0;
@@ -2179,9 +2277,17 @@ main:focus {
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .is-today .wave {
+    animation: rdm-play var(--beat) var(--ease-out) infinite;
+  }
+
   @supports (animation-timeline: view()) {
     .rdm {
       view-timeline-name: --rdm;
+    }
+
+    .rdm-stop {
+      view-timeline-name: --rdm-stop;
     }
 
     .rdm-line::before {
@@ -2212,7 +2318,7 @@ main:focus {
 
     .rdm-device {
       animation: rise var(--ease-out) both;
-      animation-timeline: --rdm;
+      animation-timeline: --rdm-stop;
       animation-range: entry 0% entry 45%;
     }
   }
@@ -2230,16 +2336,10 @@ main:focus {
       animation-range: entry 10% entry 100%;
     }
 
-    .rdm-stop::before {
-      animation-range: entry 5% entry 20%;
-    }
-
-    .rdm-stop:nth-child(2)::before {
-      animation-range: entry 40% entry 55%;
-    }
-
-    .rdm-stop:nth-child(3)::before {
-      animation-range: entry 75% entry 90%;
+    .rdm-stop::before,
+    .rdm-stop:nth-child(n)::before {
+      animation-timeline: --rdm-stop;
+      animation-range: entry 10% entry 40%;
     }
   }
 }
