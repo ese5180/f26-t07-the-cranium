@@ -328,7 +328,7 @@ main:focus {
     padding-top: 0.75rem;
   }
 
-  .login {
+  .masthead .login {
     margin-left: auto;
   }
 
@@ -670,6 +670,54 @@ main:focus {
 .steps p {
   margin-top: 0.5rem;
   color: var(--ink-2);
+}
+
+/*
+ * A row of four across the page (the setup's steps, the team, four cards or figures of the report) goes
+ * four, two by two, or one under another: never three with one left over. The product's four cards and
+ * the price's figures sit beside something else and keep their two to a row.
+ */
+@media (min-width: 780px) and (max-width: 1119px) {
+  :is(.cards, .steps):has(> :nth-child(4):last-child):not(.product *) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 640px) and (max-width: 919px) {
+  .figures:has(> :nth-child(4):last-child):not(.is-pair, .pricing *) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* The price's four figures, once they are under its bar rather than beside it. */
+@media (min-width: 640px) and (max-width: 899px) {
+  .pricing > .figures {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* A list of three: in one row, or two with the third as wide as both under them, or one under another. */
+:is(.cards, .figures):has(> :nth-child(3):last-child) {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.cards:has(> :nth-child(3):last-child) > * {
+  flex: 1 1 15rem;
+}
+
+.figures:has(> :nth-child(3):last-child) > * {
+  flex: 1 1 12rem;
+}
+
+/* Nine cards, three to a row: two to a row on a middling screen, with the ninth as wide as both. */
+.cards.is-trio:has(> :nth-child(9):last-child) {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.cards.is-trio:has(> :nth-child(9):last-child) > * {
+  flex: 1 1 19rem;
 }
 
 /* A flow: what happens, one step after another, on a line */
@@ -1219,7 +1267,8 @@ main:focus {
   background: var(--accent);
 }
 
-@media (max-width: 819px) {
+/* Below a wide screen the label goes above its figures, so that the three stay in one row. */
+@media (max-width: 1079px) {
   .market-group {
     grid-template-columns: minmax(0, 1fr);
   }
