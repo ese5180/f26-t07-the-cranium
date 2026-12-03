@@ -98,6 +98,7 @@ expanded or collapsed, have it from the browser. `cloud/web/test/fold.test.mjs` 
 | The large title | `app.js` `watchTitle`, `#masthead-title` |
 | Grouped lists | `app.css` "Console 2.7: grouped lists", `views.js` `card()` (`.card-body`) |
 | The Overview's glance strip | `views.js` `glanceStrip` |
+| The page before the sign-in (the project page, at `/about`) | `site/home.html`, `site/assets/home.css`, `site/assets/home.render.jpg` |
 | Icons (one stroke set) | `views.js` `ICONS` |
 | Search and filters of a long list | `views.js` `filterBar`, `filterSelect`, `filterDay`; `app.css` "Search and filters"; [search-filters.md](search-filters.md) |
 

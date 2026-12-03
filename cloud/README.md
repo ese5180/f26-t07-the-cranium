@@ -108,6 +108,11 @@ The address API Gateway assigned goes on working and stays a valid place to sign
 
 ### The home page
 
+The home page (`web/src/site/home.html`) is the project page: the pitch deck's story and the engineering report, one static
+page with no script. A visitor who is not signed in meets it first, at `/about` on the console's name and on the customer
+site's name, and its Log in leads to that name's sign-in. On a home name it is served at `/` and `/about`, and there its
+Log in goes to the customer site's sign-in. The rest of this section is about a home name.
+
 **Not deployed now.** craniumiot.com, which had the home page, is the customer site
 (below), and the customer site uses the certificate the home page had. `HomeDomainName`
 is empty, so no name gets the home page. The steps stay for another name.

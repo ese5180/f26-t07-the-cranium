@@ -7,6 +7,16 @@ everything, the middle only for something big, never the first (docs/versions.md
 have been 1.11.0. The first paragraph of an entry is what the console shows under "What's new". Versions before 1.9.1
 were given later, from the history; each names its commit.
 
+## 2.31.32
+
+A public page about Cranium now comes before the sign-in: a visitor who is not signed in, at the console's address or at the customer site, first reads what the project is, and its Log in button leads on to the sign-in.
+
+- **What it holds.** The pitch deck's story first (the problem, the product, how it works, the competition, the market, the price, the setup in four steps, the road from prototype to product, the roadmap and the team), then the engineering report in the same style: the firmware and its over-the-air updates, the cloud and the console, the customer site and the apps, the Raspberry Pi, security, the requirements and their evidence, and the testing.
+- **Where and how it is served.** At `/about` on the console's name and on the customer site's name, one static page with no script and nothing read from an account or the database, under its own policy, with the product's concept render beside it. A home name, when one is deployed, serves it at `/` and `/about`. It is never part of the phone and desktop apps' bundle.
+- **Who is sent there.** A visitor at the bare address of either site. Deep links such as `#/devices/<thing>`, `#/sign-in` and `/admin` go to the sign-in as before, and then to the page asked for. A signed-in person goes straight in as before, and the phone and desktop apps never show the page. The invitation mails link to each site's bare address, so they now open this page, and its Log in leads on.
+- **Log in.** At the top and at the end of the page, it opens that name's own sign-in (`/#/sign-in`); every sign-in flow is kept.
+- **The customer site's earlier landing is gone.** Its marketing view is replaced by this page.
+
 ## 2.31.31
 
 An open console or customer site takes a new version by itself. A page left open across a deploy kept the old pages until someone reloaded it, as the Firmware page did after 2.31.25; now it looks at the page deployed at most every 5 minutes (as it comes back into view, when the live updates tell of a change, or on its own), and reloads where it is once that names newer pages. In the phone and desktop apps the newer pages that the app has fetched show at once, instead of at its next start; the Mac app says they are there, and its Reload (Command-R) shows them. Never while that would lose something: the page waits while it is out of sight, a dialog is open or a message is on the screen, a file is chosen or on its way, something is typed, the camera is scanning a board, or a board is being set up, paired, linked or updated, and takes the new version within 5 s of that being over.
