@@ -11,7 +11,7 @@ Each part of the repository has its own README as well: the [firmware](../firmwa
 | Document | What it covers |
 | --- | --- |
 | [`roadmap.md`](roadmap.md) | Where the project ended: what was done last, what was built and archived, what was not done, what is on hold |
-| [`feature-catalog.md`](feature-catalog.md) | Every feature in one place: what it does, where it lives and how to reuse it on another IoT device |
+| [`feature-catalog.md`](feature-catalog.md) | The active features in one place: what each does, where it lives and how to reuse it on another IoT device |
 | [`versions.md`](versions.md) | The versions of the firmware, console, apps and Pi OS, which are live, and the rule for raising them |
 
 ## Firmware and boards
