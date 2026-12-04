@@ -200,7 +200,7 @@ Each feature as it lands, newest first. Earlier features are in the sections abo
 | 2026-11-24 | Plays: what each board played from its Pi, in order with BPM, key and time played, on its page and the customer's Mixes | console 2.29.0 | #283 |
 | 2026-11-12 | Console navigation in groups, a floating tab bar shaped for the iPhone 17 Pro's corners, Fleet folded into Devices and Deployments, Memfault named Crashes | console 2.28.0 | #258 |
 | 2026-11-12 | Events timeline: group numbers readable, no overlaps, inside the plot on a phone | console 2.27.7 | #250 |
-| 2026-11-11 | Board log keeps location lines; a refused cloud update for another board shown, warned and alerted | console 2.27.6 | #241 |
+| 2026-11-11 | Board log keeps location lines; a cloud update refused because the image is for another board or flash layout says so in words instead of a code | console 2.27.6 | #241 |
 | 2026-11-11 | Customer site: a reassigned board's health, like its activity and sessions, covers only the new owner's time | console 2.27.5 | #227 |
 | 2026-11-11 | A Bluetooth passkey set at the serial console (`BT_PASSKEY`, `BT_OFFLINE\|NEW`) goes on record, never the passkey | console 2.27.5 | #227 |
 | 2026-11-11 | Apps: the serial passkey commands in the activity log, and on record from the Android app's USB serial console | apps 0.9.1 | #227 |
