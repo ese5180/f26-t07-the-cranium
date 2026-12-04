@@ -1,17 +1,17 @@
 # Cranium IoT platform: feature catalog
 
-As of 2026-12-01, when the project ended. Every feature of the platform, as a reference for building other IoT devices.
+As of 2026-12-04. The features of the platform that are active today, as a reference for building other IoT devices. A feature is active when its code is on `main`, it is switched on in what runs (the console as deployed, the firmware the boards run, the Pi OS and CRANIUM Mix on the Pis, the released apps and the team's own tools), and it has really run. Features that were archived, put on ice, replaced or never run on hardware are not listed.
 
 ## How to use this catalog
 
-Cranium is a complete IoT fleet platform: firmware on Nordic nRF7002 DK boards, a cloud console on AWS, phone and desktop apps, and a customer website. Every feature here can be lifted into a new IoT product.
+Cranium is a complete IoT fleet platform: firmware on Nordic nRF7002 DK boards, a cloud console on AWS, phone and desktop apps, and a customer website. Every active feature here can be lifted into a new IoT product.
 
-- **Firmware** (`firmware/`): Zephyr / nRF Connect SDK app, MCUboot bootloader, AWS IoT over Wi-Fi, Bluetooth update and offline mode.
+- **Firmware** (`firmware/`): Zephyr / nRF Connect SDK app, MCUboot bootloader, AWS IoT over Wi-Fi, Bluetooth for pairing and reading status, and the Raspberry Pi link.
 - **Cloud and console** (`cloud/`): AWS SAM stack (API, IoT jobs, device shadow, state table) and the team console at console.craniumiot.com.
 - **Apps** (`apps/`): iPhone, Android, Electron desktop and native Mac apps, all hosting the same web bundle.
 - **Customer site**: craniumiot.com, for the people who own the devices.
 
-Each entry says what the feature does, how it works, where it lives in the repo and what to change to reuse it on another device. New features are added here as they merge; the last section logs each addition.
+Each entry says what the feature does, how it works, where it lives in the repo and what to change to reuse it on another device. New active features are added here as they merge; the last section logs each active feature as it landed.
 
 ## Firmware features
 
@@ -151,7 +151,7 @@ The Raspberry Pi beside an nRF7002 DK has no Wi-Fi: the board updates it. Matter
 
 ## Pi DJ application
 
-CRANIUM Mix is the touchscreen DJ application that runs on the Raspberry Pi (`pi/cranium-mix/`, source recorded in `pi/cranium-mix-source.json`). It is Adam's, and it is separate from the board's update path above.
+CRANIUM Mix is the touchscreen DJ application that runs on the Raspberry Pi (`pi/cranium-mix/`, source commit `bc1237c` recorded in `pi/cranium-mix-source.json`). It is Adam's, and it is separate from the board's update path above.
 
 | Feature | What it does | Since | Where | Reuse notes |
 | --- | --- | --- | --- | --- |
@@ -159,28 +159,13 @@ CRANIUM Mix is the touchscreen DJ application that runs on the Raspberry Pi (`pi
 | Safe music USBs and shutdown | Music USBs are locked read-only in the kernel and the filesystem (checked); eject unmounts every partition and confirms the device is gone; every music USB is unmounted before the Pi powers off; a two-tap SHUT DOWN button (red CONFIRM) on the performance screen; the boot recovery that resets shared USB power is blocked while any storage is attached | Source `419e082` (#454; installed on the Pi; the full USB round trip unconfirmed) | `pi/cranium-mix/cranium-nauticmixxx/cranium/pi/usb.py`, `pi/cranium-mix/docs/USB-LIFECYCLE.md`, `PERFORMANCE-SHUTDOWN.md` | Verify a drive is safe by what the kernel reports, never by one partition |
 | FLX4 recovery with music USBs attached | At boot, before the graphical login, every attached music USB is protected, unmounted and safely detached, then the FLX4's USB power is reset and the controller waited for, so it is found even with music drives plugged in | Source `bc1237c` (#475; the startup fix worked on the physical setup on 2026-12-01) | `pi/cranium-mix/cranium-nauticmixxx/cranium/pi/usb.py`, `storage.py`, `pi/cranium-mix/docs/FLX4-BOOT-READINESS.md` | Recover a USB device only after every storage device on the shared power is safely gone |
 
-## Closed-loop HIL bench
-
-Adam's bench for manual section 3.7 (`closed-loop/`, docs/README.md "Closed-loop bench"): its own Zephyr app on the
-nRF7002 DK and a Python workbench that builds, flashes, measures and judges it, so a coding agent can change the
-firmware against fixed, measured tests. Built and host-tested; not run on hardware when the project ended.
-
-| Feature | What it does | Since | Where | Reuse notes |
-| --- | --- | --- | --- | --- |
-| UART to Bluetooth telemetry | The nRF5340 takes `C1` frames (CRC-16, length, uint32 sequence) over UART0, answers `ACK`, `CRC`, `DUP` or `FRAME`, and forwards each event as a Nordic UART Service notification | — | `closed-loop/app/src/` | Any board with a UART and NUS; an ACK means receipt, not radio delivery |
-| Baseline and low-power profiles | Two builds of one source, differing only in advertising interval, heartbeat and status LED, from JSON | — | `closed-loop/app/profiles/`, `CMakeLists.txt` | CMake writes the header from the JSON, so the settings are checked after the build |
-| Measured acceptance | Saleae capture of the UART edges (ACK within 50 ms) and PPK2 current over three matched pairs (25% lower, 90% sample coverage), judged against `requirements.json` | — | `closed-loop/workbench/`, `requirements.json` | Thresholds are fixed before a change; a failed candidate is flashed back to the baseline |
-| PPK2 measure and hold | Standalone current reading or a powered hold, with no analyzer and no flash | — | `closed-loop/GeneratedFiles/ppk2/ppk2.py` | Refuses unverified wiring; holds are capped at 15 minutes |
-| MCP bench tools | Seven fixed tools (doctor, build, test, run, power, job status, latest) over stdio, long jobs by ID, at most three runs per loop | — | `closed-loop/workbench/mcp.py` | No shell or paths from the caller; the agent is chosen in the Git-ignored `bench.local.json` |
-| Host tests in CI | 29 tests: the C protocol code compiled and loaded, the capture and power analysis, the MCP adapter, refusal without a verified rig | — | `closed-loop/tests/`, CI job "Closed-loop bench" | No hardware result is claimed |
-
 ## Engineering workflow
 
 The way the platform is built and released is as reusable as the features.
 
-1. **Local CI before every merge** (`scripts/ci/local-ci.sh`, [docs/ci.md](ci.md#local-ci-github-actions-is-off)): the jobs of `.github/workflows/` run on a teammate's computer (GitHub Actions is off since 2026-11-24): cloud and web tests, host tests for firmware logic, firmware builds of the nRF7002 DK's configurations (default and no Bluetooth, and the Pi one on a branch that has it), the iPhone, Android, Mac and desktop apps, lint and secrets, and a check that no private key is in git. `--post` sets the `local-ci` commit status a pull request needs. A job that passed before on exactly the same inputs is not run again: its pass is reused, and the summary and the status name it with its commit. The cloud tests run only the test files the changed files reach, and Prettier checks only the changed files; `--whole` or `--all` runs everything ([docs/ci.md](ci.md#which-cloud-tests-run)).
+1. **Local CI before every merge** (`scripts/ci/local-ci.sh`, [docs/ci.md](ci.md#local-ci-github-actions-is-off)): the jobs of `.github/workflows/` run on a teammate's computer (GitHub Actions is off since 2026-11-24): cloud and web tests, host tests for firmware logic, firmware builds of the nRF7002 DK's configurations (default, no Bluetooth and the Pi one), the iPhone, Android, Mac and desktop apps, CRANIUM Mix's host tests, the closed-loop host tests, lint, CodeQL code scanning and secrets, and a check that no private key is in git. `--post` sets the `local-ci` commit status a pull request needs. A job that passed before on exactly the same inputs is not run again: its pass is reused, and the summary and the status name it with its commit. The cloud tests run only the test files the changed files reach, and Prettier checks only the changed files; `--whole` or `--all` runs everything ([docs/ci.md](ci.md#which-cloud-tests-run)).
 2. **Memory floors.** Each firmware build reports flash and RAM free per board; a build below its floor fails (`tools/memory_budgets.json`).
-3. **Release from `prod`.** `main` holds reviewed work and `prod` what is live; a prod deploy moves `prod` forward to `main`, and `cloud/deploy.sh` deploys only a commit on `prod` ([docs/release-flow.md](release-flow.md)). Only the owner starts a prod deploy, after approving its deploy package; testing happens on `main`, never by deploying. `console-v<version>` tags the deployed commit; `ios-v` and `android-v` release the apps. Firmware builds are signed on a trusted machine and uploaded to the console; people deploy them to boards.
+3. **Release from `prod`.** `main` holds reviewed work and `prod` what is live; a prod deploy moves `prod` forward to `main`, and `cloud/deploy.sh` deploys only a commit on `prod` ([docs/release-flow.md](release-flow.md)). Only the owner starts a prod deploy, after approving its deploy package; testing happens on `main`, never by deploying. `console-v<version>` tags the deployed commit. Apps are built and published from a computer, from a commit of `prod`. Firmware builds are signed on a trusted machine, checked with `scripts/firmware/check-image.sh` (which reads the `local-ci` status of the commit it was built from) and uploaded to the console; people deploy them to boards.
 4. **A demo helper for the Pi.** `scripts/pi/demo-pi.sh` (Demetrius) runs the Pi OS update and plays demo beside the console: `status`, `ready` (stops the play link and waits for a clean update check), `watch` (offered, reading, writing, rebooting on trial, kept), `plays-on`, `plays-off` and `board` (the board's STATUS over USB). Run on a board with firmware 1.20.3 and a Pi 5.
 
 Versions go up by the last number for almost everything, the middle number for something big, never the first (`docs/versions.md`). An uploaded firmware number is never reused.
@@ -230,7 +215,6 @@ Each feature as it lands, newest first. Earlier features are in the sections abo
 | 2026-11-24 | Raspberry Pi images on the Firmware page: upload checked as a board checks it, deploy as `pi_delta` jobs, download estimates, each board's progress, Pi marks (boards need firmware 1.20.0 built with `--pi`, on main with #58) | console 2.30.0, apps 0.9.2, desktop 0.1.16 | #288 |
 | 2026-11-24 | Plays: what each board played from its Pi, in order with BPM, key and time played, on its page and the customer's Mixes | console 2.29.0 | #283 |
 | 2026-11-16 | Golden image promotion over the air: signed record, counter floor, the bootloader seals it (board runs it; the promotion itself was never tried on hardware) | firmware 1.19.3 | v1.19.3 |
-| 2026-11-15 | Closed-loop HIL bench (Adam's): UART to Bluetooth telemetry app, Saleae and PPK2 acceptance, MCP bench tools, host tests in CI (never run on hardware) | — | #261 |
 | 2026-11-12 | Console navigation in groups, a floating tab bar shaped for the iPhone 17 Pro's corners, Fleet folded into Devices and Deployments, Memfault named Crashes | console 2.28.0 | #258 |
 | 2026-11-12 | Events timeline: group numbers readable, no overlaps, inside the plot on a phone | console 2.27.7 | #250 |
 | 2026-11-12 | Make golden: a release's signed golden record, its promotion to boards, each board's golden image | console 2.27.7 | #250 |
