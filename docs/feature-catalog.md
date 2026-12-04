@@ -100,10 +100,10 @@ Every app is a thin native shell around the same web bundle, so a console change
 
 | App | Platform | Where | What the shell adds |
 | --- | --- | --- | --- |
-| iPhone | iOS, Swift, WKWebView | `apps/ios` | Bluetooth update and offline mode, Face ID sign-in, camera for QR, safe areas for the iPhone 17 Pro |
-| Android | Kotlin, WebView | `apps/android` | Bluetooth, USB serial to the board, camera, app updates from what is published on the console |
-| Desktop | Electron, Windows and Linux | `apps/desktop` | USB serial (Web Serial), Bluetooth, keep-awake during long jobs; it does not replace itself, but says when a newer build is out and opens its download |
-| Mac | macOS 13+, WKWebView | `apps/macos` | Native serial (IOKit, J-Link only), menus, file picker, radio sharing between windows |
+| iPhone | iOS, Swift, WKWebView | `apps/ios` | Offline mode (reads a board's status over Bluetooth, from 0.9.0), Face ID sign-in, camera for QR, safe areas for the iPhone 17 Pro |
+| Android | Kotlin, WebView | `apps/android` | Offline mode over Bluetooth (from 0.9.0), USB serial to the board (it asks which board on every connect when two share a hub, from 0.9.10), camera, app updates from what is published on the console |
+| Desktop | Electron, Windows and Linux | `apps/desktop` | USB serial (Web Serial), keep-awake during long jobs; it does not replace itself, but says when a newer build is out and opens its download |
+| Mac | macOS 13+, WKWebView | `apps/macos` | Native serial (IOKit, J-Link only; with two boards plugged in it asks which one every time, from 0.4.2), menus, file picker, Offline mode over Bluetooth (from 0.4.0), radio sharing between windows |
 
 Bridge features, each named in the contract and checked by tests: `auth`, `biometric`, `ble`, `bleOffline`, `usb`, `camera`, `clipboard`, `share`, `open`, `haptics`, `keepAwake`, `settings`, `storage`, `appUpdate`.
 
@@ -111,7 +111,7 @@ Shared behaviour worth reusing:
 
 - **Built-in and downloaded bundle:** each app ships a copy of the web pages and also downloads the live ones. The built-in copy wins when it is newer, and an app falls back after two failed starts.
 - **One look:** no native screens redraw a console page (`docs/mobile-apps.md`, `docs/desktop-app.md`, `docs/mac-app.md`).
-- **Releases:** `.github/workflows/release-apps.yml` built and published an app for a pushed `ios-v<version>` or `android-v<version>` tag; it is disabled with the rest of GitHub Actions, so a tag builds nothing now, and the apps are published from a computer (`apps/android/build-release.sh`, `apps/ios/scripts/build-ipa.sh --publish`). Apps 0.9.0 carry the Offline page.
+- **Releases:** an app is built and published from a computer (`apps/android/build-release.sh`, `apps/ios/scripts/build-ipa.sh --publish`) and listed on the console's Apps page; a tag builds nothing. Apps 0.9.0 carry the Offline page.
 
 ## Customer website
 
@@ -123,8 +123,7 @@ craniumiot.com is where device owners sign in and see their own boards and nothi
 | Admin destination | Staff open the console from a staff-only Admin link; customer board data remains owner-scoped | One sign-in origin, separate console and customer APIs |
 | Customer accounts | Release managers hand out accounts and boards from the console's Customers page | A customer sees only their boards |
 | Customer board claims | Release managers prepare a customer-bound one-time handoff code; customers claim and unclaim boards on the shared site | 256-bit code, 24-hour expiry, hashed at rest, owner-checked routes, attempt limits and audit records |
-| Customer hardware pairing | A customer scans the printed board label on the web or in the signed-in iPhone app; Android pairing is deferred | QR selects only; owner-only API lookup and passkey-protected hardware id enforce the claim; no passkey or ownership change through pairing |
-| Customer web QR scanner | The customer Devices page can open the laptop camera to scan printed board labels, from this site or the console | Secure browser camera access; exact-origin label parsing; the customer API checks ownership before opening the board |
+| Customer web QR scanner | The customer Devices page can open the laptop camera (console 2.31.20) to scan a printed board label, from this site or, from 2.31.29, from any console address, and opens the board its owner is checked for | Secure browser camera access; exact-origin label parsing; the QR only selects the board, the customer API checks ownership before opening it, and nothing changes owner |
 | My boards | Each board with a health dot, its week in a sentence, restarts by day, firmware and last report | Health in plain words, not raw metrics |
 | Boards-first redesign | The Overview opens on the boards and their health in words, then the mixes; a floating tab bar and sheets shaped for the iPhone 17 Pro's corners | Same tokens and phone frame as the console |
 | Product pages | Mixes, Now playing, play times and Your listening, from the board's sessions or, from console 2.29.0, its plays (with BPM and key), else from the session files the customer imported; nothing is made up, and with neither a page says it is empty (console 2.31.23) | Swap in your own product's telemetry |
@@ -197,7 +196,6 @@ Each feature as it lands, newest first. Earlier features are in the sections abo
 | 2026-11-30 | Customer web QR scanning and simpler customer navigation: real-data default, History disclosures, and Admin only in staff navigation | console 2.31.20 | #443 |
 | 2026-11-30 | The Pi build streams Pi OS updates to the Pi with no SD card | firmware 1.20.2 | #438 |
 | 2026-11-30 | Pi DJ application: audio overload protection, FLX4 recovery and harmonic (key) browsing | Mix source 1405e71 | #440 |
-| 2026-11-29 | Customer Pair scans a printed board QR, then matches its passkey-protected BLE identity against the signed-in account's claim | console 2.31.17, firmware 1.20.1, iPhone and Android 0.9.18 | #439 (replaced #437) |
 | 2026-11-29 | Customer-bound one-time board claims with 24-hour expiry, customer-side redemption/unclaim, per-account attempt limits and audit records | console 2.31.15 | #433 |
 | 2026-11-29 | Pi OS updates with A/B slots and tryboot (Demetrius's design): the board downloads and checks the Pi's update file, offers it over the Pi's link, and ends the job with the Pi's result (the streamed form of 1.20.2 ran on hardware; the card path never did) | firmware 1.20.0 | #58 |
 | 2026-11-29 | Pi Mixxx plays carry the key and source age so the nRF's SPI queue preserves customer Mixes' keys, order and played times | console 2.31.16, firmware 1.20.1 | #427 |
@@ -224,7 +222,7 @@ Each feature as it lands, newest first. Earlier features are in the sections abo
 | 2026-11-11 | A Bluetooth passkey set at the serial console (`BT_PASSKEY`, `BT_OFFLINE\|NEW`) goes on record, never the passkey | console 2.27.5 | #227 |
 | 2026-11-11 | Apps: the serial passkey commands in the activity log, and on record from the Android app's USB serial console | apps 0.9.1 | #227 |
 | 2026-11-11 | Matter over Thread on the nRF7002 DK: own Matter library, commissioner, border router, OTA provider (never on hardware); never merged, dropped on 2026-11-20 and archived on 2026-11-24 as the tag `archive/matter-thread` | — | #198, closed |
-| 2026-11-11 | Apps with the Offline page | apps 0.9.0 | tags `ios-v0.9.0`, `android-v0.9.0` |
+| 2026-11-11 | Apps with the Offline page | apps 0.9.0 | published from a computer |
 | 2026-11-11 | Offline page: board status and updates over Bluetooth with no network | console 2.27.0, firmware 1.19.1 | #205 |
 | 2026-11-11 | Shared components: one set of cards, tables, buttons, badges, dialogs | console 2.25.17 | #203 |
 | 2026-11-11 | Design tokens v2 | console 2.25.16 | #194 |
