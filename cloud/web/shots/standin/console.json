@@ -1,0 +1,2595 @@
+{
+  "boards": {
+    "CR0CHRIS01": {
+      "device": {
+        "thing": "cranium-19f7366bc1f2b747",
+        "name": "CR0CHRIS01",
+        "online": false,
+        "lastSeen": "2026-12-01T21:24:44.000Z",
+        "beat": 5,
+        "window": 13,
+        "silent": 336870,
+        "fw": {
+          "version": "1.22.5+0",
+          "confirmed": true
+        },
+        "ota": {
+          "state": "idle",
+          "job": null,
+          "progress": 0,
+          "last": "none",
+          "error": ""
+        },
+        "rssi": -57,
+        "uptime": 265,
+        "stuck": {
+          "count": 0,
+          "reason": "none"
+        },
+        "golden": {
+          "counter": 0,
+          "state": "none",
+          "version": null
+        },
+        "pi": {
+          "card": "empty",
+          "done": 0,
+          "generation": 0,
+          "step": "idle",
+          "total": 0,
+          "version": null,
+          "os": {
+            "done": 0,
+            "file": "none",
+            "last": "none",
+            "result": "none",
+            "size": 0,
+            "slot": "a",
+            "version": "1.12.0"
+          }
+        },
+        "diary": {
+          "boots": 33,
+          "entries": [
+            {
+              "cause": "1",
+              "causes": ["pin"],
+              "stage": 4,
+              "version": "1.22.5+0"
+            },
+            {
+              "cause": "1",
+              "causes": ["pin"],
+              "stage": 4,
+              "version": "1.22.5+0"
+            },
+            {
+              "cause": "1",
+              "causes": ["pin"],
+              "stage": 2,
+              "version": "1.22.5+0"
+            },
+            {
+              "cause": "0",
+              "causes": ["power_on"],
+              "stage": 4,
+              "version": "1.22.5+0"
+            },
+            {
+              "cause": "1",
+              "causes": ["pin"],
+              "stage": 4,
+              "version": "1.22.5+0"
+            },
+            {
+              "cause": "0",
+              "causes": ["power_on"],
+              "stage": 3,
+              "version": "1.22.5+0"
+            },
+            {
+              "cause": "1",
+              "causes": ["pin"],
+              "stage": 4,
+              "version": "1.22.5+0"
+            },
+            {
+              "cause": "0",
+              "causes": ["power_on"],
+              "stage": 4,
+              "version": "1.22.5+0"
+            }
+          ]
+        },
+        "heap": {
+          "free": 16448,
+          "least": 12908,
+          "size": 41996
+        }
+      },
+      "executions": [
+        {
+          "deployment": "cranium-1-22-5-b0-20261201T184510Z-bfce",
+          "version": "1.22.5+0",
+          "status": "SUCCEEDED",
+          "queuedAt": "2026-12-01T18:45:12.481Z",
+          "startedAt": "2026-12-01T18:45:13.726Z",
+          "lastUpdatedAt": "2026-12-01T18:48:12.369Z"
+        },
+        {
+          "deployment": "cranium-1-22-5-b0-20261201T184428Z-091d",
+          "version": "1.22.5+0",
+          "status": "CANCELED",
+          "queuedAt": "2026-12-01T18:44:31.708Z",
+          "startedAt": "2026-12-01T18:44:32.488Z",
+          "lastUpdatedAt": "2026-12-01T18:44:51.467Z"
+        },
+        {
+          "deployment": "cranium-1-20-3-b0-20261130T174847Z-0e7b",
+          "version": "1.20.3+0",
+          "status": "SUCCEEDED",
+          "queuedAt": "2026-11-30T17:48:48.345Z",
+          "startedAt": "2026-11-30T17:48:50.456Z",
+          "lastUpdatedAt": "2026-11-30T17:51:49.675Z"
+        },
+        {
+          "deployment": "cranium-1-19-3-b0-20261116T165424Z-104f",
+          "version": "1.19.3+0",
+          "status": "SUCCEEDED",
+          "queuedAt": "2026-11-16T16:54:24.811Z",
+          "startedAt": "2026-11-16T16:54:25.954Z",
+          "lastUpdatedAt": "2026-11-16T16:57:25.354Z"
+        },
+        {
+          "deployment": "cranium-1-15-0-b0-20261109T183146Z-917a",
+          "version": "1.15.0+0",
+          "status": "SUCCEEDED",
+          "queuedAt": "2026-11-09T18:31:49.406Z",
+          "startedAt": "2026-11-09T18:31:50.030Z",
+          "lastUpdatedAt": "2026-11-09T18:34:51.251Z"
+        },
+        {
+          "deployment": "cranium-1-14-7-b0-20261109T181746Z-11bd",
+          "version": "1.14.7+0",
+          "status": "SUCCEEDED",
+          "queuedAt": "2026-11-09T18:17:48.075Z",
+          "startedAt": "2026-11-09T18:17:49.632Z",
+          "lastUpdatedAt": "2026-11-09T18:20:50.924Z"
+        },
+        {
+          "deployment": "cranium-1-14-6-b0-20261109T172244Z-c413",
+          "version": "1.14.6+0",
+          "status": "SUCCEEDED",
+          "queuedAt": "2026-11-09T17:22:46.249Z",
+          "startedAt": "2026-11-09T17:22:48.206Z",
+          "lastUpdatedAt": "2026-11-09T17:25:47.104Z"
+        }
+      ],
+      "olderExecutions": 0,
+      "lastUpdate": {
+        "deployment": "cranium-1-22-5-b0-20261201T184510Z-bfce",
+        "startedAt": "2026-12-01T18:45:13.726Z",
+        "endedAt": "2026-12-01T18:48:12.369Z",
+        "from": "1.20.3+0",
+        "to": "1.22.5+0",
+        "how": "deployment",
+        "outcome": "kept",
+        "status": "SUCCEEDED",
+        "thing": "cranium-19f7366bc1f2b747",
+        "who": {
+          "role": "Release manager"
+        }
+      },
+      "memfault": {
+        "firmware": true,
+        "keyStored": true
+      },
+      "plays": []
+    },
+    "CRAdam0001": {
+      "device": {
+        "thing": "cranium-3c809f876c58cdc8",
+        "name": "CRAdam0001",
+        "online": false,
+        "lastSeen": "2026-12-01T21:34:43.000Z",
+        "beat": 5,
+        "window": 13,
+        "silent": 336272,
+        "fw": {
+          "version": "1.22.5+0",
+          "confirmed": true
+        },
+        "ota": {
+          "state": "idle",
+          "job": null,
+          "progress": 0,
+          "last": "succeeded",
+          "error": ""
+        },
+        "rssi": -65,
+        "uptime": 9723,
+        "stuck": {
+          "count": 0,
+          "reason": "none"
+        },
+        "golden": {
+          "counter": 0,
+          "state": "none",
+          "version": null
+        },
+        "pi": {
+          "card": "empty",
+          "done": 0,
+          "generation": 0,
+          "step": "idle",
+          "total": 0,
+          "version": null,
+          "os": {
+            "done": 0,
+            "file": "none",
+            "last": "none",
+            "result": "none",
+            "size": 0,
+            "slot": null,
+            "version": null
+          }
+        },
+        "diary": {
+          "boots": 22,
+          "entries": [
+            {
+              "cause": "2",
+              "causes": ["software"],
+              "stage": 4,
+              "version": "1.22.5+0"
+            },
+            {
+              "cause": "0",
+              "causes": ["power_on"],
+              "stage": 4,
+              "version": "1.20.3+0"
+            },
+            {
+              "cause": "2",
+              "causes": ["software"],
+              "stage": 4,
+              "version": "1.20.3+0"
+            },
+            {
+              "cause": "0",
+              "causes": ["power_on"],
+              "stage": 4,
+              "version": "1.19.3+0"
+            },
+            {
+              "cause": "0",
+              "causes": ["power_on"],
+              "stage": 4,
+              "version": "1.19.3+0"
+            },
+            {
+              "cause": "0",
+              "causes": ["power_on"],
+              "stage": 4,
+              "version": "1.19.3+0"
+            },
+            {
+              "cause": "0",
+              "causes": ["power_on"],
+              "stage": 4,
+              "version": "1.19.3+0"
+            },
+            {
+              "cause": "0",
+              "causes": ["power_on"],
+              "stage": 4,
+              "version": "1.19.3+0"
+            }
+          ]
+        },
+        "heap": {
+          "free": 19572,
+          "least": 14804,
+          "size": 42004
+        }
+      },
+      "executions": [
+        {
+          "deployment": "cranium-1-22-5-b0-20261201T184947Z-334c",
+          "version": "1.22.5+0",
+          "status": "SUCCEEDED",
+          "queuedAt": "2026-12-01T18:49:48.783Z",
+          "startedAt": "2026-12-01T18:49:51.168Z",
+          "lastUpdatedAt": "2026-12-01T18:52:49.027Z"
+        },
+        {
+          "deployment": "cranium-1-20-3-b0-20261130T174847Z-0e7b",
+          "version": "1.20.3+0",
+          "status": "SUCCEEDED",
+          "queuedAt": "2026-11-30T17:48:53.496Z",
+          "startedAt": "2026-11-30T17:48:54.013Z",
+          "lastUpdatedAt": "2026-11-30T17:51:52.240Z"
+        },
+        {
+          "deployment": "cranium-1-19-3-b0-20261116T173558Z-fdc2",
+          "version": "1.19.3+0",
+          "status": "SUCCEEDED",
+          "queuedAt": "2026-11-16T17:35:59.117Z",
+          "startedAt": "2026-11-16T17:35:59.819Z",
+          "lastUpdatedAt": "2026-11-16T17:38:59.507Z"
+        },
+        {
+          "deployment": "cranium-1-15-0-b0-20261109T183146Z-917a",
+          "version": "1.15.0+0",
+          "status": "SUCCEEDED",
+          "queuedAt": "2026-11-09T18:32:54.531Z",
+          "startedAt": "2026-11-09T18:32:55.424Z",
+          "lastUpdatedAt": "2026-11-09T18:35:55.255Z"
+        },
+        {
+          "deployment": "cranium-1-14-7-b0-20261109T181350Z-84b3",
+          "version": "1.14.7+0",
+          "status": "SUCCEEDED",
+          "queuedAt": "2026-11-09T18:13:53.866Z",
+          "startedAt": "2026-11-09T18:13:55.867Z",
+          "lastUpdatedAt": "2026-11-09T18:16:55.169Z"
+        },
+        {
+          "deployment": "cranium-1-14-6-b0-20261109T173247Z-2708",
+          "version": "1.14.6+0",
+          "status": "SUCCEEDED",
+          "queuedAt": "2026-11-09T17:32:49.888Z",
+          "startedAt": "2026-11-09T17:32:50.734Z",
+          "lastUpdatedAt": "2026-11-09T17:35:48.677Z"
+        },
+        {
+          "deployment": "cranium-1-14-7-b0-20261109T172003Z-55f8",
+          "version": "1.14.7+0",
+          "status": "CANCELED",
+          "queuedAt": "2026-11-09T17:20:05.622Z",
+          "startedAt": "2026-11-09T17:20:13.469Z",
+          "lastUpdatedAt": "2026-11-09T17:21:12.894Z"
+        }
+      ],
+      "olderExecutions": 0,
+      "lastUpdate": {
+        "deployment": "cranium-1-22-5-b0-20261201T184947Z-334c",
+        "startedAt": "2026-12-01T18:49:51.168Z",
+        "endedAt": "2026-12-01T18:52:49.027Z",
+        "from": "1.20.3+0",
+        "to": "1.22.5+0",
+        "how": "deployment",
+        "outcome": "kept",
+        "status": "SUCCEEDED",
+        "thing": "cranium-3c809f876c58cdc8",
+        "who": {
+          "role": "Release manager"
+        }
+      },
+      "memfault": {
+        "firmware": true,
+        "keyStored": true
+      },
+      "plays": []
+    },
+    "CRDEMI0001": {
+      "device": {
+        "thing": "cranium-e37c026f1529fef1",
+        "name": "CRDEMI0001",
+        "online": false,
+        "lastSeen": "2026-12-02T01:04:42.000Z",
+        "beat": null,
+        "window": 90,
+        "silent": 323674,
+        "fw": {
+          "version": "1.20.3+0",
+          "confirmed": true
+        },
+        "ota": {
+          "state": "idle",
+          "job": null,
+          "progress": 0,
+          "last": "none",
+          "error": ""
+        },
+        "rssi": -72,
+        "uptime": 11080,
+        "stuck": {
+          "count": 0,
+          "reason": "none"
+        },
+        "golden": {
+          "counter": 0,
+          "state": "none",
+          "version": null
+        },
+        "pi": {
+          "card": "empty",
+          "done": 0,
+          "generation": 0,
+          "step": "idle",
+          "total": 0,
+          "version": null,
+          "os": {
+            "done": 10240,
+            "file": "held",
+            "last": "confirmed",
+            "result": "confirmed",
+            "size": 10240,
+            "slot": "b",
+            "version": "1.11.1"
+          }
+        },
+        "diary": {
+          "boots": 40,
+          "entries": [
+            {
+              "cause": "0",
+              "causes": ["power_on"],
+              "stage": 4,
+              "version": "1.20.3+0"
+            },
+            {
+              "cause": "0",
+              "causes": ["power_on"],
+              "stage": 2,
+              "version": "1.20.3+0"
+            },
+            {
+              "cause": "0",
+              "causes": ["power_on"],
+              "stage": 4,
+              "version": "1.20.3+0"
+            },
+            {
+              "cause": "0",
+              "causes": ["power_on"],
+              "stage": 4,
+              "version": "1.20.3+0"
+            },
+            {
+              "cause": "0",
+              "causes": ["power_on"],
+              "stage": 3,
+              "version": "1.20.3+0"
+            },
+            {
+              "cause": "2",
+              "causes": ["software"],
+              "stage": 4,
+              "version": "1.20.3+0"
+            },
+            {
+              "cause": "0",
+              "causes": ["power_on"],
+              "stage": 4,
+              "version": "1.20.1+0"
+            },
+            {
+              "cause": "0",
+              "causes": ["power_on"],
+              "stage": 4,
+              "version": "1.20.1+0"
+            }
+          ]
+        },
+        "heap": {
+          "free": 20004,
+          "least": 15928,
+          "size": 42020
+        }
+      },
+      "executions": [
+        {
+          "deployment": "pi-os-1-11-2-20261201T223602Z-1bb1",
+          "version": null,
+          "status": "SUCCEEDED",
+          "queuedAt": "2026-12-01T22:36:03.048Z",
+          "startedAt": "2026-12-01T22:36:05.096Z",
+          "lastUpdatedAt": "2026-12-01T22:48:36.926Z"
+        },
+        {
+          "deployment": "pi-os-1-11-1-20261201T062327Z-20ce",
+          "version": null,
+          "status": "SUCCEEDED",
+          "queuedAt": "2026-12-01T06:23:29.192Z",
+          "startedAt": "2026-12-01T06:23:30.964Z",
+          "lastUpdatedAt": "2026-12-01T06:37:25.814Z"
+        },
+        {
+          "deployment": "pi-os-1-11-0-20261201T052116Z-d401",
+          "version": null,
+          "status": "CANCELED",
+          "queuedAt": "2026-12-01T05:21:18.576Z",
+          "startedAt": "2026-12-01T05:21:20.462Z",
+          "lastUpdatedAt": "2026-12-01T06:08:24.859Z"
+        },
+        {
+          "deployment": "pi-os-1-9-0-20261201T040331Z-2de5",
+          "version": null,
+          "status": "CANCELED",
+          "queuedAt": "2026-12-01T04:03:34.117Z",
+          "startedAt": "2026-12-01T04:03:36.368Z",
+          "lastUpdatedAt": "2026-12-01T05:21:11.908Z"
+        },
+        {
+          "deployment": "pi-os-1-6-0-20261130T204024Z-37aa",
+          "version": null,
+          "status": "SUCCEEDED",
+          "queuedAt": "2026-11-30T20:40:24.688Z",
+          "startedAt": "2026-11-30T20:40:25.367Z",
+          "lastUpdatedAt": "2026-11-30T21:02:52.627Z"
+        },
+        {
+          "deployment": "cranium-1-20-3-b0-20261130T173456Z-8602",
+          "version": "1.20.3+0",
+          "status": "SUCCEEDED",
+          "queuedAt": "2026-11-30T17:34:57.923Z",
+          "startedAt": "2026-11-30T17:34:58.552Z",
+          "lastUpdatedAt": "2026-11-30T17:37:57.018Z"
+        },
+        {
+          "deployment": "pi-os-1-8-0-20261130T162532Z-c979",
+          "version": null,
+          "status": "SUCCEEDED",
+          "queuedAt": "2026-11-30T16:25:34.847Z",
+          "startedAt": "2026-11-30T16:25:35.422Z",
+          "lastUpdatedAt": "2026-11-30T16:38:01.169Z"
+        },
+        {
+          "deployment": "pi-os-1-7-0-20261130T161251Z-d302",
+          "version": null,
+          "status": "SUCCEEDED",
+          "queuedAt": "2026-11-30T16:12:51.837Z",
+          "startedAt": "2026-11-30T16:12:54.179Z",
+          "lastUpdatedAt": "2026-11-30T16:25:14.178Z"
+        },
+        {
+          "deployment": "pi-os-1-6-0-20261130T155943Z-e856",
+          "version": null,
+          "status": "SUCCEEDED",
+          "queuedAt": "2026-11-30T15:59:44.155Z",
+          "startedAt": "2026-11-30T15:59:45.784Z",
+          "lastUpdatedAt": "2026-11-30T16:11:24.197Z"
+        },
+        {
+          "deployment": "pi-os-1-6-0-20261130T105342Z-5ce0",
+          "version": null,
+          "status": "SUCCEEDED",
+          "queuedAt": "2026-11-30T10:53:44.784Z",
+          "startedAt": "2026-11-30T10:53:45.850Z",
+          "lastUpdatedAt": "2026-11-30T11:06:12.823Z"
+        },
+        {
+          "deployment": "pi-os-1-5-0-20261130T104107Z-9665",
+          "version": null,
+          "status": "SUCCEEDED",
+          "queuedAt": "2026-11-30T10:41:09.950Z",
+          "startedAt": "2026-11-30T10:41:11.571Z",
+          "lastUpdatedAt": "2026-11-30T10:53:25.851Z"
+        },
+        {
+          "deployment": "pi-os-1-4-0-20261130T063831Z-4f00",
+          "version": null,
+          "status": "SUCCEEDED",
+          "queuedAt": "2026-11-30T06:38:32.934Z",
+          "startedAt": "2026-11-30T06:38:34.689Z",
+          "lastUpdatedAt": "2026-11-30T06:55:16.107Z"
+        }
+      ],
+      "olderExecutions": 3,
+      "lastUpdate": {
+        "deployment": "pi-os-1-11-2-20261201T223602Z-1bb1",
+        "startedAt": "2026-12-01T22:36:05.096Z",
+        "endedAt": "2026-12-01T22:48:36.926Z",
+        "from": null,
+        "to": null,
+        "how": "deployment",
+        "outcome": "kept",
+        "status": "SUCCEEDED",
+        "thing": "cranium-e37c026f1529fef1",
+        "who": null
+      },
+      "memfault": {
+        "firmware": true,
+        "keyStored": true
+      },
+      "plays": [
+        {
+          "title": "Can I Live",
+          "artist": "Jaÿ‐Z",
+          "genre": "",
+          "bpm": 152,
+          "key": null,
+          "lengthS": 250,
+          "playedAt": "2026-11-30T17:37:47.244Z"
+        },
+        {
+          "title": "Dreams & Nightmares",
+          "artist": "Meek Mill",
+          "genre": "Rap",
+          "bpm": 159.4,
+          "key": null,
+          "lengthS": 230,
+          "playedAt": "2026-11-30T17:42:34.304Z"
+        },
+        {
+          "title": "Dreams & Nightmares",
+          "artist": "Meek Mill",
+          "genre": "Rap",
+          "bpm": 159.4,
+          "key": "G#m",
+          "lengthS": 230,
+          "playedAt": "2026-11-30T20:35:48.651Z"
+        },
+        {
+          "title": "Can’t Knock the Hustle",
+          "artist": "Jaÿ‐Z featuring Mary J. Blige",
+          "genre": "",
+          "bpm": 94.8,
+          "key": "G",
+          "lengthS": 317,
+          "playedAt": "2026-11-30T20:39:38.652Z"
+        },
+        {
+          "title": "ima-boss",
+          "artist": "Unknown artist",
+          "genre": "",
+          "bpm": 105,
+          "key": "Em",
+          "lengthS": 11,
+          "playedAt": "2026-11-30T21:37:43.628Z"
+        },
+        {
+          "title": "08 Can I Live",
+          "artist": "Unknown artist",
+          "genre": "",
+          "bpm": null,
+          "key": null,
+          "lengthS": 250,
+          "playedAt": "2026-12-01T06:22:41.828Z"
+        },
+        {
+          "title": "Dreams & Nightmares",
+          "artist": "Meek Mill",
+          "genre": "Rap",
+          "bpm": null,
+          "key": null,
+          "lengthS": 230,
+          "playedAt": "2026-12-01T06:38:35.815Z"
+        },
+        {
+          "title": "(It Goes Like) Nanana - Edit",
+          "artist": "Peggy Gou",
+          "genre": "",
+          "bpm": 130,
+          "key": null,
+          "lengthS": 232,
+          "playedAt": "2026-12-01T22:17:34.180Z"
+        },
+        {
+          "title": "24 (Turn It Up) (+6)",
+          "artist": "UnknownArtist",
+          "genre": "Dance",
+          "bpm": 128,
+          "key": null,
+          "lengthS": 180,
+          "playedAt": "2026-12-01T22:17:53.951Z"
+        },
+        {
+          "title": "(It Goes Like) Nanana - Edit",
+          "artist": "Peggy Gou",
+          "genre": "",
+          "bpm": 130,
+          "key": null,
+          "lengthS": 232,
+          "playedAt": "2026-12-01T22:26:23.945Z"
+        },
+        {
+          "title": "24 (Turn It Up) (+6)",
+          "artist": "UnknownArtist",
+          "genre": "Dance",
+          "bpm": 130,
+          "key": null,
+          "lengthS": 180,
+          "playedAt": "2026-12-01T22:27:40.936Z"
+        },
+        {
+          "title": "Toman - Verano En NY (Extended Mix) [So…",
+          "artist": "UnknownArtist",
+          "genre": "",
+          "bpm": 126,
+          "key": null,
+          "lengthS": 261,
+          "playedAt": "2026-12-01T22:29:37.940Z"
+        }
+      ]
+    },
+    "CRVIHAAN01": {
+      "device": {
+        "thing": "cranium-de28cdfc9fcdcbfb",
+        "name": "CRVIHAAN01",
+        "online": false,
+        "lastSeen": "2026-12-01T19:44:20.000Z",
+        "beat": 5,
+        "window": 13,
+        "silent": 342896,
+        "fw": {
+          "version": "1.22.5+0",
+          "confirmed": true
+        },
+        "ota": {
+          "state": "idle",
+          "job": null,
+          "progress": 0,
+          "last": "succeeded",
+          "error": ""
+        },
+        "rssi": -56,
+        "uptime": 5002,
+        "stuck": {
+          "count": 0,
+          "reason": "none"
+        },
+        "golden": {
+          "counter": 0,
+          "state": "none",
+          "version": null
+        },
+        "pi": {
+          "card": "empty",
+          "done": 0,
+          "generation": 0,
+          "step": "idle",
+          "total": 0,
+          "version": null,
+          "os": {
+            "done": 0,
+            "file": "none",
+            "last": "none",
+            "result": "none",
+            "size": 0,
+            "slot": null,
+            "version": null
+          }
+        },
+        "diary": {
+          "boots": 105,
+          "entries": [
+            {
+              "cause": "2",
+              "causes": ["software"],
+              "stage": 4,
+              "version": "1.22.5+0"
+            },
+            {
+              "cause": "0",
+              "causes": ["power_on"],
+              "stage": 4,
+              "version": "1.22.4+0"
+            },
+            {
+              "cause": "0",
+              "causes": ["power_on"],
+              "stage": 2,
+              "version": "1.22.4+0"
+            },
+            {
+              "cause": "0",
+              "causes": ["power_on"],
+              "stage": 4,
+              "version": "1.22.4+0"
+            },
+            {
+              "cause": "0",
+              "causes": ["power_on"],
+              "stage": 4,
+              "version": "1.22.4+0"
+            },
+            {
+              "cause": "0",
+              "causes": ["power_on"],
+              "stage": 2,
+              "version": "1.22.4+0"
+            },
+            {
+              "cause": "0",
+              "causes": ["power_on"],
+              "stage": 4,
+              "version": "1.22.4+0"
+            },
+            {
+              "cause": "0",
+              "causes": ["power_on"],
+              "stage": 4,
+              "version": "1.22.4+0"
+            }
+          ]
+        },
+        "heap": {
+          "free": 19576,
+          "least": 12792,
+          "size": 42008
+        }
+      },
+      "executions": [
+        {
+          "deployment": "cranium-1-22-5-b0-20261201T181808Z-8eee",
+          "version": "1.22.5+0",
+          "status": "SUCCEEDED",
+          "queuedAt": "2026-12-01T18:18:09.271Z",
+          "startedAt": "2026-12-01T18:18:11.019Z",
+          "lastUpdatedAt": "2026-12-01T18:21:09.135Z"
+        },
+        {
+          "deployment": "cranium-1-22-4-b0-20261201T175924Z-7882",
+          "version": "1.22.4+0",
+          "status": "SUCCEEDED",
+          "queuedAt": "2026-12-01T17:59:25.192Z",
+          "startedAt": "2026-12-01T17:59:26.451Z",
+          "lastUpdatedAt": "2026-12-01T18:02:23.989Z"
+        },
+        {
+          "deployment": "cranium-1-20-4-b0-20261201T000007Z-fa6f",
+          "version": "1.20.4+0",
+          "status": "SUCCEEDED",
+          "queuedAt": "2026-12-01T00:00:08.685Z",
+          "startedAt": "2026-12-01T00:00:10.847Z",
+          "lastUpdatedAt": "2026-12-01T00:03:09.738Z"
+        },
+        {
+          "deployment": "cranium-1-20-3-b0-20261130T174847Z-0e7b",
+          "version": "1.20.3+0",
+          "status": "SUCCEEDED",
+          "queuedAt": "2026-11-30T17:48:53.632Z",
+          "startedAt": "2026-11-30T17:48:55.857Z",
+          "lastUpdatedAt": "2026-11-30T17:51:53.791Z"
+        },
+        {
+          "deployment": "cranium-1-20-1-b0-20261130T063950Z-f45b",
+          "version": "1.20.1+0",
+          "status": "SUCCEEDED",
+          "queuedAt": "2026-11-30T06:39:53.017Z",
+          "startedAt": "2026-11-30T06:39:53.947Z",
+          "lastUpdatedAt": "2026-11-30T06:42:50.031Z"
+        },
+        {
+          "deployment": "cranium-1-19-3-b0-20261112T061743Z-0bd9",
+          "version": "1.19.3+0",
+          "status": "SUCCEEDED",
+          "queuedAt": "2026-11-12T06:17:44.270Z",
+          "startedAt": "2026-11-12T06:17:46.568Z",
+          "lastUpdatedAt": "2026-11-12T06:20:46.432Z"
+        },
+        {
+          "deployment": "cranium-1-19-2-b0-20261112T032008Z-be6d",
+          "version": "1.19.2+0",
+          "status": "SUCCEEDED",
+          "queuedAt": "2026-11-12T03:20:09.913Z",
+          "startedAt": "2026-11-12T03:20:10.579Z",
+          "lastUpdatedAt": "2026-11-12T03:23:10.643Z"
+        },
+        {
+          "deployment": "cranium-1-19-1-b0-20261112T021248Z-98c7",
+          "version": "1.19.1+0",
+          "status": "FAILED",
+          "queuedAt": "2026-11-12T02:12:48.940Z",
+          "startedAt": "2026-11-12T02:12:49.639Z",
+          "lastUpdatedAt": "2026-11-12T02:13:34.805Z"
+        },
+        {
+          "deployment": "cranium-1-19-0-b0-20261110T202426Z-6649",
+          "version": "1.19.0+0",
+          "status": "SUCCEEDED",
+          "queuedAt": "2026-11-10T20:24:27.251Z",
+          "startedAt": "2026-11-10T20:24:28.772Z",
+          "lastUpdatedAt": "2026-11-10T20:27:27.544Z"
+        },
+        {
+          "deployment": "cranium-1-17-0-b0-20261110T165542Z-377f",
+          "version": "1.17.0+0",
+          "status": "SUCCEEDED",
+          "queuedAt": "2026-11-10T16:55:43.946Z",
+          "startedAt": "2026-11-10T16:55:46.399Z",
+          "lastUpdatedAt": "2026-11-10T16:58:49.851Z"
+        },
+        {
+          "deployment": "cranium-1-15-0-b0-20261109T182827Z-1c56",
+          "version": "1.15.0+0",
+          "status": "SUCCEEDED",
+          "queuedAt": "2026-11-09T18:28:29.159Z",
+          "startedAt": "2026-11-09T18:28:30.554Z",
+          "lastUpdatedAt": "2026-11-09T18:31:30.177Z"
+        },
+        {
+          "deployment": "cranium-1-14-7-b0-20261109T181746Z-11bd",
+          "version": "1.14.7+0",
+          "status": "SUCCEEDED",
+          "queuedAt": "2026-11-09T18:18:53.189Z",
+          "startedAt": "2026-11-09T18:18:54.331Z",
+          "lastUpdatedAt": "2026-11-09T18:21:55.228Z"
+        }
+      ],
+      "olderExecutions": 53,
+      "lastUpdate": {
+        "deployment": "cranium-1-22-5-b0-20261201T181808Z-8eee",
+        "startedAt": "2026-12-01T18:18:11.019Z",
+        "endedAt": "2026-12-01T18:21:09.135Z",
+        "from": "1.22.4+0",
+        "to": "1.22.5+0",
+        "how": "deployment",
+        "outcome": "kept",
+        "status": "SUCCEEDED",
+        "thing": "cranium-de28cdfc9fcdcbfb",
+        "who": {
+          "role": "Release manager"
+        }
+      },
+      "memfault": {
+        "firmware": true,
+        "keyStored": true
+      },
+      "plays": []
+    }
+  },
+  "releases": [
+    {
+      "version": "1.22.7+0",
+      "board": "nrf7002dk",
+      "layout": 1,
+      "filename": "cranium-1.22.7-0.signed.bin",
+      "size": 883366,
+      "headerSize": 512,
+      "payloadSize": 882680,
+      "loadAddress": 196608,
+      "notes": "The same code as 1.20.4 under a newer number, for the over-the-air demo after the crash-record test: the third of three (1.22.5, 1.22.6, 1.22.7). Deploy them in that order: a board takes no version older than the one it runs. (Built by scripts/firmware/build.sh from commit cf37cb05; not on prod, for a test on one board)",
+      "status": "active",
+      "uploadedAt": "2026-12-01T18:04:09.689Z",
+      "uploadedBy": {
+        "role": "Release manager"
+      }
+    },
+    {
+      "version": "1.22.6+0",
+      "board": "nrf7002dk",
+      "layout": 1,
+      "filename": "cranium-1.22.6-0.signed.bin",
+      "size": 883366,
+      "headerSize": 512,
+      "payloadSize": 882680,
+      "loadAddress": 196608,
+      "notes": "The same code as 1.20.4 under a newer number, for the over-the-air demo after the crash-record test: the second of three (1.22.5, 1.22.6, 1.22.7). Deploy them in that order: a board takes no version older than the one it runs. (Built by scripts/firmware/build.sh from commit 1e6f80ef; not on prod, for a test on one board)",
+      "status": "active",
+      "uploadedAt": "2026-12-01T18:02:27.976Z",
+      "uploadedBy": {
+        "role": "Release manager"
+      }
+    },
+    {
+      "version": "1.22.5+0",
+      "board": "nrf7002dk",
+      "layout": 1,
+      "filename": "cranium-1.22.5-0.signed.bin",
+      "size": 883365,
+      "headerSize": 512,
+      "payloadSize": 882680,
+      "loadAddress": 196608,
+      "notes": "The same code as 1.20.4 under a newer number, for the over-the-air demo after the crash-record test: the first of three (1.22.5, 1.22.6, 1.22.7). Deploy them in that order: a board takes no version older than the one it runs. (Built by scripts/firmware/build.sh from commit 40d37752; not on prod, for a test on one board)",
+      "status": "active",
+      "uploadedAt": "2026-12-01T18:00:46.543Z",
+      "uploadedBy": {
+        "role": "Release manager"
+      }
+    },
+    {
+      "version": "1.22.4+0",
+      "board": "nrf7002dk",
+      "layout": 1,
+      "filename": "cranium-1.22.4-0.signed.bin",
+      "size": 870480,
+      "headerSize": 512,
+      "payloadSize": 869796,
+      "loadAddress": 196608,
+      "notes": "The board's diagnostics are our own, not yet tried on a board: after a crash it sends why, where and the addresses it was called from with its boot diary, and every hour the metrics it counted itself as one board-log line, for the console's own Issues and Vitals (console 2.32.0). The Memfault SDK is no longer in the default build, which leaves about 13 KB more flash and 7.9 KB more RAM free, in the Pi build too. (Built by scripts/firmware/build.sh from commit 95d9f478; not on prod, for a test )",
+      "status": "active",
+      "uploadedAt": "2026-12-01T17:58:46.608Z",
+      "uploadedBy": {
+        "role": "Release manager"
+      }
+    },
+    {
+      "version": "1.22.3+0",
+      "board": "nrf7002dk",
+      "layout": 1,
+      "filename": "cranium-1.22.3-0.signed.bin",
+      "size": 883365,
+      "headerSize": 512,
+      "payloadSize": 882680,
+      "loadAddress": 196608,
+      "notes": "The same code as 1.20.4 under a newer number, for trying the over-the-air demo: the third of three (1.22.1, 1.22.2, 1.22.3). Deploy them in that order: a board takes no version older than the one it runs. (Built by scripts/firmware/build.sh from commit 56862acf; not on prod, for a test on one board)",
+      "status": "active",
+      "uploadedAt": "2026-12-01T16:58:40.178Z",
+      "uploadedBy": {
+        "role": "Release manager"
+      }
+    },
+    {
+      "version": "1.22.2+0",
+      "board": "nrf7002dk",
+      "layout": 1,
+      "filename": "cranium-1.22.2-0.signed.bin",
+      "size": 883365,
+      "headerSize": 512,
+      "payloadSize": 882680,
+      "loadAddress": 196608,
+      "notes": "The same code as 1.20.4 under a newer number, for trying the over-the-air demo: the second of three (1.22.1, 1.22.2, 1.22.3). Deploy them in that order: a board takes no version older than the one it runs. (Built by scripts/firmware/build.sh from commit 8843c57e; not on prod, for a test on one board)",
+      "status": "active",
+      "uploadedAt": "2026-12-01T16:57:30.389Z",
+      "uploadedBy": {
+        "role": "Release manager"
+      }
+    },
+    {
+      "version": "1.22.1+0",
+      "board": "nrf7002dk",
+      "layout": 1,
+      "filename": "cranium-1.22.1-0.signed.bin",
+      "size": 883364,
+      "headerSize": 512,
+      "payloadSize": 882680,
+      "loadAddress": 196608,
+      "notes": "The same code as 1.20.4 under a newer number, for trying the over-the-air demo: the first of three (1.22.1, 1.22.2, 1.22.3). Deploy them in that order: a board takes no version older than the one it runs. (Built by scripts/firmware/build.sh from commit 5ba18e2d; not on prod, for a test on one board)",
+      "status": "active",
+      "uploadedAt": "2026-12-01T16:56:14.209Z",
+      "uploadedBy": {
+        "role": "Release manager"
+      }
+    },
+    {
+      "version": "1.20.4+0",
+      "board": "nrf7002dk",
+      "layout": 1,
+      "filename": "cranium-1.20.4-0.signed.bin",
+      "size": 883365,
+      "headerSize": 512,
+      "payloadSize": 882680,
+      "loadAddress": 196608,
+      "notes": "The board tells the console it is there every 5 seconds, not every 30: its uptime alone between its full reports, which say the pace (\"beat\": 5). A console that reads it (PR #452) shows a board that lost power or Wi-Fi as offline in about 15 seconds, not 90. Six times the shadow updates, and a link that stalls for half a minute now ends the connection for about a minute. Pi build (build.sh --pi), for boards wired to a Raspberry Pi. (from 5e3c4dee, PR #453, for the board test)",
+      "status": "active",
+      "uploadedAt": "2026-11-30T23:39:36.404Z",
+      "uploadedBy": {
+        "role": "Release manager"
+      }
+    },
+    {
+      "version": "1.20.3+0",
+      "board": "nrf7002dk",
+      "layout": 1,
+      "filename": "cranium-1.20.3-0.signed.bin",
+      "size": 883245,
+      "headerSize": 512,
+      "payloadSize": 882560,
+      "loadAddress": 196608,
+      "notes": "Pi build only (build.sh --pi): the board wired to a Raspberry Pi has Bluetooth again, for pairing only. Hold Button 1 for 5 seconds and a phone can pair with the board's passkey and read its status and hardware id, so customer QR pairing works on the same image that updates the Pi. It takes no firmware over Bluetooth: firmware and Pi updates still come from the cloud. (Pi build with Bluetooth for pairing only, built from ff3ab829)",
+      "status": "active",
+      "uploadedAt": "2026-11-30T17:31:47.344Z",
+      "uploadedBy": {
+        "role": "Release manager"
+      }
+    },
+    {
+      "version": "1.20.1+0",
+      "board": "nrf7002dk",
+      "layout": 1,
+      "filename": "cranium-1.20.1-0.signed.bin",
+      "size": 837141,
+      "headerSize": 512,
+      "payloadSize": 836456,
+      "loadAddress": 196608,
+      "notes": "Pi build only (build.sh --pi): Raspberry Pi OS updates are streamed from the server to the Pi, with no SD card. The board offers the update at once and fetches each piece as the Pi reads it; the Pi checks the file's SHA-256 and signature as before. Pi delta-image jobs, which need the card, are refused as sd_absent. Not yet tried on hardware. (Built by scripts/firmware/build.sh from commit d43c131b+uncommitted: firmware/ had changes that are in no commit; not on prod, for a test on one board)",
+      "status": "active",
+      "uploadedAt": "2026-11-30T04:18:23.439Z",
+      "uploadedBy": {
+        "role": "Release manager"
+      }
+    },
+    {
+      "version": "1.20.0+0",
+      "board": "nrf7002dk",
+      "layout": 1,
+      "filename": "cranium-1.20.0-0.signed.bin",
+      "size": 835732,
+      "headerSize": 512,
+      "payloadSize": 835048,
+      "loadAddress": 196608,
+      "notes": "Raspberry Pi updates and plays, in the build for boards wired to a Pi only (build.sh --pi, no Bluetooth), on Demetrius's Pi message link, not yet tried on hardware: the Pi's image kept on an SD card and updated with only the blocks that changed, the Pi's own A/B updates with tryboot offered to it over the link, and each track it plays sent to the cloud. The default build is unchanged. (built from 8cc4d517, Pi configuration (--pi))",
+      "status": "active",
+      "uploadedAt": "2026-11-30T02:20:13.631Z",
+      "uploadedBy": {
+        "role": "Release manager"
+      }
+    },
+    {
+      "version": "1.19.3+2",
+      "board": "nrf7002dk",
+      "layout": 1,
+      "filename": "cranium-1.19.3-2.signed.bin",
+      "size": 892301,
+      "headerSize": 512,
+      "payloadSize": 891616,
+      "loadAddress": 196608,
+      "notes": "",
+      "status": "active",
+      "uploadedAt": "2026-11-29T22:26:16.198Z",
+      "uploadedBy": {
+        "role": "Release manager"
+      }
+    }
+  ],
+  "slotSize": 933888,
+  "deployments": [
+    {
+      "id": "cranium-1-22-5-b0-20261201T184947Z-334c",
+      "version": "1.22.5+0",
+      "status": "COMPLETED",
+      "createdAt": "2026-12-01T18:49:47.270Z",
+      "completedAt": "2026-12-01T18:53:02.120Z",
+      "note": "Stage 1 of 1 of staged rollout rol-20261201T184510Z-04f762",
+      "counts": {
+        "canceled": 0,
+        "failed": 0,
+        "inProgress": 0,
+        "queued": 0,
+        "rejected": 0,
+        "removed": 0,
+        "succeeded": 1,
+        "timedOut": 0
+      },
+      "createdBy": {
+        "role": "Release manager"
+      },
+      "things": ["cranium-3c809f876c58cdc8"]
+    },
+    {
+      "id": "cranium-1-22-5-b0-20261201T184510Z-bfce",
+      "version": "1.22.5+0",
+      "status": "COMPLETED",
+      "createdAt": "2026-12-01T18:45:11.042Z",
+      "completedAt": "2026-12-01T18:48:27.057Z",
+      "note": "Canary of staged rollout rol-20261201T184510Z-04f762",
+      "counts": {
+        "canceled": 0,
+        "failed": 0,
+        "inProgress": 0,
+        "queued": 0,
+        "rejected": 0,
+        "removed": 0,
+        "succeeded": 1,
+        "timedOut": 0
+      },
+      "createdBy": {
+        "role": "Release manager"
+      },
+      "things": ["cranium-19f7366bc1f2b747"]
+    },
+    {
+      "id": "cranium-1-22-5-b0-20261201T184428Z-091d",
+      "version": "1.22.5+0",
+      "status": "CANCELED",
+      "createdAt": "2026-12-01T18:44:29.160Z",
+      "completedAt": null,
+      "note": "Canary of staged rollout rol-20261201T184428Z-24e4e3",
+      "counts": {
+        "canceled": 1,
+        "failed": 0,
+        "inProgress": 0,
+        "queued": 0,
+        "rejected": 0,
+        "removed": 0,
+        "succeeded": 0,
+        "timedOut": 0
+      },
+      "createdBy": {
+        "role": "Release manager"
+      },
+      "things": ["cranium-19f7366bc1f2b747"]
+    },
+    {
+      "id": "cranium-1-22-5-b0-20261201T181808Z-8eee",
+      "version": "1.22.5+0",
+      "status": "COMPLETED",
+      "createdAt": "2026-12-01T18:18:08.500Z",
+      "completedAt": "2026-12-01T18:21:21.050Z",
+      "note": "Back to 1.20.4's code, to rule out 1.22.4 for the board's USB serial",
+      "counts": {
+        "canceled": 0,
+        "failed": 0,
+        "inProgress": 0,
+        "queued": 0,
+        "rejected": 0,
+        "removed": 0,
+        "succeeded": 1,
+        "timedOut": 0
+      },
+      "createdBy": {
+        "role": "Release manager"
+      },
+      "things": ["cranium-de28cdfc9fcdcbfb"]
+    },
+    {
+      "id": "cranium-1-22-4-b0-20261201T175924Z-7882",
+      "version": "1.22.4+0",
+      "status": "COMPLETED",
+      "createdAt": "2026-12-01T17:59:24.358Z",
+      "completedAt": "2026-12-01T18:02:36.603Z",
+      "note": "Board test of #469: the crash record and the hourly heartbeat line",
+      "counts": {
+        "canceled": 0,
+        "failed": 0,
+        "inProgress": 0,
+        "queued": 0,
+        "rejected": 0,
+        "removed": 0,
+        "succeeded": 1,
+        "timedOut": 0
+      },
+      "createdBy": {
+        "role": "Release manager"
+      },
+      "things": ["cranium-de28cdfc9fcdcbfb"]
+    },
+    {
+      "id": "cranium-1-20-4-b0-20261201T000007Z-fa6f",
+      "version": "1.20.4+0",
+      "status": "COMPLETED",
+      "createdAt": "2026-12-01T00:00:08.017Z",
+      "completedAt": "2026-12-01T00:03:21.983Z",
+      "note": "",
+      "counts": {
+        "canceled": 0,
+        "failed": 0,
+        "inProgress": 0,
+        "queued": 0,
+        "rejected": 0,
+        "removed": 0,
+        "succeeded": 1,
+        "timedOut": 0
+      },
+      "createdBy": {
+        "role": "Release manager"
+      },
+      "things": ["cranium-de28cdfc9fcdcbfb"]
+    },
+    {
+      "id": "cranium-1-20-3-b0-20261130T174847Z-0e7b",
+      "version": "1.20.3+0",
+      "status": "COMPLETED",
+      "createdAt": "2026-11-30T17:48:47.722Z",
+      "completedAt": "2026-11-30T17:52:08.438Z",
+      "note": "Stage 1 of 1 of staged rollout rol-20261130T173456Z-d72000",
+      "counts": {
+        "canceled": 0,
+        "failed": 0,
+        "inProgress": 0,
+        "queued": 0,
+        "rejected": 0,
+        "removed": 0,
+        "succeeded": 3,
+        "timedOut": 0
+      },
+      "createdBy": {
+        "role": "Release manager"
+      },
+      "things": ["cranium-19f7366bc1f2b747", "cranium-3c809f876c58cdc8", "cranium-de28cdfc9fcdcbfb"]
+    },
+    {
+      "id": "cranium-1-20-3-b0-20261130T173456Z-8602",
+      "version": "1.20.3+0",
+      "status": "COMPLETED",
+      "createdAt": "2026-11-30T17:34:56.743Z",
+      "completedAt": "2026-11-30T17:38:09.275Z",
+      "note": "Canary of staged rollout rol-20261130T173456Z-d72000",
+      "counts": {
+        "canceled": 0,
+        "failed": 0,
+        "inProgress": 0,
+        "queued": 0,
+        "rejected": 0,
+        "removed": 0,
+        "succeeded": 1,
+        "timedOut": 0
+      },
+      "createdBy": {
+        "role": "Release manager"
+      },
+      "things": ["cranium-e37c026f1529fef1"]
+    },
+    {
+      "id": "cranium-1-20-1-b0-20261130T063950Z-f45b",
+      "version": "1.20.1+0",
+      "status": "COMPLETED",
+      "createdAt": "2026-11-30T06:39:50.303Z",
+      "completedAt": "2026-11-30T06:43:00.944Z",
+      "note": "",
+      "counts": {
+        "canceled": 0,
+        "failed": 0,
+        "inProgress": 0,
+        "queued": 0,
+        "rejected": 0,
+        "removed": 0,
+        "succeeded": 1,
+        "timedOut": 0
+      },
+      "createdBy": {
+        "role": "Release manager"
+      },
+      "things": ["cranium-de28cdfc9fcdcbfb"]
+    },
+    {
+      "id": "cranium-1-20-1-b0-20261130T042355Z-ef45",
+      "version": "1.20.1+0",
+      "status": "COMPLETED",
+      "createdAt": "2026-11-30T04:23:56.152Z",
+      "completedAt": "2026-11-30T04:27:05.625Z",
+      "note": "",
+      "counts": {
+        "canceled": 0,
+        "failed": 0,
+        "inProgress": 0,
+        "queued": 0,
+        "rejected": 0,
+        "removed": 0,
+        "succeeded": 1,
+        "timedOut": 0
+      },
+      "createdBy": {
+        "role": "Release manager"
+      },
+      "things": ["cranium-e37c026f1529fef1"]
+    },
+    {
+      "id": "cranium-1-20-0-b0-20261130T024630Z-1c3f",
+      "version": "1.20.0+0",
+      "status": "COMPLETED",
+      "createdAt": "2026-11-30T02:46:31.122Z",
+      "completedAt": "2026-11-30T02:49:44.719Z",
+      "note": "",
+      "counts": {
+        "canceled": 0,
+        "failed": 0,
+        "inProgress": 0,
+        "queued": 0,
+        "rejected": 0,
+        "removed": 0,
+        "succeeded": 1,
+        "timedOut": 0
+      },
+      "createdBy": {
+        "role": "Release manager"
+      },
+      "things": ["cranium-e37c026f1529fef1"]
+    },
+    {
+      "id": "cranium-1-19-3-b0-20261116T173558Z-fdc2",
+      "version": "1.19.3+0",
+      "status": "COMPLETED",
+      "createdAt": "2026-11-16T17:35:58.654Z",
+      "completedAt": "2026-11-16T17:39:12.308Z",
+      "note": "Canary of staged rollout rol-20261116T173558Z-f24581",
+      "counts": {
+        "canceled": 0,
+        "failed": 0,
+        "inProgress": 0,
+        "queued": 0,
+        "rejected": 0,
+        "removed": 0,
+        "succeeded": 1,
+        "timedOut": 0
+      },
+      "createdBy": {
+        "role": "Release manager"
+      },
+      "things": ["cranium-3c809f876c58cdc8"]
+    },
+    {
+      "id": "cranium-1-19-3-b0-20261116T165424Z-104f",
+      "version": "1.19.3+0",
+      "status": "COMPLETED",
+      "createdAt": "2026-11-16T16:54:24.385Z",
+      "completedAt": "2026-11-16T16:57:41.316Z",
+      "note": "Canary of staged rollout rol-20261116T165424Z-6fa25f",
+      "counts": {
+        "canceled": 0,
+        "failed": 0,
+        "inProgress": 0,
+        "queued": 0,
+        "rejected": 0,
+        "removed": 0,
+        "succeeded": 1,
+        "timedOut": 0
+      },
+      "createdBy": {
+        "role": "Release manager"
+      },
+      "things": ["cranium-19f7366bc1f2b747"]
+    },
+    {
+      "id": "cranium-1-19-3-b0-20261112T061743Z-0bd9",
+      "version": "1.19.3+0",
+      "status": "COMPLETED",
+      "createdAt": "2026-11-12T06:17:43.908Z",
+      "completedAt": "2026-11-12T06:20:59.934Z",
+      "note": "",
+      "counts": {
+        "canceled": 0,
+        "failed": 0,
+        "inProgress": 0,
+        "queued": 0,
+        "rejected": 0,
+        "removed": 0,
+        "succeeded": 1,
+        "timedOut": 0
+      },
+      "createdBy": {
+        "role": "Release manager"
+      },
+      "things": ["cranium-de28cdfc9fcdcbfb"]
+    },
+    {
+      "id": "cranium-1-19-2-b0-20261112T032008Z-be6d",
+      "version": "1.19.2+0",
+      "status": "COMPLETED",
+      "createdAt": "2026-11-12T03:20:08.259Z",
+      "completedAt": "2026-11-12T03:23:24.620Z",
+      "note": "",
+      "counts": {
+        "canceled": 0,
+        "failed": 0,
+        "inProgress": 0,
+        "queued": 0,
+        "rejected": 0,
+        "removed": 0,
+        "succeeded": 1,
+        "timedOut": 0
+      },
+      "createdBy": {
+        "role": "Release manager"
+      },
+      "things": ["cranium-de28cdfc9fcdcbfb"]
+    },
+    {
+      "id": "cranium-1-19-1-b0-20261112T021248Z-98c7",
+      "version": "1.19.1+0",
+      "status": "CANCELED",
+      "createdAt": "2026-11-12T02:12:48.257Z",
+      "completedAt": null,
+      "note": "",
+      "counts": {
+        "canceled": 0,
+        "failed": 1,
+        "inProgress": 0,
+        "queued": 0,
+        "rejected": 0,
+        "removed": 0,
+        "succeeded": 0,
+        "timedOut": 0
+      },
+      "createdBy": {
+        "role": "Release manager"
+      },
+      "things": ["cranium-de28cdfc9fcdcbfb"]
+    },
+    {
+      "id": "cranium-1-19-0-b0-20261110T202426Z-6649",
+      "version": "1.19.0+0",
+      "status": "COMPLETED",
+      "createdAt": "2026-11-10T20:24:26.861Z",
+      "completedAt": "2026-11-10T20:27:41.723Z",
+      "note": "",
+      "counts": {
+        "canceled": 0,
+        "failed": 0,
+        "inProgress": 0,
+        "queued": 0,
+        "rejected": 0,
+        "removed": 0,
+        "succeeded": 1,
+        "timedOut": 0
+      },
+      "createdBy": {
+        "role": "Release manager"
+      },
+      "things": ["cranium-de28cdfc9fcdcbfb"]
+    },
+    {
+      "id": "cranium-1-17-0-b0-20261110T165542Z-377f",
+      "version": "1.17.0+0",
+      "status": "COMPLETED",
+      "createdAt": "2026-11-10T16:55:42.594Z",
+      "completedAt": "2026-11-10T16:59:03.136Z",
+      "note": "",
+      "counts": {
+        "canceled": 0,
+        "failed": 0,
+        "inProgress": 0,
+        "queued": 0,
+        "rejected": 0,
+        "removed": 0,
+        "succeeded": 1,
+        "timedOut": 0
+      },
+      "createdBy": {
+        "role": "Release manager"
+      },
+      "things": ["cranium-de28cdfc9fcdcbfb"]
+    },
+    {
+      "id": "cranium-1-15-0-b0-20261109T183146Z-917a",
+      "version": "1.15.0+0",
+      "status": "COMPLETED",
+      "createdAt": "2026-11-09T18:31:46.837Z",
+      "completedAt": "2026-11-09T18:36:08.686Z",
+      "note": "Waves of staged rollout rol-20261109T182827Z-a1af05",
+      "counts": {
+        "canceled": 0,
+        "failed": 0,
+        "inProgress": 0,
+        "queued": 0,
+        "rejected": 0,
+        "removed": 0,
+        "succeeded": 2,
+        "timedOut": 0
+      },
+      "createdBy": {
+        "role": "Release manager"
+      },
+      "things": ["cranium-19f7366bc1f2b747", "cranium-3c809f876c58cdc8"]
+    },
+    {
+      "id": "cranium-1-15-0-b0-20261109T182827Z-1c56",
+      "version": "1.15.0+0",
+      "status": "COMPLETED",
+      "createdAt": "2026-11-09T18:28:27.525Z",
+      "completedAt": "2026-11-09T18:31:44.452Z",
+      "note": "Canary of staged rollout rol-20261109T182827Z-a1af05",
+      "counts": {
+        "canceled": 0,
+        "failed": 0,
+        "inProgress": 0,
+        "queued": 0,
+        "rejected": 0,
+        "removed": 0,
+        "succeeded": 1,
+        "timedOut": 0
+      },
+      "createdBy": {
+        "role": "Release manager"
+      },
+      "things": ["cranium-de28cdfc9fcdcbfb"]
+    },
+    {
+      "id": "cranium-1-14-7-b0-20261109T181746Z-11bd",
+      "version": "1.14.7+0",
+      "status": "COMPLETED",
+      "createdAt": "2026-11-09T18:17:47.062Z",
+      "completedAt": "2026-11-09T18:22:08.505Z",
+      "note": "Waves of staged rollout rol-20261109T181350Z-b13b66",
+      "counts": {
+        "canceled": 0,
+        "failed": 0,
+        "inProgress": 0,
+        "queued": 0,
+        "rejected": 0,
+        "removed": 0,
+        "succeeded": 2,
+        "timedOut": 0
+      },
+      "createdBy": {
+        "role": "Release manager"
+      },
+      "things": ["cranium-19f7366bc1f2b747", "cranium-de28cdfc9fcdcbfb"]
+    },
+    {
+      "id": "cranium-1-14-7-b0-20261109T181350Z-84b3",
+      "version": "1.14.7+0",
+      "status": "COMPLETED",
+      "createdAt": "2026-11-09T18:13:51.247Z",
+      "completedAt": "2026-11-09T18:17:10.884Z",
+      "note": "Canary of staged rollout rol-20261109T181350Z-b13b66",
+      "counts": {
+        "canceled": 0,
+        "failed": 0,
+        "inProgress": 0,
+        "queued": 0,
+        "rejected": 0,
+        "removed": 0,
+        "succeeded": 1,
+        "timedOut": 0
+      },
+      "createdBy": {
+        "role": "Release manager"
+      },
+      "things": ["cranium-3c809f876c58cdc8"]
+    },
+    {
+      "id": "cranium-1-14-6-b0-20261109T173247Z-2708",
+      "version": "1.14.6+0",
+      "status": "COMPLETED",
+      "createdAt": "2026-11-09T17:32:48.362Z",
+      "completedAt": "2026-11-09T17:36:02.571Z",
+      "note": "Waves of staged rollout rol-20261109T172244Z-efb728",
+      "counts": {
+        "canceled": 0,
+        "failed": 0,
+        "inProgress": 0,
+        "queued": 0,
+        "rejected": 0,
+        "removed": 0,
+        "succeeded": 1,
+        "timedOut": 0
+      },
+      "createdBy": {
+        "role": "Release manager"
+      },
+      "things": ["cranium-3c809f876c58cdc8"]
+    },
+    {
+      "id": "cranium-1-14-6-b0-20261109T172244Z-c413",
+      "version": "1.14.6+0",
+      "status": "COMPLETED",
+      "createdAt": "2026-11-09T17:22:44.913Z",
+      "completedAt": "2026-11-09T17:26:01.371Z",
+      "note": "Canary of staged rollout rol-20261109T172244Z-efb728",
+      "counts": {
+        "canceled": 0,
+        "failed": 0,
+        "inProgress": 0,
+        "queued": 0,
+        "rejected": 0,
+        "removed": 0,
+        "succeeded": 1,
+        "timedOut": 0
+      },
+      "createdBy": {
+        "role": "Release manager"
+      },
+      "things": ["cranium-19f7366bc1f2b747"]
+    },
+    {
+      "id": "cranium-1-14-7-b0-20261109T172003Z-55f8",
+      "version": "1.14.7+0",
+      "status": "CANCELED",
+      "createdAt": "2026-11-09T17:20:03.768Z",
+      "completedAt": null,
+      "note": "",
+      "counts": {
+        "canceled": 1,
+        "failed": 0,
+        "inProgress": 0,
+        "queued": 0,
+        "rejected": 0,
+        "removed": 0,
+        "succeeded": 0,
+        "timedOut": 0
+      },
+      "createdBy": {
+        "role": "Release manager"
+      },
+      "things": ["cranium-3c809f876c58cdc8"]
+    }
+  ],
+  "updates": [
+    {
+      "deployment": "pi-os-1-11-2-20261201T223602Z-1bb1",
+      "startedAt": "2026-12-01T22:36:05.096Z",
+      "endedAt": "2026-12-01T22:48:36.926Z",
+      "from": null,
+      "to": null,
+      "how": "deployment",
+      "outcome": "kept",
+      "status": "SUCCEEDED",
+      "thing": "cranium-e37c026f1529fef1",
+      "who": null
+    },
+    {
+      "deployment": "cranium-1-22-5-b0-20261201T184947Z-334c",
+      "startedAt": "2026-12-01T18:49:51.168Z",
+      "endedAt": "2026-12-01T18:52:49.027Z",
+      "from": "1.20.3+0",
+      "to": "1.22.5+0",
+      "how": "deployment",
+      "outcome": "kept",
+      "status": "SUCCEEDED",
+      "thing": "cranium-3c809f876c58cdc8",
+      "who": {
+        "role": "Release manager"
+      }
+    },
+    {
+      "deployment": "cranium-1-22-5-b0-20261201T184510Z-bfce",
+      "startedAt": "2026-12-01T18:45:13.726Z",
+      "endedAt": "2026-12-01T18:48:12.369Z",
+      "from": "1.20.3+0",
+      "to": "1.22.5+0",
+      "how": "deployment",
+      "outcome": "kept",
+      "status": "SUCCEEDED",
+      "thing": "cranium-19f7366bc1f2b747",
+      "who": {
+        "role": "Release manager"
+      }
+    },
+    {
+      "deployment": "cranium-1-22-5-b0-20261201T184428Z-091d",
+      "startedAt": "2026-12-01T18:44:32.488Z",
+      "endedAt": "2026-12-01T18:44:51.467Z",
+      "from": null,
+      "to": "1.22.5+0",
+      "how": "deployment",
+      "outcome": "not_installed",
+      "status": "CANCELED",
+      "thing": "cranium-19f7366bc1f2b747",
+      "who": {
+        "role": "Release manager"
+      }
+    },
+    {
+      "deployment": "cranium-1-22-5-b0-20261201T181808Z-8eee",
+      "startedAt": "2026-12-01T18:18:11.019Z",
+      "endedAt": "2026-12-01T18:21:09.135Z",
+      "from": "1.22.4+0",
+      "to": "1.22.5+0",
+      "how": "deployment",
+      "outcome": "kept",
+      "status": "SUCCEEDED",
+      "thing": "cranium-de28cdfc9fcdcbfb",
+      "who": {
+        "role": "Release manager"
+      }
+    },
+    {
+      "deployment": "cranium-1-22-4-b0-20261201T175924Z-7882",
+      "startedAt": "2026-12-01T17:59:26.451Z",
+      "endedAt": "2026-12-01T18:02:23.989Z",
+      "from": "1.20.4+0",
+      "to": "1.22.4+0",
+      "how": "deployment",
+      "outcome": "kept",
+      "status": "SUCCEEDED",
+      "thing": "cranium-de28cdfc9fcdcbfb",
+      "who": {
+        "role": "Release manager"
+      }
+    },
+    {
+      "deployment": "pi-os-1-11-1-20261201T062327Z-20ce",
+      "startedAt": "2026-12-01T06:23:30.964Z",
+      "endedAt": "2026-12-01T06:37:25.814Z",
+      "from": null,
+      "to": null,
+      "how": "deployment",
+      "outcome": "kept",
+      "status": "SUCCEEDED",
+      "thing": "cranium-e37c026f1529fef1",
+      "who": null
+    },
+    {
+      "deployment": "pi-os-1-11-0-20261201T052116Z-d401",
+      "startedAt": "2026-12-01T05:21:20.462Z",
+      "endedAt": "2026-12-01T06:08:24.859Z",
+      "from": null,
+      "to": null,
+      "how": "deployment",
+      "outcome": "not_installed",
+      "status": "CANCELED",
+      "thing": "cranium-e37c026f1529fef1",
+      "who": null
+    },
+    {
+      "deployment": "pi-os-1-9-0-20261201T040331Z-2de5",
+      "startedAt": "2026-12-01T04:03:36.368Z",
+      "endedAt": "2026-12-01T05:21:11.908Z",
+      "from": null,
+      "to": null,
+      "how": "deployment",
+      "outcome": "not_installed",
+      "status": "CANCELED",
+      "thing": "cranium-e37c026f1529fef1",
+      "who": null
+    },
+    {
+      "deployment": "cranium-1-20-4-b0-20261201T000007Z-fa6f",
+      "startedAt": "2026-12-01T00:00:10.847Z",
+      "endedAt": "2026-12-01T00:03:09.738Z",
+      "from": "1.20.3+0",
+      "to": "1.20.4+0",
+      "how": "deployment",
+      "outcome": "kept",
+      "status": "SUCCEEDED",
+      "thing": "cranium-de28cdfc9fcdcbfb",
+      "who": {
+        "role": "Release manager"
+      }
+    },
+    {
+      "deployment": "pi-os-1-6-0-20261130T204024Z-37aa",
+      "startedAt": "2026-11-30T20:40:25.367Z",
+      "endedAt": "2026-11-30T21:02:52.627Z",
+      "from": null,
+      "to": null,
+      "how": "deployment",
+      "outcome": "kept",
+      "status": "SUCCEEDED",
+      "thing": "cranium-e37c026f1529fef1",
+      "who": null
+    },
+    {
+      "deployment": "cranium-1-20-3-b0-20261130T174847Z-0e7b",
+      "startedAt": "2026-11-30T17:48:55.857Z",
+      "endedAt": "2026-11-30T17:51:53.791Z",
+      "from": "1.20.1+0",
+      "to": "1.20.3+0",
+      "how": "deployment",
+      "outcome": "kept",
+      "status": "SUCCEEDED",
+      "thing": "cranium-de28cdfc9fcdcbfb",
+      "who": {
+        "role": "Release manager"
+      }
+    },
+    {
+      "deployment": "cranium-1-20-3-b0-20261130T174847Z-0e7b",
+      "startedAt": "2026-11-30T17:48:54.013Z",
+      "endedAt": "2026-11-30T17:51:52.240Z",
+      "from": "1.19.3+0",
+      "to": "1.20.3+0",
+      "how": "deployment",
+      "outcome": "kept",
+      "status": "SUCCEEDED",
+      "thing": "cranium-3c809f876c58cdc8",
+      "who": {
+        "role": "Release manager"
+      }
+    },
+    {
+      "deployment": "cranium-1-20-3-b0-20261130T174847Z-0e7b",
+      "startedAt": "2026-11-30T17:48:50.456Z",
+      "endedAt": "2026-11-30T17:51:49.675Z",
+      "from": "1.19.3+0",
+      "to": "1.20.3+0",
+      "how": "deployment",
+      "outcome": "kept",
+      "status": "SUCCEEDED",
+      "thing": "cranium-19f7366bc1f2b747",
+      "who": {
+        "role": "Release manager"
+      }
+    },
+    {
+      "deployment": "cranium-1-20-3-b0-20261130T173456Z-8602",
+      "startedAt": "2026-11-30T17:34:58.552Z",
+      "endedAt": "2026-11-30T17:37:57.018Z",
+      "from": "1.20.1+0",
+      "to": "1.20.3+0",
+      "how": "deployment",
+      "outcome": "kept",
+      "status": "SUCCEEDED",
+      "thing": "cranium-e37c026f1529fef1",
+      "who": {
+        "role": "Release manager"
+      }
+    },
+    {
+      "deployment": "pi-os-1-8-0-20261130T162532Z-c979",
+      "startedAt": "2026-11-30T16:25:35.422Z",
+      "endedAt": "2026-11-30T16:38:01.169Z",
+      "from": null,
+      "to": null,
+      "how": "deployment",
+      "outcome": "kept",
+      "status": "SUCCEEDED",
+      "thing": "cranium-e37c026f1529fef1",
+      "who": null
+    },
+    {
+      "deployment": "pi-os-1-7-0-20261130T161251Z-d302",
+      "startedAt": "2026-11-30T16:12:54.179Z",
+      "endedAt": "2026-11-30T16:25:14.178Z",
+      "from": null,
+      "to": null,
+      "how": "deployment",
+      "outcome": "kept",
+      "status": "SUCCEEDED",
+      "thing": "cranium-e37c026f1529fef1",
+      "who": null
+    },
+    {
+      "deployment": "pi-os-1-6-0-20261130T155943Z-e856",
+      "startedAt": "2026-11-30T15:59:45.784Z",
+      "endedAt": "2026-11-30T16:11:24.197Z",
+      "from": null,
+      "to": null,
+      "how": "deployment",
+      "outcome": "kept",
+      "status": "SUCCEEDED",
+      "thing": "cranium-e37c026f1529fef1",
+      "who": null
+    },
+    {
+      "deployment": "pi-os-1-6-0-20261130T105342Z-5ce0",
+      "startedAt": "2026-11-30T10:53:45.850Z",
+      "endedAt": "2026-11-30T11:06:12.823Z",
+      "from": null,
+      "to": null,
+      "how": "deployment",
+      "outcome": "kept",
+      "status": "SUCCEEDED",
+      "thing": "cranium-e37c026f1529fef1",
+      "who": null
+    },
+    {
+      "deployment": "pi-os-1-5-0-20261130T104107Z-9665",
+      "startedAt": "2026-11-30T10:41:11.571Z",
+      "endedAt": "2026-11-30T10:53:25.851Z",
+      "from": null,
+      "to": null,
+      "how": "deployment",
+      "outcome": "kept",
+      "status": "SUCCEEDED",
+      "thing": "cranium-e37c026f1529fef1",
+      "who": null
+    },
+    {
+      "deployment": "cranium-1-20-1-b0-20261130T063950Z-f45b",
+      "startedAt": "2026-11-30T06:39:53.947Z",
+      "endedAt": "2026-11-30T06:42:50.031Z",
+      "from": "1.19.3+0",
+      "to": "1.20.1+0",
+      "how": "deployment",
+      "outcome": "kept",
+      "status": "SUCCEEDED",
+      "thing": "cranium-de28cdfc9fcdcbfb",
+      "who": {
+        "role": "Release manager"
+      }
+    },
+    {
+      "deployment": "pi-os-1-4-0-20261130T063831Z-4f00",
+      "startedAt": "2026-11-30T06:38:34.689Z",
+      "endedAt": "2026-11-30T06:55:16.107Z",
+      "from": null,
+      "to": null,
+      "how": "deployment",
+      "outcome": "kept",
+      "status": "SUCCEEDED",
+      "thing": "cranium-e37c026f1529fef1",
+      "who": null
+    },
+    {
+      "deployment": "pi-os-1-3-0-20261130T052725Z-446d",
+      "startedAt": "2026-11-30T05:27:28.169Z",
+      "endedAt": "2026-11-30T05:41:52.169Z",
+      "from": null,
+      "to": null,
+      "how": "deployment",
+      "outcome": "kept",
+      "status": "SUCCEEDED",
+      "thing": "cranium-e37c026f1529fef1",
+      "who": null
+    },
+    {
+      "deployment": "cranium-1-20-1-b0-20261130T042355Z-ef45",
+      "startedAt": "2026-11-30T04:23:57.730Z",
+      "endedAt": "2026-11-30T04:26:50.870Z",
+      "from": "1.20.0+0",
+      "to": "1.20.1+0",
+      "how": "deployment",
+      "outcome": "kept",
+      "status": "SUCCEEDED",
+      "thing": "cranium-e37c026f1529fef1",
+      "who": {
+        "role": "Release manager"
+      }
+    },
+    {
+      "deployment": "cranium-1-20-0-b0-20261130T024630Z-1c3f",
+      "startedAt": "2026-11-30T02:46:32.413Z",
+      "endedAt": "2026-11-30T02:49:29.881Z",
+      "from": "1.19.3+2",
+      "to": "1.20.0+0",
+      "how": "deployment",
+      "outcome": "kept",
+      "status": "SUCCEEDED",
+      "thing": "cranium-e37c026f1529fef1",
+      "who": {
+        "role": "Release manager"
+      }
+    }
+  ],
+  "piOs": {
+    "updates": [
+      {
+        "version": "1.12.3",
+        "kind": "pi_os",
+        "from": "1.12.2",
+        "downgrade": false,
+        "size": 10240,
+        "status": "active",
+        "notes": "Uploaded by scripts/console/upload-pi-os-update.sh",
+        "uploadedAt": "2026-12-01T07:24:51.764Z",
+        "uploadedBy": {
+          "role": "Release manager"
+        }
+      },
+      {
+        "version": "1.12.2",
+        "kind": "pi_os",
+        "from": "1.12.1",
+        "downgrade": false,
+        "size": 10240,
+        "status": "active",
+        "notes": "Uploaded by scripts/console/upload-pi-os-update.sh",
+        "uploadedAt": "2026-12-01T07:24:49.997Z",
+        "uploadedBy": {
+          "role": "Release manager"
+        }
+      },
+      {
+        "version": "1.12.1",
+        "kind": "pi_os",
+        "from": "1.12.0",
+        "downgrade": false,
+        "size": 10240,
+        "status": "active",
+        "notes": "Uploaded by scripts/console/upload-pi-os-update.sh",
+        "uploadedAt": "2026-12-01T07:24:48.204Z",
+        "uploadedBy": {
+          "role": "Release manager"
+        }
+      },
+      {
+        "version": "1.11.4",
+        "kind": "pi_os",
+        "from": "1.11.3",
+        "downgrade": false,
+        "size": 10240,
+        "status": "active",
+        "notes": "Uploaded by scripts/console/upload-pi-os-update.sh",
+        "uploadedAt": "2026-12-01T07:24:46.289Z",
+        "uploadedBy": {
+          "role": "Release manager"
+        }
+      },
+      {
+        "version": "1.11.3",
+        "kind": "pi_os",
+        "from": "1.11.2",
+        "downgrade": false,
+        "size": 10240,
+        "status": "active",
+        "notes": "Uploaded by scripts/console/upload-pi-os-update.sh",
+        "uploadedAt": "2026-12-01T07:24:44.429Z",
+        "uploadedBy": {
+          "role": "Release manager"
+        }
+      },
+      {
+        "version": "1.11.2",
+        "kind": "pi_os",
+        "from": "1.11.1",
+        "downgrade": false,
+        "size": 10240,
+        "status": "active",
+        "notes": "Uploaded by scripts/console/upload-pi-os-update.sh",
+        "uploadedAt": "2026-12-01T07:24:42.141Z",
+        "uploadedBy": {
+          "role": "Release manager"
+        }
+      },
+      {
+        "version": "1.12.0",
+        "kind": "pi_os",
+        "from": null,
+        "downgrade": null,
+        "size": null,
+        "status": "active",
+        "notes": "Golden: Pi OS 1.12.0 with CRANIUM Mix (NauticMixxx 2.5.6), for new Pis' cards",
+        "uploadedAt": "2026-12-01T05:11:18.926Z",
+        "uploadedBy": {
+          "role": "Release manager"
+        }
+      },
+      {
+        "version": "1.11.1",
+        "kind": "pi_os",
+        "from": "1.11.0",
+        "downgrade": false,
+        "size": 10240,
+        "status": "active",
+        "notes": "Uploaded by scripts/console/upload-pi-os-update.sh",
+        "uploadedAt": "2026-12-01T05:10:22.560Z",
+        "uploadedBy": {
+          "role": "Release manager"
+        }
+      }
+    ],
+    "deployments": [
+      {
+        "id": "pi-os-1-11-2-20261201T223602Z-1bb1",
+        "version": "1.11.2",
+        "status": "COMPLETED",
+        "createdAt": "2026-12-01T22:36:02.297Z",
+        "completedAt": "2026-12-01T22:48:50.742Z",
+        "note": "Pre-demo test of the regular path (console, nRF, Pi), then back to 1.11.1",
+        "counts": {
+          "canceled": 0,
+          "failed": 0,
+          "inProgress": 0,
+          "queued": 0,
+          "rejected": 0,
+          "removed": 0,
+          "succeeded": 1,
+          "timedOut": 0
+        },
+        "createdBy": {
+          "role": "Release manager"
+        },
+        "things": ["cranium-e37c026f1529fef1"]
+      },
+      {
+        "id": "pi-os-1-11-1-20261201T062327Z-20ce",
+        "version": "1.11.1",
+        "status": "COMPLETED",
+        "createdAt": "2026-12-01T06:23:27.405Z",
+        "completedAt": "2026-12-01T06:37:39.663Z",
+        "note": "1.11.1 through the console and nRF, CRANIUM Mix playing",
+        "counts": {
+          "canceled": 0,
+          "failed": 0,
+          "inProgress": 0,
+          "queued": 0,
+          "rejected": 0,
+          "removed": 0,
+          "succeeded": 1,
+          "timedOut": 0
+        },
+        "createdBy": {
+          "role": "Release manager"
+        },
+        "things": ["cranium-e37c026f1529fef1"]
+      },
+      {
+        "id": "pi-os-1-11-0-20261201T052116Z-d401",
+        "version": "1.11.0",
+        "status": "CANCELED",
+        "createdAt": "2026-12-01T05:21:16.591Z",
+        "completedAt": null,
+        "note": "CRANIUM Mix release, deployed with the play link running",
+        "counts": {
+          "canceled": 1,
+          "failed": 0,
+          "inProgress": 0,
+          "queued": 0,
+          "rejected": 0,
+          "removed": 0,
+          "succeeded": 0,
+          "timedOut": 0
+        },
+        "createdBy": {
+          "role": "Release manager"
+        },
+        "things": ["cranium-e37c026f1529fef1"]
+      },
+      {
+        "id": "pi-os-1-9-0-20261201T040331Z-2de5",
+        "version": "1.9.0",
+        "status": "CANCELED",
+        "createdAt": "2026-12-01T04:03:31.607Z",
+        "completedAt": null,
+        "note": "CRANIUM Mix release, deployed with the play link running",
+        "counts": {
+          "canceled": 1,
+          "failed": 0,
+          "inProgress": 0,
+          "queued": 0,
+          "rejected": 0,
+          "removed": 0,
+          "succeeded": 0,
+          "timedOut": 0
+        },
+        "createdBy": {
+          "role": "Release manager"
+        },
+        "things": ["cranium-e37c026f1529fef1"]
+      },
+      {
+        "id": "pi-os-1-6-0-20261130T204024Z-37aa",
+        "version": "1.6.0",
+        "status": "COMPLETED",
+        "createdAt": "2026-11-30T20:40:24.403Z",
+        "completedAt": "2026-11-30T21:03:04.649Z",
+        "note": "plays + updates together: link running during the update",
+        "counts": {
+          "canceled": 0,
+          "failed": 0,
+          "inProgress": 0,
+          "queued": 0,
+          "rejected": 0,
+          "removed": 0,
+          "succeeded": 1,
+          "timedOut": 0
+        },
+        "createdBy": {
+          "role": "Release manager"
+        },
+        "things": ["cranium-e37c026f1529fef1"]
+      },
+      {
+        "id": "pi-os-1-8-0-20261130T162532Z-c979",
+        "version": "1.8.0",
+        "status": "COMPLETED",
+        "createdAt": "2026-11-30T16:25:32.443Z",
+        "completedAt": "2026-11-30T16:38:14.587Z",
+        "note": "Deployed by scripts/console/upload-pi-os-update.sh",
+        "counts": {
+          "canceled": 0,
+          "failed": 0,
+          "inProgress": 0,
+          "queued": 0,
+          "rejected": 0,
+          "removed": 0,
+          "succeeded": 1,
+          "timedOut": 0
+        },
+        "createdBy": {
+          "role": "Release manager"
+        },
+        "things": ["cranium-e37c026f1529fef1"]
+      },
+      {
+        "id": "pi-os-1-7-0-20261130T161251Z-d302",
+        "version": "1.7.0",
+        "status": "COMPLETED",
+        "createdAt": "2026-11-30T16:12:51.302Z",
+        "completedAt": "2026-11-30T16:25:29.028Z",
+        "note": "Deployed by scripts/console/upload-pi-os-update.sh",
+        "counts": {
+          "canceled": 0,
+          "failed": 0,
+          "inProgress": 0,
+          "queued": 0,
+          "rejected": 0,
+          "removed": 0,
+          "succeeded": 1,
+          "timedOut": 0
+        },
+        "createdBy": {
+          "role": "Release manager"
+        },
+        "things": ["cranium-e37c026f1529fef1"]
+      },
+      {
+        "id": "pi-os-1-6-0-20261130T155943Z-e856",
+        "version": "1.6.0",
+        "status": "COMPLETED",
+        "createdAt": "2026-11-30T15:59:43.202Z",
+        "completedAt": "2026-11-30T16:11:35.746Z",
+        "note": "Deployed by scripts/console/upload-pi-os-update.sh",
+        "counts": {
+          "canceled": 0,
+          "failed": 0,
+          "inProgress": 0,
+          "queued": 0,
+          "rejected": 0,
+          "removed": 0,
+          "succeeded": 1,
+          "timedOut": 0
+        },
+        "createdBy": {
+          "role": "Release manager"
+        },
+        "things": ["cranium-e37c026f1529fef1"]
+      }
+    ],
+    "firstFirmware": "1.20.0",
+    "maxUpdateSize": 268435456,
+    "signatureKey": true
+  },
+  "group": {
+    "name": "fleet",
+    "things": ["cranium-19f7366bc1f2b747", "cranium-3c809f876c58cdc8", "cranium-de28cdfc9fcdcbfb"]
+  },
+  "scoreParts": [
+    {
+      "id": "online",
+      "label": "Online",
+      "meaning": "Boards with Wi-Fi that are connected now.",
+      "href": "#/devices?status=offline",
+      "weight": 0.35
+    },
+    {
+      "id": "crashFree",
+      "label": "Crash-free",
+      "meaning": "Boards with no unexpected restart and no new Memfault issue in the last 7 days.",
+      "href": "#/memfault",
+      "weight": 0.3
+    },
+    {
+      "id": "updates",
+      "label": "Update success",
+      "meaning": "Updates over the air that ended confirmed, of those that ended in the last 7 days.",
+      "href": "#/deployments",
+      "weight": 0.2
+    },
+    {
+      "id": "signal",
+      "label": "Wi-Fi signal",
+      "meaning": "Boards online with a signal of -75 dBm or better.",
+      "href": "#/diagnostics",
+      "weight": 0.15
+    }
+  ],
+  "scoreHistory": [
+    {
+      "day": "2026-11-10",
+      "parts": {
+        "crashFree": 0,
+        "online": 0,
+        "signal": null,
+        "updates": 1
+      },
+      "score": 24
+    },
+    {
+      "day": "2026-11-11",
+      "parts": {
+        "crashFree": 0,
+        "online": 0,
+        "signal": null,
+        "updates": 1
+      },
+      "score": 24
+    },
+    {
+      "day": "2026-11-12",
+      "parts": {
+        "crashFree": 0,
+        "online": 0,
+        "signal": null,
+        "updates": 1
+      },
+      "score": 24
+    },
+    {
+      "day": "2026-11-13",
+      "parts": {
+        "crashFree": 0,
+        "online": 0,
+        "signal": null,
+        "updates": 0.9412
+      },
+      "score": 22
+    },
+    {
+      "day": "2026-11-14",
+      "parts": {
+        "crashFree": 0,
+        "online": 0,
+        "signal": null,
+        "updates": 0.9412
+      },
+      "score": 22
+    },
+    {
+      "day": "2026-11-15",
+      "parts": {
+        "crashFree": 0,
+        "online": 0,
+        "signal": null,
+        "updates": 0.9412
+      },
+      "score": 22
+    },
+    {
+      "day": "2026-11-16",
+      "parts": {
+        "crashFree": 0,
+        "online": 0,
+        "signal": null,
+        "updates": 0.9412
+      },
+      "score": 22
+    },
+    {
+      "day": "2026-11-17",
+      "parts": {
+        "crashFree": 1,
+        "online": 0,
+        "signal": null,
+        "updates": 0.9
+      },
+      "score": 56
+    },
+    {
+      "day": "2026-11-18",
+      "parts": {
+        "crashFree": 1,
+        "online": 0,
+        "signal": null,
+        "updates": 0.8333
+      },
+      "score": 55
+    },
+    {
+      "day": "2026-11-19",
+      "parts": {
+        "crashFree": 1,
+        "online": 0,
+        "signal": null,
+        "updates": 0.8333
+      },
+      "score": 55
+    },
+    {
+      "day": "2026-11-20",
+      "parts": {
+        "crashFree": 1,
+        "online": 0,
+        "signal": null,
+        "updates": 1
+      },
+      "score": 59
+    },
+    {
+      "day": "2026-11-21",
+      "parts": {
+        "crashFree": 1,
+        "online": 0,
+        "signal": null,
+        "updates": 1
+      },
+      "score": 59
+    },
+    {
+      "day": "2026-11-22",
+      "parts": {
+        "crashFree": 1,
+        "online": 0,
+        "signal": null,
+        "updates": 1
+      },
+      "score": 59
+    },
+    {
+      "day": "2026-11-23",
+      "parts": {
+        "crashFree": 1,
+        "online": 0,
+        "signal": null,
+        "updates": 1
+      },
+      "score": 59
+    },
+    {
+      "day": "2026-11-24",
+      "parts": {
+        "crashFree": 1,
+        "online": 0,
+        "signal": null,
+        "updates": null
+      },
+      "score": 46
+    },
+    {
+      "day": "2026-11-25",
+      "parts": {
+        "crashFree": 1,
+        "online": 0,
+        "signal": null,
+        "updates": null
+      },
+      "score": 46
+    },
+    {
+      "day": "2026-11-26",
+      "parts": {
+        "crashFree": 1,
+        "online": 0,
+        "signal": null,
+        "updates": null
+      },
+      "score": 46
+    },
+    {
+      "day": "2026-11-27",
+      "parts": {
+        "crashFree": 1,
+        "online": 0,
+        "signal": null,
+        "updates": null
+      },
+      "score": 46
+    },
+    {
+      "day": "2026-11-28",
+      "parts": {
+        "crashFree": 1,
+        "online": 0,
+        "signal": null,
+        "updates": null
+      },
+      "score": 46
+    },
+    {
+      "day": "2026-11-29",
+      "parts": {
+        "crashFree": 1,
+        "online": 0,
+        "signal": null,
+        "updates": null
+      },
+      "score": 46
+    },
+    {
+      "day": "2026-11-30",
+      "parts": {
+        "crashFree": 1,
+        "online": 0.25,
+        "signal": 1,
+        "updates": null
+      },
+      "score": 67
+    },
+    {
+      "day": "2026-12-01",
+      "parts": {
+        "crashFree": 1,
+        "online": 0.5,
+        "signal": 1,
+        "updates": 1
+      },
+      "score": 83
+    },
+    {
+      "day": "2026-12-02",
+      "parts": {
+        "crashFree": 1,
+        "online": 0.25,
+        "signal": 1,
+        "updates": 1
+      },
+      "score": 74
+    },
+    {
+      "day": "2026-12-03",
+      "parts": {
+        "crashFree": 1,
+        "online": 0,
+        "signal": null,
+        "updates": 1
+      },
+      "score": 59
+    },
+    {
+      "day": "2026-12-04",
+      "parts": {
+        "crashFree": 1,
+        "online": 0,
+        "signal": null,
+        "updates": 1
+      },
+      "score": 59
+    },
+    {
+      "day": "2026-12-05",
+      "parts": {
+        "crashFree": 1,
+        "online": 0,
+        "signal": null,
+        "updates": 1
+      },
+      "score": 59
+    }
+  ]
+}
