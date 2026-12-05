@@ -15,8 +15,9 @@ function visible(directory) {
   return readdirSync(directory, { withFileTypes: true }).filter((entry) => !entry.name.startsWith('.'));
 }
 
-// The console's files. The home page's own two are checked in home.test.mjs. history.json
-// is only there once something wrote it, and is checked in history.test.mjs.
+// The console's files. The home page's own (home.css and its images) are checked in
+// home.test.mjs. history.json is only there once something wrote it, and is checked in
+// history.test.mjs.
 const HISTORY_DATA = 'history.json';
 // The same for versions.json (build-versions.mjs), checked in versions.test.mjs.
 const VERSIONS_DATA = 'versions.json';
