@@ -674,9 +674,9 @@ main:focus {
 
 /* == Windows: our own pages, each in a window or a phone drawn here ==
    A screenshot sits in a .win: a bar with three dots and, for a browser (.is-browser), a blank address pill (never
-   an address). The chrome is light around the light captures on paper, dark around the dark ones on the stage. A
-   .phone is a plain rounded outline with one side button: no maker's frame, notch or logo. Each image is shown at
-   most at half its pixels (2x). */
+   an address). The chrome is light around the light captures on paper, dark around the dark ones on the stage, and
+   dark around the paper's dark captures in the dark theme. A .phone is a plain rounded outline with one side
+   button: no maker's frame, notch or logo. Each image is shown at most at half its pixels (2x). */
 
 .win {
   --win-bar: #e9e6e0;
@@ -3071,7 +3071,7 @@ main:focus {
 
 /* == Connected: the DJ's side, on the web and in the apps ==
    Two light captures of the customer site on paper, the second set a little lower; under them a stage set into the
-   paper: the desktop app's window behind, three phones in front of its right side, the middle one forward. */
+   paper: the Mac app's window behind, three phones in front of its right side, the middle one forward. */
 
 /* Off screen, the screen is skipped; until it is first drawn it holds about its own height. */
 .connected {
@@ -4636,6 +4636,7 @@ main:focus {
 }
 
 .eng-say span {
+  display: block;
   color: var(--text-2);
 }
 

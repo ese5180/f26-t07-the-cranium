@@ -20,13 +20,14 @@
  * locations, Wi-Fi details, MAC addresses, e-mail addresses, links and deployment notes are left out.
  * test/shots.test.mjs holds it to that.
  *
- * The moments. The boards are drawn as they were on the day of the final demo, 2026-12-01 (docs/final-demo.md), not
- * as they are now: the project ended that day and they are offline. All four are online on their own versions. The
- * update shown is CRVIHAAN01's from 1.22.4 to 1.22.5 that afternoon, the deployment the console holds, at three
- * moments of it (FRAMES); the run sheet's 1.22.6 was never deployed, so it is not drawn. Every other picture is
- * drawn just after CRANIUM Mix played its set on CRDEMI0001's Raspberry Pi, the run sheet's step 3 (`scene`). The
- * customer site is a made-up account that owns those two boards (CUSTOMER), and what it shows is worked out from the
- * console's data by the customer API's own code (api/src/customer).
+ * The moments. The pictures hold the console's data of the day of the final demo, 2026-12-01 (docs/final-demo.md),
+ * not of now: the project ended that day and the boards are offline. All four are drawn online on their own versions,
+ * though the record has them reporting at different times that day, and the page's notes say so. The update shown
+ * is CRVIHAAN01's from 1.22.4 to 1.22.5 that afternoon, the deployment the console holds, at three moments of it
+ * (FRAMES); the run sheet's 1.22.6 was never deployed, so it is not drawn. Every other picture is drawn just after
+ * CRANIUM Mix played its set on CRDEMI0001's Raspberry Pi, the run sheet's step 3 (`scene`). The customer site is a
+ * made-up account that owns those two boards (CUSTOMER), and what it shows is worked out from the console's data by
+ * the customer API's own code (api/src/customer).
  */
 
 import { spawn, spawnSync } from 'node:child_process';
@@ -424,7 +425,10 @@ const iso = (time) => new Date(time).toISOString();
 const before = (now) => (at) => typeof at === 'string' && ms(at) <= now;
 const person = (who) => (who ? { email: who.role, sub: ACCOUNT } : null);
 
-/** The boards at `frame`: online, as on the day of the demo, with CRVIHAAN01 where its update is. */
+/**
+ * The boards at `frame`, each on its version of the day of the demo and all drawn online (the record has them
+ * reporting at different times that day; the page's notes say so), with CRVIHAAN01 where its update is.
+ */
 function boardsAt(data, frame) {
   const now = ms(FRAMES[frame].now);
   const done = FRAMES[frame].done === true;
@@ -554,6 +558,7 @@ export function consoleAnswers(data, frame) {
       parts.reduce((sum, part) => sum + part.weight, 0)
   );
   const today = FRAMES[frame].now.slice(0, 10);
+  // That day's point is the score of the boards as drawn, all online, in place of the one the console recorded.
   const history = [...data.scoreHistory.filter((day) => day.day < today), { day: today, parts: values, score }];
   const weekAgo = history.find((day) => day.day === iso(now - 7 * 86_400_000).slice(0, 10));
   const types = [

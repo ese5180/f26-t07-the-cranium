@@ -70,7 +70,7 @@ const source = (path) => {
 const CLAIMS = [
   // The opening.
   ['nRF7002 DK', EVIDENCE],
-  ['four apps', DEMO, 'iPhone, Android, desktop and Mac apps'],
+  ['three apps', CATALOG, 'iPhone, Android and native Mac apps'],
 
   // The console's Overview.
   ['Online boards', DEMO, 'boards online'],
