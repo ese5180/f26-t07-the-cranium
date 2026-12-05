@@ -13,7 +13,7 @@ built with `--pi`, is on main with the Pi link (#58)
 ([docs/pi-delta-update.md](../docs/pi-delta-update.md), [docs/pi-os-update.md](../docs/pi-os-update.md)).
 
 Console 2.31.32 is the version deployed (tag `console-v2.31.32`, 2026-12-03), and
-`cloud/VERSION` is 2.31.33. [docs/versions.md](../docs/versions.md) keeps which version is
+`cloud/VERSION` is 2.31.34. [docs/versions.md](../docs/versions.md) keeps which version is
 live, and `cloud/CHANGELOG.md` what each one changed. The team's console is at
 https://console.craniumiot.com. https://craniumiot.com is the customer site, whose Admin
 sign-in opens the same console at https://craniumiot.com/admin, and
