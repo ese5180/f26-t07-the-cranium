@@ -9,9 +9,9 @@ were given later, from the history; each names its commit.
 
 ## 2.31.34
 
-The project page now leads with pictures: screenshots of the console, the customer site and the phone and desktop apps, made from our own pages; drawings of the hardware; and an over-the-air update as the console shows it, in under 600 words.
+The project page now leads with pictures: screenshots of the console, the customer site and the phone and Mac apps, made from our own pages; drawings of the hardware; and an over-the-air update as the console shows it, in under 600 words.
 
-- **What it shows.** Real pictures of the real system on every screen, with the words cut to captions, and in the dark theme the pictures on paper are dark captures too. The boards are shown as on the day of the final demo, never as live, and the update pictured is CRVIHAAN01's from 1.22.4 to 1.22.5 that afternoon, as the console recorded it.
+- **What it shows.** Real pictures of the real system on every screen, with the words cut to captions, and in the dark theme the pictures on paper are dark captures too. The pictures hold the console's data of the final demo's day, Dec 1. Every board is shown as online, though the record has them reporting at different times that day, and nothing is shown as live. The update pictured is CRVIHAAN01's from 1.22.4 to 1.22.5 that afternoon, as the console recorded it.
 - **How the pictures are made.** `node cloud/web/shots/make-shots.mjs` serves our own pages locally against stand-in data stripped of everything private, and `test/shots.test.mjs` checks that data.
 - **Serving.** The web function now serves the page's images (`home.*.jpg` and `home.*.png`) as it served the render.
 - **Unchanged.** Where the page is served, who is sent there, its policy, no script, and Log in at the top and at the end.
