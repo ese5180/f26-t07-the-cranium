@@ -364,14 +364,20 @@ test('every image in site/assets/ is on the home page: a file the page does not 
 });
 
 test("the home page's images are small, and each of its files can be read by the function", () => {
-  // Each loads quickly on a phone, and all of them together, the render among them, stay under 2.5 MiB.
-  let total = 0;
-  for (const name of images) {
-    const { size } = statSync(new URL(name, ASSETS));
-    assert.ok(size < 256 * 1024, `${name}: ${size} bytes`);
-    total += size;
+  // Each loads quickly on a phone. A visitor gets each picture on paper in their theme only, the light one or its
+  // dark capture (home.<name>-dark.jpg), so the set of each theme, the render among them, stays under 2.5 MiB.
+  const sizes = new Map(images.map((name) => [name, statSync(new URL(name, ASSETS)).size]));
+  for (const [name, size] of sizes) assert.ok(size < 256 * 1024, `${name}: ${size} bytes`);
+  const dark = images.filter((name) => name.endsWith('-dark.jpg'));
+  const paired = new Set(dark.map((name) => name.replace(/-dark\.jpg$/, '.jpg')));
+  for (const name of paired) assert.ok(sizes.has(name), `${name}, the light one of a dark capture`);
+  for (const [theme, set] of [
+    ['light', images.filter((name) => !dark.includes(name))],
+    ['dark', images.filter((name) => !paired.has(name))],
+  ]) {
+    const total = set.reduce((sum, name) => sum + sizes.get(name), 0);
+    assert.ok(total < 2.5 * 1024 * 1024, `${theme}: ${total} bytes in all`);
   }
-  assert.ok(total < 2.5 * 1024 * 1024, `${total} bytes in all`);
   // The package keeps each file's mode, and Lambda reads the code as another user: deploy.sh refuses a file
   // that others cannot read (check_sources). This finds one first.
   for (const name of ['home.css', ...images]) {

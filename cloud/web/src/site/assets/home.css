@@ -756,8 +756,13 @@ main:focus {
   border-radius: 13.6% / 6.3%;
 }
 
+/* In the dark theme the paper is dark as well: its windows show the dark captures (each a <picture>), in the
+   stage's dark chrome. */
 @media (prefers-color-scheme: dark) {
   .win {
+    --win-bar: #1c1a18;
+    --win-dot: #3a3531;
+    --win-pill: #282522;
     box-shadow:
       0 0 0 1px rgb(255 255 255 / 0.12),
       0 32px 64px -32px rgb(0 0 0 / 0.9);
