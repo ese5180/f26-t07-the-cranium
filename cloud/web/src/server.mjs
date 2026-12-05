@@ -8,15 +8,15 @@
  * the path says.
  *
  * The host name decides which of the two a request gets, and each has its own table:
- * a name in HOME_HOSTS gets the home page and its two files, and every other name gets
- * the console. The home page signs nobody in, so it carries no sign-in settings and
- * none of the console's files can be reached from it.
+ * a name in HOME_HOSTS gets the home page and its files (its stylesheet and its images),
+ * and every other name gets the console. The home page signs nobody in, so it carries
+ * no sign-in settings and none of the console's files can be reached from it.
  *
  * The home page is the project's public page, and it is also at /about on the console's
  * names and on the customer site's first: a visitor who is not signed in is sent there
  * first, by the pages' own scripts (assets/app.js, customer/assets/customer.js), and its
- * Log in links (%LOGIN%) lead back to the sign-in. Its two files are served after those
- * of the site of the name. It is not in the phone apps' copy.
+ * Log in links (%LOGIN%) lead back to the sign-in. Its files are served after those of
+ * the site of the name. It is not in the phone apps' copy.
  *
  * Assets are served under /assets/<build id>/, where the build id is a hash of the
  * files of that site, and may be cached for ever; any other build id is a 404. A page
@@ -64,8 +64,10 @@ const HOME_STYLE = 'home.css';
 const HOME_IMAGE = 'home.render.jpg';
 // In assets/, a file with this prefix belongs to the home page, and any other to the console.
 const HOME_PREFIX = 'home.';
-// The home page's files in assets/: these two, both there, and no other.
+// The home page's files in assets/ that must be there: its stylesheet and its render. Beside them it may
+// have only more images, each home.<name>.jpg or home.<name>.png: no second stylesheet, no script.
 const HOME_ASSETS = Object.freeze([HOME_STYLE, HOME_IMAGE]);
+const HOME_IMAGE_NAME = /^home\.[a-z0-9][a-z0-9._-]*\.(?:jpg|png)$/;
 
 const ASSET_NAME = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 const ASSET_TYPES = new Map([
@@ -76,7 +78,11 @@ const ASSET_TYPES = new Map([
   ['txt', 'text/plain; charset=utf-8'],
 ]);
 // An image, for the home page only: the console's files stay text, as the phone apps' bundle holds text only.
-const HOME_IMAGE_TYPES = new Map([['jpg', 'image/jpeg']]);
+// Each type with the bytes that every file of it starts with, so that what is served as an image is one.
+const HOME_IMAGE_TYPES = new Map([
+  ['jpg', { type: 'image/jpeg', signature: Buffer.from([0xff, 0xd8, 0xff]) }],
+  ['png', { type: 'image/png', signature: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]) }],
+]);
 const HTML = 'text/html; charset=utf-8';
 const JSON_TYPE = 'application/json; charset=utf-8';
 const PLAIN = 'text/plain; charset=utf-8';
@@ -128,8 +134,8 @@ function assetTable(files, buildId) {
 /**
  * Read site/ into memory: the two pages and the files directly inside assets/. Anything
  * else there (a subdirectory, a link, a file type or a home page file that is not
- * expected) stops the function from starting, so it is noticed by the tests instead of
- * being shipped.
+ * expected, or an image whose first bytes are not those of its type) stops the function
+ * from starting, so it is noticed by the tests instead of being shipped.
  *
  * The two sites have a build id each, so a change to the home page does not change one
  * byte that the console serves, and expires none of its cached files.
@@ -150,17 +156,23 @@ export function loadSite(base) {
     if (entry.name.startsWith('.')) continue;
     const extension = entry.name.slice(entry.name.lastIndexOf('.') + 1);
     const ofHome = entry.name.startsWith(HOME_PREFIX);
-    const image = ofHome ? HOME_IMAGE_TYPES.get(extension) : undefined;
-    const type = ASSET_TYPES.get(extension) ?? image;
-    if (!entry.isFile() || !ASSET_NAME.test(entry.name) || !type || (ofHome && !HOME_ASSETS.includes(entry.name))) {
+    // The home page's are its stylesheet and its images; the console's, text files of the types above.
+    const image = ofHome && HOME_IMAGE_NAME.test(entry.name) ? HOME_IMAGE_TYPES.get(extension) : undefined;
+    const text = !ofHome || entry.name === HOME_STYLE ? ASSET_TYPES.get(extension) : undefined;
+    const type = image?.type ?? text;
+    if (!entry.isFile() || !ASSET_NAME.test(entry.name) || !type) {
       throw new Error(`Unexpected entry in site/assets/: ${entry.name}`);
+    }
+    const bytes = readFileSync(new URL(entry.name, assetsDir));
+    if (image && !bytes.subarray(0, image.signature.length).equals(image.signature)) {
+      throw new Error(`site/assets/${entry.name} is not an ${image.type} file: it does not start as one does`);
     }
     (ofHome ? homeFiles : consoleFiles).push({
       name: `assets/${entry.name}`,
       file: entry.name,
       type,
       image: image !== undefined,
-      bytes: readFileSync(new URL(entry.name, assetsDir)),
+      bytes,
     });
   }
 
@@ -302,8 +314,9 @@ function consolePolicy(loginOrigin, idpOrigin, liveOrigin = null, uploadOrigin =
   ];
 }
 
-// The home page has no script and calls nothing. Its images are its render, from its own
-// origin, and the icon written out in its head; the drawings are inline.
+// The home page has no script and calls nothing. Its images are its own files (the render and
+// the pictures beside it), from its own origin, and the icon written out in its head; the
+// drawings are inline.
 const HOME_POLICY = Object.freeze([
   "default-src 'none'",
   "style-src 'self'",
@@ -477,8 +490,9 @@ export function createWebHandler({
   }
 
   /**
-   * One of the home page's two files, served after those of the console and the customer site, with the
-   * home page's own headers; null for any other path. The path is a key, as everywhere here.
+   * One of the home page's files (its stylesheet or one of its images), served after those of the console
+   * and the customer site, with the home page's own headers; null for any other path. The path is a key, as
+   * everywhere here.
    */
   function homeAssetAnswer(path) {
     const asset = typeof path === 'string' ? site.home.assets.get(path) : undefined;

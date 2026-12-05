@@ -355,17 +355,31 @@ test('--home serves the home page through the web function, and the console stay
     const html = await page.text();
     assert.match(html, /Keep your board\./);
     assert.doesNotMatch(html, /cranium-config|<script|%LOGIN%/);
-    // Its stylesheet and its render (the page shows the render more than once); the image comes out of the
-    // function as base64 and leaves as bytes.
-    const assets = [...new Set([...html.matchAll(/(?:href|src)="(\/assets\/[^"]+)"/g)].map((match) => match[1]))];
-    assert.deepEqual(assets.map((asset) => asset.split('/').pop()).sort(), ['home.css', 'home.render.jpg']);
+    // Its stylesheet and its images, the render among them, each candidate of a srcset too (the page may show
+    // one more than once). An image comes out of the function as base64 and leaves as bytes, and its first
+    // bytes must be those of the type its header names.
+    const addresses = [...html.matchAll(/\s(href|src|srcset)="([^"]*)"/g)].flatMap(([, attribute, value]) =>
+      attribute === 'srcset' ? value.split(',').map((one) => one.trim().split(/\s+/)[0]) : [value]
+    );
+    const assets = [...new Set(addresses.filter((address) => address.startsWith('/assets/')))];
+    const names = assets.map((asset) => asset.split('/').pop());
+    assert.ok(names.includes('home.css') && names.includes('home.render.jpg'), names.join(' '));
+    for (const name of names) assert.match(name, /^home\.(?:css|[a-z0-9][a-z0-9._-]*\.(?:jpg|png))$/);
+    const signatures = {
+      'image/jpeg': [0xff, 0xd8, 0xff],
+      'image/png': [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
+    };
     for (const asset of assets) {
       const file = await fetch(`${origin}${asset}`);
       assert.equal(file.status, 200, asset);
-      if (asset.endsWith('.jpg')) {
-        assert.equal(file.headers.get('content-type'), 'image/jpeg');
-        assert.deepEqual([...new Uint8Array(await file.arrayBuffer()).subarray(0, 3)], [0xff, 0xd8, 0xff]);
-      } else await file.text();
+      if (asset.endsWith('.css')) {
+        assert.equal(file.headers.get('content-type'), 'text/css; charset=utf-8', asset);
+        await file.text();
+        continue;
+      }
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const type = Object.keys(signatures).find((one) => signatures[one].every((byte, at) => bytes[at] === byte));
+      assert.equal(file.headers.get('content-type'), type ?? 'neither a JPEG nor a PNG', asset);
     }
   }
 
