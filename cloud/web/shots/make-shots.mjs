@@ -60,12 +60,14 @@ const QUALITY = 80;
 // --- The pictures ----------------------------------------------------------------------------------------------
 
 /**
- * Every picture: its file, which site and route, the moment (FRAMES), dark or light, the window it is drawn in (CSS
- * pixels, at `scale` device pixels each), the text that says the page is ready, where it is scrolled to (`top`: the
- * text that starts the part shown, `offset` CSS pixels below the window's top edge; else the top of the page), and
- * its size in pixels.
+ * Every picture: its file, which site and route (worked out from the answers the site is fed), the moment (FRAMES),
+ * dark or light, the window it is drawn in (CSS pixels, at `scale` device pixels each), the text that says the page
+ * is ready, the rules added to the page for it (`style`, beside its site's SITE_STYLE), where it is scrolled to
+ * (`top`: the text that starts the part shown, `offset` CSS pixels below the window's top edge; else the top of the
+ * page), and its size in pixels. Each picture on paper (light) is drawn again in the dark theme, as
+ * home.<name>-dark.jpg, for the page's dark theme.
  */
-export const SHOTS = Object.freeze([
+const DRAWN = [
   ...['downloading', 'restarting', 'confirmed'].map((frame) => ({
     name: `home.ota-${frame}.jpg`,
     site: 'console',
@@ -120,8 +122,14 @@ export const SHOTS = Object.freeze([
     theme: 'light',
     window: { width: 1200, height: 750, scale: 4 / 3 },
     ready: 'Pi OS 1.11.1',
-    top: 'Flash memory now',
-    offset: 4,
+    // The board's name, its flash memory and its state, which takes the page's width as a list. Left out: the
+    // column beside the state (its location, its compatibility and more), the way back, the lines under the name,
+    // the page's tools and the flash card's note.
+    style: `.page.is-board .ui-page-head > .back,
+      .page.is-board :is(.ui-page-lede, .ui-page-meta, .ui-page-tools, .flash-note),
+      .page.is-board .split > .stack { display: none; }
+    .page.is-board .split { grid-template-columns: minmax(0, 1fr); }
+    .page.is-board .card.device { container-type: normal; }`,
     size: [1600, 1000],
   },
   {
@@ -137,11 +145,14 @@ export const SHOTS = Object.freeze([
   {
     name: 'home.site-mixes.jpg',
     site: 'customer',
-    route: () => '#/mixes',
+    route: newestSet,
     frame: 'scene',
     theme: 'light',
     window: { width: 1200, height: 750, scale: 4 / 3 },
-    ready: 'Verano',
+    ready: 'Turn It Up',
+    // The set from its card's top: its shape, then every track.
+    top: 'The shape of your set',
+    offset: 100,
     size: [1600, 1000],
   },
   {
@@ -156,9 +167,26 @@ export const SHOTS = Object.freeze([
   },
   // The customer site at a phone's width, as the phone apps show it: they host this same bundle.
   ...[
-    ['devices', () => '#/devices', 'CRDEMI0001', { top: 'CRDEMI0001', offset: 80 }],
+    // Scrolled, these two leave out what has gone up behind the bar at the top, which lets it show faintly. The
+    // boards' card just under the bar, with the card to claim a board behind it and the page's foot left out.
+    [
+      'devices',
+      () => '#/devices',
+      'CRDEMI0001',
+      {
+        top: 'CRDEMI0001',
+        offset: 20,
+        style: '.card:has(.customer-claim-form), .cs-foot { visibility: hidden; }',
+      },
+    ],
     ['board', () => `#/devices/${refOf('CRVIHAAN01')}`, '1.22.5', {}],
-    ['mixes', () => '#/mixes', 'Verano', {}],
+    // The set from its card's top, every track above the bar of sections.
+    [
+      'mixes',
+      newestSet,
+      'Turn It Up',
+      { top: 'The shape of your set', offset: 139, style: '.cs-head { visibility: hidden; }' },
+    ],
   ].map(([page, route, ready, scroll]) => ({
     name: `home.phone-${page}.jpg`,
     site: 'customer',
@@ -170,7 +198,31 @@ export const SHOTS = Object.freeze([
     ...scroll,
     size: [600, 1298],
   })),
+];
+
+export const SHOTS = Object.freeze([
+  ...DRAWN,
+  // In the dark theme the page's paper is dark too, and it shows these in place of the light ones: the same
+  // pages, windows and moments.
+  ...DRAWN.filter((shot) => shot.theme === 'light').map((shot) => ({
+    ...shot,
+    name: shot.name.replace(/\.jpg$/, '-dark.jpg'),
+    theme: 'dark',
+  })),
 ]);
+
+/** The set CRANIUM Mix played, opened on its tracks: the newest session the customer's boards sent. */
+function newestSet(answers) {
+  const [newest] = [...answers.get('/api/c/sessions').sessions].sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1));
+  return `#/sessions/${newest.id}`;
+}
+
+/**
+ * Rules added to every picture of a site. The customer site's sidebar is an ink panel (.on-ink), and in the dark
+ * theme app.css marks the top of every ink panel with a 3px light rule: at the window's top edge, over the
+ * sidebar, it reads as a stray line, so the pictures leave it out. (The rule is the site's own; the site draws it.)
+ */
+const SITE_STYLE = Object.freeze({ console: '', customer: '.cs-side { box-shadow: none; }' });
 
 // --- The moment ------------------------------------------------------------------------------------------------
 
@@ -1025,8 +1077,11 @@ function beforePage(site, frame) {
 
 const sleep = (time) => new Promise((resolve) => setTimeout(resolve, time));
 
-/** Draw one picture: a new tab at the shot's window size, theme and moment; a PNG once its text is there. */
-async function capture(browser, shot) {
+/**
+ * Draw one picture: a new tab at the shot's window size, theme and moment, its site fed `answers`; a PNG once its
+ * text is there.
+ */
+async function capture(browser, shot, answers) {
   const { targetId } = await browser.send('Target.createTarget', { url: 'about:blank' });
   const { sessionId } = await browser.send('Target.attachToTarget', { targetId, flatten: true });
   const page = (method, params) => browser.send(method, params, sessionId);
@@ -1044,7 +1099,7 @@ async function capture(browser, shot) {
     await page('Emulation.setTimezoneOverride', { timezoneId: TIME_ZONE });
     await page('Emulation.setLocaleOverride', { locale: 'en-US' });
     await page('Page.addScriptToEvaluateOnNewDocument', { source: beforePage(shot.site, shot.frame) });
-    await page('Page.navigate', { url: `http://${HOST}:${PORTS[shot.site]}/${shot.route()}` });
+    await page('Page.navigate', { url: `http://${HOST}:${PORTS[shot.site]}/${shot.route(answers)}` });
     const ready = `document.readyState === 'complete' && document.body.innerText.includes(${JSON.stringify(shot.ready)})`;
     const until = Date.now() + READY_MS;
     for (;;) {
@@ -1059,6 +1114,18 @@ async function capture(browser, shot) {
         throw new Error(`${shot.name}: the page never showed "${shot.ready}", only: ${text.value}; errors: ${errors}`);
       }
       await sleep(150);
+    }
+    const style = [SITE_STYLE[shot.site], shot.style].filter(Boolean).join('\n');
+    if (style) {
+      // In a sheet of its own beside the page's, made by script (CSSOM), which the page's policy allows.
+      const { exceptionDetails } = await page('Runtime.evaluate', {
+        expression: `(() => {
+          const sheet = new CSSStyleSheet();
+          sheet.replaceSync(${JSON.stringify(style)});
+          document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+        })()`,
+      });
+      if (exceptionDetails) throw new Error(`${shot.name}: its style was not taken: ${exceptionDetails.text}`);
     }
     if (shot.top) {
       // The element with the text `top`, scrolled to `offset` px below the window's top edge, in whichever box
@@ -1174,7 +1241,7 @@ export async function makeShots(shots, out) {
       state.answers.console = consoleAnswers(data, shot.frame);
       state.answers.customer = await customerAnswers(data, shot.frame);
       state.clock = { now: ms(FRAMES[shot.frame].now), from: Date.now() };
-      made.push(encode(await capture(chrome.browser, shot), shot, out, scratch));
+      made.push(encode(await capture(chrome.browser, shot, state.answers[shot.site]), shot, out, scratch));
     }
     return made;
   } finally {

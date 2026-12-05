@@ -30,6 +30,12 @@ const CONTRACT = [
   ['home.phone-devices.jpg', 600, 1298, 'dark'],
   ['home.phone-board.jpg', 600, 1298, 'dark'],
   ['home.phone-mixes.jpg', 600, 1298, 'dark'],
+  // The pictures on paper again, for the page's dark theme.
+  ['home.firmware-dark.jpg', 1600, 1000, 'dark'],
+  ['home.deployment-dark.jpg', 1600, 1000, 'dark'],
+  ['home.board-dark.jpg', 1600, 1000, 'dark'],
+  ['home.site-devices-dark.jpg', 1600, 1000, 'dark'],
+  ['home.site-mixes-dark.jpg', 1600, 1000, 'dark'],
 ];
 
 // The kinds of thing that must never be in the data: an e-mail address, an IPv4 or MAC address, an AWS account
