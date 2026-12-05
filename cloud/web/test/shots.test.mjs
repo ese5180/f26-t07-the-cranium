@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
 
-import { BOARDS, FRAMES, SHOTS, consoleAnswers, customerAnswers, thingOf } from '../shots/make-shots.mjs';
+import { BOARDS, DEMO_JOB, FRAMES, SHOTS, consoleAnswers, customerAnswers, thingOf } from '../shots/make-shots.mjs';
 
 const STANDIN = new URL('../shots/standin/console.json', import.meta.url);
 const ASSETS = new URL('../src/site/assets/', import.meta.url);
@@ -78,6 +78,8 @@ test('the stand-in data holds nothing private', () => {
   }
   // A person is only ever their role.
   assert.ok(text.includes('"role": "Release manager"'));
+  // And a deployment's note, the team's own working words, is never kept.
+  for (const deployment of [...data.deployments, ...data.piOs.deployments]) assert.equal(deployment.note, '');
 });
 
 test('every board in the stand-in data is one of the four, by a made-up thing name', () => {
@@ -102,7 +104,7 @@ test('what the pages are fed holds nothing private, at every moment drawn', asyn
   }
 });
 
-test('the boards are drawn online at the demo, and the update of CRVIHAAN01 goes 1.22.5 to 1.22.6', () => {
+test('the boards are drawn online on the day of the demo, and the update shown is the one CRVIHAAN01 took', () => {
   const board = (frame) =>
     consoleAnswers(data, frame)
       .get('/api/devices')
@@ -116,10 +118,30 @@ test('the boards are drawn online at the demo, and the update of CRVIHAAN01 goes
     }
   }
   assert.deepEqual([board('downloading').ota.state, board('downloading').ota.progress], ['downloading', 47]);
+  assert.equal(board('downloading').fw.version, '1.22.4+0');
   assert.equal(board('restarting').ota.state, 'rebooting');
-  assert.deepEqual(board('confirmed').fw, { version: '1.22.6+0', confirmed: true });
+  assert.deepEqual(board('confirmed').fw, { version: '1.22.5+0', confirmed: true });
   assert.equal(board('confirmed').ota.last, 'succeeded');
-  assert.equal(board('before').fw.version, '1.22.5+0');
+  assert.equal(board('scene').fw.version, '1.22.5+0');
+
+  // The update is the console's own record of it, drawn while it ran and as it ended: nothing made up.
+  const held = data.deployments.find((item) => item.id === DEMO_JOB);
+  assert.deepEqual([held.version, held.status, held.things], ['1.22.5+0', 'COMPLETED', [thingOf('CRVIHAAN01')]]);
+  const took = data.updates.find((item) => item.deployment === DEMO_JOB);
+  assert.deepEqual([took.from, took.to, took.status], ['1.22.4+0', '1.22.5+0', 'SUCCEEDED']);
+  for (const frame of Object.keys(FRAMES)) {
+    const answers = consoleAnswers(data, frame);
+    const ids = answers.get('/api/deployments').deployments.map((item) => item.id);
+    for (const id of ids)
+      assert.ok(
+        data.deployments.some((item) => item.id === id),
+        `${frame}: ${id}`
+      );
+    assert.equal(new Set(ids).size, ids.length, frame);
+    const running = answers.get(`/api/deployments/${DEMO_JOB}`).deployment;
+    assert.equal(running.status, FRAMES[frame].ota ? 'IN_PROGRESS' : 'COMPLETED', frame);
+    assert.ok(Date.parse(running.createdAt) <= Date.parse(FRAMES[frame].now), frame);
+  }
 });
 
 test('the generator makes exactly the pictures the page takes, each at its size and in its theme', () => {

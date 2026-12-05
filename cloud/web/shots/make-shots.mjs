@@ -17,14 +17,15 @@
  * --standin through an allow-list of the fields the pages draw: the boards' printed names and versions, the
  * releases, deployments and updates, and what CRANIUM Mix played. Nothing else reaches the file: a person is their
  * role, each AWS thing name is a made-up one (thingOf), hashes, keys and certificate ids are made up, and positions,
- * locations, Wi-Fi details, MAC addresses, e-mail addresses and links are left out. test/shots.test.mjs holds it
- * to that.
+ * locations, Wi-Fi details, MAC addresses, e-mail addresses, links and deployment notes are left out.
+ * test/shots.test.mjs holds it to that.
  *
- * The moment. The boards are drawn as they were at the final demo on 2026-12-01 (docs/final-demo.md), not as they
- * are now: the project ended that day and they are offline. All four are online on their own versions, and the
- * pictures follow the run sheet's step 4 after its step 3: CRANIUM Mix has just played its set on CRDEMI0001's
- * Raspberry Pi, and the console updates CRVIHAAN01 from 1.22.5 to 1.22.6 over the air (FRAMES). The customer
- * site is a made-up account that owns those two boards (CUSTOMER), and what it shows is worked out from the
+ * The moments. The boards are drawn as they were on the day of the final demo, 2026-12-01 (docs/final-demo.md), not
+ * as they are now: the project ended that day and they are offline. All four are online on their own versions. The
+ * update shown is CRVIHAAN01's from 1.22.4 to 1.22.5 that afternoon, the deployment the console holds, at three
+ * moments of it (FRAMES); the run sheet's 1.22.6 was never deployed, so it is not drawn. Every other picture is
+ * drawn just after CRANIUM Mix played its set on CRDEMI0001's Raspberry Pi, the run sheet's step 3 (`scene`). The
+ * customer site is a made-up account that owns those two boards (CUSTOMER), and what it shows is worked out from the
  * console's data by the customer API's own code (api/src/customer).
  */
 
@@ -73,8 +74,8 @@ export const SHOTS = Object.freeze([
     theme: 'dark',
     window: { width: 1200, height: 750, scale: 1.6 },
     ready: {
-      downloading: 'Downloading 1.22.6',
-      restarting: 'Restarting into 1.22.6',
+      downloading: 'Downloading 1.22.5',
+      restarting: 'Restarting into 1.22.5',
       confirmed: 'Last update succeeded',
     }[frame],
     size: [1920, 1200],
@@ -83,7 +84,7 @@ export const SHOTS = Object.freeze([
     name: 'home.console-overview.jpg',
     site: 'console',
     route: () => '#/overview',
-    frame: 'downloading',
+    frame: 'scene',
     theme: 'dark',
     window: { width: 1200, height: 750, scale: 4 / 3 },
     ready: 'CRVIHAAN01',
@@ -93,10 +94,10 @@ export const SHOTS = Object.freeze([
     name: 'home.firmware.jpg',
     site: 'console',
     route: () => '#/firmware',
-    frame: 'before',
+    frame: 'scene',
     theme: 'light',
     window: { width: 1200, height: 750, scale: 4 / 3 },
-    ready: '1.22.6',
+    ready: '1.22.7',
     top: 'Versions and releases',
     offset: 8,
     size: [1600, 1000],
@@ -115,7 +116,7 @@ export const SHOTS = Object.freeze([
     name: 'home.board.jpg',
     site: 'console',
     route: () => `#/devices/${thingOf('CRDEMI0001')}`,
-    frame: 'confirmed',
+    frame: 'scene',
     theme: 'light',
     window: { width: 1200, height: 750, scale: 4 / 3 },
     ready: 'Pi OS 1.11.1',
@@ -127,7 +128,7 @@ export const SHOTS = Object.freeze([
     name: 'home.site-devices.jpg',
     site: 'customer',
     route: () => '#/devices',
-    frame: 'confirmed',
+    frame: 'scene',
     theme: 'light',
     window: { width: 1200, height: 750, scale: 4 / 3 },
     ready: 'CRDEMI0001',
@@ -137,7 +138,7 @@ export const SHOTS = Object.freeze([
     name: 'home.site-mixes.jpg',
     site: 'customer',
     route: () => '#/mixes',
-    frame: 'confirmed',
+    frame: 'scene',
     theme: 'light',
     window: { width: 1200, height: 750, scale: 4 / 3 },
     ready: 'Verano',
@@ -147,7 +148,7 @@ export const SHOTS = Object.freeze([
     name: 'home.desktop-app.jpg',
     site: 'customer',
     route: () => '#/overview',
-    frame: 'confirmed',
+    frame: 'scene',
     theme: 'dark',
     window: { width: 1200, height: 750, scale: 4 / 3 },
     ready: 'CRVIHAAN01',
@@ -156,13 +157,13 @@ export const SHOTS = Object.freeze([
   // The customer site at a phone's width, as the phone apps show it: they host this same bundle.
   ...[
     ['devices', () => '#/devices', 'CRDEMI0001', { top: 'CRDEMI0001', offset: 80 }],
-    ['board', () => `#/devices/${refOf('CRVIHAAN01')}`, '1.22.6', {}],
+    ['board', () => `#/devices/${refOf('CRVIHAAN01')}`, '1.22.5', {}],
     ['mixes', () => '#/mixes', 'Verano', {}],
   ].map(([page, route, ready, scroll]) => ({
     name: `home.phone-${page}.jpg`,
     site: 'customer',
     route,
-    frame: 'confirmed',
+    frame: 'scene',
     theme: 'dark',
     window: { width: 390, height: 844, scale: 2, phone: true },
     ready,
@@ -173,34 +174,38 @@ export const SHOTS = Object.freeze([
 
 // --- The moment ------------------------------------------------------------------------------------------------
 
-// The update of the demo's step 4: release 1.22.6 to CRVIHAAN01, made at DEPLOYED, as a deployment id names it.
-const DEPLOYED = '2026-12-01T22:30:00.000Z';
-export const DEMO_JOB = 'cranium-1-22-6-b0-20261201T223000Z-d6d6';
-const FROM = '1.22.5+0';
-const TO = '1.22.6+0';
-// When the update was taken up, when the board restarted into it, and when it was confirmed: 3 min 13 s in all,
-// as CRVIHAAN01's update to 1.22.5 took that afternoon.
-const STARTED = '2026-12-01T22:30:03.000Z';
-const RESTARTED = '2026-12-01T22:32:46.000Z';
-const ENDED = '2026-12-01T22:33:13.000Z';
+// The update shown: CRVIHAAN01's deployment of 1.22.5 that afternoon, from 1.22.4, as the console holds it
+// (standin/console.json): the board took it up at STARTED and confirmed it at 18:21:09.135Z, 2 min 58 s later.
+export const DEMO_JOB = 'cranium-1-22-5-b0-20261201T181808Z-8eee';
+const FROM = '1.22.4+0';
+const TO = '1.22.5+0';
+const STARTED = '2026-12-01T18:18:11.019Z';
+// An update ends when the board, back on AWS IoT after its restart, confirms it: the restart is put this long
+// before the end, for the update shown at RESTARTED.
+const RESTART_BEFORE_END_MS = 27_000;
+const RESTARTED = '2026-12-01T18:20:42.135Z';
 
-/** The moments drawn: the Firmware page before the deploy, then the update as the board's page shows it. */
+/**
+ * The moments drawn: the update, as the board's page shows it, then the scene of every other picture, just after
+ * CRANIUM Mix played its set. `done`: the board runs the new version.
+ */
 export const FRAMES = Object.freeze({
-  before: { now: '2026-12-01T22:29:50.000Z' },
-  downloading: { now: '2026-12-01T22:31:30.000Z', ota: { state: 'downloading', progress: 47 } },
-  restarting: { now: '2026-12-01T22:32:52.000Z', ota: { state: 'rebooting', progress: 100 } },
-  confirmed: { now: '2026-12-01T22:33:20.000Z' },
+  downloading: { now: '2026-12-01T18:19:45.000Z', ota: { state: 'downloading', progress: 47 } },
+  restarting: { now: '2026-12-01T18:20:48.000Z', ota: { state: 'rebooting', progress: 100 } },
+  confirmed: { now: '2026-12-01T18:21:30.000Z', done: true },
+  scene: { now: '2026-12-01T22:33:20.000Z', done: true },
 });
 
-// When each board last started before the demo, from its uptime in the answers it last sent.
+// When each board last started, from its uptime in the answers it last sent; CRVIHAAN01 restarted again in the
+// update shown (RESTARTED), so its start before that is its restart into 1.22.4, put as RESTARTED is.
 const BOOTED = Object.freeze({
   CR0CHRIS01: '2026-12-01T21:20:19.000Z',
   CRAdam0001: '2026-12-01T18:52:40.000Z',
   CRDEMI0001: '2026-12-01T22:00:02.000Z',
-  CRVIHAAN01: '2026-12-01T18:21:58.000Z',
+  CRVIHAAN01: '2026-12-01T18:01:56.989Z',
 });
 
-// The made-up customer: the two boards of the demo's steps 3 and 4, theirs since the day before.
+// The made-up customer: the two boards of the pictures, CRANIUM Mix's and the updated one, theirs since the day before.
 const CUSTOMER = Object.freeze({ boards: ['CRDEMI0001', 'CRVIHAAN01'], since: '2026-11-30T16:00:00.000Z' });
 
 // --- Names that stand in for the real ones ---------------------------------------------------------------------
@@ -296,8 +301,10 @@ export function standinFrom(folder) {
     thing: rename(raw.thing),
     who: person(raw.who),
   });
+  // A deployment's note is the team's own working words, in no picture: it is left empty.
   const deployment = (raw) => ({
-    ...pick(raw, ['id', 'version', 'status', 'createdAt', 'completedAt', 'note', 'counts']),
+    ...pick(raw, ['id', 'version', 'status', 'createdAt', 'completedAt', 'counts']),
+    note: '',
     createdBy: person(raw.createdBy),
     things: raw.things.map(rename).filter(Boolean),
   });
@@ -365,10 +372,10 @@ const iso = (time) => new Date(time).toISOString();
 const before = (now) => (at) => typeof at === 'string' && ms(at) <= now;
 const person = (who) => (who ? { email: who.role, sub: ACCOUNT } : null);
 
-/** The boards at `frame`: online, as at the demo, with CRVIHAAN01 where its update is. */
+/** The boards at `frame`: online, as on the day of the demo, with CRVIHAAN01 where its update is. */
 function boardsAt(data, frame) {
   const now = ms(FRAMES[frame].now);
-  const done = frame === 'confirmed';
+  const done = FRAMES[frame].done === true;
   return BOARDS.map((name) => {
     const { device } = data.boards[name];
     const booted = name === 'CRVIHAAN01' && done ? ms(RESTARTED) : ms(BOOTED[name]);
@@ -378,7 +385,8 @@ function boardsAt(data, frame) {
       online: true,
       lastSeen: iso(now - quiet * 1000),
       silent: quiet,
-      uptime: Math.round((now - booted) / 1000),
+      // During the update the other boards are in no picture, and some of them started only later that day.
+      uptime: Math.max(0, Math.round((now - booted) / 1000)),
       position: null,
       location: null,
       bt: null,
@@ -396,49 +404,35 @@ function boardsAt(data, frame) {
   });
 }
 
-/** The demo's deployment at `frame`, with its one execution; null before it was made. */
-function demoDeployment(frame) {
-  if (frame === 'before') return null;
+/** The update's deployment while it runs, as the console showed it then, with its one execution; else null. */
+function demoDeployment(data, frame) {
+  const { ota } = FRAMES[frame];
+  if (!ota) return null;
   const now = ms(FRAMES[frame].now);
-  const done = frame === 'confirmed';
-  const status = done ? 'SUCCEEDED' : 'IN_PROGRESS';
+  const held = data.deployments.find((item) => item.id === DEMO_JOB);
+  const queued = data.boards.CRVIHAAN01.executions.find((item) => item.deployment === DEMO_JOB);
   const execution = {
     thing: thingOf('CRVIHAAN01'),
-    status,
-    phase: done ? 'succeeded' : FRAMES[frame].ota.state === 'rebooting' ? 'restarting' : 'downloading',
-    progress: done ? null : FRAMES[frame].ota.progress,
+    status: 'IN_PROGRESS',
+    phase: ota.state === 'rebooting' ? 'restarting' : 'downloading',
+    progress: ota.progress,
     reason: null,
     detail: null,
-    ranAtEnd: done ? TO : null,
-    reported: done ? null : FROM,
+    ranAtEnd: null,
+    reported: FROM,
     online: true,
-    queuedAt: iso(ms(DEPLOYED) + 1200),
+    queuedAt: queued.queuedAt,
     startedAt: STARTED,
-    lastUpdatedAt: done ? ENDED : iso(now - 4000),
+    lastUpdatedAt: iso(now - 4000),
     // An update's job times out 30 minutes after the board takes it up (api/src/lib/jobs.mjs).
-    secondsLeft: done ? null : Math.round((ms(STARTED) + 30 * 60_000 - now) / 1000),
+    secondsLeft: Math.round((ms(STARTED) + 30 * 60_000 - now) / 1000),
   };
-  const counts = {
-    queued: 0,
-    inProgress: 0,
-    succeeded: 0,
-    failed: 0,
-    rejected: 0,
-    canceled: 0,
-    timedOut: 0,
-    removed: 0,
-  };
-  counts[done ? 'succeeded' : 'inProgress'] = 1;
   return {
-    id: DEMO_JOB,
-    version: TO,
-    status: done ? 'COMPLETED' : 'IN_PROGRESS',
-    createdAt: DEPLOYED,
-    completedAt: done ? ENDED : null,
-    createdBy: person({ role: ROLE }),
-    note: '',
-    things: [thingOf('CRVIHAAN01')],
-    counts,
+    ...held,
+    status: 'IN_PROGRESS',
+    completedAt: null,
+    createdBy: person(held.createdBy),
+    counts: { queued: 0, inProgress: 1, succeeded: 0, failed: 0, rejected: 0, canceled: 0, timedOut: 0, removed: 0 },
     executions: [execution],
   };
 }
@@ -448,31 +442,20 @@ export function consoleAnswers(data, frame) {
   const now = ms(FRAMES[frame].now);
   const past = before(now);
   const devices = boardsAt(data, frame);
-  const demo = demoDeployment(frame);
+  const demo = demoDeployment(data, frame);
+  // The update's deployment in its place while it runs; every deployment and update as it stood at `now`.
   const deployments = [
     ...(demo ? [demo] : []),
     ...data.deployments
-      .filter((item) => past(item.createdAt))
+      .filter((item) => past(item.createdAt) && item.id !== demo?.id)
       .map((item) => ({ ...item, createdBy: person(item.createdBy) })),
   ];
-  const demoUpdate =
-    frame === 'confirmed'
-      ? {
-          deployment: DEMO_JOB,
-          startedAt: STARTED,
-          endedAt: ENDED,
-          from: FROM,
-          to: TO,
-          how: 'deployment',
-          outcome: 'kept',
-          status: 'SUCCEEDED',
-          thing: thingOf('CRVIHAAN01'),
-          who: { role: ROLE },
-        }
-      : null;
-  const updates = [...(demoUpdate ? [demoUpdate] : []), ...data.updates.filter((item) => past(item.endedAt))].map(
-    (item) => ({ ...item, id: `deployment:${item.thing}:${item.deployment}`, who: person(item.who) })
-  );
+  const ended = data.updates.filter((item) => past(item.endedAt));
+  const updates = ended.map((item) => ({
+    ...item,
+    id: `deployment:${item.thing}:${item.deployment}`,
+    who: person(item.who),
+  }));
   const releases = data.releases
     .filter((release) => past(release.uploadedAt))
     .map((release) => ({
@@ -651,9 +634,13 @@ export function consoleAnswers(data, frame) {
             },
           ]
         : []),
-      ...own.executions.filter((item) => past(item.queuedAt)),
+      ...own.executions.filter((item) => past(item.queuedAt) && !(demo && item.deployment === DEMO_JOB)),
     ];
-    const last = name === 'CRVIHAAN01' && demoUpdate ? demoUpdate : own.lastUpdate;
+    // CRVIHAAN01's last update is the one before the update shown, until that one ends.
+    const last =
+      name === 'CRVIHAAN01'
+        ? (ended.find((item) => item.thing === thing && item.deployment.startsWith('cranium-')) ?? null)
+        : own.lastUpdate;
     answers.set(`/api/devices/${thing}`, {
       device: devices[index],
       certificates: [madeUpHash(`certificate ${name}`, 16)],
@@ -727,17 +714,30 @@ export async function customerAnswers(data, frame) {
   const updates = staff.get('/api/updates').updates;
   const events = (name) => {
     const thing = thingOf(name);
+    // Each firmware update the board took: it downloads, restarts into the new version, is back on AWS IoT and
+    // confirms it (RESTART_BEFORE_END_MS). A Pi OS update restarts the Pi, not the board.
     const list = updates
-      .filter((item) => item.thing === thing && item.status === 'SUCCEEDED' && ms(item.endedAt) >= ms(CUSTOMER.since))
-      .flatMap((item) => [
-        { at: item.startedAt, kind: 'update', what: 'step', state: 'downloading', version: item.to },
-        { at: item.endedAt, kind: 'firmware', what: 'changed', from: item.from, version: item.to, confirmed: true },
-        { at: item.endedAt, kind: 'update', what: 'result', result: 'succeeded', version: item.to },
-      ]);
-    list.push({ at: iso(ms(BOOTED[name]) + 6000), kind: 'connection', what: 'connected' });
-    if (name === 'CRVIHAAN01' && frame === 'confirmed') {
-      list.push({ at: iso(ms(RESTARTED) + 9000), kind: 'connection', what: 'connected' });
-      list.push({ at: RESTARTED, kind: 'restart', what: 'restarted' });
+      .filter(
+        (item) =>
+          item.thing === thing &&
+          item.deployment.startsWith('cranium-') &&
+          item.status === 'SUCCEEDED' &&
+          ms(item.endedAt) >= ms(CUSTOMER.since)
+      )
+      .flatMap((item) => {
+        const restarted = ms(item.endedAt) - RESTART_BEFORE_END_MS;
+        return [
+          { at: item.startedAt, kind: 'update', what: 'step', state: 'downloading', version: item.to },
+          { at: iso(restarted), kind: 'restart', what: 'restarted' },
+          { at: iso(restarted + 9000), kind: 'connection', what: 'connected' },
+          { at: item.endedAt, kind: 'firmware', what: 'changed', from: item.from, version: item.to, confirmed: true },
+          { at: item.endedAt, kind: 'update', what: 'result', result: 'succeeded', version: item.to },
+        ];
+      });
+    // Its last start, unless that was one of those restarts.
+    const booted = ms(BOOTED[name]);
+    if (!list.some((event) => event.kind === 'restart' && Math.abs(ms(event.at) - booted) < 60_000)) {
+      list.push({ at: iso(booted + 6000), kind: 'connection', what: 'connected' });
     }
     return list.filter((event) => ms(event.at) <= now).sort((a, b) => (a.at < b.at ? 1 : -1));
   };
