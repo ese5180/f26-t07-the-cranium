@@ -2656,38 +2656,132 @@ main:focus {
 
 /* == Setup == */
 
-/* Four steps on a line (a column on a phone) that fills orange as the screen comes in; every four bars a light runs
-   along it, a beat a step, and each ring lights as it arrives. Ring 4's centre is 75cqw + 3/4 gap from ring 1's (cqw
-   of .su); on a phone the rows share one fixed height for the same reason. */
+/* Four steps, each drawn as the rig it builds (decoration, aria-hidden): the same CRANIUM and FLX4 every time, what
+   came before in plain line and the step's own part lit (the cable; power, speakers and headphones, and the screen
+   wakes; a music USB and a playlist; a deck playing). The later drawings reuse the earlier parts (<use>), which take
+   their colour from the <use>. Two by two up to 1024 px, then four across, over a line that fills orange as the
+   screen comes in. Every four bars a light runs along it, a beat a step, and each step's part flares as it arrives.
+   Dot 4 is 75cqw + 3/4 gap from dot 1 (cqw of .su); the line runs under the drawings, each a quarter of the row less
+   the gaps, at 132/220 of its width. */
 
 .su {
-  --su-d: 56px;
-  --su-row: 5.5rem;
-  --su-gap: 12px;
-  --su-len: calc(3 * (var(--su-row) + var(--su-gap)));
+  --su-gap: var(--col-gap);
+  --su-len: calc(75cqw + 0.75 * var(--su-gap));
+  --su-ln: #57524c;
+  --su-dim: #aaa398;
+  --su-body: var(--surface);
+  --su-scr: #1d1b19;
+  --su-row: #a7a198;
+  --su-lit: var(--accent);
   position: relative;
   container-type: inline-size;
 }
 
-.su-line {
-  position: absolute;
-  left: calc(var(--su-d) / 2 - 1px);
-  top: calc(var(--su-row) / 2);
-  width: 2px;
-  height: var(--su-len);
-  background: var(--muted);
+@media (prefers-color-scheme: dark) {
+  .su {
+    --su-ln: #d6cfc4;
+    --su-dim: #6f685f;
+    --su-scr: #0b0a09;
+    --su-lit: var(--lit);
+  }
+}
+
+.su-steps {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 36px var(--su-gap);
+  max-width: 640px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.su-step {
+  display: grid;
+  align-content: start;
+}
+
+.su-art {
+  --su-a: var(--su-ln);
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-bottom: 16px;
+  overflow: visible;
+  fill: none;
+  stroke: var(--su-ln);
+  stroke-width: 1.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.su-b {
+  fill: var(--su-fill, var(--su-body));
+}
+
+.su-d {
+  stroke: var(--su-dim);
+}
+
+.su-s {
+  fill: var(--su-scr);
+  stroke: var(--su-dim);
+}
+
+.su-r {
+  stroke: var(--su-row);
+}
+
+.su-k {
+  stroke: var(--su-dim);
+  stroke-width: 2.6;
+  stroke-dasharray: 0 6;
+}
+
+.su-f {
+  fill: var(--su-a);
+  stroke: none;
+}
+
+.su-on {
+  --su-a: var(--su-lit);
+  --su-fill: var(--tint);
+  stroke: var(--su-lit);
+  stroke-width: 1.5;
+  filter: drop-shadow(0 0 3px rgb(239 106 47 / 0.5));
+}
+
+.su-sel {
+  fill: rgb(239 106 47 / 0.24);
+  stroke: none;
+}
+
+.su-spin {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+/* The cable's pulse waits before the cable's start until motion moves it. */
+.su-p {
+  stroke: #fff1e6;
+  stroke-width: 2;
+  stroke-dasharray: 0.3 1;
+  stroke-dashoffset: 0.3;
+}
+
+.su-line,
+.su-ring {
+  display: none;
 }
 
 .su-fill {
   position: absolute;
   inset: 0;
   background: var(--accent);
-  transform-origin: top;
+  transform-origin: left;
 }
 
 .su-run {
-  --su-x: 0px;
-  --su-y: var(--su-len);
   position: absolute;
   left: -6px;
   top: -6px;
@@ -2698,79 +2792,7 @@ main:focus {
   opacity: 0;
 }
 
-.su-steps {
-  position: relative;
-  display: grid;
-  grid-auto-rows: var(--su-row);
-  row-gap: var(--su-gap);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.su-step {
-  display: grid;
-  grid-template-columns: var(--su-d) minmax(0, 1fr);
-  grid-template-areas:
-    "ring num"
-    "ring title"
-    "ring text";
-  align-content: center;
-  column-gap: 18px;
-}
-
-.su-ring {
-  position: relative;
-  grid-area: ring;
-  align-self: center;
-  display: grid;
-  place-items: center;
-  width: var(--su-d);
-  height: var(--su-d);
-  border: 2px solid var(--accent);
-  border-radius: 50%;
-  background: var(--page);
-}
-
-.su-ring svg {
-  position: relative;
-  width: 44%;
-  height: 44%;
-  fill: none;
-  stroke: var(--text);
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.su-ring .su-cue {
-  fill: var(--accent);
-  stroke: none;
-}
-
-/* When the light arrives the ring fills and glows. */
-.su-ring::before {
-  content: "";
-  position: absolute;
-  inset: 3px;
-  border-radius: 50%;
-  background: var(--accent);
-  opacity: 0;
-}
-
-.su-ring::after {
-  content: "";
-  position: absolute;
-  inset: -2px;
-  border-radius: 50%;
-  box-shadow:
-    0 0 0 5px var(--tint),
-    0 0 24px 6px rgb(217 84 30 / 0.45);
-  opacity: 0;
-}
-
 .su-num {
-  grid-area: num;
   color: var(--accent-ink);
   font-size: 0.75rem;
   font-weight: 800;
@@ -2780,7 +2802,7 @@ main:focus {
 }
 
 .su-title {
-  grid-area: title;
+  margin-top: 2px;
   font-size: 1.25rem;
   font-weight: 800;
   letter-spacing: -0.02em;
@@ -2788,8 +2810,7 @@ main:focus {
 }
 
 .su-text {
-  grid-area: text;
-  margin-top: 2px;
+  margin-top: 4px;
   color: var(--text-2);
   font-size: 0.9375rem;
   line-height: 1.4;
@@ -2797,51 +2818,8 @@ main:focus {
 }
 
 @media (min-width: 768px) {
-  .su {
-    --su-d: clamp(60px, 5vw, 72px);
-    --su-gap: var(--col-gap);
-    --su-len: calc(75cqw + 0.75 * var(--su-gap));
-  }
-
-  .su-line {
-    left: calc(var(--su-d) / 2);
-    top: calc(var(--su-d) / 2 - 1px);
-    width: var(--su-len);
-    height: 2px;
-  }
-
-  .su-fill {
-    transform-origin: left;
-  }
-
-  .su-run {
-    --su-x: var(--su-len);
-    --su-y: 0px;
-  }
-
-  .su-steps {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    grid-auto-rows: auto;
-    column-gap: var(--su-gap);
-  }
-
-  .su-step {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas:
-      "ring"
-      "num"
-      "title"
-      "text";
-    align-content: start;
-  }
-
-  .su-ring {
-    justify-self: start;
-    margin-bottom: clamp(20px, 2.2vw, 32px);
-  }
-
   .su-num {
-    margin-bottom: 6px;
+    margin-bottom: 4px;
   }
 
   .su-title {
@@ -2855,42 +2833,130 @@ main:focus {
   }
 }
 
-@media (forced-colors: active) {
-  .su-line,
-  .su-fill {
-    forced-color-adjust: none;
-    background: CanvasText;
+@media (min-width: 1024px) {
+  .su-steps {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    max-width: none;
   }
 
-  .su-run,
-  .su-ring::after {
-    display: none;
+  .su-line {
+    display: block;
+    position: absolute;
+    left: 7px;
+    top: calc((100cqw - 3 * var(--su-gap)) * 0.15 + 22px);
+    width: var(--su-len);
+    height: 2px;
+    background: var(--muted);
   }
-}
 
-@media (prefers-reduced-motion: no-preference) {
-  .su-run {
-    animation: su-run 7.744s linear infinite;
+  .su-ring {
+    display: block;
+    position: relative;
+    width: 14px;
+    height: 14px;
+    margin-bottom: 18px;
+    border: 2px solid var(--accent);
+    border-radius: 50%;
+    background: var(--page);
   }
 
   .su-ring::before,
   .su-ring::after {
-    animation: su-flash 7.744s ease-out infinite;
+    content: "";
+    position: absolute;
+    border-radius: 50%;
+    opacity: 0;
   }
 
-  .su-step:nth-child(2) .su-ring::before,
-  .su-step:nth-child(2) .su-ring::after {
-    animation-delay: var(--beat);
+  .su-ring::before {
+    inset: 1px;
+    background: var(--accent);
   }
 
-  .su-step:nth-child(3) .su-ring::before,
-  .su-step:nth-child(3) .su-ring::after {
-    animation-delay: calc(2 * var(--beat));
+  .su-ring::after {
+    inset: -2px;
+    box-shadow:
+      0 0 0 4px var(--tint),
+      0 0 18px 5px rgb(217 84 30 / 0.45);
+  }
+}
+
+@media (forced-colors: active) {
+  .su {
+    --su-ln: CanvasText;
+    --su-dim: GrayText;
+    --su-body: Canvas;
+    --su-scr: Canvas;
+    --su-row: CanvasText;
+    --su-lit: Highlight;
   }
 
-  .su-step:nth-child(4) .su-ring::before,
-  .su-step:nth-child(4) .su-ring::after {
-    animation-delay: calc(3 * var(--beat));
+  .su-art,
+  .su-line,
+  .su-fill {
+    forced-color-adjust: none;
+  }
+
+  .su-line,
+  .su-fill {
+    background: CanvasText;
+  }
+
+  .su-on {
+    --su-fill: Canvas;
+    filter: none;
+  }
+
+  .su-run,
+  .su-ring::after,
+  .su-sel,
+  .su-p {
+    display: none;
+  }
+}
+
+@media print {
+  .su-on {
+    filter: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .su-step:nth-child(2) {
+    --su-at: var(--beat);
+  }
+
+  .su-step:nth-child(3) {
+    --su-at: calc(2 * var(--beat));
+  }
+
+  .su-step:nth-child(4) {
+    --su-at: calc(3 * var(--beat));
+  }
+
+  .su-run {
+    animation: su-run calc(4 * var(--bar)) linear infinite;
+  }
+
+  .su-ring::before,
+  .su-ring::after {
+    animation: su-flash calc(4 * var(--bar)) ease-out var(--su-at, 0s) infinite;
+  }
+
+  .su-on {
+    animation: su-flare calc(4 * var(--bar)) ease-out var(--su-at, 0s) infinite;
+  }
+
+  .su-p {
+    animation: su-pulse calc(4 * var(--bar)) ease-in infinite;
+  }
+
+  .su-wv {
+    animation: su-scroll calc(2 * var(--bar)) linear infinite;
+  }
+
+  .su-spin {
+    animation: su-spin calc(2 * var(--bar)) linear infinite;
   }
 
   @supports (animation-timeline: view()) {
@@ -2899,49 +2965,34 @@ main:focus {
     }
 
     .su-fill {
-      animation: su-grow-y linear both;
+      animation: grow-x linear both;
       animation-timeline: --su;
       animation-range: entry 15% entry 90%;
     }
 
-    .su-ring {
-      animation: su-pop linear both;
+    .su-art {
+      animation: rise linear both;
       animation-timeline: --su;
-      animation-range: entry 10% entry 35%;
+      animation-range: entry 5% entry 35%;
     }
 
-    .su-step:nth-child(2) .su-ring {
-      animation-range: entry 25% entry 50%;
+    .su-step:nth-child(2) .su-art {
+      animation-range: entry 15% entry 45%;
     }
 
-    .su-step:nth-child(3) .su-ring {
-      animation-range: entry 40% entry 65%;
+    .su-step:nth-child(3) .su-art {
+      animation-range: entry 25% entry 55%;
     }
 
-    .su-step:nth-child(4) .su-ring {
-      animation-range: entry 55% entry 80%;
+    .su-step:nth-child(4) .su-art {
+      animation-range: entry 35% entry 65%;
     }
-  }
 
-  @media (min-width: 768px) {
-    @supports (animation-timeline: view()) {
-      .su-fill {
-        animation-name: grow-x;
-      }
+    .su-in {
+      animation: su-plug linear both;
+      animation-timeline: --su;
+      animation-range: entry 45% entry 80%;
     }
-  }
-}
-
-@keyframes su-grow-y {
-  from {
-    transform: scaleY(0);
-  }
-}
-
-@keyframes su-pop {
-  from {
-    opacity: 0.2;
-    transform: scale(0.6);
   }
 }
 
@@ -2957,13 +3008,13 @@ main:focus {
 
   18.75% {
     opacity: 1;
-    transform: translate(var(--su-x), var(--su-y));
+    transform: translate(var(--su-len), 0);
   }
 
   22%,
   100% {
     opacity: 0;
-    transform: translate(var(--su-x), var(--su-y));
+    transform: translate(var(--su-len), 0);
   }
 }
 
@@ -2975,6 +3026,46 @@ main:focus {
   8%,
   100% {
     opacity: 0;
+  }
+}
+
+@keyframes su-flare {
+  0% {
+    filter: drop-shadow(0 0 7px rgb(255 140 80 / 0.95)) brightness(1.3);
+  }
+
+  30%,
+  100% {
+    filter: drop-shadow(0 0 3px rgb(239 106 47 / 0.5)) brightness(1);
+  }
+}
+
+@keyframes su-pulse {
+  0% {
+    stroke-dashoffset: 0.3;
+  }
+
+  12%,
+  100% {
+    stroke-dashoffset: -1;
+  }
+}
+
+@keyframes su-scroll {
+  to {
+    transform: translateX(-55px);
+  }
+}
+
+@keyframes su-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@keyframes su-plug {
+  from {
+    transform: translateX(16px);
   }
 }
 
