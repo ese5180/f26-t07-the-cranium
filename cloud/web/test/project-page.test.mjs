@@ -381,6 +381,42 @@ test('the diagram is text over drawings of the hardware: every device and link h
   assert.ok(count <= 60, `${count} words`);
 });
 
+test('setup draws the rig each step builds, with the part each step adds lit, over its four lines', () => {
+  const from = html.search(/<section\b[^>]*\sid="setup"/);
+  const screen = html.slice(from, html.indexOf('</section>', from));
+  const steps = [...screen.matchAll(/<li class="su-step">([\s\S]*?)<\/li>/g)].map((match) => match[1]);
+  assert.deepEqual(
+    steps.map((step) =>
+      step
+        .replace(/<svg\b[\s\S]*?<\/svg>/g, ' ')
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+    ),
+    [
+      '01 Attach One USB cable to the FLX4.',
+      '02 Connect Wall power, speakers, headphones.',
+      '03 Browse Insert a USB, pick a playlist.',
+      '04 Mix Load a deck and play.',
+    ]
+  );
+  const drawn = [];
+  steps.forEach((step, i) => {
+    // One drawing a step, decoration only: no picture files, no drawn words, nothing to tab to.
+    const drawings = step.match(/<svg\b[^>]*>/g) ?? [];
+    assert.equal(drawings.length, 1, `step ${i + 1} has one drawing`);
+    assert.match(drawings[0], /\sviewBox="0 0 220 132" aria-hidden="true" focusable="false"/);
+    assert.doesNotMatch(step, /<img\b|<text\b|<a\b/);
+    assert.match(step, /<g class="su-on">/, `step ${i + 1} lights its own part`);
+    // Each part drawn before is still there: the rig grows a step at a time.
+    for (const id of drawn) assert.ok(step.includes(`href="#${id}"`), `step ${i + 1} keeps #${id}`);
+    const outside = step.replace(/<defs>[\s\S]*?<\/defs>/g, '');
+    drawn.push(...[...outside.matchAll(/\sid="([^"]+)"/g)].map((match) => match[1]));
+  });
+  for (const [, id] of screen.matchAll(/\sid="([^"]+)"/g)) assert.match(id, /^(su-.+|setup|setup-title)$/);
+  for (const [, id] of screen.matchAll(/\shref="#([^"]+)"/g)) assert.ok(ids.has(id), `#${id} is on the page`);
+});
+
 test('the bars are drawn to scale, each price over $2,269, and each price is written', () => {
   const competition = html.slice(html.search(/<section\b[^>]*\sid="competition"/));
   const screen = competition.slice(0, competition.indexOf('</section>'));
