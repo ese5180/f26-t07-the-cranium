@@ -6,7 +6,7 @@
  */
 
 import assert from 'node:assert/strict';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -43,8 +43,21 @@ const HOME_CSP =
 const read = (name) => readFileSync(new URL(name, SITE), 'utf8');
 const html = read('home.html');
 const css = read('assets/home.css');
-const jpeg = readFileSync(new URL('assets/home.render.jpg', SITE));
 const consoleCss = read('assets/app.css');
+
+// The page's images in site/assets/: the render and every other home.<name>.jpg or .png, with their bytes.
+const ASSETS = new URL('assets/', SITE);
+const images = readdirSync(ASSETS)
+  .filter((name) => /^home\..+\.(?:jpg|png)$/.test(name))
+  .sort();
+const imageBytes = new Map(images.map((name) => [name, readFileSync(new URL(name, ASSETS))]));
+const typeOf = (name) => (name.endsWith('.png') ? 'image/png' : 'image/jpeg');
+// The bytes every file of a type starts with.
+const SIGNATURES = {
+  'image/jpeg': [0xff, 0xd8, 0xff],
+  'image/png': [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
+};
+const FOREVER = 'public, max-age=31536000, immutable';
 const template = readFileSync(new URL('../../infra/template.yaml', import.meta.url), 'utf8');
 const deployScript = readFileSync(new URL('../../deploy.sh', import.meta.url), 'utf8');
 
@@ -59,6 +72,24 @@ const site = loadSite(SITE);
 
 /** The home page as a name serves it: the Log in written for that name. */
 const pageFor = (login) => site.home.page.replaceAll('%LOGIN%', login);
+
+/** Where a file of the home page is served. */
+const addressOf = (name) => `/assets/${site.home.buildId}/${name}`;
+
+/**
+ * Every address on its own name that a page uses: each href and src, and each candidate of a srcset,
+ * without what follows a #.
+ */
+function addressesOf(page) {
+  const addresses = new Set();
+  for (const [, attribute, value] of page.matchAll(/\s(href|src|srcset)="([^"]*)"/g)) {
+    const candidates = attribute === 'srcset' ? value.split(',').map((one) => one.trim().split(/\s+/)[0]) : [value];
+    for (const address of candidates) {
+      if (address.startsWith('/')) addresses.add(address.split('#')[0]);
+    }
+  }
+  return [...addresses];
+}
 
 test('a console host gets the same bytes and headers as when there is no home page', async () => {
   const without = quiet(SETTINGS);
@@ -223,82 +254,77 @@ test('every reply on a home host carries the same security headers as the consol
   assert.equal((await serve(request('/api/me', HOME, 'OPTIONS'))).statusCode, 405);
 });
 
-test('a home host serves its stylesheet and its image, and cannot reach a file of the console', async () => {
-  assert.deepEqual([...site.home.assets.keys()].sort(), [
-    `/assets/${site.home.buildId}/home.css`,
-    `/assets/${site.home.buildId}/home.render.jpg`,
-  ]);
-  const stylesheet = await serve(request(`/assets/${site.home.buildId}/home.css`, HOME));
-  assert.equal(stylesheet.statusCode, 200);
-  assert.equal(stylesheet.body, css);
-  assert.equal(stylesheet.isBase64Encoded, false);
-  assert.equal(stylesheet.headers['content-type'], 'text/css; charset=utf-8');
-  assert.equal(stylesheet.headers['cache-control'], 'public, max-age=31536000, immutable');
-
-  // The image, as base64 that API Gateway decodes: the very bytes of the file.
-  const image = await serve(request(`/assets/${site.home.buildId}/home.render.jpg`, HOME));
-  assert.equal(image.statusCode, 200);
-  assert.equal(image.isBase64Encoded, true);
-  assert.equal(image.headers['content-type'], 'image/jpeg');
-  assert.equal(image.headers['cache-control'], 'public, max-age=31536000, immutable');
-  assert.deepEqual(Buffer.from(image.body, 'base64'), jpeg);
-  assert.deepEqual([...jpeg.subarray(0, 3)], [0xff, 0xd8, 0xff]);
-  // Small enough to load quickly on a phone.
-  assert.ok(jpeg.length < 300 * 1024, `${jpeg.length} bytes`);
-
-  const paths = [
-    ...site.console.assets.keys(),
-    '/index.html',
-    '/home.html',
-    `/assets/${site.home.buildId}/app.js`,
-    `/assets/${site.home.buildId}/index.html`,
-    `/assets/${site.console.buildId}/home.css`,
-    '/api/',
-    '/api/me',
-  ];
-  for (const path of paths) {
-    const reply = await serve(request(path, HOME));
-    assert.equal(reply.statusCode, 404, path);
-    assert.equal(reply.body, 'Not found\n');
-    assert.equal(reply.headers['cache-control'], 'no-store');
-  }
+test("the home page's files are its stylesheet and every home.<name>.jpg or .png in site/assets/, the render among them", () => {
+  assert.ok(images.includes('home.render.jpg'), images.join(' '));
+  assert.deepEqual([...site.home.assets.keys()].sort(), ['home.css', ...images].map(addressOf).sort());
 });
 
-test("the console's names and the customer site's first serve the home page's two files, and no other path of it", async () => {
-  const stylesheet = `/assets/${site.home.buildId}/home.css`;
-  const image = `/assets/${site.home.buildId}/home.render.jpg`;
-  const onHome = { css: await serve(request(stylesheet, HOME)), image: await serve(request(image, HOME)) };
-  for (const [answer, name] of [
-    [serve, CONSOLE],
-    [serveAll, CONSOLE],
-    [serveAll, CUSTOMER],
-  ]) {
+test('each file of the home page is served byte for byte, with its type, for ever, on every name that serves the page', async () => {
+  for (const name of ['home.css', ...images]) {
+    const reply = await serve(request(addressOf(name), HOME));
+    assert.equal(reply.statusCode, 200, name);
+    assert.equal(reply.headers['cache-control'], FOREVER, name);
+    assert.equal(reply.headers['content-security-policy'], HOME_CSP, name);
+    if (name === 'home.css') {
+      assert.equal(reply.headers['content-type'], 'text/css; charset=utf-8');
+      assert.equal(reply.isBase64Encoded, false);
+      assert.equal(reply.body, css);
+    } else {
+      // As base64, which API Gateway decodes: the very bytes of the file, which start as those of its type do.
+      const type = typeOf(name);
+      assert.equal(reply.headers['content-type'], type, name);
+      assert.equal(reply.isBase64Encoded, true, name);
+      assert.deepEqual(Buffer.from(reply.body, 'base64'), imageBytes.get(name), name);
+      assert.deepEqual([...imageBytes.get(name).subarray(0, SIGNATURES[type].length)], SIGNATURES[type], name);
+    }
     // Byte for byte and header for header as on a home name: the home page's files keep its headers.
-    assert.deepEqual(await answer(request(stylesheet, name)), onHome.css, name);
-    const picture = await answer(request(image, name));
-    assert.deepEqual(picture, onHome.image, name);
-    assert.equal(picture.statusCode, 200, name);
-    assert.equal(picture.isBase64Encoded, true, name);
-    assert.equal(picture.headers['content-type'], 'image/jpeg', name);
-    assert.equal(picture.headers['cache-control'], 'public, max-age=31536000, immutable', name);
-    assert.deepEqual(Buffer.from(picture.body, 'base64'), jpeg, name);
-    for (const path of [
-      '/home.html',
-      '/home.css',
-      `/assets/${site.console.buildId}/home.css`,
-      `/assets/${site.console.buildId}/home.render.jpg`,
-      `/assets/${site.home.buildId}/app.js`,
-      `/assets/${site.home.buildId}/home.html`,
-      `/assets/${site.home.buildId}/`,
+    for (const [answer, host] of [
+      [serve, WWW],
+      [serveAll, HOME],
+      [serve, CONSOLE],
+      [serveAll, CONSOLE],
+      [serveAll, CUSTOMER],
     ]) {
-      assert.equal((await answer(request(path, name))).statusCode, 404, `${name}${path}`);
+      assert.deepEqual(await answer(request(addressOf(name), host)), reply, `${host} ${name}`);
     }
   }
 });
 
-test('everything the home page refers to is served by the name that serves it', async () => {
-  const stylesheet = `/assets/${site.home.buildId}/home.css`;
-  const image = `/assets/${site.home.buildId}/home.render.jpg`;
+test('no name serves another path of the home page, and a home host cannot reach a file of the console', async () => {
+  const near = [
+    '/home.html',
+    '/home.css',
+    `/assets/${site.home.buildId}/home.html`,
+    `/assets/${site.home.buildId}/index.html`,
+    `/assets/${site.home.buildId}/app.js`,
+    `/assets/${site.home.buildId}/`,
+    '/assets/000000000000/home.css',
+    '/assets/000000000000/home.render.jpg',
+    ...['home.css', ...images].flatMap((name) => [
+      `/${name}`,
+      `/assets/${site.console.buildId}/${name}`,
+      `/assets/${site.home.buildId}/${name.toUpperCase()}`,
+      `/assets/${site.home.buildId}/${name}/`,
+    ]),
+  ];
+  const cases = [
+    ...[
+      [serve, HOME],
+      [serve, CONSOLE],
+      [serveAll, CONSOLE],
+      [serveAll, CUSTOMER],
+    ].flatMap(([answer, name]) => near.map((path) => [answer, name, path])),
+    ...[...site.console.assets.keys(), '/index.html', '/api/', '/api/me'].map((path) => [serve, HOME, path]),
+  ];
+  for (const [answer, name, path] of cases) {
+    const reply = await answer(request(path, name));
+    assert.equal(reply.statusCode, 404, `${name}${path}`);
+    assert.equal(reply.body, 'Not found\n', `${name}${path}`);
+    assert.equal(reply.headers['cache-control'], 'no-store', `${name}${path}`);
+  }
+});
+
+test('every address the home page uses is served by the name that serves it', async () => {
   for (const [answer, name, path] of [
     [serve, HOME, '/'],
     [serve, HOME, '/about'],
@@ -308,20 +334,48 @@ test('everything the home page refers to is served by the name that serves it', 
     [serveAll, CUSTOMER, '/about'],
   ]) {
     const page = await answer(request(path, name));
-    // Each address on the same name, without what follows a #.
-    const links = [...page.body.matchAll(/\s(?:href|src|srcset)="(\/[^"#]*)[^"]*"/g)].map((match) => match[1]);
-    assert.ok(links.includes(stylesheet), `${name}${path}`);
-    assert.ok(new RegExp(`<img src="${image}" alt="[^"]{20,}"`).test(page.body), `${name}${path}: the render`);
-    for (const link of links) {
-      const reply = await answer(request(link, name));
-      assert.equal(reply.statusCode, 200, `${name}${path}: ${link}`);
-      if (link === image) {
-        assert.equal(reply.headers['content-type'], 'image/jpeg');
-        assert.equal(reply.isBase64Encoded, true);
-        assert.equal(reply.headers['cache-control'], 'public, max-age=31536000, immutable');
-        assert.deepEqual(Buffer.from(reply.body, 'base64'), jpeg);
-      }
+    const addresses = addressesOf(page.body);
+    for (const file of ['home.css', 'home.render.jpg']) {
+      assert.ok(addresses.includes(addressOf(file)), `${name}${path}: ${file}`);
     }
+    for (const address of addresses) {
+      const where = `${name}${path}: ${address}`;
+      // A file under /assets/ is one of the home page's own, never one of the console's.
+      if (address.startsWith('/assets/')) assert.ok(site.home.assets.has(address), where);
+      const reply = await answer(request(address, name));
+      assert.equal(reply.statusCode, 200, where);
+      const image = images.find((file) => addressOf(file) === address);
+      if (image === undefined) continue;
+      assert.equal(reply.headers['content-type'], typeOf(image), where);
+      assert.equal(reply.headers['cache-control'], FOREVER, where);
+      assert.equal(reply.isBase64Encoded, true, where);
+      assert.deepEqual(Buffer.from(reply.body, 'base64'), imageBytes.get(image), where);
+    }
+  }
+});
+
+test('every image in site/assets/ is on the home page: a file the page does not use is not shipped', () => {
+  const used = addressesOf(site.home.page);
+  assert.deepEqual(
+    images.filter((name) => !used.includes(addressOf(name))),
+    [],
+    'in site/assets/ and not used by home.html'
+  );
+});
+
+test("the home page's images are small, and each of its files can be read by the function", () => {
+  // Each loads quickly on a phone, and all of them together, the render among them, stay under 2.5 MiB.
+  let total = 0;
+  for (const name of images) {
+    const { size } = statSync(new URL(name, ASSETS));
+    assert.ok(size < 256 * 1024, `${name}: ${size} bytes`);
+    total += size;
+  }
+  assert.ok(total < 2.5 * 1024 * 1024, `${total} bytes in all`);
+  // The package keeps each file's mode, and Lambda reads the code as another user: deploy.sh refuses a file
+  // that others cannot read (check_sources). This finds one first.
+  for (const name of ['home.css', ...images]) {
+    assert.ok((statSync(new URL(name, ASSETS)).mode & 0o004) !== 0, `${name} is not readable by others: chmod a+r`);
   }
 });
 
@@ -431,20 +485,63 @@ test('a change to the home page does not change a byte of the console', (t) => {
   assert.equal(later.home.buildId, after.home.buildId);
 });
 
+// Made-up images of a few bytes, never the real ones: of an image, the function checks its name and its first
+// bytes.
+const MADE_UP = {
+  jpg: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0xff, 0xd9]),
+  png: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52]),
+  gif: Buffer.from('GIF89a\u0001\u0000\u0001\u0000', 'latin1'),
+  webp: Buffer.from('RIFF\u0004\u0000\u0000\u0000WEBP', 'latin1'),
+};
+
+test("a picture beside the render loads as one of the home page's files, and changes nothing of the console", (t) => {
+  for (const [file, type, bytes] of [
+    ['home.photo.jpg', 'image/jpeg', MADE_UP.jpg],
+    ['home.photo.png', 'image/png', MADE_UP.png],
+  ]) {
+    const { directory, load } = copyOfSite(t);
+    const before = load();
+    writeFileSync(join(directory, 'assets', file), bytes);
+    const after = load();
+    assert.deepEqual(after.console, before.console, file);
+    assert.notEqual(after.home.buildId, before.home.buildId, file);
+    // As the render is: base64, which API Gateway decodes, with its type, among the files that were there.
+    const address = `/assets/${after.home.buildId}/${file}`;
+    assert.deepEqual(after.home.assets.get(address), { type, body: bytes.toString('base64'), base64: true }, file);
+    const earlier = [...before.home.assets.keys()].map((key) => key.replace(before.home.buildId, after.home.buildId));
+    assert.deepEqual([...after.home.assets.keys()].sort(), [...earlier, address].sort(), file);
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test('the function does not start with a file in the site that it does not expect', (t) => {
   const unexpected = /Unexpected entry in site\//;
+  const notItsType = /is not an image\/(?:jpeg|png) file/;
+  const write = (name, bytes) => (directory) => writeFileSync(join(directory, 'assets', name), bytes);
   const strays = [
     ['a page beside the two', unexpected, (directory) => writeFileSync(join(directory, 'about.html'), 'x')],
-    ['a script for the home page', unexpected, (directory) => writeFileSync(join(directory, 'assets', 'home.js'), 'x')],
-    [
-      'a second home stylesheet',
-      unexpected,
-      (directory) => writeFileSync(join(directory, 'assets', 'home.print.css'), 'x'),
-    ],
-    ['an image', unexpected, (directory) => writeFileSync(join(directory, 'assets', 'logo.png'), 'x')],
-    ['an image for the console', unexpected, (directory) => writeFileSync(join(directory, 'assets', 'logo.jpg'), 'x')],
-    ['a second home image', unexpected, (directory) => writeFileSync(join(directory, 'assets', 'home.photo.jpg'), 'x')],
+    ['a script for the home page', unexpected, write('home.js', 'x')],
+    ['a second home stylesheet', unexpected, write('home.print.css', 'x')],
+    // Images are the home page's alone, and only JPEG and PNG: the console's files stay text.
+    ['a PNG for the console', unexpected, write('logo.png', MADE_UP.png)],
+    ['a JPEG for the console', unexpected, write('logo.jpg', MADE_UP.jpg)],
+    ['a GIF', unexpected, write('home.x.gif', MADE_UP.gif)],
+    ['an SVG', unexpected, write('home.x.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>')],
+    ['a WebP', unexpected, write('home.x.webp', MADE_UP.webp)],
+    ['data for the home page', unexpected, write('home.x.json', '{}')],
+    ['an image with no name', unexpected, write('home.jpg', MADE_UP.jpg)],
     ['a subdirectory', unexpected, (directory) => mkdirSync(join(directory, 'assets', 'more'))],
+    [
+      'a subdirectory named as an image',
+      unexpected,
+      (directory) => mkdirSync(join(directory, 'assets', 'home.more.jpg')),
+    ],
+    // An image is what its name says.
+    ['a PNG that holds a JPEG', notItsType, write('home.x.png', MADE_UP.jpg)],
+    ['a JPEG that holds a PNG', notItsType, write('home.x.jpg', MADE_UP.png)],
+    ['a JPEG that holds text', notItsType, write('home.photo.jpg', 'x')],
+    ['an empty PNG', notItsType, write('home.x.png', '')],
+    ['a render that is not a JPEG', notItsType, write('home.render.jpg', MADE_UP.png)],
     [
       'settings in the home page',
       /must not contain %CONFIG%/,
@@ -463,6 +560,7 @@ test('the function does not start with a file in the site that it does not expec
     load();
     add(directory);
     assert.throws(load, expected, name);
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
