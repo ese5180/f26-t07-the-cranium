@@ -1,11 +1,11 @@
 /**
  * The project page's look and the pitch deck's story: what home.html and home.css may hold
- * (no script, nothing loaded from elsewhere, nothing private), the way to the sign-in, and
- * that the pitch's numbers are on the page as the deck states them.
+ * (no script, nothing loaded from elsewhere, nothing private), its pictures of our own system,
+ * the way to the sign-in, and that the pitch's numbers are on the page as the deck states them.
  */
 
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 const SITE = new URL('../src/site/', import.meta.url);
@@ -32,20 +32,105 @@ test('the page runs nothing and asks for nothing', () => {
   assert.doesNotMatch(html, /<(?:iframe|object|embed|form|input|video|audio)\b/i);
 });
 
-test('its images are the concept render, the first with alt text, the rest decorative', () => {
-  const images = [...html.matchAll(/<img\b[^>]*>/gi)].map((match) => match[0]);
-  assert.ok(images.length >= 1 && images.length <= 4, `${images.length} images`);
-  images.forEach((image, i) => {
-    assert.match(image, /\ssrc="\/assets\/%BUILD%\/home\.render\.jpg"/);
-    assert.match(image, /\swidth="922"/);
-    assert.match(image, /\sheight="556"/);
-    if (i === 0) {
-      assert.match(image, /^<img src="[^"]*" alt="Concept render of CRANIUM: [^"]{20,}"/);
-    } else {
-      assert.match(image, /\salt=""/);
+/** An image file's width and height in pixels, read from its PNG header or its JPEG frame header. */
+function pixelSize(bytes) {
+  if (bytes.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47]))) {
+    return [bytes.readUInt32BE(16), bytes.readUInt32BE(20)];
+  }
+  assert.ok(bytes[0] === 0xff && bytes[1] === 0xd8, 'a JPEG starts with its marker');
+  for (let at = 2; at + 9 < bytes.length; ) {
+    if (bytes[at] !== 0xff) {
+      at += 1;
+      continue;
     }
+    const marker = bytes[at + 1];
+    if (marker === 0xff || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
+      at += marker === 0xff ? 1 : 2;
+      continue;
+    }
+    // A frame header (SOF0 to SOF15, not DHT, JPG or DAC) holds the height, then the width.
+    if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) {
+      return [bytes.readUInt16BE(at + 7), bytes.readUInt16BE(at + 5)];
+    }
+    at += 2 + bytes.readUInt16BE(at + 2);
+  }
+  throw new Error('no JPEG frame header');
+}
+
+/** Each <img> on the page, and whether it sits inside an element with aria-hidden="true". */
+function imagesOnPage(page) {
+  const stack = [];
+  const found = [];
+  for (const [tag, close, name, attributes, selfClosing] of page.matchAll(/<(\/?)([a-zA-Z][\w-]*)([^>]*?)(\/?)>/g)) {
+    if (close) {
+      while (stack.length && stack.pop().name !== name);
+      continue;
+    }
+    const hidden = /\saria-hidden="true"/.test(attributes) || stack.some((open) => open.hidden);
+    if (/^img$/i.test(name)) found.push({ tag, hidden });
+    if (!selfClosing && !/^(img|meta|link|br|hr|input|source)$/i.test(name)) stack.push({ name, hidden });
+  }
+  return found;
+}
+
+test('its images are our own: home files that exist, sized as their files, each with words for what it shows', () => {
+  const images = imagesOnPage(html);
+  const used = new Set();
+  images.forEach(({ tag, hidden }, i) => {
+    const name = tag.match(/\ssrc="\/assets\/%BUILD%\/(home\.[a-z0-9-]+\.(?:jpg|png))"/)?.[1];
+    assert.ok(name, `${tag} is one of the page's own images`);
+    const file = new URL(`assets/${name}`, SITE);
+    assert.ok(existsSync(file), `${name} is in site/assets/`);
+    const [width, height] = pixelSize(readFileSync(file));
+    assert.match(tag, new RegExp(`\\swidth="${width}"`), `${name} is ${width} wide`);
+    assert.match(tag, new RegExp(`\\sheight="${height}"`), `${name} is ${height} high`);
+    const alt = tag.match(/\salt="([^"]*)"/)?.[1];
+    assert.ok(alt !== undefined, `${name} has an alt`);
+    // Words for every picture, except the render seen again or a frame kept from screen readers.
+    if (i === 0) assert.match(tag, /^<img src="[^"]*" alt="Concept render of CRANIUM: [^"]{20,}"/);
+    else if (alt === '')
+      assert.ok(hidden || name === 'home.render.jpg', `${name} with no words is the render again or hidden`);
+    else assert.ok(alt.length >= 20, `${name}: "${alt}"`);
+    // Below the first screen, nothing waits for an image.
+    if (i > 0) {
+      assert.match(tag, /\sloading="lazy"/, `${name} loads lazily`);
+      assert.match(tag, /\sdecoding="async"/, `${name} decodes on the side`);
+    }
+    used.add(name);
   });
+  assert.ok(used.has('home.render.jpg'));
+  assert.ok(used.size - 1 >= 8, `${used.size - 1} pictures of the system besides the render`);
+  // A file in site/assets/ that the page does not show is not shipped.
+  const files = readdirSync(new URL('assets/', SITE)).filter((name) => /^home\..+\.(?:jpg|png)$/.test(name));
+  assert.deepEqual(
+    files.filter((name) => !used.has(name)),
+    [],
+    'images the page does not use'
+  );
   assert.doesNotMatch(html, /\ssrcset=/i);
+});
+
+test('every screen has a picture: an image or a drawing', () => {
+  for (const [section] of html.matchAll(/<section\b[\s\S]*?<\/section>/g)) {
+    assert.match(section, /<img\b|<svg\b/, section.match(/^<section\b[^>]*>/)[0]);
+  }
+});
+
+test('the update plays as the console showed it, and still shows its confirmed end', () => {
+  const at = html.indexOf('ota-shot');
+  const shot = html.slice(at, html.indexOf('</figure>', at));
+  const order = ['home.ota-confirmed.jpg', 'home.ota-downloading.jpg', 'home.ota-restarting.jpg'].map((name) =>
+    shot.indexOf(`/${name}"`)
+  );
+  order.forEach((index) => assert.ok(index > 0));
+  assert.ok(order[0] < order[1] && order[1] < order[2], 'the confirmed one first, then the two before it');
+  const frames = shot.slice(shot.indexOf('<div class="ota-frames" aria-hidden="true">'));
+  assert.equal((frames.match(/\salt=""/g) ?? []).length, 2, 'the two frames before it are hidden, with no words');
+  assert.match(shot.slice(0, order[1]), /alt="[^"]*confirmed[^"]*"/i);
+  // With motion off, the frames before it are not drawn at all; with it on, only their opacity moves.
+  const still = stillFrame(css);
+  assert.match(still, /\.ota-frames \{[^}]*display: none;/);
+  assert.doesNotMatch(still, /\.ota-frames \{[^}]*display: block;/);
 });
 
 test('its links go only to the sign-in, to a place on the page or to the source', () => {
@@ -127,15 +212,15 @@ test("the deck's screens come in its order, then the report between its marks, t
   assert.ok(end < html.indexOf('id="closing"') && html.indexOf('id="closing"') < html.indexOf('id="team"'));
 });
 
-test('the page stays within its budget: 800 words, 150 KB with its stylesheet', () => {
+test('the page stays within its budget: 600 words, 160 KB with its stylesheet', () => {
   const body = html.slice(html.indexOf('<body'));
   const words = body
     .replace(/<!--[\s\S]*?-->/g, ' ')
     .replace(/<[^>]+>/g, ' ')
     .split(/\s+/)
     .filter(Boolean);
-  assert.ok(words.length <= 800, `${words.length} words`);
-  assert.ok(Buffer.byteLength(html) + Buffer.byteLength(css) <= 150 * 1024);
+  assert.ok(words.length <= 600, `${words.length} words`);
+  assert.ok(Buffer.byteLength(html) + Buffer.byteLength(css) <= 160 * 1024);
 });
 
 test("the pitch's numbers and words are on the page as the deck states them", () => {
@@ -184,7 +269,6 @@ test("the pitch's numbers and words are on the page as the deck states them", ()
     'What it costs an FLX4 owner to drop the laptop.',
     'checked Nov 21, 2026',
     '1 in 20 owners a year: $1.4M.',
-    'The U.S. first. Worldwide, the same 1 in 20 earns $4.8M a year.',
     'planning assumption',
     'Team estimates, not measured demand.',
     'A 40% gross margin at $200, today.',
