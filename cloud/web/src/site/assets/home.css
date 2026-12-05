@@ -2019,9 +2019,23 @@ main:focus {
 
 /* == How it works == */
 
-/* The system as words in reading order: boxes and links are paragraphs. The music path (solid, lit) runs Music USB,
-   CRANIUM, FLX4, Speakers; the services (dashed, dim) rise from CRANIUM to the nRF7002 DK and the cloud. Below
-   1024 px the music path runs down the left and the services up the right. */
+/* The system, drawn: each device is a line drawing (decoration, aria-hidden) over its name, and each link is its
+   words over a line, all in reading order. The music path (solid, lit) runs Music USB, CRANIUM, FLX4, Speakers; the
+   services (dashed, dim) run from CRANIUM to the nRF7002 DK and on to the cloud. From 1024 px the music runs across
+   with the services under it, as on the deck, each column as wide as its drawing; below that the same grid turns a
+   quarter (each item's row and column swap): the music runs down the wider left column, CRANIUM as wide as it, and
+   the services sit beside it, scaled to fit. Every drawing is 120 units tall (--u is one unit), so a line at half
+   that height meets each device in a row, and a line that reaches 30 units past its column ends under a body. */
+
+.how {
+  --hw-line: #d6cfc4;
+  --hw-dim: #6f685f;
+  --hw-air: #8d867d;
+  --hw-air-dim: #4f4943;
+  --hw-body: #171513;
+  --hw-screen: #0b0a09;
+  --hw-pad: #4a443d;
+}
 
 .how::before {
   content: "";
@@ -2037,50 +2051,149 @@ main:focus {
   position: relative;
 }
 
-.flow {
-  --gx: 4.75rem;
-  --gy: 3.25rem;
-  position: relative;
-  isolation: isolate;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) var(--gx) minmax(0, 1fr);
-  grid-template-rows: auto var(--gy) auto var(--gy) auto var(--gy) auto auto;
-  text-align: left;
-}
-
-.section > .flow {
-  margin: var(--head-gap) -8px 0;
-}
-
 .how > .note {
   text-wrap: balance;
 }
 
-.fl-node {
-  position: relative;
+.hw {
+  --gx: 4.75rem;
+  --gy: 3.25rem;
+  --u: calc((100cqw - var(--gx)) * 27 / 9400);
+  --art-h: calc(120 * var(--u));
+  --reach: calc(30 * var(--u));
+  container-type: inline-size;
+  isolation: isolate;
   display: grid;
-  align-content: start;
-  gap: 2px;
-  min-width: 0;
-  margin: 0;
-  padding: 13px 12px 12px;
-  border: 1px solid var(--stage-line);
-  border-radius: 16px;
-  background: linear-gradient(180deg, #1c1a17, #141210);
+  grid-template-columns: minmax(0, 27fr) var(--gx) minmax(0, 20fr);
+  grid-template-rows: auto var(--gy) auto var(--gy) auto var(--gy) auto auto;
 }
 
-.fl-node svg {
-  width: 22px;
-  height: 22px;
-  margin-bottom: 8px;
+.section > .hw {
+  margin: var(--head-gap) -8px 0;
+}
+
+/* Each item's place under 1024 px; from 1024 px row and column swap. */
+.hw > * {
+  grid-area: var(--r) / var(--c);
+}
+
+.n-usb {
+  --r: 1;
+  --c: 1;
+}
+
+.l-usb {
+  --r: 2;
+  --c: 1;
+}
+
+.n-cranium {
+  --r: 3;
+  --c: 1;
+}
+
+.l-ctl {
+  --r: 4;
+  --c: 1;
+}
+
+.n-flx4 {
+  --r: 5;
+  --c: 1;
+}
+
+.l-audio {
+  --r: 6;
+  --c: 1;
+}
+
+.n-spk {
+  --r: 7;
+  --c: 1;
+}
+
+.l-data {
+  --r: 3;
+  --c: 2;
+}
+
+.n-nrf {
+  --r: 3;
+  --c: 3;
+}
+
+.l-wifi {
+  --r: 4;
+  --c: 3;
+}
+
+.n-cloud {
+  --r: 5;
+  --c: 3;
+}
+
+.hw-legend {
+  grid-area: 8 / 1 / 9 / 4;
+  display: grid;
+  justify-content: center;
+  gap: 10px 28px;
+  margin-top: 36px;
+  color: var(--text-2);
+  font-size: 0.8125rem;
+  line-height: 1.3;
+  text-align: left;
+}
+
+.hw-key {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.hw-key::before {
+  content: "";
+  flex: none;
+  width: 26px;
+  height: 2px;
+  background: var(--lit);
+  box-shadow: 0 0 8px rgb(239 106 47 / 0.6);
+}
+
+.hw-key.is-air::before {
+  background: repeating-linear-gradient(90deg, var(--hw-air) 0 5px, transparent 5px 10px);
+  box-shadow: none;
+}
+
+/* A device: its drawing, then its name. */
+.hw-node {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  margin: 0;
+}
+
+.hw-node svg {
+  display: block;
+  width: auto;
+  height: var(--art-h);
+  max-width: 100%;
+  overflow: visible;
   fill: none;
-  stroke: var(--lit);
-  stroke-width: 1.7;
+  stroke: var(--hw-line);
+  stroke-width: 1.15;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 
-.fl-node b {
+.hw-node.is-air svg {
+  --hw-line: var(--hw-air);
+  --hw-dim: var(--hw-air-dim);
+}
+
+.hw-node b {
+  margin-top: 10px;
   font-size: 1rem;
   font-weight: 750;
   letter-spacing: -0.015em;
@@ -2088,138 +2201,89 @@ main:focus {
   white-space: nowrap;
 }
 
-.fl-node span {
+/* The Raspberry Pi's name, in the drawing's headroom over the board. */
+.hw-pi {
+  position: absolute;
+  top: 0;
+  right: 0;
   color: var(--text-2);
-  font-size: 0.8125rem;
-  line-height: 1.3;
+  font-size: 0.6875rem;
+  line-height: 1;
   white-space: nowrap;
 }
 
-.fl-node.is-core {
-  border-color: rgb(239 106 47 / 0.85);
-  background: radial-gradient(120% 90% at 0% 0%, rgb(239 106 47 / 0.24), transparent 60%),
-    linear-gradient(180deg, #2a1810, #1a110c);
-  box-shadow:
-    0 0 0 1px rgb(239 106 47 / 0.25),
-    0 18px 60px -12px rgb(217 84 30 / 0.55);
+.hw-b {
+  fill: var(--hw-body);
 }
 
-.fl-node.is-core svg {
+.hw-d {
+  stroke: var(--hw-dim);
+}
+
+.hw-o {
+  stroke: var(--lit);
+}
+
+.hw-f {
+  fill: var(--lit);
   stroke: none;
 }
 
-.fl-node.is-core .arc {
-  fill: none;
-  stroke: var(--lit);
+.hw-wb {
+  stroke: var(--hw-line);
+  opacity: 0.7;
+}
+
+.hw-o,
+.hw-wb {
+  stroke-width: 1.3;
+}
+
+.hw-scr {
+  fill: var(--hw-screen);
+  stroke: var(--hw-dim);
+}
+
+.hw-sel {
+  fill: rgb(239 106 47 / 0.16);
+  stroke: none;
+}
+
+.hw-glow,
+.hw-lum {
+  stroke: none;
+}
+
+.hw-lum {
+  opacity: 0.5;
+}
+
+.hw-pins {
+  stroke: var(--hw-dim);
+  stroke-width: 2.2;
+  stroke-dasharray: 0 3.4;
+}
+
+.hw-pad {
+  stroke: var(--hw-pad);
   stroke-width: 6;
+  stroke-dasharray: 9 2;
+  stroke-linecap: butt;
 }
 
-.fl-node.is-core .dot {
-  fill: var(--lit);
+.hw-pad.hw-lit {
+  stroke: var(--lit);
 }
 
-.fl-node.is-air {
-  border-style: dashed;
-  border-color: #4a443d;
-  background: linear-gradient(180deg, #171513, #121110);
+.hw-spin,
+.hw-cone {
+  transform-box: fill-box;
+  transform-origin: center;
 }
 
-.fl-node.is-air svg {
-  stroke: var(--stage-text-2);
-}
-
-/* The flash when a pulse arrives: a ring of light over the box. */
-.fl-node::before {
-  content: "";
-  position: absolute;
-  inset: -1px;
-  border-radius: inherit;
-  box-shadow:
-    0 0 0 1.5px rgb(255 150 96 / 0.95),
-    0 0 28px 2px rgb(239 106 47 / 0.55);
-  opacity: 0;
-  pointer-events: none;
-}
-
-.n-usb {
-  grid-area: 1 / 1;
-}
-
-.l-usb {
-  grid-area: 2 / 1;
-}
-
-.n-cranium {
-  grid-area: 3 / 1;
-}
-
-.l-ctl {
-  grid-area: 4 / 1;
-}
-
-.n-flx4 {
-  grid-area: 5 / 1;
-}
-
-.l-audio {
-  grid-area: 6 / 1;
-}
-
-.n-spk {
-  grid-area: 7 / 1;
-}
-
-.l-data {
-  grid-area: 3 / 2;
-}
-
-.n-nrf {
-  grid-area: 3 / 3;
-}
-
-.l-wifi {
-  grid-area: 2 / 3;
-}
-
-.n-cloud {
-  grid-area: 1 / 3;
-}
-
-.fl-legend {
-  grid-area: 8 / 1 / 9 / 4;
-  display: grid;
-  justify-content: center;
-  gap: 10px 28px;
-  margin-top: 32px;
-  color: var(--text-2);
-  font-size: 0.8125rem;
-  line-height: 1.3;
-}
-
-.fl-key {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  white-space: nowrap;
-}
-
-.fl-key::before {
-  content: "";
-  width: 26px;
-  height: 2px;
-  background: var(--orange);
-  box-shadow: 0 0 8px rgb(239 106 47 / 0.6);
-}
-
-.fl-key.is-air::before {
-  background: repeating-linear-gradient(90deg, #8d867d 0 5px, transparent 5px 9px);
-  box-shadow: none;
-}
-
-/* The links: a line, its words, and (in motion) a pulse of light running along it. */
-.fl-link {
+/* A link: a line from device to device (drawn both ways; the layout shows one), and its words. */
+.hw-link {
   position: relative;
-  z-index: -1;
   margin: 0;
   color: var(--lit);
   font-size: 0.6875rem;
@@ -2229,497 +2293,359 @@ main:focus {
   text-transform: uppercase;
 }
 
-.fl-link.is-air {
+.hw-link.is-air {
   color: var(--stage-text-2);
 }
 
-.fl-link::before,
-.fl-link::after {
-  content: "";
+.hw-link svg {
   position: absolute;
-  pointer-events: none;
+  max-width: none;
+  overflow: visible;
+  stroke: var(--lit);
+  stroke-width: 2;
+  stroke-linecap: round;
 }
 
-.fl-link span {
+.hw-link.is-wire svg {
+  filter: drop-shadow(0 0 5px rgb(239 106 47 / 0.6));
+}
+
+.hw-link.is-air svg {
+  stroke: var(--hw-air);
+  stroke-dasharray: 5 6;
+}
+
+.hw-link span {
   position: absolute;
   white-space: nowrap;
 }
 
-/* A vertical link: the line down the middle, the words beside it. */
-.fl-link::before {
-  left: 50%;
-  top: -2px;
-  bottom: -2px;
-  width: 2px;
-  margin-left: -1px;
-  background: var(--orange);
-  box-shadow: 0 0 10px rgb(239 106 47 / 0.55);
+/* The pulse: a short dash that waits before the line's start, under the device, until motion moves it. */
+.hw-link .hw-p {
+  stroke: #fff1e6;
+  stroke-width: 3;
+  stroke-dasharray: 14 100;
+  stroke-dashoffset: 14;
 }
 
-.fl-link span {
-  left: calc(50% + 12px);
+.hw-link.is-air .hw-p {
+  stroke: #ece6dc;
+  stroke-width: 2.5;
+  stroke-dasharray: 10 100;
+}
+
+/* Down a column: from under one device's name into the top of the next drawing. */
+.hw-link svg {
+  top: 6px;
+  left: 0;
+  width: 100%;
+  height: calc(100% - 6px + 1.4 * var(--reach));
+}
+
+.hw-link .hw-x {
+  display: none;
+}
+
+.hw-link span {
   top: 50%;
+  left: calc(50% + 12px);
   translate: 0 -50%;
 }
 
-.fl-link.is-air::before {
-  background: repeating-linear-gradient(180deg, #7d766d 0 6px, transparent 6px 11px);
-  box-shadow: none;
+/* Across a row: between two drawings at half their height, the words above the line. */
+.l-data svg {
+  top: 0;
+  left: calc(-1 * var(--reach));
+  width: calc(100% + 2 * var(--reach));
+  height: var(--art-h);
 }
 
-/* A horizontal link: the line across the middle, the words above it. */
-.flow .l-data::before {
-  left: -2px;
-  right: -2px;
-  top: 50%;
-  bottom: auto;
-  width: auto;
-  height: 2px;
-  margin: -1px 0 0;
-  background: repeating-linear-gradient(90deg, #7d766d 0 6px, transparent 6px 11px);
+.l-data .hw-x {
+  display: inline;
 }
 
-.flow .l-data span {
+.l-data .hw-y {
+  display: none;
+}
+
+.l-data span {
+  top: calc(var(--art-h) / 2 - 8px);
   left: 50%;
-  top: auto;
-  bottom: calc(50% + 8px);
-  translate: -50% 0;
-  white-space: normal;
   width: 100%;
+  translate: -50% -100%;
+  white-space: normal;
   text-align: center;
 }
 
-/* The pulse: a comet of light, drawn at one end of a box as large as the link and moved by its own size. */
-.fl-link::after {
-  inset: 0;
-  opacity: 0;
-  background:
-    radial-gradient(closest-side, #fff6ee, rgb(255 168 110 / 0.85) 45%, rgb(239 106 47 / 0) 100%) 50% 100% / 16px 16px
-      no-repeat,
-    linear-gradient(180deg, rgb(239 106 47 / 0), rgb(255 140 80 / 0.9)) 50% calc(100% - 7px) / 2px 3.25rem no-repeat;
-  translate: 0 -100%;
-}
-
-.fl-link.is-air::after {
-  background:
-    radial-gradient(closest-side, #f4efe8, rgb(214 207 196 / 0.55) 45%, rgb(214 207 196 / 0) 100%) 50% 0 / 12px 12px
-      no-repeat,
-    linear-gradient(0deg, rgb(214 207 196 / 0), rgb(214 207 196 / 0.6)) 50% 6px / 2px 2.5rem no-repeat;
-  translate: 0 100%;
-}
-
-.flow .l-data::after {
-  background:
-    radial-gradient(closest-side, #f4efe8, rgb(214 207 196 / 0.55) 45%, rgb(214 207 196 / 0) 100%) 100% 50% / 12px 12px
-      no-repeat,
-    linear-gradient(90deg, rgb(214 207 196 / 0), rgb(214 207 196 / 0.6)) calc(100% - 6px) 50% / 2.5rem 2px no-repeat;
-  translate: -100% 0;
-}
-
 @media (min-width: 600px) {
-  .section > .flow {
+  .section > .hw {
     width: 100%;
-    max-width: 600px;
+    max-width: 560px;
     margin-inline: auto;
   }
 
-  .fl-legend {
+  .hw-legend {
     grid-auto-flow: column;
   }
 }
 
 @media (min-width: 1024px) {
-  /* Two tiers: the connected services above, dim and dashed; the music path below, lit. */
-  .flow {
-    --gx: clamp(3.5rem, 6vw, 7rem);
+  .hw {
+    --gx: clamp(3rem, 5vw, 6rem);
     --gy: 4.5rem;
+    --u: calc((100cqw - 3 * var(--gx)) / 710);
     grid-template-columns:
-      minmax(0, 1fr) var(--gx) minmax(0, 1fr) var(--gx) minmax(0, 1fr) var(--gx)
-      minmax(0, 1fr);
+      minmax(0, 120fr) var(--gx) minmax(0, 200fr) var(--gx) minmax(0, 240fr) var(--gx)
+      minmax(0, 150fr);
     grid-template-rows: auto var(--gy) auto;
   }
 
-  .section > .flow {
-    max-width: 1120px;
+  .section > .hw {
+    max-width: 1200px;
   }
 
-  .fl-node {
-    padding: 18px 18px 16px;
-    border-radius: 18px;
+  .hw > * {
+    grid-area: var(--c) / var(--r);
   }
 
-  .fl-node svg {
-    width: 26px;
-    height: 26px;
-    margin-bottom: 12px;
+  .hw > .hw-legend {
+    grid-area: 3 / 1 / 4 / 3;
+    grid-auto-flow: row;
+    align-content: center;
+    justify-content: start;
+    margin: 0;
+    padding-right: 16px;
   }
 
-  .fl-node b {
+  .hw-node b {
     font-size: 1.1875rem;
   }
 
-  .fl-node span {
-    font-size: 0.9375rem;
+  .hw-pi {
+    font-size: 0.75rem;
   }
 
-  .n-usb {
-    grid-area: 3 / 1;
+  .hw-link:not(.l-data) svg {
+    top: 0;
+    left: calc(-1 * var(--reach));
+    width: calc(100% + 2 * var(--reach));
+    height: var(--art-h);
   }
 
-  .l-usb {
-    grid-area: 3 / 2;
+  .hw-link:not(.l-data) .hw-x {
+    display: inline;
   }
 
-  .n-cranium {
-    grid-area: 3 / 3;
+  .hw-link:not(.l-data) .hw-y {
+    display: none;
   }
 
-  .l-ctl {
-    grid-area: 3 / 4;
+  .hw-link:not(.l-data) span {
+    top: calc(var(--art-h) / 2 - 9px);
+    left: 50%;
+    translate: -50% -100%;
   }
 
-  .n-flx4 {
-    grid-area: 3 / 5;
+  .l-data svg {
+    top: 6px;
+    left: 0;
+    width: 100%;
+    height: calc(100% - 6px + 1.4 * var(--reach));
   }
 
-  .l-audio {
-    grid-area: 3 / 6;
+  .l-data .hw-x {
+    display: none;
   }
 
-  .n-spk {
-    grid-area: 3 / 7;
+  .l-data .hw-y {
+    display: inline;
   }
 
-  .l-data {
-    grid-area: 2 / 3;
-  }
-
-  .n-nrf {
-    grid-area: 1 / 3;
-  }
-
-  .l-wifi {
-    grid-area: 1 / 4;
-  }
-
-  .n-cloud {
-    grid-area: 1 / 5;
-  }
-
-  .fl-legend {
-    grid-area: 1 / 1 / 2 / 3;
-    grid-auto-flow: row;
-    align-self: center;
-    justify-content: start;
-    margin: 0;
-    padding: 0 0 0 4px;
-  }
-
-  /* The music path runs across. */
-  .l-usb::before,
-  .l-ctl::before,
-  .l-audio::before {
-    left: -2px;
-    right: -2px;
+  .l-data span {
     top: 50%;
-    bottom: auto;
-    width: auto;
-    height: 2px;
-    margin: -1px 0 0;
-  }
-
-  .l-usb span,
-  .l-ctl span,
-  .l-audio span {
-    left: 50%;
-    top: auto;
-    bottom: calc(50% + 9px);
-    translate: -50% 0;
-  }
-
-  .l-usb::after,
-  .l-ctl::after,
-  .l-audio::after {
-    background:
-      radial-gradient(closest-side, #fff6ee, rgb(255 168 110 / 0.85) 45%, rgb(239 106 47 / 0) 100%) 100% 50% / 16px 16px
-        no-repeat,
-      linear-gradient(90deg, rgb(239 106 47 / 0), rgb(255 140 80 / 0.9)) calc(100% - 7px) 50% / 3.25rem 2px no-repeat;
-    translate: -100% 0;
-  }
-
-  /* The services rise from CRANIUM to the board, then cross to the cloud. */
-  .flow .l-data::before {
-    left: 50%;
-    right: auto;
-    top: -2px;
-    bottom: -2px;
-    width: 2px;
-    height: auto;
-    margin: 0 0 0 -1px;
-    background: repeating-linear-gradient(180deg, #7d766d 0 6px, transparent 6px 11px);
-  }
-
-  .flow .l-data span {
     left: calc(50% + 12px);
-    bottom: auto;
-    top: 50%;
     width: auto;
     translate: 0 -50%;
     white-space: nowrap;
     text-align: left;
   }
-
-  .flow .l-data::after {
-    background:
-      radial-gradient(closest-side, #f4efe8, rgb(214 207 196 / 0.55) 45%, rgb(214 207 196 / 0) 100%) 50% 0 / 12px 12px
-        no-repeat,
-      linear-gradient(0deg, rgb(214 207 196 / 0), rgb(214 207 196 / 0.6)) 50% 6px / 2px 2.5rem no-repeat;
-    translate: 0 100%;
-  }
-
-  .flow .l-wifi::before {
-    left: -2px;
-    right: -2px;
-    top: 50%;
-    bottom: auto;
-    width: auto;
-    height: 2px;
-    margin: -1px 0 0;
-    background: repeating-linear-gradient(90deg, #7d766d 0 6px, transparent 6px 11px);
-  }
-
-  .flow .l-wifi span {
-    left: 50%;
-    top: auto;
-    bottom: calc(50% + 9px);
-    translate: -50% 0;
-  }
-
-  .flow .l-wifi::after {
-    background:
-      radial-gradient(closest-side, #f4efe8, rgb(214 207 196 / 0.55) 45%, rgb(214 207 196 / 0) 100%) 100% 50% / 12px
-        12px no-repeat,
-      linear-gradient(90deg, rgb(214 207 196 / 0), rgb(214 207 196 / 0.6)) calc(100% - 6px) 50% / 2.5rem 2px no-repeat;
-    translate: -100% 0;
-  }
 }
 
 @media (forced-colors: active) {
+  .how {
+    --hw-line: CanvasText;
+    --hw-dim: GrayText;
+    --hw-air: GrayText;
+    --hw-air-dim: GrayText;
+    --hw-body: Canvas;
+    --hw-screen: Canvas;
+    --hw-pad: GrayText;
+    --lit: Highlight;
+  }
+
+  .hw svg {
+    forced-color-adjust: none;
+    filter: none;
+  }
+
   .how::before,
-  .fl-link::after,
-  .fl-node::before {
+  .hw-glow,
+  .hw-lum,
+  .hw-sel,
+  .hw-link .hw-p {
     display: none;
   }
 
-  .fl-link::before,
-  .fl-key::before {
+  .hw-key::before {
     forced-color-adjust: none;
     background: CanvasText;
-  }
-
-  .fl-node {
-    border: 1px solid CanvasText;
+    box-shadow: none;
   }
 }
 
-/* The music runs a bar at a time, one beat a link, and lights each box it reaches; the services run every two bars,
-   slower and dimmer. The diagram also builds as it comes up the screen, along the music path, then up the services;
-   its first state is faint, never empty. */
+@media print {
+  .how {
+    --hw-line: #444;
+    --hw-dim: #999;
+    --hw-air: #777;
+    --hw-air-dim: #bbb;
+    --hw-body: #fff;
+    --hw-screen: #fff;
+    --hw-pad: #ccc;
+  }
+
+  .hw-glow,
+  .hw-lum,
+  .hw-link .hw-p {
+    display: none;
+  }
+}
+
+/* The music runs a bar at a time, a beat a link, and each device answers as it arrives: the screen brightens, the
+   platters flash, the speakers push. The services run every two bars, slower and dimmer: the board's light blinks
+   when the data reaches it, the cloud's console when it is sent on. The decks play: waveforms scroll under the
+   playhead and the platters turn. The drawings also rise as they come up the screen; their first state is faint,
+   never empty. */
 @media (prefers-reduced-motion: no-preference) {
-  .l-usb::after,
-  .l-ctl::after,
-  .l-audio::after {
-    animation: how-run-down var(--bar) var(--ease-swing) -0.27s infinite;
+  .hw-link.is-wire .hw-p {
+    animation: hw-run var(--bar) var(--ease-swing) infinite;
   }
 
-  .l-ctl::after {
-    animation-delay: 0.214s;
+  .hw-link.is-air .hw-p {
+    animation: hw-run calc(2 * var(--bar)) var(--ease-swing) infinite;
   }
 
-  .l-audio::after {
-    animation-delay: 0.698s;
+  .hw-link.l-ctl .hw-p {
+    animation-delay: var(--beat);
   }
 
-  .n-cranium::before,
-  .n-flx4::before,
-  .n-spk::before {
-    animation: how-flash var(--bar) ease-out infinite;
+  .hw-link.l-audio .hw-p,
+  .hw-link.l-wifi .hw-p {
+    animation-delay: calc(2 * var(--beat));
   }
 
-  .n-cranium::before {
-    animation-delay: 0.166s;
+  .hw-lum {
+    animation: hw-flash var(--bar) ease-out var(--beat) infinite;
   }
 
-  .n-flx4::before {
-    animation-delay: 0.65s;
+  .hw-spin {
+    animation:
+      hw-spin calc(2 * var(--bar)) linear infinite,
+      hw-flash var(--bar) ease-out calc(2 * var(--beat)) infinite;
   }
 
-  .n-spk::before {
-    animation-delay: 1.134s;
+  .hw-cone {
+    animation: hw-push var(--bar) ease-out calc(3 * var(--beat)) infinite;
   }
 
-  .l-data::after {
-    animation: how-run-across 3.872s var(--ease-swing) -0.5s infinite;
+  .hw-waves {
+    animation: hw-sound var(--bar) ease-out calc(3 * var(--beat)) infinite;
   }
 
-  .l-wifi::after {
-    animation: how-run-up 3.872s var(--ease-swing) 0.468s infinite;
+  .hw-led,
+  .hw-air-waves {
+    animation: hw-flash calc(2 * var(--bar)) ease-out calc(2 * var(--beat)) infinite;
   }
 
-  @media (min-width: 1024px) {
-    .l-usb::after,
-    .l-ctl::after,
-    .l-audio::after {
-      animation-name: how-run-right;
-    }
+  .hw-win {
+    animation: hw-flash calc(2 * var(--bar)) ease-out calc(4 * var(--beat)) infinite;
+  }
 
-    .l-data::after {
-      animation-name: how-run-up;
-    }
-
-    .l-wifi::after {
-      animation-name: how-run-across;
-    }
+  .hw-wave {
+    animation: hw-scroll calc(2 * var(--bar)) linear infinite;
   }
 
   @supports (animation-timeline: view()) {
-    .flow > .fl-node,
-    .flow > .fl-link,
-    .fl-legend {
-      animation: how-enter linear both;
+    .hw > * {
+      animation: hw-enter linear both;
       animation-timeline: view();
       animation-range: entry 0% entry 60%;
     }
-
-    .l-usb {
-      animation-range: entry 6% entry 66%;
-    }
-
-    .n-cranium {
-      animation-range: entry 12% entry 72%;
-    }
-
-    .l-ctl {
-      animation-range: entry 18% entry 78%;
-    }
-
-    .n-flx4 {
-      animation-range: entry 24% entry 84%;
-    }
-
-    .l-audio {
-      animation-range: entry 30% entry 90%;
-    }
-
-    .n-spk {
-      animation-range: entry 36% entry 96%;
-    }
   }
 }
 
-@keyframes how-enter {
-  from {
-    opacity: 0.2;
-    translate: 0 1.5rem;
-  }
-}
-
-@keyframes how-run-down {
+@keyframes hw-run {
   0% {
-    opacity: 0;
-    transform: translateY(0);
+    stroke-dashoffset: 14;
   }
 
-  4%,
-  25% {
-    opacity: 1;
-  }
-
-  25% {
-    transform: translateY(calc(100% + 3.25rem));
-  }
-
-  25.1%,
+  25%,
   100% {
-    opacity: 0;
-    transform: translateY(calc(100% + 3.25rem));
+    stroke-dashoffset: -100;
   }
 }
 
-@keyframes how-run-right {
-  0% {
-    opacity: 0;
-    transform: translateX(0);
-  }
-
-  4%,
-  25% {
-    opacity: 1;
-  }
-
-  25% {
-    transform: translateX(calc(100% + 3.25rem));
-  }
-
-  25.1%,
-  100% {
-    opacity: 0;
-    transform: translateX(calc(100% + 3.25rem));
-  }
-}
-
-@keyframes how-run-up {
-  0% {
-    opacity: 0;
-    transform: translateY(0);
-  }
-
-  6%,
-  25% {
-    opacity: 0.9;
-  }
-
-  25% {
-    transform: translateY(calc(-100% - 2.5rem));
-  }
-
-  25.1%,
-  100% {
-    opacity: 0;
-    transform: translateY(calc(-100% - 2.5rem));
-  }
-}
-
-@keyframes how-run-across {
-  0% {
-    opacity: 0;
-    transform: translateX(0);
-  }
-
-  6%,
-  25% {
-    opacity: 0.9;
-  }
-
-  25% {
-    transform: translateX(calc(100% + 2.5rem));
-  }
-
-  25.1%,
-  100% {
-    opacity: 0;
-    transform: translateX(calc(100% + 2.5rem));
-  }
-}
-
-@keyframes how-flash {
+@keyframes hw-flash {
   0% {
     opacity: 1;
   }
 
   45%,
   100% {
-    opacity: 0;
+    opacity: 0.5;
+  }
+}
+
+@keyframes hw-push {
+  0% {
+    transform: scale(1.1);
+  }
+
+  30%,
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes hw-sound {
+  0% {
+    opacity: 1;
+    transform: none;
+  }
+
+  70%,
+  100% {
+    opacity: 0.3;
+    transform: translateX(5px);
+  }
+}
+
+@keyframes hw-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@keyframes hw-scroll {
+  to {
+    transform: translateX(-60px);
+  }
+}
+
+@keyframes hw-enter {
+  from {
+    opacity: 0.2;
+    translate: 0 1.5rem;
   }
 }
 
