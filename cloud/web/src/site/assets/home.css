@@ -779,6 +779,7 @@ main:focus {
    the scene, the product's base 0.657 down. The headline and the lede stay above the arch, off the orange. */
 
 .hero {
+  position: relative;
   --hero-r: min(100vw - 2 * var(--frame) - 16px, 34rem, var(--render-max));
   --hero-fs: clamp(2.25rem, 11.6vw, 3.6rem);
   display: grid;
@@ -3050,6 +3051,12 @@ main:focus {
    Two light captures of the customer site on paper, the second set a little lower; under them a stage set into the
    paper: the desktop app's window behind, three phones in front of its right side, the middle one forward. */
 
+/* Off screen, the screen is skipped; until it is first drawn it holds about its own height. */
+.connected {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 1800px;
+}
+
 .cn-web {
   display: grid;
   gap: clamp(28px, 3vw, 40px);
@@ -4509,23 +4516,35 @@ main:focus {
   text-transform: uppercase;
 }
 
+/* Each step: its words (dim until it is the one on screen) and a dot that lights for it. */
 .ota-steps span {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 9px;
-  opacity: 0.4;
+  opacity: 0.6;
 }
 
-.ota-steps span::before {
+.ota-steps span::before,
+.ota-steps span::after {
   content: "";
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 10px var(--accent);
+  background: var(--muted);
 }
 
-.ota-steps .is-ok {
+.ota-steps span::after {
+  position: absolute;
+  left: 0;
+  top: calc(50% - 4px);
+  background: var(--accent);
+  box-shadow: 0 0 10px var(--accent);
+  opacity: 0;
+}
+
+.ota-steps .is-ok,
+.ota-steps .is-ok::after {
   opacity: 1;
 }
 
@@ -4899,7 +4918,7 @@ main:focus {
   }
 
   .eng-ota {
-    grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2.6fr);
   }
 
   .ota-say {
@@ -4977,7 +4996,7 @@ main:focus {
 
   35%,
   97% {
-    opacity: 0.4;
+    opacity: var(--off);
   }
 
   100% {
@@ -4988,7 +5007,7 @@ main:focus {
 @keyframes ota-s2 {
   0%,
   31% {
-    opacity: 0.4;
+    opacity: var(--off);
   }
 
   34%,
@@ -4998,14 +5017,14 @@ main:focus {
 
   67%,
   100% {
-    opacity: 0.4;
+    opacity: var(--off);
   }
 }
 
 @keyframes ota-s3 {
   0%,
   64% {
-    opacity: 0.4;
+    opacity: var(--off);
   }
 
   67%,
@@ -5015,7 +5034,7 @@ main:focus {
 
   99%,
   100% {
-    opacity: 0.4;
+    opacity: var(--off);
   }
 }
 
@@ -5080,15 +5099,27 @@ main:focus {
     animation: ota-rs calc(var(--bar) * 5) linear infinite;
   }
 
-  .ota-steps .is-dl {
+  /* The words fade to 0.6 when off, the dots to nothing. */
+  .ota-steps span {
+    --off: 0.6;
+  }
+
+  .ota-steps span::after {
+    --off: 0;
+  }
+
+  .ota-steps .is-dl,
+  .ota-steps .is-dl::after {
     animation: ota-s1 calc(var(--bar) * 5) linear infinite;
   }
 
-  .ota-steps .is-rs {
+  .ota-steps .is-rs,
+  .ota-steps .is-rs::after {
     animation: ota-s2 calc(var(--bar) * 5) linear infinite;
   }
 
-  .ota-steps .is-ok {
+  .ota-steps .is-ok,
+  .ota-steps .is-ok::after {
     animation: ota-s3 calc(var(--bar) * 5) linear infinite;
   }
 
