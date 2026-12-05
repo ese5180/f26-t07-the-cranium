@@ -313,14 +313,16 @@ test('each screen carries its own figures, not only the closing that sums them u
   }
 });
 
-test('the diagram is text: every box and every link has words, in reading order', () => {
-  const how = html.indexOf('<figure', html.search(/<section\b[^>]*\sid="how"/));
-  const system = html.slice(how, html.indexOf('</figure>', how));
+test('the diagram is text over drawings of the hardware: every device and link has words, in reading order', () => {
+  const from = html.search(/<section\b[^>]*\sid="how"/);
+  const screen = html.slice(from, html.indexOf('</section>', from));
+  const system = screen.slice(screen.indexOf('<figure'), screen.indexOf('</figure>'));
   const words = system.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
   const flow = [
     'Music USB',
     'USB',
     'CRANIUM',
+    'Raspberry Pi',
     'USB',
     'FLX4',
     'Audio',
@@ -328,15 +330,28 @@ test('the diagram is text: every box and every link has words, in reading order'
     'Activity data',
     'nRF7002 DK',
     'Wi-Fi',
-    'Cloud (AWS)',
+    'AWS',
   ];
-  let from = 0;
+  let at = 0;
   for (const name of flow) {
-    const at = words.indexOf(name, from);
-    assert.ok(at >= 0, name);
-    from = at + name.length;
+    const found = words.indexOf(name, at);
+    assert.ok(found >= 0, name);
+    at = found + name.length;
   }
-  assert.doesNotMatch(system, /<img\b/);
+  // No model number on the Pi: the deck and the engineering documents name different ones.
+  assert.doesNotMatch(screen, /\bPi\s*[0-9]/);
+  // The words are text and the drawings decoration: no picture files, no drawn words, nothing to tab to.
+  assert.doesNotMatch(system, /<img\b|<text\b|<a\b/);
+  const drawings = [...system.matchAll(/<svg\b[^>]*>/g)].map((match) => match[0]);
+  assert.equal(drawings.filter((svg) => /\sviewBox="/.test(svg)).length, 6, 'the six devices, drawn');
+  for (const svg of drawings) assert.match(svg, /\saria-hidden="true" focusable="false"/);
+  for (const [, id] of system.matchAll(/\sid="([^"]+)"/g)) assert.match(id, /^hw-/);
+  // A screen to look at: 60 words at most.
+  const count = screen
+    .replace(/<[^>]+>/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean).length;
+  assert.ok(count <= 60, `${count} words`);
 });
 
 test('the bars are drawn to scale, each price over $2,269, and each price is written', () => {
