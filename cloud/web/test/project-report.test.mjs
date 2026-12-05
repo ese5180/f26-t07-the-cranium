@@ -1,8 +1,8 @@
 /**
  * Tests for the engineering report, the second half of the public project page (src/site/home.html, between its
  * report markers): every number and claim it gives is found in the project document it comes from, the part has
- * its heading, the requirements carry the result the evidence gives them, and nothing on it is secret or
- * leads anywhere but the page itself and the public repository.
+ * its heading, the requirements carry the result the evidence gives them, its pictures are the page's own, and
+ * nothing on it is secret or leads anywhere but the page itself and the public repository.
  */
 
 import assert from 'node:assert/strict';
@@ -70,7 +70,17 @@ const source = (path) => {
 const CLAIMS = [
   // The opening.
   ['nRF7002 DK', EVIDENCE],
-  ['apps for iPhone, Android, desktop and Mac', DEMO, 'iPhone, Android, desktop and Mac apps'],
+  ['four apps', DEMO, 'iPhone, Android, desktop and Mac apps'],
+
+  // The console's Overview.
+  ['Online boards', DEMO, 'boards online'],
+  ['health score', DEMO, 'the fleet health score'],
+  ['what needs attention', DEMO],
+
+  // The release: signed, and checked twice.
+  ['P-256', DEMO, 'ECDSA P-256 signature'],
+  ['checked at upload', DEMO, "The console checked the image's ECDSA P-256 signature when it was uploaded"],
+  ['at every boot', DEMO, 'MCUboot checks the ECDSA P-256 signature at every boot'],
 
   // The update.
   ['~3 min', EVIDENCE, 'about three minutes'],
@@ -81,41 +91,22 @@ const CLAIMS = [
     'Of 13 firmware deployments, 12 succeeded and were kept, on all four boards',
   ],
 
-  // The signature.
-  ['P-256', DEMO, 'ECDSA P-256 signature'],
-  [
-    'The console checks it at upload',
-    DEMO,
-    "The console checked the image's ECDSA P-256 signature when it was uploaded",
-  ],
-  ['MCUboot at every boot', DEMO, 'MCUboot checks the ECDSA P-256 signature at every boot'],
-
   // The trial.
   ['2 slots', DEMO, "the bootloader's two slots"],
-  ['A new image runs on trial', DEMO, 'It runs on trial'],
-  ['If it never confirms', DEMO],
+  ['On trial until it confirms', DEMO, 'The new image runs on trial and confirms itself only once it reaches AWS IoT'],
+  ['if not, the old image returns', DEMO, 'If it never confirms, the next restart swaps the old image back'],
 
   // The heartbeat.
   ['~13 s', DEMO, 'about 13 s of silence'],
-  ['A heartbeat every 5 s', DEMO, 'sends its uptime every 5 s'],
-  ['about 13 s of silence', DEMO],
+  ['Offline after about 13 s of silence', DEMO, 'about 13 s of silence'],
 
   // The Pi.
   ['~10 KB', DEMO, 'A signed delta of about 10 KB'],
-  ["the Pi's other A/B partition", DEMO, 'writes it to its other A/B partition'],
-  [
-    '9 Pi OS updates through the board, each kept',
-    EVIDENCE,
-    '9 Pi OS updates went through the board to the Pi, each succeeded and kept',
-  ],
-  ['Pi OS 1.11.0 went over Wi-Fi', EVIDENCE, '1.11.0 went to the Pi over Wi-Fi'],
-
-  // The console: the web and these four make five.
-  ['5 screens', DEMO, 'iPhone, Android, desktop and Mac apps'],
+  ['Signed Pi OS deltas, through the board', DEMO, 'The update is a signed delta of about 10 KB; the board fetches it'],
+  ['9 sent, each kept', EVIDENCE, '9 Pi OS updates went through the board to the Pi, each succeeded and kept'],
 
   // The requirements.
   ['8 requirements, each partly met by recorded data', EVIDENCE, 'None of the eight is met in full by recorded data'],
-  ['None of the eight is met in full by recorded data', EVIDENCE],
   ...['HW 01', 'HW 02', 'HW 03', 'HW 04', 'SRS 01', 'SRS 03', 'SRS 04', 'SRS 05'].map((code) => [
     code,
     EVIDENCE,
@@ -206,10 +197,28 @@ test('nothing in the report is secret, run or styled in a way the page policy re
   assert.doesNotMatch(REPORT, /\d{12}/, 'no account ID or other run of 12 digits');
   assert.doesNotMatch(
     REPORT,
-    /<(img|script|style|iframe|form|link)\b/i,
-    'no image, script, style, frame, form or link tag'
+    /<(script|style|iframe|form|link|object|embed|video|audio)\b/i,
+    'no script, style, frame, form, link or media tag'
   );
   assert.doesNotMatch(REPORT, /\sstyle=|\son[a-z]+=/i, 'no inline style or handler');
   assert.doesNotMatch(REPORT, /\bCR[A-Za-z0-9]{8}\b/, "no board's ID");
   assert.doesNotMatch(REPORT, /amazonaws|\.com\b(?!\/ese5180)/i, 'no endpoint or address');
+});
+
+test("the report's pictures are the page's own, each with words for what it shows or kept from screen readers", () => {
+  const images = [...REPORT.matchAll(/<img\b[^>]*>/g)].map(([image]) => image);
+  assert.ok(images.length >= 6, `${images.length} pictures`);
+  for (const image of images) {
+    assert.match(
+      image,
+      /^<img (?:class="[a-z-]+" )?src="\/assets\/%BUILD%\/home\.[a-z0-9-]+\.(?:jpg|png)" alt="/,
+      image
+    );
+    assert.match(image, /\salt="(?:[^"]{20,})?"/, image);
+  }
+  // The only pictures with no words are the update's frames before its end, in a box screen readers skip.
+  const hidden = REPORT.slice(REPORT.indexOf('<div class="ota-frames" aria-hidden="true">'));
+  const unnamed = images.filter((image) => /\salt=""/.test(image));
+  assert.equal(unnamed.length, 2);
+  for (const image of unnamed) assert.ok(hidden.slice(0, hidden.indexOf('</div>')).includes(image), image);
 });

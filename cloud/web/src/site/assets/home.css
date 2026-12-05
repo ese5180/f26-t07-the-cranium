@@ -69,6 +69,8 @@
   --frame: clamp(6px, 0.9vw, 14px);
   --frame-r: clamp(22px, 2.6vw, 40px);
   --radius: clamp(16px, 1.6vw, 24px);
+  /* The render is 922 px wide: never shown wider than its pixels (half that on a 2x screen). */
+  --render-max: 922px;
   --beat: 0.484s;
   --bar: 1.936s;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
@@ -135,6 +137,12 @@
     --login: var(--paper);
     --on-login: var(--ink);
     --stage-edge: rgb(255 255 255 / 0.07);
+  }
+}
+
+@media (min-resolution: 1.5dppx) {
+  :root {
+    --render-max: 461px;
   }
 }
 
@@ -664,6 +672,105 @@ main:focus {
   }
 }
 
+/* == Windows: our own pages, each in a window or a phone drawn here ==
+   A screenshot sits in a .win: a bar with three dots and, for a browser (.is-browser), a blank address pill (never
+   an address). The chrome is light around the light captures on paper, dark around the dark ones on the stage. A
+   .phone is a plain rounded outline with one side button: no maker's frame, notch or logo. Each image is shown at
+   most at half its pixels (2x). */
+
+.win {
+  --win-bar: #e9e6e0;
+  --win-dot: #c8c1b7;
+  --win-pill: #f7f5f1;
+  --win-h: clamp(18px, 1.9vw, 30px);
+  position: relative;
+  margin: 0;
+  border-radius: clamp(8px, 0.9vw, 14px);
+  background: var(--win-bar);
+  box-shadow:
+    0 0 0 1px rgb(29 29 31 / 0.1),
+    0 2px 6px rgb(29 29 31 / 0.06),
+    0 32px 64px -32px rgb(29 29 31 / 0.42);
+  overflow: hidden;
+}
+
+.win::before {
+  content: "";
+  display: block;
+  height: var(--win-h);
+  background: radial-gradient(circle at calc(var(--win-h) * 0.55) 50%, var(--win-dot) 0 3.5px, transparent 4px),
+    radial-gradient(circle at calc(var(--win-h) * 0.55 + 12px) 50%, var(--win-dot) 0 3.5px, transparent 4px),
+    radial-gradient(circle at calc(var(--win-h) * 0.55 + 24px) 50%, var(--win-dot) 0 3.5px, transparent 4px);
+}
+
+.win.is-browser::after {
+  content: "";
+  position: absolute;
+  top: calc(var(--win-h) * 0.22);
+  left: 50%;
+  width: min(38%, 340px);
+  height: calc(var(--win-h) * 0.56);
+  translate: -50% 0;
+  border-radius: 999px;
+  background: var(--win-pill);
+}
+
+.win img {
+  width: 100%;
+  height: auto;
+}
+
+.stage .win {
+  --win-bar: #1c1a18;
+  --win-dot: #3a3531;
+  --win-pill: #282522;
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.09),
+    0 48px 120px -48px rgb(239 106 47 / 0.5);
+}
+
+.phone {
+  position: relative;
+  border: clamp(4px, 0.7vw, 9px) solid #0b0a09;
+  border-radius: 16% / 7.4%;
+  background: #0b0a09;
+  box-shadow:
+    0 0 0 1.5px #4a443e,
+    0 40px 80px -32px rgb(0 0 0 / 0.85);
+}
+
+.phone::after {
+  content: "";
+  position: absolute;
+  top: 21%;
+  right: calc(-1 * clamp(4px, 0.7vw, 9px) - 3px);
+  width: 3px;
+  height: 9%;
+  border-radius: 0 2px 2px 0;
+  background: #4a443e;
+}
+
+.phone img {
+  width: 100%;
+  height: auto;
+  border-radius: 13.6% / 6.3%;
+}
+
+@media (prefers-color-scheme: dark) {
+  .win {
+    box-shadow:
+      0 0 0 1px rgb(255 255 255 / 0.12),
+      0 32px 64px -32px rgb(0 0 0 / 0.9);
+  }
+}
+
+@media (forced-colors: active) {
+  .win,
+  .phone {
+    border: 1px solid CanvasText;
+  }
+}
+
 /* == Hero == */
 
 /* The first stage: the promise in huge type; under it the product, cut out of its render, floats in front of the
@@ -672,7 +779,7 @@ main:focus {
    the scene, the product's base 0.657 down. The headline and the lede stay above the arch, off the orange. */
 
 .hero {
-  --hero-r: min(100vw - 2 * var(--frame) - 16px, 34rem);
+  --hero-r: min(100vw - 2 * var(--frame) - 16px, 34rem, var(--render-max));
   --hero-fs: clamp(2.25rem, 11.6vw, 3.6rem);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -979,7 +1086,7 @@ main:focus {
    the first screen; the cue moves beside the floor only where the screen is wide enough to keep it off the arch. */
 @media (min-width: 720px) {
   .hero {
-    --hero-r: clamp(26rem, min(76vw, 102.5svh - 343px), 64rem);
+    --hero-r: min(clamp(26rem, min(76vw, 102.5svh - 343px), 64rem), var(--render-max));
     --hero-fs: clamp(3.5rem, min(4.6vw + 2.4rem, 11.5svh), 9rem);
     padding-bottom: 16px;
   }
@@ -991,7 +1098,7 @@ main:focus {
 
 @media (min-width: 1024px) and (min-aspect-ratio: 7 / 5) {
   .hero {
-    --hero-r: clamp(26rem, min(76vw, 102.5svh - 275px), 64rem);
+    --hero-r: min(clamp(26rem, min(76vw, 102.5svh - 275px), 64rem), var(--render-max));
   }
 
   .hero .cue {
@@ -1181,7 +1288,7 @@ main:focus {
 
 /* == Problem == */
 
-/* Three needs, one tile each: a picture in a well, a title, one line (on a phone the picture sits beside the words).
+/* Three needs, one tile each: a picture in a well and its title (on a phone the picture sits beside the title).
    The strike draws through the laptop as it fades, the jog turns once every four bars, $250 rises under its ceiling. */
 
 .needs {
@@ -1211,21 +1318,12 @@ main:focus {
 }
 
 .need-title {
-  align-self: end;
+  align-self: center;
   margin: 0;
   font-size: 1.125rem;
   font-weight: 800;
   letter-spacing: -0.02em;
   line-height: 1.2;
-}
-
-.need-text {
-  align-self: start;
-  margin: 4px 0 0;
-  color: var(--text-2);
-  font-size: 0.9375rem;
-  line-height: 1.4;
-  text-wrap: pretty;
 }
 
 .need-ln {
@@ -1341,18 +1439,12 @@ main:focus {
     margin-bottom: clamp(16px, 1.8vw, 26px);
   }
 
-  .need-title,
-  .need-text {
+  .need-title {
     padding-inline: clamp(8px, 1vw, 16px);
   }
 
   .need-title {
     font-size: clamp(1.25rem, 0.95rem + 0.55vw, 1.5rem);
-  }
-
-  .need-text {
-    margin-top: 6px;
-    font-size: 1rem;
   }
 
   .need-big {
@@ -1432,8 +1524,8 @@ main:focus {
 .pv-shot {
   position: relative;
   container-type: inline-size;
-  width: calc(100% + 2 * var(--gutter) - 8px);
-  margin-inline: calc(4px - var(--gutter));
+  width: min(100% + 2 * var(--gutter) - 8px, var(--render-max));
+  margin-inline: max(4px - var(--gutter), (100% - var(--render-max)) / 2);
 }
 
 /* The floor: a soft shadow under the controller (a soft light in the dark). */
@@ -1640,7 +1732,7 @@ main:focus {
   .pv-shot,
   .pv-notes {
     grid-area: 1 / 1;
-    width: min(100%, 1040px);
+    width: min(100%, var(--render-max));
     margin-inline: auto;
   }
 
@@ -2954,6 +3046,120 @@ main:focus {
   }
 }
 
+/* == Connected: the DJ's side, on the web and in the apps ==
+   Two light captures of the customer site on paper, the second set a little lower; under them a stage set into the
+   paper: the desktop app's window behind, three phones in front of its right side, the middle one forward. */
+
+.cn-web {
+  display: grid;
+  gap: clamp(28px, 3vw, 40px);
+}
+
+.cn-shot {
+  margin: 0;
+}
+
+.cn-shot figcaption,
+.cn-apps figcaption {
+  margin-top: 14px;
+  color: var(--text-2);
+  font-size: 0.9375rem;
+  line-height: 1.4;
+}
+
+.cn-shot figcaption b {
+  margin-right: 6px;
+  color: var(--text);
+  font-weight: 750;
+}
+
+.cn-apps.stage {
+  margin: clamp(40px, 5vw, 72px) 0 0;
+  padding: clamp(32px, 5vw, 80px) clamp(14px, 4vw, 64px) clamp(28px, 3.6vw, 48px);
+  border-radius: var(--radius);
+  background: radial-gradient(ellipse 60% 55% at 62% 60%, rgb(239 106 47 / 0.18), rgb(239 106 47 / 0) 70%), var(--stage);
+}
+
+.cn-stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.cn-desk {
+  max-width: 800px;
+}
+
+.cn-row {
+  z-index: 1;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  margin-top: -18%;
+}
+
+.cn-row .phone {
+  flex: none;
+  width: 40%;
+}
+
+.cn-row .is-mid {
+  z-index: 1;
+}
+
+.cn-row .is-left,
+.cn-row .is-right {
+  width: 33%;
+  translate: 0 5%;
+}
+
+.cn-row .is-left {
+  margin-right: -7%;
+  rotate: -5deg;
+}
+
+.cn-row .is-right {
+  margin-left: -7%;
+  rotate: 5deg;
+}
+
+.cn-apps figcaption {
+  margin-top: clamp(28px, 3.4vw, 48px);
+}
+
+@media (min-width: 768px) {
+  .cn-web {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--col-gap);
+  }
+
+  .cn-shot.is-mixes {
+    margin-top: clamp(48px, 7vw, 112px);
+  }
+
+  .cn-stack {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+  }
+
+  .cn-desk {
+    grid-area: 1 / 1 / 2 / span 8;
+    align-self: start;
+  }
+
+  .cn-row {
+    grid-area: 1 / 6 / 2 / -1;
+    margin-top: 14%;
+  }
+
+  .cn-row .phone {
+    width: min(40%, 300px);
+  }
+
+  .cn-row .is-left,
+  .cn-row .is-right {
+    width: min(33%, 260px);
+  }
+}
+
 /* == Competition == */
 
 /* Four bars on one scale, $0 to $2,269, longest first, so CRANIUM's lands last, right under the fifth of the XDJ-RR
@@ -3001,6 +3207,12 @@ main:focus {
   color: var(--text-2);
   font-size: 0.8125rem;
   line-height: 1.35;
+}
+
+.cmp-thumb {
+  width: clamp(80px, 7.5vw, 120px);
+  height: auto;
+  margin: 0 0 6px -4px;
 }
 
 .cmp-name b {
@@ -3683,6 +3895,12 @@ main:focus {
   color: var(--accent-ink);
 }
 
+.prc-thumb {
+  width: clamp(64px, 8vw, 128px);
+  height: auto;
+  margin: 0 0 6px -4px;
+}
+
 .prc-part.is-price {
   grid-column: 3;
   grid-row: 2;
@@ -4180,31 +4398,149 @@ main:focus {
 
 /* == Engineering == */
 
-/* Seven tiles, each a figure, a moving drawing and its claim; three on the stage. The plain rules are the finished
-   frame: the comet at Confirm, the new image on trial, the blocks landed, the board offline. */
+/* The report: our own console pages in their windows (the Overview and the update on stages set into the paper,
+   the Firmware page and a deployment, then a board's page, on paper), then three tiles of measured numbers, each with
+   its drawing. The update is the page's centrepiece: a board's page three times, one capture over another, cross-
+   fading in a loop (Downloading, Restarting, Confirmed); the plain rules are the confirmed frame alone. */
 
-/* Off screen, the screen and its loops are skipped. Until it is first drawn it holds about its own height (measured
-   at 390, 768 and 1440 px), so the page's length and the links to the screens below it do not jump. */
+/* Off screen, the screen and its loops are skipped; until it is first drawn it holds about its own height. */
 .engineering {
   content-visibility: auto;
-  contain-intrinsic-size: auto 2400px;
+  contain-intrinsic-size: auto 3600px;
 }
 
-.eng-bento {
+.eng {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
-  gap: clamp(12px, 1.4vw, 20px);
+  gap: clamp(48px, 6vw, 96px) var(--col-gap);
 }
 
+.eng > * {
+  grid-column: 1 / -1;
+  min-width: 0;
+  margin: 0;
+}
+
+.eng-panel.stage {
+  margin-inline: 0;
+  padding: clamp(32px, 5vw, 80px) clamp(14px, 4vw, 64px) clamp(28px, 3.4vw, 48px);
+  border-radius: var(--radius);
+  background: radial-gradient(ellipse 70% 60% at 50% 45%, rgb(239 106 47 / 0.13), rgb(239 106 47 / 0) 72%), var(--stage);
+}
+
+.eng-console .win {
+  max-width: 800px;
+  margin-inline: auto;
+  transform-origin: 50% 100%;
+}
+
+.eng-cap {
+  margin-top: clamp(16px, 1.8vw, 24px);
+  color: var(--text-2);
+  font-size: clamp(0.9375rem, 0.88rem + 0.25vw, 1.125rem);
+  font-weight: 500;
+  line-height: 1.4;
+  text-wrap: balance;
+}
+
+.eng-key {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--text);
+  font-size: clamp(2.5rem, 1.7rem + 2.4vw, 4.25rem);
+  font-weight: 800;
+  letter-spacing: -0.045em;
+  line-height: 0.9;
+  font-variant-numeric: tabular-nums;
+}
+
+.eng-pair {
+  display: grid;
+  gap: clamp(16px, 2vw, 28px) var(--col-gap);
+}
+
+/* The update: the confirmed capture in the window; the two before it wait in the same box above it. */
+.eng-ota {
+  display: grid;
+  gap: clamp(28px, 3vw, 44px);
+  align-items: center;
+}
+
+.ota-shot {
+  width: min(100%, 960px);
+  margin-inline: auto;
+}
+
+.ota-frames {
+  display: none;
+  position: absolute;
+  inset: var(--win-h) 0 0;
+}
+
+.ota-frames img {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+
+.ota-say {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+}
+
+.ota-say > p {
+  margin: 0;
+}
+
+.ota-say .eng-fig {
+  font-size: clamp(4rem, 2.6rem + 4.4vw, 7.5rem);
+}
+
+.ota-steps {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 20px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+
+.ota-steps span {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  opacity: 0.4;
+}
+
+.ota-steps span::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 10px var(--accent);
+}
+
+.ota-steps .is-ok {
+  opacity: 1;
+}
+
+.eng-board {
+  display: grid;
+  align-items: center;
+}
+
+/* Three tiles of numbers, each with its drawing; the heartbeat on the stage. */
 .eng-tile {
   position: relative;
-  grid-column: 1 / -1;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-content: start;
-  align-items: start;
-  gap: clamp(14px, 1.4vw, 20px) 20px;
-  min-width: 0;
+  gap: clamp(14px, 1.4vw, 20px) 16px;
   padding: clamp(22px, 2.4vw, 36px);
   border: 1px solid var(--hair);
   border-radius: var(--radius);
@@ -4217,14 +4553,8 @@ main:focus {
   margin-inline: 0;
   border-color: transparent;
   border-radius: var(--radius);
-  background: var(--stage);
-  text-align: start;
-}
-
-/* A low orange light behind the heartbeat and the screens, as on the stage. */
-.eng-beat.stage,
-.eng-apps.stage {
   background: radial-gradient(ellipse 70% 55% at 50% 62%, rgb(239 106 47 / 0.09), rgb(239 106 47 / 0) 70%), var(--stage);
+  text-align: start;
 }
 
 .eng-tile > * {
@@ -4235,20 +4565,6 @@ main:focus {
 .eng-tile > .figure {
   grid-column: 1;
   grid-row: 1;
-}
-
-.eng-tile > .eng-art {
-  grid-column: 2;
-  grid-row: 1;
-  justify-self: end;
-  align-self: center;
-}
-
-.eng-tile.is-wide > .eng-art {
-  grid-column: 1 / -1;
-  grid-row: auto;
-  justify-self: center;
-  width: 100%;
 }
 
 .eng-fig {
@@ -4262,6 +4578,10 @@ main:focus {
   font-size: 0.4em;
   font-weight: 700;
   letter-spacing: -0.005em;
+}
+
+.eng-art {
+  width: 100%;
 }
 
 .eng-say {
@@ -4282,7 +4602,6 @@ main:focus {
   display: flex;
   align-items: baseline;
   gap: 10px;
-  margin: -4px 0 0;
   color: var(--text-2);
   font-size: 0.8125rem;
   font-weight: 600;
@@ -4299,199 +4618,6 @@ main:focus {
   background: var(--accent);
   box-shadow: 0 0 0 3px var(--tint);
   translate: 0 -1px;
-}
-
-/* The update: a ring of four steps, a comet going round on the bar. */
-
-.eng-ota {
-  grid-template-columns: minmax(0, 1fr);
-  align-content: space-between;
-}
-
-.eng-ring {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: min(100%, 440px);
-  aspect-ratio: 1;
-  margin: 0 auto;
-}
-
-.eng-ring > * {
-  grid-area: 1 / 1;
-}
-
-.eng-ring::before {
-  content: "";
-  position: absolute;
-  inset: -18%;
-  border-radius: 50%;
-  background: radial-gradient(closest-side, rgb(239 106 47 / 0.16), rgb(239 106 47 / 0.05) 55%, rgb(239 106 47 / 0));
-}
-
-.eng-ring-art {
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-}
-
-.eng-grooves {
-  fill: none;
-  stroke: var(--hair);
-  stroke-width: 1;
-}
-
-.eng-track {
-  fill: none;
-  stroke: var(--muted);
-  stroke-width: 8;
-}
-
-.eng-step {
-  fill: var(--text-2);
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.2em;
-  text-anchor: middle;
-}
-
-.eng-comet {
-  position: absolute;
-  inset: 10%;
-  border-radius: 50%;
-}
-
-.eng-comet::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  background: conic-gradient(
-    from 0deg,
-    rgb(239 106 47 / 0) 0deg 190deg,
-    rgb(239 106 47 / 0.22) 270deg,
-    var(--accent) 350deg,
-    #ffd8c2 359deg,
-    rgb(239 106 47 / 0) 359.5deg
-  );
-  mask-image: radial-gradient(closest-side, transparent 93.2%, #000 94%, #000 99.2%, transparent 100%);
-}
-
-.eng-comet::after {
-  content: "";
-  position: absolute;
-  left: 50%;
-  top: 1.56%;
-  width: 4.4%;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: #fff1e6;
-  box-shadow:
-    0 0 10px 3px rgb(239 106 47 / 0.8),
-    0 0 30px 10px rgb(239 106 47 / 0.3);
-  translate: -50% -50%;
-}
-
-.eng-ring .eng-fig {
-  position: relative;
-  font-size: clamp(3.25rem, 2rem + 3.4vw, 5.5rem);
-}
-
-/* The signature: a seal of grooves that stamps on the beat. */
-
-.eng-seal {
-  width: clamp(96px, 10vw, 148px);
-  overflow: visible;
-}
-
-.eng-seal-edge {
-  fill: var(--accent);
-}
-
-.eng-seal-bumps {
-  fill: none;
-  stroke: var(--accent);
-  stroke-width: 16;
-  stroke-linecap: round;
-  stroke-dasharray: 0 1;
-}
-
-.eng-seal-grooves {
-  fill: none;
-  stroke: var(--surface);
-  stroke-width: 2.5;
-}
-
-.eng-seal-c {
-  fill: none;
-  stroke: var(--surface);
-  stroke-width: 12;
-}
-
-.eng-seal-dot {
-  fill: var(--surface);
-}
-
-.eng-print {
-  fill: none;
-  stroke: var(--accent);
-  stroke-width: 2;
-  opacity: 0;
-}
-
-.eng-stamp,
-.eng-print {
-  transform-box: view-box;
-  transform-origin: 50% 50%;
-}
-
-/* The trial: two slots, the new image on trial in the first, the old one kept in the second. */
-
-.eng-sign,
-.eng-trial,
-.eng-tile.is-wide {
-  align-content: space-between;
-}
-
-.eng-slots {
-  width: clamp(150px, 15vw, 210px);
-}
-
-.eng-slot {
-  fill: var(--page);
-  stroke: var(--text-2);
-  stroke-opacity: 0.4;
-  stroke-width: 1.5;
-}
-
-.eng-pins {
-  fill: none;
-  stroke: var(--text-2);
-  stroke-opacity: 0.5;
-  stroke-width: 3;
-}
-
-.eng-old rect {
-  fill: var(--muted);
-}
-
-.eng-new rect {
-  fill: var(--accent);
-}
-
-.eng-old path,
-.eng-new path {
-  fill: none;
-  stroke: var(--surface);
-  stroke-width: 5;
-  stroke-linecap: round;
-}
-
-.eng-on-trial {
-  fill: none;
-  stroke: var(--accent);
-  stroke-width: 2;
-  stroke-dasharray: 7 6;
 }
 
 /* The Pi: changed blocks travel through the board into the other partition. */
@@ -4563,58 +4689,8 @@ main:focus {
   --x: 330px;
 }
 
-/* The heartbeat: a blip every bar, then the silence, then the board shown offline. */
-
-.eng-status {
-  grid-column: 2;
-  grid-row: 1;
-  align-self: start;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0;
-  padding: 7px 12px;
-  border: 1px solid var(--hair);
-  border-radius: 999px;
-  color: var(--text-2);
-  font-size: 0.6875rem;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  line-height: 1;
-  text-transform: uppercase;
-}
-
-.eng-led {
-  position: relative;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--muted);
-}
-
-.eng-led::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 8px var(--accent);
-  opacity: 0;
-}
-
-.eng-state {
-  display: grid;
-}
-
-.eng-state > span {
-  grid-area: 1 / 1;
-}
-
-.eng-state .is-on {
-  opacity: 0;
-}
-
-/* The trace stretches to its box (taller on a phone); its lines keep their width. */
+/* The heartbeat: a blip every bar, then the silence, then the board shown offline. The trace stretches to its box;
+   its lines keep their width. */
 .eng-pulse {
   height: auto;
   aspect-ratio: 1000 / 400;
@@ -4677,33 +4753,6 @@ main:focus {
   stroke-dasharray: 3 4;
 }
 
-/* The console: five screens, lit in turn. */
-
-.eng-screens {
-  max-width: 440px;
-  overflow: visible;
-}
-
-.eng-shape {
-  fill: none;
-  stroke: var(--text-2);
-  stroke-width: 1.5;
-}
-
-.eng-lit {
-  fill: var(--tint);
-  stroke: var(--accent);
-  stroke-width: 2;
-}
-
-.eng-notch {
-  fill: var(--text-2);
-}
-
-.eng-dome {
-  fill: var(--accent);
-}
-
 /* The requirements: eight pills, each half filled. */
 
 .eng-lead {
@@ -4736,13 +4785,6 @@ main:focus {
   list-style: none;
 }
 
-@media (min-width: 1024px) {
-  .eng-req-list {
-    display: grid;
-    grid-template-columns: repeat(4, max-content);
-  }
-}
-
 .eng-reqs .req {
   display: inline-flex;
   align-items: center;
@@ -4766,11 +4808,6 @@ main:focus {
   border-radius: 50%;
   background: linear-gradient(90deg, var(--accent) 50%, transparent 50%);
   box-shadow: inset 0 0 0 1.5px var(--accent);
-}
-
-.eng-reqs > .eng-say {
-  color: var(--text-2);
-  font-weight: 500;
 }
 
 .eng-link {
@@ -4801,13 +4838,21 @@ main:focus {
 }
 
 .eng-reqs > .eng-link {
-  margin-top: -8px;
+  margin-top: -6px;
 }
 
 .eng-more {
   display: flex;
-  justify-content: flex-end;
-  margin: clamp(20px, 2.4vw, 32px) 0 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  margin: clamp(24px, 3vw, 40px) 0 0;
+}
+
+.eng-note {
+  color: var(--text-2);
+  font-size: 0.8125rem;
 }
 
 .eng-more .eng-link {
@@ -4827,236 +4872,157 @@ main:focus {
 }
 
 @media (min-width: 720px) {
-  .engineering {
-    contain-intrinsic-size: auto 1700px;
-  }
-
   .eng-tile {
     grid-column: span 6;
+  }
+
+  .eng-reqs {
+    grid-column: 1 / -1;
   }
 
   .eng-pulse {
     aspect-ratio: 1000 / 300;
   }
 
-  .eng-ota {
+  .eng-pair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .eng-pair > .eng-cap {
     grid-column: 1 / -1;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    align-items: center;
-    column-gap: clamp(24px, 4vw, 48px);
-  }
-
-  .eng-ota > .eng-ring {
-    grid-column: 1;
-    grid-row: 1 / span 2;
-  }
-
-  .eng-ota > .eng-say {
-    grid-column: 2;
-    align-self: end;
-  }
-
-  .eng-ota > .eng-rec {
-    grid-column: 2;
-    align-self: start;
-    margin: 0;
   }
 }
 
 @media (min-width: 1024px) {
+  .engineering {
+    contain-intrinsic-size: auto 3900px;
+  }
+
   .eng-ota {
-    grid-column: 1 / span 7;
-    grid-row: 1 / span 2;
-    grid-template-columns: minmax(0, 1fr);
-    align-items: start;
+    grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
   }
 
-  .eng-ota > .eng-ring {
-    grid-row: auto;
+  .ota-say {
+    order: -1;
+    justify-items: start;
+    text-align: start;
   }
 
-  .eng-ota > .eng-say,
-  .eng-ota > .eng-rec {
-    grid-column: 1;
+  .ota-steps {
+    flex-direction: column;
+    align-items: flex-start;
   }
 
-  .eng-ota > .eng-rec {
-    margin: -4px 0 0;
+  .eng-board {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    column-gap: clamp(32px, 4vw, 64px);
+  }
+
+  .eng-board > .eng-cap {
+    margin: 0;
+    font-size: 1.1875rem;
+  }
+
+  .eng-tile,
+  .eng-reqs {
+    grid-column: span 4;
   }
 
   .eng-pulse {
-    aspect-ratio: 1000 / 260;
-  }
-
-  .eng-sign {
-    grid-column: 8 / -1;
-    grid-row: 1;
-  }
-
-  .eng-trial {
-    grid-column: 8 / -1;
-    grid-row: 2;
-  }
-
-  .eng-pi {
-    grid-column: 1 / span 5;
-    grid-row: 3;
-  }
-
-  .eng-beat {
-    grid-column: 6 / -1;
-    grid-row: 3;
-  }
-
-  .eng-apps {
-    grid-column: 1 / span 5;
-    grid-row: 4;
-  }
-
-  .eng-reqs {
-    grid-column: 6 / -1;
-    grid-row: 4;
+    aspect-ratio: 1000 / 400;
   }
 }
 
-/* Motion: loops on the bar, each around the finished frame above. */
+/* Motion: the update's captures cross-fade over five bars; the Overview tips up into place as it comes in; the
+   tiles' drawings loop on the bar, each around its finished frame above. */
 
-@keyframes eng-turn {
-  to {
-    transform: rotate(1turn);
-  }
-}
-
-@keyframes eng-stamp {
+@keyframes ota-dl {
   0%,
-  100% {
-    transform: none;
-  }
-
-  6% {
-    transform: translateY(-4px) scale(1.06) rotate(-6deg);
-  }
-
-  12.5% {
-    transform: scale(0.95);
-  }
-
-  20% {
-    transform: none;
-  }
-}
-
-@keyframes eng-print {
-  0%,
-  12% {
-    opacity: 0;
-    transform: scale(0.92);
-  }
-
-  13% {
-    opacity: 0.6;
-    transform: scale(0.95);
-  }
-
-  45%,
-  100% {
-    opacity: 0;
-    transform: scale(1.24);
-  }
-}
-
-@keyframes eng-new {
-  0% {
-    opacity: 0;
-    transform: translateX(120px);
-  }
-
-  4%,
-  6.25% {
-    opacity: 1;
-    transform: translateX(120px);
-  }
-
-  12.5% {
-    transform: translate(60px, -16px);
-  }
-
-  18.75%,
-  68.75% {
-    opacity: 1;
-    transform: none;
-  }
-
-  75% {
-    transform: translate(60px, -16px);
-  }
-
-  81.25% {
-    opacity: 1;
-    transform: translateX(120px);
-  }
-
-  100% {
-    opacity: 0;
-    transform: translateX(120px);
-  }
-}
-
-@keyframes eng-old {
-  0%,
-  6.25% {
-    transform: translateX(-120px);
-  }
-
-  12.5% {
-    transform: translate(-60px, 16px);
-  }
-
-  18.75%,
-  68.75% {
-    transform: none;
-  }
-
-  75% {
-    transform: translate(-60px, 16px);
-  }
-
-  81.25%,
-  100% {
-    transform: translateX(-120px);
-  }
-}
-
-@keyframes eng-trial {
-  0%,
-  17% {
-    opacity: 0;
-  }
-
-  18.75%,
-  25%,
-  31.25%,
-  37.5%,
-  43.75%,
-  50%,
-  56.25%,
-  62.5% {
+  34% {
     opacity: 1;
   }
 
-  23%,
-  29%,
-  35.5%,
-  41.5%,
-  48%,
-  54%,
-  60.5% {
-    opacity: 0.3;
+  34.5%,
+  96% {
+    opacity: 0;
+  }
+
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes ota-rs {
+  0%,
+  30% {
+    opacity: 0;
+  }
+
+  34%,
+  63% {
+    opacity: 1;
   }
 
   67%,
   100% {
     opacity: 0;
+  }
+}
+
+@keyframes ota-s1 {
+  0%,
+  32% {
+    opacity: 1;
+  }
+
+  35%,
+  97% {
+    opacity: 0.4;
+  }
+
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes ota-s2 {
+  0%,
+  31% {
+    opacity: 0.4;
+  }
+
+  34%,
+  64% {
+    opacity: 1;
+  }
+
+  67%,
+  100% {
+    opacity: 0.4;
+  }
+}
+
+@keyframes ota-s3 {
+  0%,
+  64% {
+    opacity: 0.4;
+  }
+
+  67%,
+  96% {
+    opacity: 1;
+  }
+
+  99%,
+  100% {
+    opacity: 0.4;
+  }
+}
+
+@keyframes eng-tip {
+  from {
+    opacity: 0.3;
+    transform: perspective(1600px) translateY(48px) rotateX(22deg) scale(0.94);
   }
 }
 
@@ -5101,73 +5067,33 @@ main:focus {
   }
 }
 
-@keyframes eng-online {
-  0%,
-  69% {
-    opacity: 1;
-  }
-
-  70%,
-  100% {
-    opacity: 0;
-  }
-}
-
-@keyframes eng-offline {
-  0%,
-  69% {
-    opacity: 0;
-  }
-
-  70%,
-  100% {
-    opacity: 1;
-  }
-}
-
-@keyframes eng-lit {
-  0%,
-  14% {
-    opacity: 1;
-  }
-
-  22%,
-  94% {
-    opacity: 0;
-  }
-
-  100% {
-    opacity: 1;
-  }
-}
-
 @media (prefers-reduced-motion: no-preference) {
+  .ota-frames {
+    display: block;
+  }
+
+  .ota-dl {
+    animation: ota-dl calc(var(--bar) * 5) linear infinite;
+  }
+
+  .ota-rs {
+    animation: ota-rs calc(var(--bar) * 5) linear infinite;
+  }
+
+  .ota-steps .is-dl {
+    animation: ota-s1 calc(var(--bar) * 5) linear infinite;
+  }
+
+  .ota-steps .is-rs {
+    animation: ota-s2 calc(var(--bar) * 5) linear infinite;
+  }
+
+  .ota-steps .is-ok {
+    animation: ota-s3 calc(var(--bar) * 5) linear infinite;
+  }
+
   .eng-link svg {
     transition: transform calc(var(--beat) / 2) var(--ease-out);
-  }
-
-  .eng-comet {
-    animation: eng-turn calc(var(--bar) * 4) linear infinite;
-  }
-
-  .eng-stamp {
-    animation: eng-stamp calc(var(--bar) * 2) var(--ease-swing) infinite;
-  }
-
-  .eng-print {
-    animation: eng-print calc(var(--bar) * 2) var(--ease-out) infinite;
-  }
-
-  .eng-new {
-    animation: eng-new calc(var(--bar) * 4) var(--ease-swing) infinite;
-  }
-
-  .eng-old {
-    animation: eng-old calc(var(--bar) * 4) var(--ease-swing) infinite;
-  }
-
-  .eng-on-trial {
-    animation: eng-trial calc(var(--bar) * 4) linear infinite;
   }
 
   .eng-bits rect {
@@ -5186,33 +5112,12 @@ main:focus {
     animation: eng-sweep calc(var(--bar) * 8) linear infinite;
   }
 
-  .eng-led::after,
-  .eng-state .is-on {
-    animation: eng-online calc(var(--bar) * 8) linear infinite;
-  }
-
-  .eng-state .is-off {
-    animation: eng-offline calc(var(--bar) * 8) linear infinite;
-  }
-
-  .eng-lit {
-    animation: eng-lit calc(var(--beat) * 10) linear infinite;
-  }
-
-  .eng-scr:nth-of-type(2) .eng-lit {
-    animation-delay: calc(var(--beat) * -8);
-  }
-
-  .eng-scr:nth-of-type(3) .eng-lit {
-    animation-delay: calc(var(--beat) * -6);
-  }
-
-  .eng-scr:nth-of-type(4) .eng-lit {
-    animation-delay: calc(var(--beat) * -4);
-  }
-
-  .eng-scr:nth-of-type(5) .eng-lit {
-    animation-delay: calc(var(--beat) * -2);
+  @supports (animation-timeline: view()) {
+    .eng-console .win {
+      animation: eng-tip linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 100%;
+    }
   }
 }
 
@@ -5223,7 +5128,7 @@ main:focus {
    standing in front. The scene is sized from --closing-r, the render's box width; the arch's box is 1.147 of it. */
 
 .closing {
-  --closing-r: min(100vw - 2 * var(--frame) - 24px, 32rem);
+  --closing-r: min(100vw - 2 * var(--frame) - 24px, 32rem, var(--render-max));
   padding-top: clamp(64px, 3vw + 40px, 96px);
   padding-bottom: 0;
 }
@@ -5359,7 +5264,7 @@ main:focus {
 
 @media (min-width: 720px) {
   .closing {
-    --closing-r: clamp(24rem, 52vw, 30rem);
+    --closing-r: min(clamp(24rem, 52vw, 30rem), var(--render-max));
   }
 
   .closing-title {
@@ -5567,16 +5472,11 @@ main:focus {
   color: var(--text);
 }
 
-.foot-inner p {
-  flex: 1 1 24rem;
-  margin: 0;
-}
-
 .foot-links {
   display: flex;
   flex-wrap: wrap;
   gap: 8px 24px;
-  margin: 0;
+  margin: 0 0 0 auto;
   padding: 0;
   list-style: none;
 }
