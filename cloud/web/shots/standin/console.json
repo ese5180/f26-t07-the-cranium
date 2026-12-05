@@ -1134,7 +1134,6 @@
       "status": "COMPLETED",
       "createdAt": "2026-12-01T18:49:47.270Z",
       "completedAt": "2026-12-01T18:53:02.120Z",
-      "note": "Stage 1 of 1 of staged rollout rol-20261201T184510Z-04f762",
       "counts": {
         "canceled": 0,
         "failed": 0,
@@ -1145,6 +1144,7 @@
         "succeeded": 1,
         "timedOut": 0
       },
+      "note": "",
       "createdBy": {
         "role": "Release manager"
       },
@@ -1156,7 +1156,6 @@
       "status": "COMPLETED",
       "createdAt": "2026-12-01T18:45:11.042Z",
       "completedAt": "2026-12-01T18:48:27.057Z",
-      "note": "Canary of staged rollout rol-20261201T184510Z-04f762",
       "counts": {
         "canceled": 0,
         "failed": 0,
@@ -1167,6 +1166,7 @@
         "succeeded": 1,
         "timedOut": 0
       },
+      "note": "",
       "createdBy": {
         "role": "Release manager"
       },
@@ -1178,7 +1178,6 @@
       "status": "CANCELED",
       "createdAt": "2026-12-01T18:44:29.160Z",
       "completedAt": null,
-      "note": "Canary of staged rollout rol-20261201T184428Z-24e4e3",
       "counts": {
         "canceled": 1,
         "failed": 0,
@@ -1189,6 +1188,7 @@
         "succeeded": 0,
         "timedOut": 0
       },
+      "note": "",
       "createdBy": {
         "role": "Release manager"
       },
@@ -1200,7 +1200,6 @@
       "status": "COMPLETED",
       "createdAt": "2026-12-01T18:18:08.500Z",
       "completedAt": "2026-12-01T18:21:21.050Z",
-      "note": "Back to 1.20.4's code, to rule out 1.22.4 for the board's USB serial",
       "counts": {
         "canceled": 0,
         "failed": 0,
@@ -1211,6 +1210,7 @@
         "succeeded": 1,
         "timedOut": 0
       },
+      "note": "",
       "createdBy": {
         "role": "Release manager"
       },
@@ -1222,7 +1222,6 @@
       "status": "COMPLETED",
       "createdAt": "2026-12-01T17:59:24.358Z",
       "completedAt": "2026-12-01T18:02:36.603Z",
-      "note": "Board test of #469: the crash record and the hourly heartbeat line",
       "counts": {
         "canceled": 0,
         "failed": 0,
@@ -1233,6 +1232,7 @@
         "succeeded": 1,
         "timedOut": 0
       },
+      "note": "",
       "createdBy": {
         "role": "Release manager"
       },
@@ -1244,7 +1244,6 @@
       "status": "COMPLETED",
       "createdAt": "2026-12-01T00:00:08.017Z",
       "completedAt": "2026-12-01T00:03:21.983Z",
-      "note": "",
       "counts": {
         "canceled": 0,
         "failed": 0,
@@ -1255,6 +1254,7 @@
         "succeeded": 1,
         "timedOut": 0
       },
+      "note": "",
       "createdBy": {
         "role": "Release manager"
       },
@@ -1266,7 +1266,6 @@
       "status": "COMPLETED",
       "createdAt": "2026-11-30T17:48:47.722Z",
       "completedAt": "2026-11-30T17:52:08.438Z",
-      "note": "Stage 1 of 1 of staged rollout rol-20261130T173456Z-d72000",
       "counts": {
         "canceled": 0,
         "failed": 0,
@@ -1277,6 +1276,7 @@
         "succeeded": 3,
         "timedOut": 0
       },
+      "note": "",
       "createdBy": {
         "role": "Release manager"
       },
@@ -1288,7 +1288,6 @@
       "status": "COMPLETED",
       "createdAt": "2026-11-30T17:34:56.743Z",
       "completedAt": "2026-11-30T17:38:09.275Z",
-      "note": "Canary of staged rollout rol-20261130T173456Z-d72000",
       "counts": {
         "canceled": 0,
         "failed": 0,
@@ -1299,6 +1298,7 @@
         "succeeded": 1,
         "timedOut": 0
       },
+      "note": "",
       "createdBy": {
         "role": "Release manager"
       },
@@ -1310,7 +1310,6 @@
       "status": "COMPLETED",
       "createdAt": "2026-11-30T06:39:50.303Z",
       "completedAt": "2026-11-30T06:43:00.944Z",
-      "note": "",
       "counts": {
         "canceled": 0,
         "failed": 0,
@@ -1321,6 +1320,7 @@
         "succeeded": 1,
         "timedOut": 0
       },
+      "note": "",
       "createdBy": {
         "role": "Release manager"
       },
@@ -1332,7 +1332,6 @@
       "status": "COMPLETED",
       "createdAt": "2026-11-30T04:23:56.152Z",
       "completedAt": "2026-11-30T04:27:05.625Z",
-      "note": "",
       "counts": {
         "canceled": 0,
         "failed": 0,
@@ -1343,6 +1342,7 @@
         "succeeded": 1,
         "timedOut": 0
       },
+      "note": "",
       "createdBy": {
         "role": "Release manager"
       },
@@ -1354,7 +1354,6 @@
       "status": "COMPLETED",
       "createdAt": "2026-11-30T02:46:31.122Z",
       "completedAt": "2026-11-30T02:49:44.719Z",
-      "note": "",
       "counts": {
         "canceled": 0,
         "failed": 0,
@@ -1365,6 +1364,7 @@
         "succeeded": 1,
         "timedOut": 0
       },
+      "note": "",
       "createdBy": {
         "role": "Release manager"
       },
@@ -1376,7 +1376,6 @@
       "status": "COMPLETED",
       "createdAt": "2026-11-16T17:35:58.654Z",
       "completedAt": "2026-11-16T17:39:12.308Z",
-      "note": "Canary of staged rollout rol-20261116T173558Z-f24581",
       "counts": {
         "canceled": 0,
         "failed": 0,
@@ -1387,6 +1386,7 @@
         "succeeded": 1,
         "timedOut": 0
       },
+      "note": "",
       "createdBy": {
         "role": "Release manager"
       },
@@ -1398,7 +1398,6 @@
       "status": "COMPLETED",
       "createdAt": "2026-11-16T16:54:24.385Z",
       "completedAt": "2026-11-16T16:57:41.316Z",
-      "note": "Canary of staged rollout rol-20261116T165424Z-6fa25f",
       "counts": {
         "canceled": 0,
         "failed": 0,
@@ -1409,6 +1408,7 @@
         "succeeded": 1,
         "timedOut": 0
       },
+      "note": "",
       "createdBy": {
         "role": "Release manager"
       },
@@ -1420,7 +1420,6 @@
       "status": "COMPLETED",
       "createdAt": "2026-11-12T06:17:43.908Z",
       "completedAt": "2026-11-12T06:20:59.934Z",
-      "note": "",
       "counts": {
         "canceled": 0,
         "failed": 0,
@@ -1431,6 +1430,7 @@
         "succeeded": 1,
         "timedOut": 0
       },
+      "note": "",
       "createdBy": {
         "role": "Release manager"
       },
@@ -1442,7 +1442,6 @@
       "status": "COMPLETED",
       "createdAt": "2026-11-12T03:20:08.259Z",
       "completedAt": "2026-11-12T03:23:24.620Z",
-      "note": "",
       "counts": {
         "canceled": 0,
         "failed": 0,
@@ -1453,6 +1452,7 @@
         "succeeded": 1,
         "timedOut": 0
       },
+      "note": "",
       "createdBy": {
         "role": "Release manager"
       },
@@ -1464,7 +1464,6 @@
       "status": "CANCELED",
       "createdAt": "2026-11-12T02:12:48.257Z",
       "completedAt": null,
-      "note": "",
       "counts": {
         "canceled": 0,
         "failed": 1,
@@ -1475,6 +1474,7 @@
         "succeeded": 0,
         "timedOut": 0
       },
+      "note": "",
       "createdBy": {
         "role": "Release manager"
       },
@@ -1486,7 +1486,6 @@
       "status": "COMPLETED",
       "createdAt": "2026-11-10T20:24:26.861Z",
       "completedAt": "2026-11-10T20:27:41.723Z",
-      "note": "",
       "counts": {
         "canceled": 0,
         "failed": 0,
@@ -1497,6 +1496,7 @@
         "succeeded": 1,
         "timedOut": 0
       },
+      "note": "",
       "createdBy": {
         "role": "Release manager"
       },
@@ -1508,7 +1508,6 @@
       "status": "COMPLETED",
       "createdAt": "2026-11-10T16:55:42.594Z",
       "completedAt": "2026-11-10T16:59:03.136Z",
-      "note": "",
       "counts": {
         "canceled": 0,
         "failed": 0,
@@ -1519,6 +1518,7 @@
         "succeeded": 1,
         "timedOut": 0
       },
+      "note": "",
       "createdBy": {
         "role": "Release manager"
       },
@@ -1530,7 +1530,6 @@
       "status": "COMPLETED",
       "createdAt": "2026-11-09T18:31:46.837Z",
       "completedAt": "2026-11-09T18:36:08.686Z",
-      "note": "Waves of staged rollout rol-20261109T182827Z-a1af05",
       "counts": {
         "canceled": 0,
         "failed": 0,
@@ -1541,6 +1540,7 @@
         "succeeded": 2,
         "timedOut": 0
       },
+      "note": "",
       "createdBy": {
         "role": "Release manager"
       },
@@ -1552,7 +1552,6 @@
       "status": "COMPLETED",
       "createdAt": "2026-11-09T18:28:27.525Z",
       "completedAt": "2026-11-09T18:31:44.452Z",
-      "note": "Canary of staged rollout rol-20261109T182827Z-a1af05",
       "counts": {
         "canceled": 0,
         "failed": 0,
@@ -1563,6 +1562,7 @@
         "succeeded": 1,
         "timedOut": 0
       },
+      "note": "",
       "createdBy": {
         "role": "Release manager"
       },
@@ -1574,7 +1574,6 @@
       "status": "COMPLETED",
       "createdAt": "2026-11-09T18:17:47.062Z",
       "completedAt": "2026-11-09T18:22:08.505Z",
-      "note": "Waves of staged rollout rol-20261109T181350Z-b13b66",
       "counts": {
         "canceled": 0,
         "failed": 0,
@@ -1585,6 +1584,7 @@
         "succeeded": 2,
         "timedOut": 0
       },
+      "note": "",
       "createdBy": {
         "role": "Release manager"
       },
@@ -1596,7 +1596,6 @@
       "status": "COMPLETED",
       "createdAt": "2026-11-09T18:13:51.247Z",
       "completedAt": "2026-11-09T18:17:10.884Z",
-      "note": "Canary of staged rollout rol-20261109T181350Z-b13b66",
       "counts": {
         "canceled": 0,
         "failed": 0,
@@ -1607,6 +1606,7 @@
         "succeeded": 1,
         "timedOut": 0
       },
+      "note": "",
       "createdBy": {
         "role": "Release manager"
       },
@@ -1618,7 +1618,6 @@
       "status": "COMPLETED",
       "createdAt": "2026-11-09T17:32:48.362Z",
       "completedAt": "2026-11-09T17:36:02.571Z",
-      "note": "Waves of staged rollout rol-20261109T172244Z-efb728",
       "counts": {
         "canceled": 0,
         "failed": 0,
@@ -1629,6 +1628,7 @@
         "succeeded": 1,
         "timedOut": 0
       },
+      "note": "",
       "createdBy": {
         "role": "Release manager"
       },
@@ -1640,7 +1640,6 @@
       "status": "COMPLETED",
       "createdAt": "2026-11-09T17:22:44.913Z",
       "completedAt": "2026-11-09T17:26:01.371Z",
-      "note": "Canary of staged rollout rol-20261109T172244Z-efb728",
       "counts": {
         "canceled": 0,
         "failed": 0,
@@ -1651,6 +1650,7 @@
         "succeeded": 1,
         "timedOut": 0
       },
+      "note": "",
       "createdBy": {
         "role": "Release manager"
       },
@@ -1662,7 +1662,6 @@
       "status": "CANCELED",
       "createdAt": "2026-11-09T17:20:03.768Z",
       "completedAt": null,
-      "note": "",
       "counts": {
         "canceled": 1,
         "failed": 0,
@@ -1673,6 +1672,7 @@
         "succeeded": 0,
         "timedOut": 0
       },
+      "note": "",
       "createdBy": {
         "role": "Release manager"
       },
@@ -2121,7 +2121,6 @@
         "status": "COMPLETED",
         "createdAt": "2026-12-01T22:36:02.297Z",
         "completedAt": "2026-12-01T22:48:50.742Z",
-        "note": "Pre-demo test of the regular path (console, nRF, Pi), then back to 1.11.1",
         "counts": {
           "canceled": 0,
           "failed": 0,
@@ -2132,6 +2131,7 @@
           "succeeded": 1,
           "timedOut": 0
         },
+        "note": "",
         "createdBy": {
           "role": "Release manager"
         },
@@ -2143,7 +2143,6 @@
         "status": "COMPLETED",
         "createdAt": "2026-12-01T06:23:27.405Z",
         "completedAt": "2026-12-01T06:37:39.663Z",
-        "note": "1.11.1 through the console and nRF, CRANIUM Mix playing",
         "counts": {
           "canceled": 0,
           "failed": 0,
@@ -2154,6 +2153,7 @@
           "succeeded": 1,
           "timedOut": 0
         },
+        "note": "",
         "createdBy": {
           "role": "Release manager"
         },
@@ -2165,7 +2165,6 @@
         "status": "CANCELED",
         "createdAt": "2026-12-01T05:21:16.591Z",
         "completedAt": null,
-        "note": "CRANIUM Mix release, deployed with the play link running",
         "counts": {
           "canceled": 1,
           "failed": 0,
@@ -2176,6 +2175,7 @@
           "succeeded": 0,
           "timedOut": 0
         },
+        "note": "",
         "createdBy": {
           "role": "Release manager"
         },
@@ -2187,7 +2187,6 @@
         "status": "CANCELED",
         "createdAt": "2026-12-01T04:03:31.607Z",
         "completedAt": null,
-        "note": "CRANIUM Mix release, deployed with the play link running",
         "counts": {
           "canceled": 1,
           "failed": 0,
@@ -2198,6 +2197,7 @@
           "succeeded": 0,
           "timedOut": 0
         },
+        "note": "",
         "createdBy": {
           "role": "Release manager"
         },
@@ -2209,7 +2209,6 @@
         "status": "COMPLETED",
         "createdAt": "2026-11-30T20:40:24.403Z",
         "completedAt": "2026-11-30T21:03:04.649Z",
-        "note": "plays + updates together: link running during the update",
         "counts": {
           "canceled": 0,
           "failed": 0,
@@ -2220,6 +2219,7 @@
           "succeeded": 1,
           "timedOut": 0
         },
+        "note": "",
         "createdBy": {
           "role": "Release manager"
         },
@@ -2231,7 +2231,6 @@
         "status": "COMPLETED",
         "createdAt": "2026-11-30T16:25:32.443Z",
         "completedAt": "2026-11-30T16:38:14.587Z",
-        "note": "Deployed by scripts/console/upload-pi-os-update.sh",
         "counts": {
           "canceled": 0,
           "failed": 0,
@@ -2242,6 +2241,7 @@
           "succeeded": 1,
           "timedOut": 0
         },
+        "note": "",
         "createdBy": {
           "role": "Release manager"
         },
@@ -2253,7 +2253,6 @@
         "status": "COMPLETED",
         "createdAt": "2026-11-30T16:12:51.302Z",
         "completedAt": "2026-11-30T16:25:29.028Z",
-        "note": "Deployed by scripts/console/upload-pi-os-update.sh",
         "counts": {
           "canceled": 0,
           "failed": 0,
@@ -2264,6 +2263,7 @@
           "succeeded": 1,
           "timedOut": 0
         },
+        "note": "",
         "createdBy": {
           "role": "Release manager"
         },
@@ -2275,7 +2275,6 @@
         "status": "COMPLETED",
         "createdAt": "2026-11-30T15:59:43.202Z",
         "completedAt": "2026-11-30T16:11:35.746Z",
-        "note": "Deployed by scripts/console/upload-pi-os-update.sh",
         "counts": {
           "canceled": 0,
           "failed": 0,
@@ -2286,6 +2285,7 @@
           "succeeded": 1,
           "timedOut": 0
         },
+        "note": "",
         "createdBy": {
           "role": "Release manager"
         },
