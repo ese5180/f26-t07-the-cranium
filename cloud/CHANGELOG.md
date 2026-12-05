@@ -7,6 +7,15 @@ everything, the middle only for something big, never the first (docs/versions.md
 have been 1.11.0. The first paragraph of an entry is what the console shows under "What's new". Versions before 1.9.1
 were given later, from the history; each names its commit.
 
+## 2.31.34
+
+The project page now leads with pictures: screenshots of the console, the customer site and the phone and desktop apps, made from our own pages; drawings of the hardware; and an over-the-air update as the console shows it, in under 600 words.
+
+- **What it shows.** Real pictures of the real system on every screen, with the words cut to captions. The boards in the pictures are shown as at the demo, never as live.
+- **How the pictures are made.** `node cloud/web/shots/make-shots.mjs` serves our own pages locally against stand-in data stripped of everything private, and `test/shots.test.mjs` checks that data.
+- **Serving.** The web function now serves the page's images (`home.*.jpg` and `home.*.png`) as it served the render.
+- **Unchanged.** Where the page is served, who is sent there, its policy, no script, and Log in at the top and at the end.
+
 ## 2.31.33
 
 The project page at `/about` is now visual first: each part of the story is one idea, one headline and one picture that moves, in under 800 words where there were 3,876, in the pitch deck's colours and type.

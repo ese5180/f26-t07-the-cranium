@@ -116,7 +116,7 @@ craniumiot.com is where device owners sign in and see their own boards and nothi
 | My boards | Each board with a health dot, its week in a sentence, restarts by day, firmware and last report | Health in plain words, not raw metrics |
 | Boards-first redesign | The Overview opens on the boards and their health in words, then the mixes; a floating tab bar and sheets shaped for the iPhone 17 Pro's corners | Same tokens and phone frame as the console |
 | Product pages | Mixes, Now playing, play times and Your listening, from the board's sessions or, from console 2.29.0, its plays (with BPM and key), else from the session files the customer imported; nothing is made up, and with neither a page says it is empty (console 2.31.23) | Swap in your own product's telemetry |
-| Project page | A public page before the sign-in, at `/about` on the console and the customer site: the pitch deck's story told in pictures, one headline and one moving picture a screen, then the engineering as measured numbers with the full documents a link away; its Log in leads to the sign-in, and a signed-in person or an app never sees it | Static HTML and CSS, no script (motion in CSS, still with reduced motion), no API call, its own policy |
+| Project page | A public page before the sign-in, at `/about` on the console and the customer site: the pitch deck's story told with screenshots of the real system (console, customer site, phone and desktop apps), drawings of the hardware and an over-the-air update as the console shows it, then the engineering as measured numbers with the full documents a link away; its Log in leads to the sign-in, and a signed-in person or an app never sees it | Static HTML and CSS, no script (motion in CSS, still with reduced motion), no API call, its own policy |
 | Shared design | The console's tokens, with the site's own dark sidebar | One design system, two products |
 
 ## Raspberry Pi updates
@@ -165,6 +165,7 @@ Each feature as it lands, newest first. Earlier features are in the sections abo
 
 | Date | Feature | Version | PR |
 | --- | --- | --- | --- |
+| 2026-12-05 | The project page leads with screenshots of the real system and drawings of the hardware, in under 600 words | console 2.31.34 | #483 |
 | 2026-12-03 | The project page, visual first: one idea, one headline and one moving picture a screen, the engineering as measured numbers, motion in CSS only | console 2.31.33 | #478 |
 | 2026-12-03 | A public project page before the sign-in, on the console's address and the customer site: the pitch deck's story and the engineering report, with Log in leading to the sign-in | console 2.31.32 | #477 |
 | 2026-12-01 | Pages that take a new version by themselves: an open console or customer site reloads itself after a deploy, and the phone apps show the newer pages they fetched at once (the Mac app at its Reload), never while something would be lost | console 2.31.31 | #462 |
