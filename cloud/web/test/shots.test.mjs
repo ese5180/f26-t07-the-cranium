@@ -125,18 +125,15 @@ test('the boards are drawn online on the day of the demo, and the update shown i
   assert.equal(board('scene').fw.version, '1.22.5+0');
 
   // The update is the console's own record of it, drawn while it ran and as it ended: nothing made up.
-  const held = data.deployments.find((item) => item.id === DEMO_JOB);
-  assert.deepEqual([held.version, held.status, held.things], ['1.22.5+0', 'COMPLETED', [thingOf('CRVIHAAN01')]]);
+  const record = data.deployments.find((item) => item.id === DEMO_JOB);
+  assert.deepEqual([record.version, record.status, record.things], ['1.22.5+0', 'COMPLETED', [thingOf('CRVIHAAN01')]]);
   const took = data.updates.find((item) => item.deployment === DEMO_JOB);
   assert.deepEqual([took.from, took.to, took.status], ['1.22.4+0', '1.22.5+0', 'SUCCEEDED']);
+  const held = new Set(data.deployments.map((item) => item.id));
   for (const frame of Object.keys(FRAMES)) {
     const answers = consoleAnswers(data, frame);
     const ids = answers.get('/api/deployments').deployments.map((item) => item.id);
-    for (const id of ids)
-      assert.ok(
-        data.deployments.some((item) => item.id === id),
-        `${frame}: ${id}`
-      );
+    for (const id of ids) assert.ok(held.has(id), `${frame}: ${id}`);
     assert.equal(new Set(ids).size, ids.length, frame);
     const running = answers.get(`/api/deployments/${DEMO_JOB}`).deployment;
     assert.equal(running.status, FRAMES[frame].ota ? 'IN_PROGRESS' : 'COMPLETED', frame);
