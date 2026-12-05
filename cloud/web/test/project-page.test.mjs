@@ -100,6 +100,34 @@ test('its images are our own: home files that exist, sized as their files, each 
   });
   assert.ok(used.has('home.render.jpg'));
   assert.ok(used.size - 1 >= 8, `${used.size - 1} pictures of the system besides the render`);
+  // A light capture on paper comes with its dark capture, for the dark theme, where the paper is dark too: a
+  // <picture> whose one <source> names one file, home.<name>-dark.jpg, as large as the light one. Nothing else on
+  // the page has a srcset.
+  const pictures = [...html.matchAll(/<picture>(<source\b[^>]*>)(<img\b[^>]*>)<\/picture>/g)];
+  assert.ok(pictures.length >= 5, `${pictures.length} pictures with a dark capture`);
+  for (const [, source, image] of pictures) {
+    const light = image.match(/^<img src="\/assets\/%BUILD%\/(home\.[a-z0-9-]+)\.jpg"/)?.[1];
+    assert.ok(light, image);
+    const dark = `${light}-dark.jpg`;
+    const named = new RegExp(
+      `^<source media="\\(prefers-color-scheme: dark\\)" srcset="/assets/%BUILD%/${dark.replaceAll('.', '\\.')}" ` +
+        'width="(\\d+)" height="(\\d+)">$'
+    );
+    const [, width, height] = source.match(named) ?? [];
+    assert.ok(width, `${source} names ${dark} alone, for the dark theme`);
+    const file = new URL(`assets/${dark}`, SITE);
+    assert.ok(existsSync(file), `${dark} is in site/assets/`);
+    assert.deepEqual(pixelSize(readFileSync(file)), [Number(width), Number(height)], `${dark} is as large as it says`);
+    assert.match(image, new RegExp(`\\swidth="${width}" height="${height}"`), `${dark} is as large as ${light}.jpg`);
+    used.add(dark);
+  }
+  for (const [tag] of html.matchAll(/<[a-z][^>]*\ssrcset=[^>]*>/gi)) {
+    assert.ok(
+      pictures.some(([, source]) => source === tag),
+      `${tag}: a srcset only on the <source> of a dark capture`
+    );
+  }
+  assert.equal(html.match(/<(?:picture|source)\b/g)?.length ?? 0, 2 * pictures.length, 'each <picture> as above');
   // A file in site/assets/ that the page does not show is not shipped.
   const files = readdirSync(new URL('assets/', SITE)).filter((name) => /^home\..+\.(?:jpg|png)$/.test(name));
   assert.deepEqual(
@@ -107,7 +135,6 @@ test('its images are our own: home files that exist, sized as their files, each 
     [],
     'images the page does not use'
   );
-  assert.doesNotMatch(html, /\ssrcset=/i);
 });
 
 test('every screen has a picture: an image or a drawing', () => {
