@@ -1,7 +1,7 @@
 [versions]
 agp = "9.5.3"
-kotlin = "2.4.21"
-composeBom = "2026.11.01"
+kotlin = "2.5.0"
+composeBom = "2026.12.00"
 activityCompose = "1.13.0"
 lifecycle = "2.11.0"
 coreKtx = "1.19.1"
@@ -12,7 +12,7 @@ securityCrypto = "1.1.0"
 # Fingerprint unlock: the newest stable androidx.biometric. It shows its own dialog through AppCompat
 # where the phone has no system prompt for a CryptoObject, so the theme is an AppCompat one, and
 # fragment and appcompat are pinned to current releases over the 2020 ones it asks for.
-biometric = "1.1.0"
+biometric = "1.4.0"
 fragment = "1.9.1"
 appcompat = "1.8.0"
 mcumgr = "3.4.1"
