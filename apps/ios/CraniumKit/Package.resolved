@@ -1,5 +1,5 @@
 {
-  "originHash" : "45eaeaa524b58ff956a2380054716966f52abdc016a4c5d0200dee8bb7b71fbf",
+  "originHash" : "85cc9b87441d679a9a9b21140293db0eea219e38c2b95805638fdc29780b2f21",
   "pins" : [
     {
       "identity" : "ios-ble-library",
@@ -15,8 +15,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/nordicsemi/IOS-Common-Libraries",
       "state" : {
-        "revision" : "8e6e4c117fc0bd4b8e856501002740ebe0ff4088",
-        "version" : "0.2.5"
+        "revision" : "48a940e482828798d4fd71228c03e98822efe8f3",
+        "version" : "0.2.6"
       }
     },
     {
@@ -33,8 +33,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/NordicSemiconductor/IOS-nRF-Connect-Device-Manager.git",
       "state" : {
-        "revision" : "650c16e087dbcebb2f7c16513abd3d3463d6524d",
-        "version" : "1.15.1"
+        "revision" : "997112c46909d0e86ae55fb141d23cce35ee454e",
+        "version" : "1.15.2"
       }
     },
     {
@@ -51,8 +51,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/weichsel/ZIPFoundation.git",
       "state" : {
-        "revision" : "22787ffb59de99e5dc1fbfe80b19c97a904ad48d",
-        "version" : "0.9.20"
+        "revision" : "e7048f0569f0ba37df26f8357f560b9d25e9a284",
+        "version" : "0.9.21"
       }
     }
   ],
