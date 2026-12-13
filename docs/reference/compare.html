@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Compare boards and the version timeline · CRANIUM</title>
+  <meta name="description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta name="theme-color" content="#0b0b0b">
+  <meta property="og:title" content="Compare boards and the version timeline · CRANIUM">
+  <meta property="og:description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta property="og:image" content="https://ese5180.github.io/f26-t07-the-cranium/assets/final-report/cranium-400x400.jpg">
+  <link rel="icon" href="../assets/final-report/cranium-400x400.jpg">
+  <link rel="stylesheet" href="../assets/final-report.css">
+</head>
+<body class="documentation">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar"><div class="nav-wrap">
+    <a class="brand" href="../index.html">CRANIUM</a>
+    <nav aria-label="Main navigation">
+      <a href="../index.html#retrospective">Final report</a>
+      <a href="../index.html#hardware">Hardware</a>
+      <a href="index.html">Documentation</a>
+      <a href="https://github.com/ese5180/f26-t07-the-cranium">Source code</a>
+    </nav>
+  </div></header>
+  <main id="main"><article class="doc-body"><p class="eyebrow">PROJECT DOCUMENTATION</p>
+      <a class="back-link" href="index.html">All documentation</a>
+      <div class="prose"><h1 id="compare-boards-and-the-version-timeline">Compare boards and the version timeline</h1>
+<p>From console 2.16.0. Two views for the question &quot;why does this board behave differently from that one?&quot;: every
+firmware version each board ran, and two to four boards side by side.</p>
+<h2 id="the-version-timeline">The version timeline</h2>
+<p>A board's page has a <strong>Version timeline</strong> card: every version the board ran, newest at the top, as a vertical
+timeline. For each version:</p>
+<ul>
+<li><strong>when</strong> it started and ended, and how long that was; the version it runs now says &quot;Runs now&quot;;</li>
+<li><strong>how it arrived</strong>: over the air (a deployment, with a link to it), over Bluetooth from a phone, by USB or another
+tool, by a rollback, or before the history (by USB or at setup);</li>
+<li><strong>confirmed</strong>, <strong>rolled back</strong> or <strong>on trial</strong>;</li>
+<li>the <strong>unexpected restarts</strong> and <strong>issues</strong> the board reported while on it.</li>
+</ul>
+<p><strong>Show older versions</strong> reads the next page.</p>
+<h3 id="where-it-comes-from">Where it comes from</h3>
+<p><code>GET /api/devices/{thing}/timeline</code> (<code>cloud/api/src/handlers/timeline.mjs</code>, <code>lib/board-timeline.mjs</code>) makes it from:</p>
+<table>
+<thead>
+<tr>
+<th>Source</th>
+<th>What it gives</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The board's update history (<code>handlers/updates.mjs</code>, the records <code>lib/last-good.mjs</code> reads too)</td>
+<td>each update, how it came, kept, rolled back, not installed or pending</td>
+</tr>
+<tr>
+<td>The board's shadow</td>
+<td>the version it runs now, and whether it is confirmed</td>
+</tr>
+<tr>
+<td>The releases</td>
+<td>a release whose note begins <code>Rebuild of &lt;version&gt;</code> is a roll back to last good, so a version it brought arrived by rollback</td>
+</tr>
+<tr>
+<td>The events table, the last 90 days, level <code>warn</code></td>
+<td>the counts</td>
+</tr>
+</tbody>
+</table>
+<p>The rules:</p>
+<ul>
+<li>An update kept or still on trial starts the version it brought, at the update's start.</li>
+<li>An update that rolled back is a short stay on the version it brought (rolled back), and the version it came from
+starts again, arrived by rollback.</li>
+<li>An update that was not installed changes nothing.</li>
+<li>The version the first update started from arrived before the history. A board starts an update only from firmware
+it has confirmed, so that version is confirmed, and so is a version on trial that a later update started from.</li>
+<li>A version the board runs that no update shows arriving came by USB or another tool, when is not known.</li>
+</ul>
+<p>The counts: a restart event with level warn (a bad reset cause, or a restart for being stuck) is an <strong>unexpected
+restart</strong>; any other warning (an update that failed, low memory, a Bluetooth update that went wrong, ...) is an
+<strong>issue</strong>. Connection events are not counted. Events are kept 90 days, so a version that ended before then has no
+counts (&quot;not known&quot;), and one that began before then is counted from then on (<code>countedFrom</code>).</p>
+<h3 id="the-api">The API</h3>
+<pre><code>GET /api/devices/{thing}/timeline?limit=&lt;1-50&gt;&amp;cursor=&lt;cursor&gt;
+  -&gt; { thing, current, versions: [Stay], cursor, countedFrom, generatedAt }
+
+Stay: { version, startedAt, endedAt, current, arrived, deployment, status, reboots, issues, countedFrom }
+  arrived  ota | bluetooth | usb | rollback | setup
+  status   confirmed | rolled_back | trial
+</code></pre>
+<p>Newest first, 20 a page unless <code>limit</code> says otherwise. A read for viewers and release managers alike, from the
+website, a phone app or an API token; it goes on no record. It refuses <code>invalid_limit</code>, <code>invalid_cursor</code>,
+<code>invalid_thing</code> (400) and <code>unknown_device</code> (404). A list of releases or warnings that cannot be read does not fail it:
+without the releases a rebuild arrives as <code>ota</code>, and without the warnings the counts are <code>null</code>.</p>
+<h2 id="compare">Compare</h2>
+<p><code>#/compare?boards=a,b</code> sets 2 to 4 boards side by side (<code>cloud/web/src/site/assets/compare.js</code>). Reach it:</p>
+<ul>
+<li>from the <strong>Devices</strong> page: tick the boards (each board has a tick box; the bar above the list says how many are
+ticked and has <strong>Compare</strong> and <strong>Clear</strong>);</li>
+<li>from a board's page: <strong>Compare with…</strong> ticks that board and opens the Devices page to pick the others.</li>
+</ul>
+<p>For each board:</p>
+<table>
+<thead>
+<tr>
+<th>Row</th>
+<th>From</th>
+<th>Compared</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Firmware, and whether it is on trial</td>
+<td>the boards (<code>GET /api/devices</code>)</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>State: online, offline, never connected</td>
+<td>the boards</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Last report, uptime</td>
+<td>the boards</td>
+<td>no: they differ between any two boards</td>
+</tr>
+<tr>
+<td>Wi-Fi signal in dBm, with its quality</td>
+<td>the boards</td>
+<td>by quality (Excellent, Good, Fair, Weak)</td>
+</tr>
+<tr>
+<td>Unexpected restarts and issues of the last 7 days</td>
+<td>each board's warnings (<code>GET /api/events?level=warn</code>)</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>The latest key Memfault metrics (supply voltage, signal, CPU, heap, ...)</td>
+<td>the metrics card's read (<code>GET /api/devices/{thing}/memfault</code>)</td>
+<td>yes</td>
+</tr>
+</tbody>
+</table>
+<p>A row whose boards differ is marked on every board, with a wash and the word &quot;differs&quot;, never colour alone. Below,
+the boards' version timelines stand in parallel columns. From 48 rem wide the boards are columns; on a phone they
+stack, one card each. Dark mode is the console's tokens.</p>
+<p>The page has no route of its own: it reads the timeline route and those the console already had. The tick boxes of
+the Devices page read nothing and change nothing; they are there for what will be done to many boards at once later.</p>
+<h2 id="in-the-apps">In the apps</h2>
+<p>The Compare page is in <code>apps/shared/pages.json</code>, so the iPhone, Android and desktop apps' parity tests check that each
+app keeps it in its window and that its route takes the apps' sign-in. The Version timeline card is listed there as a
+card of a board's page. There are no new refusal words.</p>
+<h2 id="tests">Tests</h2>
+<ul>
+<li><code>cloud/api/test/board-timeline.test.mjs</code>: order, arrival, confirmed against rolled back, rebuilds, counts, paging,
+validation and who may read it.</li>
+<li><code>cloud/web/test/compare.test.mjs</code>: the address, the client, the timeline card, the Compare page and what differs,
+the Devices page's tick boxes and bar, Compare with…, and the layout on a phone.</li>
+</ul>
+</div>
+      <p class="source-note">Source: <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/compare.md">docs/compare.md</a></p>
+    </article></main>
+  <footer><div class="footer-wrap"><span class="brand">CRANIUM</span>
+    <span>ESE 5180 · IoT Venture · Team 07</span><a href="https://github.com/ese5180/f26-t07-the-cranium">Project repository</a>
+  </div></footer>
+</body>
+</html>

@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Evidence: SRS 04 Library Support and SRS 05 Data Integrity · CRANIUM</title>
+  <meta name="description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta name="theme-color" content="#0b0b0b">
+  <meta property="og:title" content="Evidence: SRS 04 Library Support and SRS 05 Data Integrity · CRANIUM">
+  <meta property="og:description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta property="og:image" content="https://ese5180.github.io/f26-t07-the-cranium/assets/final-report/cranium-400x400.jpg">
+  <link rel="icon" href="../../assets/final-report/cranium-400x400.jpg">
+  <link rel="stylesheet" href="../../assets/final-report.css">
+</head>
+<body class="documentation">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar"><div class="nav-wrap">
+    <a class="brand" href="../../index.html">CRANIUM</a>
+    <nav aria-label="Main navigation">
+      <a href="../../index.html#retrospective">Final report</a>
+      <a href="../../index.html#hardware">Hardware</a>
+      <a href="../index.html">Documentation</a>
+      <a href="https://github.com/ese5180/f26-t07-the-cranium">Source code</a>
+    </nav>
+  </div></header>
+  <main id="main"><article class="doc-body"><p class="eyebrow">PROJECT DOCUMENTATION</p>
+      <a class="back-link" href="../index.html">All documentation</a>
+      <div class="prose"><h1 id="evidence-srs-04-library-support-and-srs-05-data-integrity">Evidence: SRS 04 Library Support and SRS 05 Data Integrity</h1>
+<p>Collected 2026-12-01 from repository commit 83ba90ce. Raw excerpts are in <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence/data/pi-storage">data/pi-storage/</a>. Numbers
+are copied from the cited source or from command output; &quot;not recorded&quot; means nothing exists.</p>
+<h2 id="srs-04-library-support">SRS 04 Library Support</h2>
+<p><strong>README text (section 3.2.8, line 132; the same in MVP Changes, line 100):</strong></p>
+<blockquote>
+<p>The system shall support libraries prepared directly from a USB drive, keeping the user’s playlists and saved track
+markers.</p>
+</blockquote>
+<p><strong>MVP Changes status:</strong> &quot;Complete - Adam Mixxx implementation&quot;.</p>
+<h3 id="how-it-was-verified">How it was verified</h3>
+<p>Software runs of the Mixxx-based player on a disposable copy of the user's Rekordbox USB export (not the live music
+drive), on the build machine. Not a recorded run on the Pi with a physical USB drive.</p>
+<h3 id="data">Data</h3>
+<table>
+<thead>
+<tr>
+<th>Measure</th>
+<th>Value</th>
+<th>Where / when / how</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Tracks keeping exported key and grid after audio decode</td>
+<td>95</td>
+<td>copy of the user's updated export, 2026-11-09, packaged-app run</td>
+<td><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/pi/cranium-mix/cranium-nauticmixxx/cranium/USB-DRAG-VALIDATION.md">USB-DRAG-VALIDATION.md</a> lines 23-33</td>
+</tr>
+<tr>
+<td>Tracks carrying saved Hot Cues/Hot Loops</td>
+<td>71</td>
+<td>same run</td>
+<td>same</td>
+</tr>
+<tr>
+<td>Hot Cues/Hot Loops retained after projection</td>
+<td>180 of 180</td>
+<td>same run</td>
+<td>same</td>
+</tr>
+<tr>
+<td>Playlist opened by one tap</td>
+<td>1 real exported playlist, 47 tracks</td>
+<td>same run</td>
+<td>same</td>
+</tr>
+<tr>
+<td>Songs and playlists detected</td>
+<td>9 songs, 1 playlist</td>
+<td>copy of a nine-track export, 800x480 window, 2026-11-09</td>
+<td><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/pi/cranium-mix/cranium-nauticmixxx/cranium/SCALING-TRIAL-VALIDATION.md">SCALING-TRIAL-VALIDATION.md</a> lines 31-34</td>
+</tr>
+<tr>
+<td>Original export database hashes</td>
+<td>unchanged afterward</td>
+<td>same copy-based run</td>
+<td>USB-DRAG-VALIDATION.md</td>
+</tr>
+<tr>
+<td>Native tests (historical run)</td>
+<td>211 passed of 221, 10 optional skipped, 0 failures</td>
+<td>ARM64 Bookworm builder, feature date 2026-11-16, not re-run</td>
+<td><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/pi/cranium-mix/docs/validation.json">validation.json</a></td>
+</tr>
+<tr>
+<td>Native checks, with the Rekordbox USB suite</td>
+<td>250 checks, 233 passed, 17 optional skipped, 0 failures</td>
+<td>ARM64 Bookworm build, 2026-11-22</td>
+<td><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/pi/cranium-mix/docs/VALIDATION.md">VALIDATION.md</a> lines 224-228</td>
+</tr>
+<tr>
+<td>Rekordbox USB tests in the build for the demo Pi</td>
+<td>25 failed: they &quot;check real mounts (they can't pass in a chroot)&quot;</td>
+<td>PR #471's build in a chroot of the demo Pi's OS, 2026-11-30 or 12-01</td>
+<td><a href="https://github.com/ese5180/f26-t07-the-cranium/pull/471">PR #471</a> gap 9</td>
+</tr>
+</tbody>
+</table>
+<p>Playlists and cue counts above come from the 2026-11-09 copy of the user's export. Physical incident: &quot;an export that
+became unreadable after power was removed&quot;; the two files macOS could not read were export.pdb and its backup
+(<a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/pi/cranium-mix/docs/USB-SAFETY-AND-AUDIO-LOAD.md">USB-SAFETY-AND-AUDIO-LOAD.md</a> lines 8-9 and 26-31). The
+earlier browser timer wrote history into export.pdb and its backup; those writes were moved off the USB, and music
+volumes are now mounted ro,nosuid,nodev,noexec (same file; the udiskie parser resolves that option set). The file says
+this is consistent with interrupted writes but does not establish whether the drive also has a hardware fault.</p>
+<h3 id="result">Result</h3>
+<p><strong>Partly met: met on a copy, not shown on the Pi.</strong> A library prepared on a USB export opens with its saved cue points
+intact (180 of 180), and one tap opens a real exported playlist (47 tracks), measured on a disposable copy on the build
+machine. Not recorded: a run on the Pi with a physical drive. PR #471 (the CRDEMI0001 hardware run), gap 10, says:
+&quot;Tracks loaded by file path miss tags: the first play had no artist, BPM or key. Loading through the library or USB
+SOURCE reads them.&quot; PR #454 left on-device USB/Mac round-trip acceptance pending. In PR #471's build for the demo Pi, 25
+Rekordbox USB tests that check real mounts failed in its chroot (gap 9).</p>
+<h3 id="raw-data">Raw data</h3>
+<p><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence/data/pi-storage/library-counts.txt">library-counts.txt</a>,
+<a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence/data/pi-storage/historical-counts.json">historical-counts.json</a></p>
+<h2 id="srs-05-data-integrity">SRS 05 Data Integrity</h2>
+<p><strong>README text (section 3.2.8, line 133; the same in MVP Changes, line 101):</strong></p>
+<blockquote>
+<p>The MCU shall trigger a graceful shutdown, with no filesystem corruption, when the user powers off or the supply runs
+low (battery below 5% once a battery is fitted).</p>
+</blockquote>
+<p><strong>MVP Changes status:</strong> &quot;Complete&quot;. The README also says (line 151): &quot;There is no battery in the MVP&quot;.</p>
+<h3 id="how-it-was-verified-1">How it was verified</h3>
+<ol>
+<li><code>python3 -m unittest discover -s cranium -p 'test_storage.py' -v</code> in pi/cranium-mix/cranium-nauticmixxx on 2026-12-01
+(synthetic sysfs, no device).</li>
+<li>A search of the nRF Pi link code for any shutdown or supply sensing.</li>
+<li>Results recorded in PR #454 (merged 2026-11-30T20:32:08Z) and pi/cranium-mix/docs/VALIDATION.md.</li>
+</ol>
+<h3 id="data-1">Data</h3>
+<table>
+<thead>
+<tr>
+<th>Measure</th>
+<th>Value</th>
+<th>Where / when / how</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Storage helper tests</td>
+<td>42 run, all OK, 5.512 s</td>
+<td>a macOS laptop, 2026-12-01T20:40:07Z, command above (an earlier run that day: the same 42, OK, 5.552 s)</td>
+<td><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence/data/pi-storage/test_storage-run.txt">test_storage-run.txt</a></td>
+</tr>
+<tr>
+<td>Helper tests, group integration</td>
+<td>108 pass</td>
+<td>2026-12-01</td>
+<td><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/pi/cranium-mix/docs/VALIDATION.md">VALIDATION.md</a> line 3</td>
+</tr>
+<tr>
+<td>Filesystems rejecting writes after protection</td>
+<td>FAT16, FAT32, exFAT disposable images; whole-image hashes unchanged</td>
+<td>Linux, virtual block devices, USB-LIFECYCLE update</td>
+<td><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/pi/cranium-mix/docs/VALIDATION.md">VALIDATION.md</a> lines 57-59; PR #454</td>
+</tr>
+<tr>
+<td>Two-tap SHUT DOWN</td>
+<td>first tap CONFIRM, second tap within 5 s starts shutdown that checks every USB partition is unmounted before power-off; a drive still busy after 5 s but verified read-only can be confirmed past, and the OS unmounts it</td>
+<td>software checks, builder never powered off</td>
+<td><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/pi/cranium-mix/docs/PERFORMANCE-SHUTDOWN.md">PERFORMANCE-SHUTDOWN.md</a> lines 7-21</td>
+</tr>
+<tr>
+<td>MCU shutdown trigger or supply sensing in nRF Pi link code</td>
+<td>none found</td>
+<td>grep on firmware/app/src/pi, pi/cranium_link.py, pi/cranium_collect.py</td>
+<td><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence/data/pi-storage/mcu-shutdown-grep.txt">mcu-shutdown-grep.txt</a></td>
+</tr>
+<tr>
+<td>Physical power-cut test</td>
+<td>not recorded</td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td>Battery</td>
+<td>none fitted</td>
+<td>README</td>
+<td><a href="../course-notebook.html">README.md</a> line 151</td>
+</tr>
+</tbody>
+</table>
+<p>Names of the tests that cover protection, unmounting, eject and shutdown:
+<a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence/data/pi-storage/storage-test-names.txt">storage-test-names.txt</a>.</p>
+<h3 id="result-1">Result</h3>
+<p><strong>Partly met.</strong> Exists: a user-started two-tap shutdown on the Pi that verifies drives are unmounted before power-off
+(a busy drive that is verified read-only can be confirmed past); read-only protection tested on FAT16/FAT32/exFAT
+images; the test counts above. Missing: no trigger from the MCU (the board sends the Pi no shutdown), no supply sensing,
+no battery, no recorded physical power-cut test, and the software checks are explicitly not physical acceptance
+(<a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/pi/cranium-mix/docs/VALIDATION.md">VALIDATION.md</a> line 62). Nor does the shutdown &quot;protect the writable system
+card from pulling power&quot; (<a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/pi/cranium-mix/cranium-nauticmixxx/cranium/PI-TRIAL.md">PI-TRIAL.md</a> lines 141-142).
+The physical incident (unreadable export.pdb after power was removed) shows the risk was real; the fix is read-only
+mounting and moving history writes off the USB.</p>
+<h3 id="raw-data-1">Raw data</h3>
+<p><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence/data/pi-storage/test_storage-run.txt">test_storage-run.txt</a>,
+<a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence/data/pi-storage/storage-test-names.txt">storage-test-names.txt</a>,
+<a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence/data/pi-storage/mcu-shutdown-grep.txt">mcu-shutdown-grep.txt</a></p>
+</div>
+      <p class="source-note">Source: <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence/pi-storage.md">docs/evidence/pi-storage.md</a></p>
+    </article></main>
+  <footer><div class="footer-wrap"><span class="brand">CRANIUM</span>
+    <span>ESE 5180 · IoT Venture · Team 07</span><a href="https://github.com/ese5180/f26-t07-the-cranium">Project repository</a>
+  </div></footer>
+</body>
+</html>

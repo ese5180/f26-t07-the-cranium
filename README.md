@@ -1,3 +1,61 @@
+# CRANIUM — Final Report
+
+ESE 5180 · IoT Venture · Team 07 · December 2026
+
+**3.14.1 — GitHub Pages:** [Final report website](https://ese5180.github.io/f26-t07-the-cranium-final-report/)
+
+![CRANIUM in use with a Pioneer DDJ-FLX4](docs/assets/final-report/cranium-400x400.jpg)
+
+A touchscreen attachment that brings standalone DJ performance to the controller you already own.
+
+## 3.14.2 — What parts of your project would you consider a success? Why?
+
+We built a working prototype that lets DJs use an existing FLX4 controller without a laptop. The touchscreen interface, Rekordbox USB browsing and custom enclosure brought our core concept to life. Stakeholder testing helped us improve navigation and audio behavior around how DJs actually use the product.
+
+## 3.14.3 — What parts of your project didn’t go well? Why?
+
+Achieving consistent performance took more work than expected. Slow startup, overheating, track-loading delays, audio distortion, USB reliability and controller detection required repeated troubleshooting. Splitting updates and connectivity between the Raspberry Pi and Nordic board also introduced additional firmware, communication and integration complexity.
+
+## 3.14.4 — If you had to do it again, how might you change your development approach given the finite time and money resources?
+
+We would establish reliable two-deck playback, controller startup and safe USB handling before expanding the feature set. We would measure boot time, processing load and temperature earlier, and test with stakeholders sooner. Keeping everyone on one shared software baseline with small, tested releases would also reduce integration work.
+
+## 3.14.5 — Would you change your system design after this development cycle?
+
+Yes. Our biggest change would be moving updates, usage logging and cloud communication directly onto the Raspberry Pi, eliminating the Nordic board and simplifying the hardware and software. We would retain Wi-Fi for connectivity and wired connections for control and audio. A lean Linux image, faster startup and validated cooling would be priorities. Customer feedback reinforced that dependable audio, intuitive touchscreen controls and affordability matter more than battery power or wireless audio.
+
+## 3.14.6 — Final hardware implementation
+
+### The finished enclosure
+
+![Front view of the CRANIUM touchscreen in its white enclosure with a USB music drive beside it.](docs/assets/final-report/hardware-front.jpg)
+
+### Built for the DJ table
+
+![Side view of the angled CRANIUM housing, its stand, USB connections and touchscreen.](docs/assets/final-report/hardware-side.jpg)
+
+### Inside CRANIUM
+
+![Rear view showing the Raspberry Pi, display ribbon cable and wiring inside the enclosure.](docs/assets/final-report/hardware-inside.jpg)
+
+## 3.14.7 — Course website image
+
+[Download the exactly 400 × 400 pixel JPEG](docs/assets/final-report/cranium-400x400.jpg).
+
+## 3.14.8 — Product demonstration
+
+[Watch the final product demonstration](https://drive.google.com/file/d/1P-9inhgi1kRKphCtzfgfX41orVSubypx/view).
+
+The video is provided by the project team. See the [demonstration records](docs/demonstrations.md) and [requirements evidence](docs/requirements-evidence.md) for the documented hardware, AWS IoT and Memfault work.
+
+## 3.14.9 — Firmware and software source
+
+The full source is in this IoT Venture repository: [Nordic firmware](firmware/), [Raspberry Pi integration](pi/), [CRANIUM Mix](pi/cranium-mix/), [cloud services and website](cloud/), [apps](apps/), and [closed-loop development](closed-loop/). The [documentation index](docs/README.md) links the engineering records.
+
+---
+
+## Earlier project documentation
+
 # ESE5180: IoT Venture
 
 ## 3.1 Team Formation

@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Our own Memfault · CRANIUM</title>
+  <meta name="description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta name="theme-color" content="#0b0b0b">
+  <meta property="og:title" content="Our own Memfault · CRANIUM">
+  <meta property="og:description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta property="og:image" content="https://ese5180.github.io/f26-t07-the-cranium/assets/final-report/cranium-400x400.jpg">
+  <link rel="icon" href="../assets/final-report/cranium-400x400.jpg">
+  <link rel="stylesheet" href="../assets/final-report.css">
+</head>
+<body class="documentation">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar"><div class="nav-wrap">
+    <a class="brand" href="../index.html">CRANIUM</a>
+    <nav aria-label="Main navigation">
+      <a href="../index.html#retrospective">Final report</a>
+      <a href="../index.html#hardware">Hardware</a>
+      <a href="index.html">Documentation</a>
+      <a href="https://github.com/ese5180/f26-t07-the-cranium">Source code</a>
+    </nav>
+  </div></header>
+  <main id="main"><article class="doc-body"><p class="eyebrow">PROJECT DOCUMENTATION</p>
+      <a class="back-link" href="index.html">All documentation</a>
+      <div class="prose"><h1 id="our-own-memfault">Our own Memfault</h1>
+<p><strong>Status, 2026-12-01.</strong> Stages 1 and 2 are live: Issues under Crashes (console 2.30.3) and Vitals under Monitoring
+(console 2.31.0), both read from the events the boards already send. Stage 3, the board side (a crash record in
+flash and an hourly heartbeat line, firmware 1.22.0, console 2.32.0, Memfault made opt-in), was built in #469 and
+archived on 2026-12-01, unmerged, as the tag <code>archive/own-crash-record</code> (the earlier copies #342, #405, #412, #418,
+#455 and #461 were closed too). It was not tried with a real CPU fault on a board. Memfault stays the boards'
+diagnostics, and issue #236 stays open. Nothing of stages 3 to 6 below is on main: stage 3 is the archived work,
+and the rest was never built.</p>
+<p>What Memfault does for the boards, designed to be built into our own firmware, cloud and console, so that the
+platform does it on its own. The design was that Memfault stays connected until ours covers each part (issue #236).
+This page is the design for every row of the gap table in #236 and the order the stages were to land in. Stage 1,
+<strong>Issues</strong>, is built (console 2.30.3), and stage 2, <strong>Vitals</strong> (console 2.31.0); the rest was the plan.</p>
+<p>Everything here lives in the stack we already run (<code>cloud/infra/template.yaml</code>): the events table, the state
+table and the firmware bucket, all pay-per-request, and the API function. No new service, and nothing a board
+sends goes anywhere but our AWS account.</p>
+<h2 id="where-things-are-kept">Where things are kept</h2>
+<table>
+<thead>
+<tr>
+<th>Store</th>
+<th>Today</th>
+<th>Used for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Events table (<code>EventsTable</code>, pk thing, sk <code>E#</code>/<code>S#</code>/<code>L#</code>/<code>K#</code>, TTL)</td>
+<td>events 90 days, samples 7 days, log lines 90 days</td>
+<td>occurrences, vitals samples, metrics, timeline</td>
+</tr>
+<tr>
+<td>State table (<code>StateTable</code>)</td>
+<td>releases, groups, rollouts, settings</td>
+<td>issue state (a fix marked by hand), cohorts, sampling rules, alert targets</td>
+</tr>
+<tr>
+<td>Firmware bucket</td>
+<td>signed images</td>
+<td>symbol files (ELF) per release, coredump chunks, recordings</td>
+</tr>
+<tr>
+<td>Audit table</td>
+<td>who did what</td>
+<td>every change a person makes to the above</td>
+</tr>
+</tbody>
+</table>
+<p>New sort keys in existing tables, not new tables: each table is already pay-per-request with a TTL where it
+needs one, and the Database page, the backups and the permissions follow it without changes.</p>
+<h2 id="the-gap-table-row-by-row">The gap table, row by row</h2>
+<h3 id="reboot-reasons">Reboot reasons</h3>
+<ul>
+<li><strong>Data</strong>: already sent. The boot diary (<code>diary</code> in the shadow, last 8 boots: version, reset cause, stage)
+becomes <code>restart</code> events (<code>lib/events.mjs</code>, what <code>boot</code>, <code>restarted</code>, <code>stuck</code>).</li>
+<li><strong>Build</strong>: reboot reasons per board and for the fleet over time, by version. A read over the events table,
+like the Issues route; a chart on the Issues page (stage 4).</li>
+<li><strong>Firmware, archived design</strong>: the Zephyr fatal reason (<code>K_ERR_*</code>) with the reset cause, as <code>reason</code> on the boot event.</li>
+</ul>
+<h3 id="coredumps-with-symbolication">Coredumps with symbolication</h3>
+<ul>
+<li><strong>Firmware, archived design</strong> (stage 3): on a fault, Zephyr's coredump backend writes to a flash partition; after the
+reboot the board sends it in chunks of at most 4 KiB on <code>cranium/&lt;thing&gt;/coredump</code>
+(<code>{ id, seq, total, data }</code>, base64), the fault registers (<code>pc</code>, <code>lr</code>, <code>sp</code>, <code>xpsr</code>, <code>cfsr</code>, <code>hfsr</code>,
+<code>mmfar</code>, <code>bfar</code>) in the first chunk, then erases the partition once the cloud acknowledges. RAM: the chunks are
+read from flash one at a time, so no buffer beyond one chunk (<code>tools/memory_budgets.json</code> floors apply; the
+nRF7002 DK has little RAM left).</li>
+<li><strong>Cloud</strong>: a rule writes chunks to the firmware bucket under <code>coredumps/&lt;thing&gt;/&lt;id&gt;/&lt;seq&gt;</code>; when the last
+arrives, the recorder writes a <code>restart</code> event (what <code>fault</code>, <code>reason</code>, <code>pc</code>, <code>frame</code> once decoded) and an
+item <code>C#&lt;id&gt;</code> in the events table pointing at the chunks. Decoding runs in a separate function with the
+release's ELF (below): <code>addr2line</code> over the stack for each thread, the line that crashed.</li>
+<li><strong>Retention</strong>: 90 days, by a bucket lifecycle rule on <code>coredumps/</code>.</li>
+<li><strong>Cost</strong>: a coredump is 10 to 40 KiB; at one crash per board per day for 100 boards, under 120 MB a month.</li>
+</ul>
+<h3 id="symbol-files-per-release">Symbol files per release</h3>
+<ul>
+<li><strong>Build</strong> (stage 3): the release upload (<code>POST /api/firmware</code>) takes the ELF beside the signed image and keeps
+it at <code>symbols/&lt;version&gt;.elf</code> in the firmware bucket. <code>tools/memfault_upload.py</code> keeps sending it to Memfault
+until ours is trusted. Kept as long as the release.</li>
+</ul>
+<h3 id="issues-crashes-grouped-and-deduplicated-stage-1-built">Issues: crashes grouped and deduplicated (stage 1, built)</h3>
+<ul>
+<li><strong>Data</strong>: the <code>restart</code> events the boards already send. An occurrence is a restart that says something went
+wrong: stuck (<code>what: stuck</code>, its reason), a reset with a bad cause (watchdog, brownout, lockup, security,
+parity, clock, hardware, temperature), or a fault (stage 3). A restart by the reset pin, by software or by a
+loss of power is not one. The same restart reported twice (<code>restarted</code>, then <code>boot</code> when the diary arrives)
+counts once, because only the second carries the cause.</li>
+<li><strong>Signature</strong>: <code>&lt;type&gt;:&lt;detail&gt;[@&lt;where&gt;]</code>, where <code>where</code> is the function the fault was in (<code>frame</code>), or the
+program counter with the version (<code>pc/version</code>) when no function is known: an address only means something
+in its own build, a function's name holds across builds. Version is otherwise not part of the signature, so
+the same crash in a newer version is the same issue and can be seen to come back. The issue id is the first
+12 hex digits of the signature's SHA-256.</li>
+<li><strong>Version</strong>: the one the board ran just before the occurrence (its last firmware event before it, else the
+version on the event, else what it runs now). A <code>boot</code> event within 15 minutes of a <code>restarted</code> without a cause
+(the diary came in a later report, the usual case) takes that restart's version: the diary's version is the
+boot after the crash, which is the older image when a trial image crashed and MCUboot swapped it back.</li>
+<li><strong>Regression</strong>: an issue is fixed in a newer version that ran without it on the boards that had it (a version
+on a board that never had it fixes nothing), and regressed when it happens again in a version after that fix. Stage 3 adds a fix marked by hand (<code>ISSUE#&lt;id&gt;</code> in the state
+table: <code>{ status, fixedIn, by, at }</code>, on record in the activity log), which then wins over the computed one.</li>
+<li><strong>API</strong>: <code>GET /api/issues?days=1-90</code> and <code>GET /api/issues/{id}</code> (<code>cloud/api/src/handlers/issues.mjs</code>), reads
+for every member, from the website, an app or an API token, like the events. Made on each read from each
+board's restart and firmware events in the window: one Query per board, at most 5 at once (<code>MAX_IN_FLIGHT</code>).
+A board whose events cannot be read is counted in <code>unread</code>. The newest 5,000 events per board are read.</li>
+<li><strong>Console</strong>: the Issues page (<code>#/issues</code>, <code>issues-page.js</code>) under Crashes in the navigation (Monitoring), a tab
+beside Memfault's issues on the Crashes page (<code>views.js</code> <code>crashTabs</code>): stat tiles, status (Open, Fixed in,
+Regressed in), search and a status filter; an issue's page with stat tiles, its boards in a shared table that
+stacks on a phone, and its timeline. Memfault's own issues stay on the Crashes page. The pages read the last
+30 days (the API's default) every 5 minutes.</li>
+<li><strong>Cost</strong>: reads only. The kinds are a filter, so each Query reads (and is billed for) every event of the
+board in the window, not only restarts and firmware changes. At 25 boards in 30 days, one page load reads a
+few MB at most, every 5 minutes while the page is open: well inside the free tier at the team's use. When the fleet grows past a few hundred
+boards, stage 4 keeps a summary item per issue (<code>ISS#&lt;id&gt;</code>, updated by the recorder) instead of reading every
+board.</li>
+</ul>
+<h3 id="heartbeat-and-custom-metrics">Heartbeat and custom metrics</h3>
+<ul>
+<li><strong>Firmware, archived design</strong> (stage 4): an hourly heartbeat on <code>cranium/&lt;thing&gt;/metrics</code>: <code>{ t, boot, m: { name: value } }</code>
+with at most 32 integer metrics (heap least, Wi-Fi reconnects, MQTT drops, update bytes, uptime, CPU idle,
+battery or supply mV). Names are fixed in the firmware; the cloud keeps a list of known names and drops others.</li>
+<li><strong>Cloud</strong>: one item per heartbeat, <code>M#&lt;ISO time&gt;</code> in the events table, TTL 30 days. Charts per board and fleet
+on Diagnostics with the existing <code>lineChart</code> (<code>telemetry.js</code>).</li>
+<li><strong>Cost</strong>: 24 writes per board per day: 100 boards, about 72,000 writes a month, cents.</li>
+</ul>
+<h3 id="device-vitals">Device vitals</h3>
+<ul>
+<li><strong>Built</strong> (stage 2, below): crash-free boards, connected time and the share on the newest release, per board,
+per version and fleet-wide. <strong>Not built</strong> (stage 4): crash-free hours, stable sessions (boots that reached the cloud and
+lasted an hour), and supply voltage from the heartbeat metrics; the Fleet health score takes them as inputs instead
+of its own counts.</li>
+</ul>
+<h3 id="logs-with-crashes-periodic-log-upload">Logs with crashes, periodic log upload</h3>
+<ul>
+<li><strong>Firmware, archived design</strong> (stage 3): a ring buffer of the last 2 KiB of log lines in no-init RAM, kept across a warm
+reboot, sent after a fault as ordinary board-log lines (<code>cranium/&lt;thing&gt;/events</code>, tag <code>crashlog</code>), and on
+demand with a <code>logs</code> command. Same rules as today's lines: printable, cut to 160 characters, never a secret.</li>
+<li><strong>Cloud</strong>: <code>crashlog</code> in <code>lib/lines.mjs</code> TAGS (kind <code>restart</code>), shown on the occurrence's page next to the
+fault, and on the board's log.</li>
+</ul>
+<h3 id="device-timeline">Device timeline</h3>
+<ul>
+<li><strong>Build</strong> (stage 4): one timeline per board: reboots, issues, log lines, metrics points and updates, from the
+events table and the update history, in the board's page (today's Events and version timeline merged).</li>
+</ul>
+<h3 id="ota-releases-cohorts-staged-rollouts-abort">OTA: releases, cohorts, staged rollouts, abort</h3>
+<ul>
+<li><strong>Today</strong>: releases, groups, staged rollouts with waves and a health gate, roll back to last good.</li>
+<li><strong>Build</strong> (stage 5): an Abort on a running rollout (cancels the jobs left, marks it aborted, on record);
+release cohorts (<code>COHORT#alpha|beta|ga</code> in the state table: a group per cohort, a release promoted from one to
+the next); stop a rollout automatically when an issue's rate on the new version passes a limit (the crash
+rate by version below). Delta updates need MCUboot and firmware work and come last.</li>
+</ul>
+<h3 id="alerts-and-integrations">Alerts and integrations</h3>
+<ul>
+<li><strong>Today</strong>: e-mail alerts through SNS, with rules (<code>lib/alerts.mjs</code>).</li>
+<li><strong>Build</strong> (stage 5): a new issue, a regression and a crash rate over a limit become alert kinds; targets beyond
+e-mail: a webhook (HTTPS POST of <code>{ kind, issue, board, version, at }</code>) and Slack (an incoming webhook), each
+URL kept in Secrets Manager, never in the table, and set by a release manager on record.</li>
+</ul>
+<h3 id="fleet-sampling-and-data-limits">Fleet sampling and data limits</h3>
+<ul>
+<li><strong>Build</strong> (stage 5): per board, a rate limit on log lines, metrics and coredumps (<code>SAMPLING</code> in the state
+table: share of boards that send logs, the most coredumps a day per board), sent to boards in the shadow's
+desired state. The recorder already drops what a board sends too fast; this makes the limits a setting.</li>
+</ul>
+<h3 id="custom-data-recordings">Custom data recordings</h3>
+<ul>
+<li><strong>Firmware, not built</strong> (stage 6): a named blob (a capture, a trace) of at most 64 KiB, sent in chunks like a
+coredump on <code>cranium/&lt;thing&gt;/recording</code>.</li>
+<li><strong>Cloud</strong>: kept in the firmware bucket under <code>recordings/&lt;thing&gt;/&lt;name&gt;/&lt;id&gt;</code>, 30 days; listed on the board's
+page with a download for release managers, on record.</li>
+</ul>
+<h3 id="device-search-by-attributes">Device search by attributes</h3>
+<ul>
+<li><strong>Build</strong> (stage 4): the attributes a board reports (type, version, cohort, name, last issue) as filters of the
+Devices page, and saved views in the state table per member.</li>
+</ul>
+<h3 id="crash-rate-by-version">Crash rate by version</h3>
+<ul>
+<li><strong>Built</strong> (stage 2, below): crashes per 1,000 hours online by version, on the Vitals page. <strong>Not built</strong> (stage 5): the
+rollout gate stops a rollout when the new version's rate passes a limit.</li>
+</ul>
+<h3 id="metrics-and-vitals-stage-2-built">Metrics and vitals (stage 2, built)</h3>
+<ul>
+<li><strong>Data</strong>: only what the boards already send; nothing new is stored. From each board's events (90 days): AWS IoT's
+connected and disconnected events, the restarts (<code>restarted</code>, <code>stuck</code>, the diary's <code>boot</code>), the firmware changes and
+<code>health</code> <code>memory</code>. From its samples (7 days, one per report every 30 s): the Wi-Fi signal, the free heap and its
+lowest since boot, and the uptime.</li>
+<li><strong>Counting</strong> (<code>cloud/api/src/lib/vitals.mjs</code>): connected time is the share of the known time between a connect and
+the next disconnect. Before a board's first connection event in the window it is online if that event is a
+disconnect; if it is a connect, offline when the board's last connection event before the window was a disconnect
+(read with one more Query, connection kind, limit 1, only then and only for a window under 90 days), else unknown
+(the board may not have existed yet). With none, online all window if online now, else unknown. Unknown time
+counts neither way. Time goes to the version the board runs: the diary's <code>boot</code> after an update's restart is
+counted on the version the restart ran, but does not move the time back to it. A restart reported twice (<code>restarted</code> without a cause, or
+<code>stuck</code>, then the diary's <code>boot</code> within 15 minutes) counts once; a diary with several new boots counts each. A crash
+is what the Issues count (<code>occurrenceOf</code>). A drop is a disconnect the board did not ask for (not
+<code>CLIENT_INITIATED_DISCONNECT</code>). Each is counted by UTC day and by the version the board ran (<code>withVersions</code>), which
+makes the cohorts by version: boards, crash-free boards, connected time, crashes per 1,000 hours online (none under an
+hour online).</li>
+<li><strong>Fleet vitals</strong>: over the boards with Wi-Fi that were seen in the window (some time known or an event), so a board
+in a drawer all window does not count against the fleet. Crash-free boards: those with no crash. Connected: online
+hours of known hours. Newest release: boards on the newest active release of their type (<code>fleet.releasesByType</code>), of
+those with a known version whose type has one.</li>
+<li><strong>API</strong>: <code>GET /api/vitals?days=1-90</code> (7 if not given) and <code>GET /api/vitals/{thing}?days=1-90</code>
+(<code>cloud/api/src/handlers/vitals.mjs</code>), reads for every member, never a customer. One Query per board of its
+connection, restart, firmware and health events, the newest 5,000 at most (a board with more is <code>cut</code> and its window
+starts at the oldest read), and the one before the window where its first is a connect, at most 5 boards at once
+(<code>MAX_IN_FLIGHT</code>); a board that cannot be read is counted in <code>unread</code>. Days are UTC days. Samples are read for one board's page only: about 2,900 a day each, too many to read for a fleet on
+each view.</li>
+<li><strong>Console</strong>: the Vitals page (<code>#/vitals</code>, <code>vitals-page.js</code>) under Monitoring, after Crashes: 7, 30 or 90 days, stat
+tiles (crash-free boards, connected, on the newest release, restarts, drops, memory ran low), daily charts with the
+console's own <code>lineChart</code>, a table of the boards and one of the versions. A board's vitals (<code>#/vitals/&lt;thing&gt;</code>): its
+tiles, charts of connected time and restarts by day and of the signal and least free heap of the last 7 days, a table
+of its days and its versions. The pages read every 5 minutes.</li>
+<li><strong>Cost</strong>: reads only, as the Issues: one Query per board per view, of its events in the window.</li>
+<li><strong>Gaps that need firmware, not built</strong> (stage 4's heartbeat): the board's own Wi-Fi reconnects and failed MQTT connects (AWS
+IoT sees only the connections that succeed), time to connect, CPU load and stack high-water marks, supply voltage and
+temperature, update download speed, and a fault's reason and address (stage 3). Cloud only, also later: heap and
+signal kept longer than 7 days, as a daily summary the recorder writes, and the fleet's signal and memory from it.</li>
+</ul>
+<h2 id="stages">Stages</h2>
+<table>
+<thead>
+<tr>
+<th>Stage</th>
+<th>What (3 to 6: the archived design)</th>
+<th>Products</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Issues from today's events: grouping, regressions, API, Issues page</td>
+<td>console 2.30.3</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Metrics and vitals from today's events and samples: fleet vitals, a board's days, cohorts and crash rate by version</td>
+<td>console 2.31.0</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Coredumps to our cloud, symbol files per release, crash log ring buffer, fix marked by hand</td>
+<td>firmware, console</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Heartbeat metrics, crash-free hours and sessions, one timeline, attribute search, reboot reasons over time</td>
+<td>firmware, console</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Rollout abort and cohorts, alerts to webhooks and Slack, sampling settings, the rollout gate on crash rate</td>
+<td>console</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Custom recordings; Memfault disconnected once each row is covered</td>
+<td>firmware, console</td>
+</tr>
+</tbody>
+</table>
+<p>Each stage is its own release per product; every console change also lands in the apps, which host the same
+web bundle (<code>apps/shared/pages.json</code> lists the pages).</p>
+</div>
+      <p class="source-note">Source: <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/own-observability.md">docs/own-observability.md</a></p>
+    </article></main>
+  <footer><div class="footer-wrap"><span class="brand">CRANIUM</span>
+    <span>ESE 5180 · IoT Venture · Team 07</span><a href="https://github.com/ese5180/f26-t07-the-cranium">Project repository</a>
+  </div></footer>
+</body>
+</html>

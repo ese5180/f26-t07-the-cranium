@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The desktop app on Windows · CRANIUM</title>
+  <meta name="description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta name="theme-color" content="#0b0b0b">
+  <meta property="og:title" content="The desktop app on Windows · CRANIUM">
+  <meta property="og:description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta property="og:image" content="https://ese5180.github.io/f26-t07-the-cranium/assets/final-report/cranium-400x400.jpg">
+  <link rel="icon" href="../assets/final-report/cranium-400x400.jpg">
+  <link rel="stylesheet" href="../assets/final-report.css">
+</head>
+<body class="documentation">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar"><div class="nav-wrap">
+    <a class="brand" href="../index.html">CRANIUM</a>
+    <nav aria-label="Main navigation">
+      <a href="../index.html#retrospective">Final report</a>
+      <a href="../index.html#hardware">Hardware</a>
+      <a href="index.html">Documentation</a>
+      <a href="https://github.com/ese5180/f26-t07-the-cranium">Source code</a>
+    </nav>
+  </div></header>
+  <main id="main"><article class="doc-body"><p class="eyebrow">PROJECT DOCUMENTATION</p>
+      <a class="back-link" href="index.html">All documentation</a>
+      <div class="prose"><h1 id="the-desktop-app-on-windows">The desktop app on Windows</h1>
+<p>What is Windows' own about the desktop app; the rest is in <a href="desktop-app.html">docs/desktop-app.md</a>. Windows 10 or 11, x64.</p>
+<h2 id="the-files">The files</h2>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>What</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Cranium-Setup-&lt;version&gt;.exe</code></td>
+<td>The installer, for the person installing it (no administrator needed). It shows each step, lets you choose the folder, adds Cranium to the Start menu, asks whether to put a shortcut on the desktop, and puts an uninstaller in Settings &gt; Apps</td>
+</tr>
+<tr>
+<td><code>Cranium-&lt;version&gt;-portable.exe</code></td>
+<td>The same app in one file that runs without installing: from a USB stick, or where installing is not allowed. Each start unpacks it first, so it opens more slowly</td>
+</tr>
+</tbody>
+</table>
+<p>Neither is signed: there is no code-signing certificate, which costs money every year. So Windows warns before it
+opens either file the first time. The warning names no publisher; the files are the ones the release built, as
+<code>apps/dist/SHA256SUMS</code> lists them.</p>
+<h2 id="installing-from-the-file">Installing from the file</h2>
+<ol>
+<li><strong>Check the file</strong>, if you like. In PowerShell: <code>Get-FileHash .\Cranium-Setup-&lt;version&gt;.exe</code> gives the SHA-256,
+which must be the one <code>apps/dist/SHA256SUMS</code> lists for it.</li>
+<li><strong>Open <code>Cranium-Setup-&lt;version&gt;.exe</code>.</strong> Windows SmartScreen says <em>Windows protected your PC</em>. Click
+<strong>More info</strong>, then <strong>Run anyway</strong>. Windows asks only this once for this file.</li>
+<li><strong>The installer.</strong> Choose the folder, or keep the one it offers (<code>%LOCALAPPDATA%\Programs\Cranium</code>), then
+<strong>Install</strong>. It asks whether to put a shortcut on the desktop: <strong>Yes</strong> or <strong>No</strong>.</li>
+<li><strong>Open Cranium</strong> from the Start menu. The first time, Windows Defender Firewall may ask about network access:
+the app only reaches the console, Cognito and the map's tiles over HTTPS.</li>
+<li><strong>Sign in</strong> as on the website. Pages that need the console's newest version arrive by themselves, with every file
+checked (<a href="desktop-app.html#the-bundle">docs/desktop-app.md</a>).</li>
+</ol>
+<p><strong>The portable copy:</strong> open <code>Cranium-&lt;version&gt;-portable.exe</code>, with the same <strong>More info</strong>, <strong>Run anyway</strong>.</p>
+<p><strong>Removing it:</strong> Settings &gt; Apps &gt; Installed apps &gt; Cranium &gt; <strong>Uninstall</strong>. The desktop shortcut and the Start menu
+entry go with it. The sign-in and the pages kept stay in <code>%APPDATA%\Cranium</code>; delete that folder too to remove
+everything.</p>
+<p>A silent install, for a lab's computers: <code>Cranium-Setup-&lt;version&gt;.exe /S</code>. It makes no desktop shortcut;
+<code>&quot;%LOCALAPPDATA%\Programs\Cranium\Uninstall Cranium.exe&quot; /S</code> removes it.</p>
+<h2 id="the-usb-console-and-bluetooth">The USB console and Bluetooth</h2>
+<ul>
+<li><strong>USB.</strong> The board's J-Link appears as a serial port (COM) once SEGGER's J-Link software is installed, which
+installs its driver (the same one <code>nrfutil</code> uses). The console's USB page then finds it; with more than one J-Link
+the app asks which one.</li>
+<li><strong>Bluetooth.</strong> It needs Windows 10 version 1709 or later and a Bluetooth 4.0 (LE) adapter; most laptops have one.
+When the app pairs with a board, Windows asks the app, and the app shows a box for the passkey. Type the six digits
+the console shows at the top of its Bluetooth page, or, for a board that has its own passkey (made with <code>BT_OFFLINE|NEW</code>), that one; the page says when to type it. Windows keeps the pairing, under Settings &gt; Bluetooth &amp; devices.</li>
+<li><strong>Signing in.</strong> The refresh token is sealed with Windows' DPAPI, for this Windows user only, and kept an hour, as
+<a href="desktop-app.html#signing-in">docs/desktop-app.md</a> says. Windows Hello is not used: Electron cannot reach it.</li>
+</ul>
+<h2 id="building-it">Building it</h2>
+<p>On Windows, with Node.js 22 or newer:</p>
+<pre><code class="language-sh">cd apps/desktop
+npm ci
+npm run dist -- windows       # or --example for the example configuration
+</code></pre>
+<p>That makes <code>dist/Cranium-Setup-&lt;version&gt;.exe</code> and <code>dist/Cranium-&lt;version&gt;-portable.exe</code>, and <code>dist/win-unpacked/</code>
+with <code>Cranium.exe</code> itself. The settings are
+<a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/apps/desktop/electron-builder.windows.yml"><code>electron-builder.windows.yml</code></a>, over the base file:</p>
+<ul>
+<li>the version, in <code>extraMetadata.version</code>, with its entry in
+<a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/apps/desktop/CHANGELOG.windows.md"><code>CHANGELOG.windows.md</code></a>;</li>
+<li>the icon, from <code>resources/icon.png</code>;</li>
+<li>the installer's desktop shortcut question and its removal, in
+<a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/apps/desktop/resources/installer.nsh"><code>resources/installer.nsh</code></a>.</li>
+</ul>
+<p><strong>In CI</strong>, the <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/.github/workflows/desktop-windows.yml">Desktop app for Windows</a> workflow ran on every push that
+touched the app, on <code>windows-latest</code>, until GitHub Actions was turned off; it is disabled, and its checks now run only
+through <code>scripts/ci/local-ci.sh --job desktop-windows</code> on a Windows computer (below). The checks:</p>
+<ul>
+<li>it runs the tests and starts the app once from the checkout;</li>
+<li>it builds both files with the example configuration;</li>
+<li>it checks that the program is <code>Cranium.exe</code> and says so in its details;</li>
+<li>it installs it silently, finds it and its Start menu entry, and uninstalls it;</li>
+<li>it keeps both files and their <code>SHA256SUMS</code> as the run's artifact <code>cranium-desktop-windows-&lt;version&gt;-example</code>, for
+14 days.</li>
+</ul>
+<p>Those builds sign nobody in. A release was a tag <code>desktop-windows-v&lt;version&gt;</code>, which builds nothing while the release
+workflow is disabled with the rest of GitHub Actions (<a href="desktop-app.html#releases">docs/desktop-app.md</a>).</p>
+<p>arm64 is not built: one installer for both would be twice the size, over the 100 MB GitHub takes in git, and a second
+installer needs a second build. Windows 11 on Arm runs the x64 one.</p>
+<h2 id="what-has-been-tried-and-what-has-not">What has been tried, and what has not</h2>
+<p>CI built, installed and uninstalled the installer on Windows Server, and the app drew its first page there. With GitHub
+Actions off, <code>scripts/ci/local-ci.sh --job desktop-windows --install-packages</code> does the same from Git Bash on a Windows
+computer (docs/ci.md, &quot;Local CI&quot;); it was not tried there. Not tried when the project ended on 2026-12-01:</p>
+<ul>
+<li>the installer by hand, with its desktop shortcut question;</li>
+<li>SmartScreen's warning on a PC;</li>
+<li>signing in;</li>
+<li>the USB console over a J-Link;</li>
+<li>Bluetooth to a board, with the passkey box.</li>
+</ul>
+</div>
+      <p class="source-note">Source: <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/desktop-windows.md">docs/desktop-windows.md</a></p>
+    </article></main>
+  <footer><div class="footer-wrap"><span class="brand">CRANIUM</span>
+    <span>ESE 5180 · IoT Venture · Team 07</span><a href="https://github.com/ese5180/f26-t07-the-cranium">Project repository</a>
+  </div></footer>
+</body>
+</html>

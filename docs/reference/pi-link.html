@@ -1,0 +1,470 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The SPI link from the Raspberry Pi to the board · CRANIUM</title>
+  <meta name="description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta name="theme-color" content="#0b0b0b">
+  <meta property="og:title" content="The SPI link from the Raspberry Pi to the board · CRANIUM">
+  <meta property="og:description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta property="og:image" content="https://ese5180.github.io/f26-t07-the-cranium/assets/final-report/cranium-400x400.jpg">
+  <link rel="icon" href="../assets/final-report/cranium-400x400.jpg">
+  <link rel="stylesheet" href="../assets/final-report.css">
+</head>
+<body class="documentation">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar"><div class="nav-wrap">
+    <a class="brand" href="../index.html">CRANIUM</a>
+    <nav aria-label="Main navigation">
+      <a href="../index.html#retrospective">Final report</a>
+      <a href="../index.html#hardware">Hardware</a>
+      <a href="index.html">Documentation</a>
+      <a href="https://github.com/ese5180/f26-t07-the-cranium">Source code</a>
+    </nav>
+  </div></header>
+  <main id="main"><article class="doc-body"><p class="eyebrow">PROJECT DOCUMENTATION</p>
+      <a class="back-link" href="index.html">All documentation</a>
+      <div class="prose"><h1 id="the-spi-link-from-the-raspberry-pi-to-the-board">The SPI link from the Raspberry Pi to the board</h1>
+<p>The Pi runs Mixxx and the collector (<code>pi/</code>, step 1). The collector writes <code>np</code> (now playing) and <code>hb</code> (heartbeat)
+messages to <code>~/.cranium/messages.jsonl</code>. <code>pi/cranium_link.py</code>, which <code>pi/bin/cranium-link</code> runs, sends each new
+message to the nRF7002 DK over SPI. The board's side is <code>firmware/app/src/pi/</code>, built into its firmware: it prints
+each message on its serial console as <code>[PI] {...}</code>, and <code>STATUS|pi</code> shows the link's state. Sending the messages on
+to the console is done only by the <code>--pi</code> build, as plays
+(<a href="#in-the-build-for-a-board-wired-to-a-pi-from-firmware-1200">In the build for a board wired to a Pi</a>); the Bluetooth
+relay was archived (<code>archive/ble-relay-firmware</code>).</p>
+<table>
+<thead>
+<tr>
+<th>Runs on</th>
+<th>What</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The Pi</td>
+<td><code>pi/cranium_collect.py</code> (the collector) and <code>pi/cranium_link.py</code> (the sender)</td>
+</tr>
+<tr>
+<td>The nRF7002 DK</td>
+<td><code>firmware/app/src/pi/</code>, in the board's firmware: the frames, the SPI peripheral, READY, <code>STATUS|pi</code></td>
+</tr>
+<tr>
+<td>Your computer</td>
+<td>Building and flashing the firmware, the serial monitor, and the bench test (<code>firmware/tests/hil/pi_link_bench.py</code>)</td>
+</tr>
+</tbody>
+</table>
+<h2 id="setting-up-a-bench-step-by-step">Setting up a bench, step by step</h2>
+<p>This works from macOS, Linux, or Windows in WSL2, as in <a href="new-board-setup.html#windows-linux-and-macos"><code>new-board-setup.md</code></a>.
+The Pi itself needs no GitHub access: you copy <code>pi/</code> to it from your clone.</p>
+<h3 id="what-you-need">What you need</h3>
+<ul>
+<li>A Raspberry Pi 4 or 5 with Raspberry Pi OS (trixie), set up as in <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/pi/README.md"><code>pi/README.md</code></a>: the team's Mixxx
+fork, and the Cranium Metrics mapping loaded once in Mixxx.</li>
+<li>An nRF7002 DK and its USB cable, plugged into your computer.</li>
+<li>Six female-to-female jumper wires.</li>
+<li>On your computer: the repository, nRF Connect SDK v3.4.0 with <code>nrfutil</code>, and the team signing key at
+<code>~/.cranium/mcuboot_signing_key.pem</code> (<a href="new-board-setup.html#install-the-tools"><code>new-board-setup.md</code></a>,
+<a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/secrets/README.md"><code>secrets/README.md</code></a>).</li>
+<li>SSH into the Pi by key. The Pi takes no passwords: someone who can already log in adds your public key
+(<code>~/.ssh/id_ed25519.pub</code>) to the Pi's <code>~/.ssh/authorized_keys</code>. Check with <code>ssh &lt;user&gt;@&lt;pi&gt;</code>, and use your Pi's
+user and address everywhere below.</li>
+</ul>
+<h3 id="1-wire-the-pi-to-the-dk">1. Wire the Pi to the DK</h3>
+<p>With both powered off:</p>
+<table>
+<thead>
+<tr>
+<th>Signal</th>
+<th>Raspberry Pi</th>
+<th>nRF7002 DK</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SCLK</td>
+<td>GPIO11, header pin 23</td>
+<td>D13 (P1.15)</td>
+</tr>
+<tr>
+<td>MOSI (Pi to board)</td>
+<td>GPIO10, header pin 19</td>
+<td>D11 (P1.13)</td>
+</tr>
+<tr>
+<td>MISO (board to Pi)</td>
+<td>GPIO9, header pin 21</td>
+<td>D12 (P1.14)</td>
+</tr>
+<tr>
+<td>CS</td>
+<td>GPIO8 (CE0), header pin 24</td>
+<td>D10 (P1.12)</td>
+</tr>
+<tr>
+<td>READY (board to Pi)</td>
+<td>GPIO25, header pin 22</td>
+<td>D9 (P1.11)</td>
+</tr>
+<tr>
+<td>Ground</td>
+<td>header pin 25, or any ground</td>
+<td>GND</td>
+</tr>
+</tbody>
+</table>
+<p>Both sides use 3.3 V logic, so the wires go straight across, with no level shifter. The DK's D pins are on its
+Arduino headers.</p>
+<h3 id="2-turn-spi-on-in-the-pi-once">2. Turn SPI on in the Pi, once</h3>
+<pre><code class="language-bash">ssh &lt;user&gt;@&lt;pi&gt; 'sudo sed -i &quot;s/^#dtparam=spi=on/dtparam=spi=on/&quot; /boot/firmware/config.txt &amp;&amp; sudo reboot'
+</code></pre>
+<p>After the reboot, <code>ssh &lt;user&gt;@&lt;pi&gt; ls /dev/spidev0.0</code> must show the device. The Pi user must be in the <code>spi</code>, <code>gpio</code>
+and <code>dialout</code> groups (<code>id</code> shows them); Raspberry Pi OS's first user is.</p>
+<h3 id="3-build-the-firmware-and-flash-the-dk">3. Build the firmware and flash the DK</h3>
+<p>In your clone, on <code>main</code>:</p>
+<pre><code class="language-bash">git fetch origin &amp;&amp; git switch main &amp;&amp; git pull --ff-only
+scripts/firmware/build.sh --no-upload
+</code></pre>
+<p><code>build.sh</code> signs the image with the team key, under the next unused version. On Linux and WSL, set
+<code>NCS_DIR=~/ncs/v3.4.0</code> in front of it if the SDK is not in <code>/opt/nordic/ncs</code>.</p>
+<p>It also leaves two things that must <strong>not</strong> be committed: the new version in <code>firmware/app/VERSION</code>, and the image in
+<code>binaries/</code> (a folder git keeps, for releases only). Once you have flashed, put both back:</p>
+<pre><code class="language-bash">git restore firmware/app/VERSION
+git status binaries        # then delete the new cranium-&lt;version&gt;-0.* files it lists
+</code></pre>
+<p>Then flash, from an <a href="new-board-setup.html#an-nrf-connect-sdk-terminal">nRF Connect SDK terminal</a> in the repository
+(<code>export ZEPHYR_BASE=/opt/nordic/ncs/v3.4.0/zephyr</code> first). Which command depends on the board:</p>
+<ul>
+<li><strong>A spare DK, or one with other firmware:</strong> <code>west flash --recover</code>. This erases everything on it. The board then
+starts in factory mode and needs an ID: in the serial monitor (step 4), send <code>INIT|&lt;id&gt;</code>, letters and digits only,
+such as <code>CRBENCH02</code>. It restarts with that ID.</li>
+<li><strong>A team board that is already provisioned</strong> (it has Wi-Fi and AWS): <code>west flash</code>, without <code>--recover</code>, and no
+<code>INIT</code>. Both would wipe the board's identity, which then takes a full provisioning again
+(<a href="new-board-setup.html"><code>new-board-setup.md</code></a>).</li>
+</ul>
+<h3 id="4-open-the-boards-console">4. Open the board's console</h3>
+<p>The DK shows two serial ports. The board's console is the second one:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>The console</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>macOS</td>
+<td><code>/dev/cu.usbmodem&lt;probe&gt;3</code>, the one ending in 3 (<code>ls /dev/cu.usbmodem*</code>)</td>
+</tr>
+<tr>
+<td>Linux, WSL</td>
+<td>The higher of the two <code>/dev/ttyACM*</code></td>
+</tr>
+<tr>
+<td>Windows</td>
+<td>The <code>COM</code> port that <code>nrfutil device list</code> marks <code>vcom: 1</code></td>
+</tr>
+</tbody>
+</table>
+<p>Any serial monitor works, at 115200 baud, 8N1, with Enter sending a carriage return. For example:</p>
+<pre><code class="language-bash">screen /dev/cu.usbmodem&lt;probe&gt;3 115200                      # macOS; quit with Ctrl-A then K
+python3 -m serial.tools.miniterm /dev/ttyACM1 115200        # Linux, in an SDK terminal; quit with Ctrl-]
+</code></pre>
+<p>Type <code>STATUS|pi</code> and Enter. The first line should say <code>pi link        waiting for the Pi</code>. If it says
+<code>factory mode, send INIT|&lt;id&gt; first</code>, do the <code>INIT</code> of step 3.</p>
+<p>Only one program can have the port open at a time: close the monitor before running the bench (step 6).</p>
+<h3 id="5-copy-the-pis-files-to-the-pi">5. Copy the Pi's files to the Pi</h3>
+<p>From your clone:</p>
+<pre><code class="language-bash">rsync -a pi/ &lt;user&gt;@&lt;pi&gt;:~/cranium/pi/
+ssh &lt;user&gt;@&lt;pi&gt; '~/cranium/pi/bin/cranium-install &amp;&amp; ~/cranium/pi/bin/cranium-link --status'
+</code></pre>
+<p><code>--status</code> should print <code>Frame(type=0x81, ...)</code>: the board answered over SPI. <code>no status frame</code> means a wire or the
+firmware; the bench below says which.</p>
+<h3 id="6-run-the-bench-test">6. Run the bench test</h3>
+<p>From your clone, in an SDK terminal (it has <code>pyserial</code>), with the board's console closed:</p>
+<pre><code class="language-bash">python3 firmware/tests/hil/pi_link_bench.py run --pi &lt;user&gt;@&lt;pi&gt;
+</code></pre>
+<p>The bench finds the board's console by itself on macOS and Linux; on Windows add <code>--port COM&lt;n&gt;</code>. It does the SPI
+transfers on the Pi over one SSH session, and reads what the board did from its console. All 9 steps should say
+PASS:</p>
+<table>
+<thead>
+<tr>
+<th>Step</th>
+<th>What it shows</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>firmware</td>
+<td>The board runs firmware with the link (<code>STATUS|pi</code> answers)</td>
+</tr>
+<tr>
+<td>ready</td>
+<td>READY is high: the D9 to GPIO25 wire</td>
+</tr>
+<tr>
+<td>status</td>
+<td>The board answers a POLL: SCK, CS and MISO</td>
+</tr>
+<tr>
+<td>deliver</td>
+<td>A message is acknowledged and printed once: MOSI</td>
+</tr>
+<tr>
+<td>utf8</td>
+<td>Text such as <code>Jaÿ‐Z</code> arrives as sent</td>
+</tr>
+<tr>
+<td>repeat</td>
+<td>A frame sent twice is printed once</td>
+</tr>
+<tr>
+<td>corrupt</td>
+<td>A frame with a bad CRC is dropped and counted</td>
+</tr>
+<tr>
+<td>largest</td>
+<td>The largest message, 496 bytes</td>
+</tr>
+<tr>
+<td>burst</td>
+<td>100 messages in a row, all printed in order</td>
+</tr>
+</tbody>
+</table>
+<p>A failing step says which wire or part to look at. Results go to <code>pi-link-bench/results.jsonl</code>.</p>
+<p>With the DK's USB plugged into the Pi instead, the bench runs on the Pi itself, without <code>--pi</code>, after copying
+<code>firmware/tests/hil/</code> and <code>tools/board.py</code> there as well.</p>
+<h3 id="7-send-live-data-from-mixxx">7. Send live data from Mixxx</h3>
+<p>On the Pi, start Mixxx from its desktop menu (<code>cranium-install</code> made the menu start it the right way). The
+collector and the link already run: <code>cranium-install</code> made them this user's services (<code>cranium-collect</code>,
+<code>cranium-link</code>), started at every login, so they come back on their own after a Pi OS update restarts the Pi.
+<code>systemctl --user status cranium-link</code> and <code>journalctl --user -u cranium-link</code> show the link. To run them by hand
+instead (a 2-second heartbeat, say), stop the services first: <code>systemctl --user stop cranium-link cranium-collect</code>,
+then in two terminals:</p>
+<pre><code class="language-bash">~/cranium/pi/bin/cranium-collect --heartbeat 2
+</code></pre>
+<pre><code class="language-bash">~/cranium/pi/bin/cranium-link
+</code></pre>
+<p><strong>Plays and Pi OS updates at once.</strong> The link and the Pi's update check (<code>cranium-update fetch</code>, every minute)
+both use READY, GPIO25, and only one program can hold a GPIO line. Each holds it only while it holds the SPI lock
+(<code>/run/lock/cranium-spi.lock</code>), so both run together: plays keep going out while an update is offered and read.
+A Pi OS release made before this change (1.8.0 and older) holds READY for its whole update check; the link then
+reads READY as low for that second or two, and its messages wait and go out after. (Before, the link held
+READY for as long as it ran, and every update check failed with &quot;Device or resource busy&quot;.)</p>
+<p>In the board's console (step 4), a <code>[PI] {&quot;t&quot;:&quot;hb&quot;,...}</code> line arrives every 2 seconds, and a <code>[PI] {&quot;t&quot;:&quot;np&quot;,...}</code>
+line when a new track becomes the main track. <code>STATUS|pi</code> shows:</p>
+<pre><code>pi link        up (last frame 0.4s ago)
+pi messages    12
+pi repeats     0
+pi polls       12
+pi bad frames  0 (crc 0)
+pi last np     {&quot;t&quot;:&quot;np&quot;,&quot;ti&quot;:&quot;Can I Live&quot;,&quot;ar&quot;:&quot;Jaÿ‐Z&quot;,&quot;ge&quot;:&quot;&quot;,&quot;bpm10&quot;:1520,&quot;dur&quot;:250,&quot;ky&quot;:&quot;8A&quot;,&quot;ageS&quot;:2}
+pi last hb     {&quot;t&quot;:&quot;hb&quot;,&quot;up&quot;:28,&quot;mx&quot;:1,&quot;pl&quot;:2,&quot;bpm10&quot;:1520,...}
+</code></pre>
+<p>To stop: Ctrl-C in both terminals, then quit Mixxx.</p>
+<h3 id="when-something-is-wrong">When something is wrong</h3>
+<table>
+<thead>
+<tr>
+<th>What you see</th>
+<th>What to check</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>build.sh</code>: nRF Connect SDK v3.4.0 was not found</td>
+<td><code>NCS_DIR</code>, as in step 3</td>
+</tr>
+<tr>
+<td><code>build.sh</code>: the signing key was not found</td>
+<td><code>~/.cranium/mcuboot_signing_key.pem</code></td>
+</tr>
+<tr>
+<td><code>STATUS|pi</code>: unknown section</td>
+<td>The board runs firmware without the link: flash a build with the link</td>
+</tr>
+<tr>
+<td><code>STATUS|pi</code>: factory mode</td>
+<td><code>INIT|&lt;id&gt;</code>, step 3, on a spare board only</td>
+</tr>
+<tr>
+<td><code>cranium-link --status</code>: no status frame</td>
+<td>The wires, step 1, and <code>ls /dev/spidev0.0</code> on the Pi</td>
+</tr>
+<tr>
+<td>bench: <code>ready</code> fails</td>
+<td>The D9 to GPIO25 wire, and ground</td>
+</tr>
+<tr>
+<td>bench: <code>status</code> fails, <code>ready</code> passes</td>
+<td>SCK, CS or MISO</td>
+</tr>
+<tr>
+<td>bench: <code>deliver</code> fails, <code>status</code> passes</td>
+<td>MOSI</td>
+</tr>
+<tr>
+<td>bench: the helper did not start</td>
+<td>SPI on (step 2), and the Pi user in <code>spi</code> and <code>gpio</code></td>
+</tr>
+<tr>
+<td>The serial port can't be opened</td>
+<td>Another program has it open; on Linux, you aren't in <code>dialout</code> yet</td>
+</tr>
+<tr>
+<td><code>mx</code> stays 0 in the <code>hb</code> lines</td>
+<td>Mixxx side, not the link: see <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/pi/README.md"><code>pi/README.md</code></a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="how-the-link-works">How the link works</h2>
+<h3 id="frames">Frames</h3>
+<p>Each transfer is 512 bytes each way. The Pi sends one frame, and the board answers with one frame at the same
+time. Numbers are little-endian.</p>
+<table>
+<thead>
+<tr>
+<th>Offset</th>
+<th>Size</th>
+<th>Field</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>2</td>
+<td><code>CL</code></td>
+</tr>
+<tr>
+<td>2</td>
+<td>1</td>
+<td>version, 1</td>
+</tr>
+<tr>
+<td>3</td>
+<td>1</td>
+<td>type: <code>0x01</code> DATA and <code>0x02</code> POLL from the Pi, <code>0x81</code> STATUS from the board</td>
+</tr>
+<tr>
+<td>4</td>
+<td>2</td>
+<td>session: from the Pi, a random number other than 0, picked each time it starts; from the board, the session of the last DATA frame it accepted (0 for none)</td>
+</tr>
+<tr>
+<td>6</td>
+<td>2</td>
+<td>seq: the number of a DATA frame in its session</td>
+</tr>
+<tr>
+<td>8</td>
+<td>2</td>
+<td>ack: from the board, the seq of the last DATA frame it accepted</td>
+</tr>
+<tr>
+<td>10</td>
+<td>2</td>
+<td>payload length, at most 496</td>
+</tr>
+<tr>
+<td>12</td>
+<td>n</td>
+<td>payload: for DATA, one message, a JSON line without its line ending</td>
+</tr>
+<tr>
+<td>12+n</td>
+<td>4</td>
+<td>CRC-32 (zlib's) of everything before it</td>
+</tr>
+</tbody>
+</table>
+<p>The rest of the 512 bytes is ignored: the Pi pads its frames with zeros, and the board sends only its 16-byte
+STATUS frame and then <code>0xff</code>.</p>
+<p>The board prepares its STATUS frame before a transfer, so it acknowledges a DATA frame in the transfer that
+follows. To send a message, the Pi:</p>
+<ol>
+<li>waits for READY to be high (at most 0.5 s),</li>
+<li>sends the DATA frame,</li>
+<li>waits for READY again, and sends a POLL,</li>
+<li>checks that the STATUS it got back names its session and seq; if not, it starts again from 1, up to 5 times.</li>
+</ol>
+<p>The board delivers a message only once. A DATA frame with the same session and seq as the last one it accepted
+is acknowledged again but not printed again. A frame with a bad CRC is counted and dropped. While the board is
+not armed, between transfers or when it is not running, it sends <code>0xff</code>, and the Pi reads that as no answer.</p>
+<p>While the board doesn't answer, <code>cranium-link</code> keeps the newest 500 messages and sends them in order once it
+does.</p>
+<h3 id="on-the-board">On the board</h3>
+<p>The link has no thread of its own: the SPI driver hands each transfer to the system work queue. RAM is short on
+the nRF7002 DK, so it keeps one frame's receive buffer, its STATUS frame, and the first 128 bytes of the last <code>np</code>
+and <code>hb</code>. To fit it, the heap is 2 KB smaller in builds with Bluetooth updates (<code>firmware/app/bt_ota.conf</code>).</p>
+<p>The <code>[PI]</code> message lines go to the serial console only, not to the cloud's event feed: one line per message
+would be too many there. <code>[PI] link up</code>, printed when frames start arriving after 30 s without any, does go
+to the cloud.</p>
+<p>The pins are set in <code>firmware/app/boards/nrf7002dk_nrf5340_cpuapp_ns.overlay</code> (SPIS3, and <code>pi-ready-gpios</code>), and are
+free in <code>main</code>'s firmware. The Pi image updates of PR #196 (closed unmerged; its <code>docs/pi-ota.md</code> is not on
+<code>main</code>) were a separate link that stayed clear of this one: SPIM2 on the analog header pins A0 to A4 with READY from
+the Pi on D2, and none of this link's pins, SPI instance, files or Pi GPIOs (8 to 11, 25). It was replaced by the
+section below.</p>
+<h3 id="in-the-build-for-a-board-wired-to-a-pi-from-firmware-1200">In the build for a board wired to a Pi (from firmware 1.20.0)</h3>
+<p>The build for a board wired to a Raspberry Pi (<code>scripts/firmware/build.sh --pi</code>, with Bluetooth only for pairing from
+1.20.3) does more on this link, from firmware 1.20.0. Everything above stays as it is in that build too; this section
+adds to it.</p>
+<p><strong>The link is shared.</strong> The Pi's update requests travel in the same frames, on the same pins, and each gets its
+answer in the next transfer, as a DATA frame gets STATUS. Everything else still gets STATUS.</p>
+<table>
+<thead>
+<tr>
+<th>Types from the Pi</th>
+<th>What</th>
+<th>The board's answers</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x10</code> to <code>0x13</code></td>
+<td>Raspberry Pi delta updates (<a href="pi-delta-update.html"><code>pi-delta-update.md</code></a>)</td>
+<td><code>0x90</code> to <code>0x93</code>, or <code>0xff</code></td>
+</tr>
+<tr>
+<td><code>0x20</code> to <code>0x22</code></td>
+<td>Raspberry Pi OS updates with A/B slots and tryboot (<a href="pi-os-update.html"><code>pi-os-update.md</code></a>)</td>
+<td><code>0xa0</code> to <code>0xa2</code>, or <code>0xff</code></td>
+</tr>
+</tbody>
+</table>
+<p>An answer carries the session and ack of the board's STATUS, and the seq of the request it answers. A build
+without these updates counts their types as unknown. What the Pi runs (the line <code>cranium-update status</code> prints)
+is not a frame type: it is a message, a DATA frame like <code>np</code> and <code>hb</code>, <code>{&quot;t&quot;:&quot;os&quot;,...}</code>
+(<a href="pi-os-update.html"><code>pi-os-update.md</code></a>, &quot;What the Pi runs&quot;). <code>cranium-link --status</code> takes only STATUS, so right
+after a request whose answer nobody took it finds none; the next one does.</p>
+<p>In this build the link's work runs on a queue of its own (2 KB of stack) instead of the system work queue, since
+an answer can wait for the SD card. It waits at most 150 ms for the card and otherwise answers a retryable ERROR
+(5, the card is busy), so READY is back well within the Pi's 0.5 s.</p>
+<p><strong>It replaces #196's separate link.</strong> The Pi image updates of PR #196 had a link of their own, with the board as
+SPI controller. That cannot run on the Pi, as Linux on a Pi cannot be an SPI target, and <code>docs/pi-tryboot.md</code>
+(&quot;What the nRF side needs&quot;, item 5) asks for the responder to be on this link's pins instead:
+this build does that. What stays of #196 is its SD card, which holds the updates: SPIM2 on the analog header pins
+A0 to A3, with the card-detect switch on D3 (<code>firmware/app/boards/pi_delta.overlay</code>). It keeps clear of this
+link's SPIS3 (D10 to D13) and READY (D9).</p>
+<p><strong>Plays.</strong> In this build each <code>np</code> also goes to the cloud as a play, at most one every 5 seconds, for the
+console's Plays card and the customer site's Mixes (<a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/firmware/README.md"><code>firmware/README.md</code></a>, &quot;Plays&quot;). In
+the default build the <code>[PI]</code> lines stay on the serial console only, as above. In this build <code>STATUS|pi</code> has two
+more lines after <code>pi bad frames</code>:</p>
+<pre><code>pi delta       3 answered, 0 refused
+pi plays       1 sent, 0 skipped, 0 failed
+</code></pre>
+<h2 id="tested">Tested</h2>
+<p>The link is tested on the hardware with the bench, step 6 above; it has no tests in CI.</p>
+<p>On 2026-11-09 all 9 bench steps passed on an nRF7002 DK (firmware 1.15.0+1, built from the branch that became #58) wired to a Pi 5, run
+from a Windows PC with <code>--pi</code>: 100 messages in 5.5 s, nothing resent. That rate is the SSH session's, not the link's.
+Not tested, and not before the project ended on 2026-12-01: the 2 KB smaller heap on a board that is on Wi-Fi and AWS IoT, where the heap is used most.</p>
+</div>
+      <p class="source-note">Source: <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/pi-link.md">docs/pi-link.md</a></p>
+    </article></main>
+  <footer><div class="footer-wrap"><span class="brand">CRANIUM</span>
+    <span>ESE 5180 · IoT Venture · Team 07</span><a href="https://github.com/ese5180/f26-t07-the-cranium">Project repository</a>
+  </div></footer>
+</body>
+</html>

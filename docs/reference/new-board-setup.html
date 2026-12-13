@@ -1,0 +1,999 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Setting up a blank board · CRANIUM</title>
+  <meta name="description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta name="theme-color" content="#0b0b0b">
+  <meta property="og:title" content="Setting up a blank board · CRANIUM">
+  <meta property="og:description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta property="og:image" content="https://ese5180.github.io/f26-t07-the-cranium/assets/final-report/cranium-400x400.jpg">
+  <link rel="icon" href="../assets/final-report/cranium-400x400.jpg">
+  <link rel="stylesheet" href="../assets/final-report.css">
+</head>
+<body class="documentation">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar"><div class="nav-wrap">
+    <a class="brand" href="../index.html">CRANIUM</a>
+    <nav aria-label="Main navigation">
+      <a href="../index.html#retrospective">Final report</a>
+      <a href="../index.html#hardware">Hardware</a>
+      <a href="index.html">Documentation</a>
+      <a href="https://github.com/ese5180/f26-t07-the-cranium">Source code</a>
+    </nav>
+  </div></header>
+  <main id="main"><article class="doc-body"><p class="eyebrow">PROJECT DOCUMENTATION</p>
+      <a class="back-link" href="index.html">All documentation</a>
+      <div class="prose"><h1 id="setting-up-a-blank-board">Setting up a blank board</h1>
+<p>How to take an nRF7002 DK from nothing to a board that runs our firmware, has the golden image as its way back,
+and shows up online in the console. It takes about 20 minutes. The iPhone and Android apps come after it, in
+<a href="#the-phone-apps">The phone apps</a>. The nRF5340 DK is on ice (<a href="versions.html#on-ice">versions.md</a>): its setup is in the
+tag <code>archive/nrf5340dk</code>. The PR to bring it back (#319) was closed unmerged on 2026-11-29.</p>
+<p><strong>Only for a blank board, or one you mean to wipe.</strong> Step 3 erases the whole chip, including TF-M storage, where a
+board keeps its ID, Wi-Fi network, private key and certificates. Never run it on a working board: to update one,
+use the console or <code>scripts/firmware/ota.sh</code>.</p>
+<h2 id="the-quick-way">The quick way</h2>
+<p>One command takes a board from out of the box to online on the console, and checks each step as it goes. On
+macOS or Linux, from the repository:</p>
+<pre><code class="language-sh">scripts/board/new-board.sh check     # what this computer still needs, and the command that gets each thing
+scripts/board/new-board.sh           # set up the one board plugged in by USB
+</code></pre>
+<p>It finds the boards plugged in, and goes on only if there is exactly one, or <code>--serial-number &lt;n&gt;</code> names one.
+It says which DK it is, from its debugger (<code>--board nrf7002dk</code> where the debugger doesn't say), and asks for the
+last 4 digits of its serial number before it erases anything. Then:</p>
+<table>
+<thead>
+<tr>
+<th>Step</th>
+<th>What it does</th>
+<th>By hand</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>build</code></td>
+<td><code>scripts/firmware/build.sh --keep --no-upload</code>. It leaves <code>binaries/</code> as it was</td>
+<td><a href="#2-build">2</a></td>
+</tr>
+<tr>
+<td><code>flash</code></td>
+<td><code>west flash --recover</code> on that board's probe: erases it, and writes the bootloader, TF-M with the application and the Bluetooth controller</td>
+<td><a href="#3-flash-everything-erasing-the-chip">3</a></td>
+</tr>
+<tr>
+<td><code>golden</code></td>
+<td><code>tools/golden.py restore</code>, then you do the gesture, and it watches the bootloader's log for <code>sealed</code></td>
+<td><a href="#4-put-the-golden-image-on-and-seal-it">4</a></td>
+</tr>
+<tr>
+<td><code>release</code></td>
+<td>The newest release for the board's type, through serial recovery: the console's, with a console token, or else the newest in <code>binaries/</code>, or <code>--image &lt;file&gt;</code></td>
+<td><a href="#6-update-it-to-the-current-firmware">6</a>, over USB</td>
+</tr>
+<tr>
+<td><code>provision</code></td>
+<td><code>tools/provision_device.py</code></td>
+<td><a href="#5-provision-it">5</a></td>
+</tr>
+<tr>
+<td><code>verify</code></td>
+<td>The board's serial console, and the console's view: online with that release</td>
+<td><a href="#7-check-it">7</a></td>
+</tr>
+</tbody>
+</table>
+<p>The release goes on over USB before provisioning, where the steps by hand provision the golden image and update it
+over the air: the same board at the end, sooner, and with no Button 1 to press.</p>
+<ul>
+<li>A step that fails stops it, says why, and says how to go on: <code>scripts/board/new-board.sh --from &lt;step&gt;</code>, or <code>--resume</code>
+for the step after the last one done. <code>--only &lt;step&gt;</code> runs one step.</li>
+<li><code>--dry-run</code> prints every command, and runs none of them.</li>
+<li><code>scripts/board/new-board.sh status</code> shows a board at any time: what its serial console says, and what the console
+shows of it. <code>scripts/board/new-board.sh list</code> lists the boards plugged in.</li>
+<li>It needs what <a href="#what-you-need">What you need</a> lists, which <code>check</code> goes through, and a console token
+(<a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/scripts/README.md#otash-with-an-api-token"><code>scripts/README.md</code></a>) for the newest release and for the console's
+view. The script runs the tools with the SDK toolchain's Python, which has their packages;
+without it, <code>python3 -m pip install -r tools/requirements.txt</code>.</li>
+<li>It never makes a signing key, and never prints the Wi-Fi network, a password, the AWS account, an endpoint or a
+bucket.</li>
+<li>On Windows, run it in WSL2, set up as in <a href="#on-windows-use-wsl2">On Windows, use WSL2</a>, with the board attached to
+WSL. There is no PowerShell version: outside WSL the Python tools stop at registering the board and at the Wi-Fi
+network, and no bash script runs, so a PowerShell script would break in the same places.</li>
+</ul>
+<p><strong>It has not run on a board yet.</strong> Its tests (<code>firmware/tests/hil/test_new_board.py</code>) run it against stand-ins for
+nrfutil, west, AWS, the console and the board's tools. Each step runs the commands below. If one fails, do that step
+by hand, then go on with <code>--from</code> the next one.</p>
+<h2 id="from-the-console-board-setup">From the console: Board setup</h2>
+<p>A board that has this project's bootloader can be set up from the console instead, with no tools installed: open
+<strong>Developer → Board setup</strong> (from console 2.28.0 also <strong>Set up a board</strong> on the Devices page) in Chrome or Edge on a computer, the Windows or Linux desktop app, the Mac app (from 0.3.0) or the Android app, and plug the board
+in by USB. It is for release managers; a viewer sees why not. It is the quick way's <code>golden</code>, <code>release</code>, <code>provision</code>
+and <code>verify</code>, as one stepper:</p>
+<table>
+<thead>
+<tr>
+<th>Step</th>
+<th>What the page does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Connect</td>
+<td>Opens the board's console port (the one ending in 3 on a Mac, the higher <code>ttyACM</code> on Linux) and asks <code>STATUS</code>: its type, firmware, state (<code>FACTORY</code> or set up), and so whether its bootloader is this project's, which it is if it started this project's signed firmware. If only the bootloader answers, the next steps put firmware on. If nothing answers, it says the board is blank or that this is the other port</td>
+</tr>
+<tr>
+<td>Golden image</td>
+<td>Fetches <code>binaries/golden/cranium-1.5.0-0.signed.bin</code> from the console (<code>/golden/&lt;file&gt;</code>), checks its SHA-256 and hash against <code>firmware/golden.json</code>, and sends it through serial recovery as <code>tools/golden.py restore</code> does. It gets the board into the bootloader with <code>ENTER_BOOTLOADER</code>; if that misses, it says to hold Button 1 through a reset and try again. Then it shows the seal gesture, asks for the board's other port (the log port), and watches the bootloader's <code>golden:</code> lines for <code>sealed</code>, as <code>tools/new_board.py watch-seal</code> does. Without the log port, you can say it sealed by what you saw</td>
+</tr>
+<tr>
+<td>Newest firmware</td>
+<td>The console's newest active release for the board's type and flash layout, checked against its SHA-256, the same way. Passed by itself if the board runs it already</td>
+</tr>
+<tr>
+<td>Set up</td>
+<td><code>INIT</code> with the ID you give (or its chip's identifier), the Wi-Fi network you type, <code>KEYGEN</code>, then the console's <code>POST /api/devices/register</code> with the request the board made, and the certificate, Amazon Root CA 1 and the cloud settings back onto the board, as <code>tools/provision_device.py</code> does</td>
+</tr>
+<tr>
+<td>Online</td>
+<td>Waits up to 3 minutes for the console to see the board online</td>
+</tr>
+</tbody>
+</table>
+<p>Each step says what it is doing and why it stopped, in words; <strong>Try again</strong> starts that step again, and <strong>Skip: done
+already</strong> passes it. The golden image goes on before the newest release, because putting it back replaces the running
+image.</p>
+<p>The network's name and passphrase go to the board over the cable only. They are read from their fields when they are
+sent, the passphrase's field is emptied, and neither goes to the server or is kept by the page.</p>
+<p>What it can't do:</p>
+<ul>
+<li><strong>A blank board.</strong> A new or erased chip has no bootloader, so serial recovery can't reach it. It needs the debug
+probe once: <code>scripts/board/new-board.sh</code> (or <code>west flash --recover</code>, step 3), and then the page can do the rest. The
+desktop app doesn't do this either: the console holds signed application images, not the bootloader, TF-M and
+network core image a blank chip needs, which come from a build.</li>
+<li><strong>Phones and Safari.</strong> Web Serial exists only in Chrome and Edge on a computer and in the desktop app; the Mac app gives the page a USB serial port through its bridge, as the Android app does. The Android
+app has Board setup from 0.8.8, with the board on the phone's USB cable (USB OTG): the app gives the page its USB
+serial port (<a href="mobile-apps.html#the-serial-pages">docs/mobile-apps.md</a>). The iPhone can't open a USB serial port at
+all, so the iPhone app has no Board setup and no Serial console.</li>
+</ul>
+<h3 id="several-boards">Several boards</h3>
+<p><strong>Set up several boards</strong> (top right of Board setup) is a queue over the same steps. Choose once: the group every
+board joins (or none), a name pattern with <code>{n}</code> (letters and digits, for example <code>Studio{n}</code>), the first number and how
+many boards, the Wi-Fi network (filled from the console's defaults, and read from its fields only when a board needs
+it), and whether to install the newest firmware. <strong>Make the queue</strong> reserves the names: the first free ones from the
+first number, skipping any name a board on the console already has. Then plug a board in and press <strong>Connect the next
+board</strong>: the page runs the single-board steps (the golden image is not part of a queue; use one board at a time for a
+blank board), adds the board to the group and marks it done, or failed with the step and the reason. <strong>Retry</strong> puts a
+failed board back at its place with its name (a board that failed only at the group is not set up again); <strong>Skip</strong>
+passes it over. Names are re-checked before each board, so one that another person took meanwhile gives way to the next
+free number. The pattern gives the board's name (Board ID) and its label; the thing name still comes from the register
+step. The group is changed with <code>POST /api/groups/{id}</code>, so the activity log has each board's register and group entries
+as for a single board; there is no summary entry for a batch. The Android app and the desktop app run the same page, so
+they have it; the iPhone app has no Board setup.</p>
+<p><strong>It has not run on a board yet.</strong> Its tests (<code>cloud/web/test/setup.test.mjs</code>) run it against a stand-in board that
+speaks the console and serial recovery, and a stand-in for the console's API.</p>
+<h3 id="the-boards-label">The board's label</h3>
+<p>When the Online step is done, Board setup shows the board's QR code and a label to stick on it: the code, the board's
+name (if it has one) and its thing name. Every board's page has the same under <strong>Show QR / Print label</strong>, so a board
+set up another way gets one too.</p>
+<ul>
+<li><strong>The code</strong> is a link to the board's page on this console, <code>https://&lt;console&gt;/#/devices/&lt;thing&gt;</code>. The address is the
+console's own: the page's origin on the website, the console's address from the app's configuration in the phone and
+desktop apps. Nothing in the code names a server of its own. It is byte mode at error correction M, version 10 at
+most (the longest thing name makes version 9), so a scuffed label still reads.</li>
+<li><strong>The encoder</strong> is the one the Apps page already uses, <code>qrcode.js</code> (Project Nayuki's QR Code generator, MIT, vendored
+and pinned with its licence in <code>qrcode-license.txt</code>); <code>labels.js</code> makes the link and the label. Nothing comes from a
+CDN, so the console's policy is unchanged. <code>cloud/web/test/labels.test.mjs</code> checks it against known symbols (the C
+version's for &quot;Hello, world!&quot;, and board links that macOS's own QR reader decoded back), and that the level stays M.</li>
+<li><strong>Print label</strong> prints only the label, on a page of 62 × 29 mm: a sticker for a label printer (Brother's DK-11209
+and the like). <strong>Print on paper</strong> puts the labels on the printer's own paper instead, to cut out. The print rules are
+in <code>app.css</code> (<code>@page board-label</code>, <code>body.is-printing-labels</code>); the rest of the console is hidden while it prints.</li>
+<li><strong>A sheet for many boards</strong> is not there yet: the Devices page has no way to pick several boards. <code>labels.js</code>
+<code>labelPanel</code> already lays out any number of labels, so it needs only that selection.</li>
+<li><strong>Scanning</strong> a label opens the board's page: the iPhone and Android apps have <strong>Scan board</strong> on the Devices page
+(<a href="mobile-apps.html#scan-board">docs/mobile-apps.md</a>). Any phone's camera app opens the link in the browser too.</li>
+</ul>
+<h3 id="the-wi-fi-defaults">The Wi-Fi defaults</h3>
+<p>The Set up step's network fields start filled in with the console's Wi-Fi defaults, so that nobody types the lab's
+network for every board. Change them for a board that joins another network; the passphrase stays masked. They come
+from <code>GET /api/setup/wifi-defaults</code>, for release managers only: a viewer never gets them, an API token can't read them,
+the answer is never cached, and each read is on the activity log as &quot;read the Wi-Fi defaults&quot;, without the values. The
+page puts them straight into the fields and keeps them nowhere else.</p>
+<p>They live in AWS only, in the stack's secret <code>&lt;stack&gt;/wifi-defaults</code> (output <code>WifiDefaultsArn</code>), as JSON
+<code>{ &quot;ssid&quot;: &quot;...&quot;, &quot;passphrase&quot;: &quot;...&quot;, &quot;security&quot;: &quot;WPA2_PSK&quot; }</code>. Only the console's API function may read it. To set
+them, write <code>~/.cranium/wifi_secrets.h</code> with <code>python tools/cranium_secrets.py wifi</code> and run <code>cloud/deploy.sh</code>, which stores it
+the way it stores the Memfault token; a deployment from GitHub Actions takes the repository secret
+<code>WIFI_DEFAULTS_JSON</code> (that JSON) instead, when it is set. Neither prints it. A network the firmware would refuse is not
+stored. Without one the fields start empty, and the page says so. The GitHub deploy role needs the updated
+<code>cloud/infra/github-deploy.yaml</code> once, to store this secret.</p>
+<h3 id="time-outs">Time-outs</h3>
+<p>All in <code>setup.js</code> <code>TIMING</code> and <code>recovery.js</code>, in milliseconds:</p>
+<table>
+<thead>
+<tr>
+<th>What</th>
+<th>How long</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>handshake</code></td>
+<td>2 000, twice</td>
+<td>`ECHO</td>
+</tr>
+<tr>
+<td><code>COMMAND_MS</code></td>
+<td>3 000</td>
+<td>A command with no wait of its own: <code>GET_ID</code>, <code>THING</code></td>
+</tr>
+<tr>
+<td><code>status</code></td>
+<td>8 000</td>
+<td><code>STATUS</code></td>
+</tr>
+<tr>
+<td><code>listening</code></td>
+<td>3 000</td>
+<td>A bootloader that listens already (Button 1, or no image)</td>
+</tr>
+<tr>
+<td><code>restart</code></td>
+<td>15 000</td>
+<td>From <code>ENTER_BOOTLOADER</code> to the bootloader's window, as <code>tools/recover.py</code></td>
+</tr>
+<tr>
+<td><code>swap</code></td>
+<td>150 000</td>
+<td>The same before the golden image: a swap being resumed took 81 s on the bench</td>
+</tr>
+<tr>
+<td><code>REPLY_MS</code></td>
+<td>8 000</td>
+<td>One SMP request; an upload sends again up to <code>MAX_LOST</code> (3) times</td>
+</tr>
+<tr>
+<td><code>GREETING_EVERY_MS</code></td>
+<td>100</td>
+<td>The SMP echo that catches the half-second window</td>
+</tr>
+<tr>
+<td><code>comeBack</code></td>
+<td>120 000</td>
+<td>From the bootloader's restart to the firmware answering <code>STATUS</code></td>
+</tr>
+<tr>
+<td><code>init</code></td>
+<td>15 000</td>
+<td><code>INIT</code> erases settings and restarts</td>
+</tr>
+<tr>
+<td><code>wifi</code></td>
+<td>6 000</td>
+<td><code>WIFI_SEC</code>, <code>STREAM_START</code>, <code>CLOUD</code>: each writes to flash</td>
+</tr>
+<tr>
+<td><code>keygen</code></td>
+<td>15 000</td>
+<td><code>KEYGEN</code> makes the key in the secure partition</td>
+</tr>
+<tr>
+<td><code>chunk</code></td>
+<td>8 000</td>
+<td>One <code>STREAM_CHUNK</code></td>
+</tr>
+<tr>
+<td><code>store</code></td>
+<td>60 000</td>
+<td>A certificate's last <code>STREAM_CHUNK</code>: the board stores it on its main thread, which a running board shares with its cloud connection</td>
+</tr>
+<tr>
+<td><code>online</code></td>
+<td>180 000, every <code>poll</code> (5 000)</td>
+<td>The console seeing the board online</td>
+</tr>
+<tr>
+<td><code>seal</code></td>
+<td>240 000</td>
+<td>Watching the log port for the seal's result</td>
+</tr>
+</tbody>
+</table>
+<p>Limits the page keeps to: a console line of at most 384 bytes (<code>CONSOLE_LINE_MAX</code>), recovery lines of at most 128
+bytes with their newline (MCUboot's <code>CONFIG_BOOT_MAX_LINE_INPUT_LEN</code>), requests of at most 1024 bytes, 384 bytes of
+image a request (<code>CHUNK</code>), and Web Serial opened with an 8 KiB buffer (its default of 255 bytes is less than <code>KEYGEN</code>
+prints at once).</p>
+<p><strong>The port.</strong> Choose the console port: the one ending in 3 on a Mac, the higher <code>ttyACM</code> on Linux, the other COM port
+on Windows. The desktop app names the two. A port that prints lines but answers neither the console nor the bootloader
+is the log port, and the page says so.</p>
+<h3 id="the-self-check">The self-check</h3>
+<p><strong>Self-check, no board</strong> at the top of the page runs every step against a board simulated in the page: the firmware's
+console, which refuses a line too long or with a control character, and MCUboot's serial recovery, which drops a line
+or a request too large. It connects, puts the golden image on (fetched from the console, as for a real board) and
+seals it by hand, puts a made-up release on, sets the board up with a made-up network and certificate, and waits for
+it online, then says which steps passed. It changes nothing on the console: its register route, releases and board
+list are simulated, and it never reads the Wi-Fi defaults. The same run is a test: <code>node --test</code> in <code>cloud/web</code>.</p>
+<h2 id="what-you-need">What you need</h2>
+<table>
+<thead>
+<tr>
+<th>Thing</th>
+<th>Why</th>
+<th>Where it comes from</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>nRF7002 DK and a USB cable</td>
+<td>The board, and its debug port</td>
+<td>The kit</td>
+</tr>
+<tr>
+<td>nRF Connect SDK v3.4.0 and <code>nrfutil</code></td>
+<td>Building and flashing</td>
+<td>nRF Connect for VS Code, or <code>nrfutil sdk-manager install v3.4.0</code>. On Linux and Windows, read <a href="#install-the-tools">Install the tools</a> first</td>
+</tr>
+<tr>
+<td>SEGGER's J-Link software</td>
+<td><code>nrfutil</code> flashes through the board's J-Link</td>
+<td><a href="https://www.segger.com/downloads/jlink/">SEGGER's downloads</a></td>
+</tr>
+<tr>
+<td>Git, the AWS CLI v2, and Python 3.10 or later with <code>pyserial</code> and <code>cbor2</code></td>
+<td>The repository, AWS IoT, and the tools that talk to the board</td>
+<td><a href="#install-the-tools">Install the tools</a></td>
+</tr>
+<tr>
+<td>A console token of a release manager, <code>~/.cranium/console-token</code></td>
+<td>Registering the board through the console, and the newest release</td>
+<td>The console: Developer &gt; API tokens. See <a href="#who-needs-what">Who needs what</a></td>
+</tr>
+<tr>
+<td>The golden image, <code>binaries/golden/cranium-1.5.0-0.signed.bin</code></td>
+<td>The bootloader only restores that exact file</td>
+<td>In git. A rebuild won't match it</td>
+</tr>
+<tr>
+<td>The Wi-Fi network, <code>~/.cranium/wifi_secrets.h</code></td>
+<td>The board's network</td>
+<td><code>python tools/cranium_secrets.py wifi</code>, on your own computer. A phone hotspot's name often has a curly apostrophe: copy the exact spelling. Only on macOS does the tool offer the spelling the computer knows</td>
+</tr>
+<tr>
+<td>Only without a console token: an AWS sign-in with administrator rights, and <code>cloud/.deploy/outputs.json</code></td>
+<td>Registering the board with the AWS CLI</td>
+<td><code>aws login --profile cranium --region us-east-1</code>; the file is written by <code>cloud/deploy.sh</code> on a laptop (a deployment from GitHub Actions keeps none): copy it from the owner</td>
+</tr>
+<tr>
+<td>Only to build releases: the signing key, <code>~/.cranium/mcuboot_signing_key.pem</code></td>
+<td>Every image a board runs must be signed with it</td>
+<td>Its custodian: see <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/secrets/README.md"><code>secrets/README.md</code></a>. Setting up a board does without it</td>
+</tr>
+</tbody>
+</table>
+<h3 id="who-needs-what">Who needs what</h3>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>A teammate setting up boards</th>
+<th>The owner, or whoever builds releases</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Console token</td>
+<td>A release manager's, in <code>~/.cranium/console-token</code> (mode 600) or <code>CRANIUM_TOKEN</code></td>
+<td>The same</td>
+</tr>
+<tr>
+<td>The console's address</td>
+<td><code>--console https://&lt;the console&gt;</code> to <code>scripts/board/new-board.sh</code> or <code>provision_device.py</code>, or <code>CRANIUM_CONSOLE_URL</code>, unless <code>cloud/.deploy/outputs.json</code> or <code>apps/config/cranium.json</code> has it</td>
+<td>From <code>cloud/.deploy/outputs.json</code></td>
+</tr>
+<tr>
+<td>AWS account</td>
+<td>None</td>
+<td>An administrator's sign-in, to deploy the cloud; provisioning takes it where there is no token</td>
+</tr>
+<tr>
+<td>Signing key</td>
+<td>None: the build makes the bootloader with the team's public key, <code>firmware/keys/fw_signing_pub.pem</code> in git, and signs its own application with a throwaway key, which that bootloader refuses. The board gets the golden image from git and the console's newest release, both signed by the key's custodian</td>
+<td><code>~/.cranium/mcuboot_signing_key.pem</code>, to build releases</td>
+</tr>
+<tr>
+<td>Golden image</td>
+<td>In git</td>
+<td>In git</td>
+</tr>
+<tr>
+<td>Wi-Fi network</td>
+<td><code>~/.cranium/wifi_secrets.h</code> on their own computer (<code>python tools/cranium_secrets.py wifi</code>)</td>
+<td>The same</td>
+</tr>
+</tbody>
+</table>
+<p>So a teammate runs <code>scripts/board/new-board.sh check</code>, then <code>scripts/board/new-board.sh</code>, with nothing of the owner's
+but a console token. <code>check</code> says FAIL for AWS and <code>outputs.json</code> only when there is no release manager's token.</p>
+<p>Run the Python tools from an <a href="#an-nrf-connect-sdk-terminal">nRF Connect SDK terminal</a>, which has <code>pyserial</code> and
+<code>cbor2</code>. Where <code>python</code> isn't found, type <code>python3</code>. Close any serial terminal on the board first: only one program can
+use a port at a time.</p>
+<p>Find your debug probe's serial number with <code>nrfutil device list</code>. The commands below call it <code>&lt;probe&gt;</code>. The tools have a
+default, which is our bench's probe, and it fails on any other.</p>
+<h2 id="windows-linux-and-macos">Windows, Linux and macOS</h2>
+<p>We have only run all of this on macOS. The Windows and Linux lines follow the tools' own documentation, and haven't
+been run end to end by us yet.</p>
+<h3 id="install-the-tools">Install the tools</h3>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>macOS</th>
+<th>Linux</th>
+<th>Windows</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Shell</td>
+<td>Terminal</td>
+<td>Any terminal with bash</td>
+<td>WSL2 with Ubuntu: see <a href="#on-windows-use-wsl2">On Windows, use WSL2</a>. Everything below then runs in it, as on Linux</td>
+</tr>
+<tr>
+<td>Git</td>
+<td><code>xcode-select --install</code>, or Homebrew's <code>git</code></td>
+<td>Your distribution's <code>git</code></td>
+<td>In WSL, Ubuntu's <code>git</code></td>
+</tr>
+<tr>
+<td><code>nrfutil</code></td>
+<td>Nordic's <a href="https://www.nordicsemi.com/Products/Development-tools/nRF-Util">nRF Util</a>, then <code>nrfutil install device sdk-manager</code></td>
+<td>The same</td>
+<td>In WSL, the Linux one</td>
+</tr>
+<tr>
+<td>nRF Connect SDK v3.4.0</td>
+<td>nRF Connect for VS Code, or <code>nrfutil sdk-manager install v3.4.0</code>. It goes in <code>/opt/nordic/ncs</code></td>
+<td>First <code>nrfutil sdk-manager config install-dir set /opt/nordic/ncs</code>, a folder you own, then install. <code>scripts/firmware/build.sh</code> looks only there, and Linux's default is <code>~/ncs</code></td>
+<td>In WSL, as Linux</td>
+</tr>
+<tr>
+<td>J-Link</td>
+<td>SEGGER's J-Link Software and Documentation Pack</td>
+<td>SEGGER's <code>.deb</code> or <code>.rpm</code>; Nordic's <a href="https://github.com/NordicSemiconductor/nrf-udev">nrf-udev</a> rules, which also keep ModemManager off the board's ports; and <code>sudo usermod -aG dialout $USER</code> (and <code>plugdev</code>, where your distribution's rules use it), then sign out and in</td>
+<td>SEGGER's pack for Windows, which has the USB driver. In WSL, the Linux pack and rules as well</td>
+</tr>
+<tr>
+<td>AWS CLI v2</td>
+<td>AWS's installer. <code>aws login</code> needs a recent version</td>
+<td>AWS's installer for Linux</td>
+<td>In WSL, the Linux one. If no browser opens, <code>aws login --remote</code></td>
+</tr>
+<tr>
+<td>Python 3.10 or later, with <code>pyserial</code> and <code>cbor2</code></td>
+<td>The nRF Connect SDK terminal's Python has them, and <code>cryptography</code>, which <code>keys.py</code> needs</td>
+<td>The same. Otherwise <code>pip install pyserial cbor2 cryptography</code>, in a virtual environment</td>
+<td>In WSL, as Linux</td>
+</tr>
+</tbody>
+</table>
+<p>The scripts look for <code>nrfutil</code> at <code>~/.nrfutil/bin/nrfutil</code>. If yours is elsewhere,
+<code>export NRFUTIL=&quot;$(command -v nrfutil)&quot;</code>. <code>tools/recover.py</code> and <code>golden.py restore --reset</code> run the <code>nrfutil</code> on your <code>PATH</code>.</p>
+<h3 id="on-windows-use-wsl2">On Windows, use WSL2</h3>
+<p>Run everything in WSL2, Windows' own Linux, and hand the board's USB to it with
+<a href="https://github.com/dorssel/usbipd-win">usbipd-win</a>. The other two shells each break somewhere:</p>
+<table>
+<thead>
+<tr>
+<th>Shell</th>
+<th>What works</th>
+<th>What breaks</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>WSL2, with usbipd-win</strong></td>
+<td>Everything, as on Linux</td>
+<td>Setting up USB once, and attaching the board each time it is plugged in. While WSL has the board, Windows programs can't use it</td>
+</tr>
+<tr>
+<td>Git Bash</td>
+<td><code>west</code>, and the tools that only read</td>
+<td><code>scripts/firmware/build.sh</code> looks for the SDK in <code>/opt/nordic/ncs</code>, which Git Bash doesn't have. <code>provision_device.py</code> stops at registering the board: it hands the AWS CLI a temporary file that Windows keeps locked. <code>cranium_secrets.py wifi</code> refuses to run. A token file can't pass the scripts' mode 600 check. The scripts call <code>python3</code>, which Windows may not have</td>
+</tr>
+<tr>
+<td>nRF Connect terminal (cmd or PowerShell)</td>
+<td><code>west build</code>, <code>west flash</code>, and the tools that only read</td>
+<td>No bash script runs at all, and the Python tools break as under Git Bash</td>
+</tr>
+</tbody>
+</table>
+<p>Once, in PowerShell as administrator:</p>
+<pre><code class="language-powershell">wsl --install                                          # Ubuntu; restart when it asks
+winget install --interactive --exact dorssel.usbipd-win
+</code></pre>
+<p>Then, with the board plugged in, in PowerShell (<code>bind</code> as administrator, once per board):</p>
+<pre><code class="language-powershell">usbipd list                                            # the J-Link's BUSID, such as 2-3
+usbipd bind --busid &lt;busid&gt;
+usbipd attach --wsl --busid &lt;busid&gt; --auto-attach      # leave it running
+</code></pre>
+<p>In WSL, <code>ls /dev/ttyACM*</code> then shows the board's two ports. Set WSL up as Linux, in the table above. Keep the repository
+and <code>~/.cranium</code> in WSL's own home, not under <code>/mnt/c</code>: there, builds are slow and <code>chmod</code> doesn't hold. Microsoft's
+<a href="https://learn.microsoft.com/windows/wsl/connect-usb">USB in WSL</a> has more.</p>
+<h3 id="an-nrf-connect-sdk-terminal">An nRF Connect SDK terminal</h3>
+<p><code>west</code> and the Python tools need the SDK's toolchain on the <code>PATH</code>. The scripts load it by themselves.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>How</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>macOS</td>
+<td>nRF Connect for VS Code's terminal, or <code>nrfutil sdk-manager toolchain launch --ncs-version v3.4.0 --shell</code></td>
+</tr>
+<tr>
+<td>Linux, WSL</td>
+<td><code>nrfutil sdk-manager toolchain launch --ncs-version v3.4.0 --shell</code></td>
+</tr>
+<tr>
+<td>Windows, outside WSL</td>
+<td>nRF Connect for VS Code's terminal, or <code>nrfutil sdk-manager toolchain launch --ncs-version v3.4.0 --terminal</code></td>
+</tr>
+</tbody>
+</table>
+<p><code>launch</code> doesn't set <code>ZEPHYR_BASE</code>, and <code>west flash</code> run from the repository needs it to find the SDK:
+<code>export ZEPHYR_BASE=/opt/nordic/ncs/v3.4.0/zephyr</code>.</p>
+<h3 id="serial-ports">Serial ports</h3>
+<p>The board's J-Link shows two serial ports. The first, VCOM0, carries TF-M's log. The second, VCOM1, is the
+application's console, and the tools use it. They take the last of the J-Link's ports by themselves; <code>--port</code> names it
+instead, for <code>provision_device.py</code>, <code>recover.py</code> and <code>golden.py restore</code>.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>The two ports</th>
+<th>The console</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>macOS</td>
+<td><code>/dev/cu.usbmodem&lt;probe&gt;1</code> and <code>/dev/cu.usbmodem&lt;probe&gt;3</code></td>
+<td>The one ending in 3</td>
+</tr>
+<tr>
+<td>Linux, WSL</td>
+<td><code>/dev/ttyACM0</code> and <code>/dev/ttyACM1</code>, or higher numbers if another device came first</td>
+<td>The higher of the two. <code>ls -l /dev/serial/by-id/</code> names both after the probe</td>
+</tr>
+<tr>
+<td>Windows, outside WSL</td>
+<td>Two <code>COM</code> ports, &quot;JLink CDC UART Port&quot; in Device Manager</td>
+<td>Name it with <code>--port</code>: the tools sort names as text, so <code>COM10</code> comes before <code>COM9</code></td>
+</tr>
+</tbody>
+</table>
+<p>The wrong port doesn't answer. <code>python tools/provision_device.py --status --port &lt;port&gt;</code> shows the board's state on the
+right one.</p>
+<h3 id="your-secrets-folder">Your secrets folder</h3>
+<p><code>~/.cranium</code> holds the signing key, the Wi-Fi network, an API token, and the apps' keys. Keep the folder mode 700 and
+each file in it mode 600. The tools set that when they write a file, and the scripts refuse a token file that others
+can read.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Where</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>macOS, Linux</td>
+<td><code>~/.cranium</code></td>
+<td></td>
+</tr>
+<tr>
+<td>WSL</td>
+<td><code>~/.cranium</code>, in WSL's own home</td>
+<td>Not the Windows one. Copy the files in, then <code>chmod 700 ~/.cranium</code> and <code>chmod 600</code> each file</td>
+</tr>
+<tr>
+<td>Windows, outside WSL</td>
+<td><code>%USERPROFILE%\.cranium</code></td>
+<td>The firmware build finds it through <code>HOME</code>: set <code>HOME</code> to <code>%USERPROFILE%</code> (Git Bash does already). There is no mode 600, so use <code>CRANIUM_TOKEN</code> in place of a token file, and write <code>wifi_secrets.h</code> by hand from <code>secrets/wifi_secrets.h.example</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="line-endings">Line endings</h3>
+<p>The repository has no <code>.gitattributes</code>. Git for Windows turns line endings into CRLF on checkout by default, and bash
+then fails on the scripts with <code>$'\r': command not found</code>. Clone without that:</p>
+<pre><code class="language-sh">git clone -c core.autocrlf=false https://github.com/ese5180/f26-t07-the-cranium.git
+</code></pre>
+<p>Git on macOS, on Linux and in WSL changes nothing. <code>README.md</code> and <code>apps/android/gradlew.bat</code> are stored with CRLF
+already; leave them. Zephyr can't build from a path with spaces, so keep the clone's path free of them.</p>
+<h2 id="1-check-the-key-and-the-golden-image">1. Check the key and the golden image</h2>
+<pre><code class="language-sh">python tools/keys.py check
+python tools/golden.py check
+</code></pre>
+<p>The second must pass: it checks that the golden file, <code>firmware/golden.json</code> and the bootloader's settings agree.
+The first is for whoever has the signing key; without one, build as in step 2 with <code>--without-key</code>.</p>
+<h2 id="2-build">2. Build</h2>
+<pre><code class="language-sh">scripts/firmware/build.sh --keep
+</code></pre>
+<p>This builds the bootloader, which holds the golden image's pin, and the application at the version in
+<code>firmware/app/VERSION</code>. Each image is signed with your key.</p>
+<p>Without the signing key, <code>scripts/firmware/build.sh --keep --no-upload --without-key</code>: the bootloader takes the team's
+public key from <code>firmware/keys/fw_signing_pub.pem</code>, and the application is signed with a throwaway key, which that
+bootloader refuses. After step 3 the board waits in serial recovery, with no application, until step 4 puts the golden
+image on. Every build checks that its bootloader takes exactly the team's public key, and a build without the key
+leaves <code>binaries/</code> as it was.</p>
+<p>It looks for the SDK in <code>/opt/nordic/ncs/v3.4.0</code>, where it goes on macOS. On Linux and in WSL, install it there
+(<a href="#install-the-tools">Install the tools</a>), or point <code>NCS_DIR</code> at it: <code>NCS_DIR=~/ncs/v3.4.0 scripts/firmware/build.sh</code>.
+Otherwise it stops with <code>nRF Connect SDK v3.4.0 was not found</code>.</p>
+<h2 id="3-flash-everything-erasing-the-chip">3. Flash everything, erasing the chip</h2>
+<p>From an <a href="#an-nrf-connect-sdk-terminal">nRF Connect SDK terminal</a>, in the repository:</p>
+<pre><code class="language-sh">west flash --recover
+</code></pre>
+<p>This erases both cores and writes the bootloader, TF-M with the application, and the network core's Bluetooth controller
+(from 1.9.0; earlier builds put a blinky there). The board then
+starts in <strong>factory mode</strong>: LED1 flashes long every 2 seconds, and its boot log says <code>State FACTORY</code>. That's expected.</p>
+<h2 id="4-put-the-golden-image-on-and-seal-it">4. Put the golden image on, and seal it</h2>
+<p>The golden copy goes into external flash, where the rescue button restores it from. First put 1.5.0 into the running slot,
+which takes about 4 minutes:</p>
+<pre><code class="language-sh">python tools/golden.py restore --reset --serial-number &lt;probe&gt;
+</code></pre>
+<p>If it picks the wrong port, add <code>--port &lt;port&gt;</code>: see <a href="#serial-ports">Serial ports</a>.</p>
+<p>Then seal it with the gesture:</p>
+<ol>
+<li>Press and hold RESET.</li>
+<li>Press and hold Button 2.</li>
+<li>Let go of RESET.</li>
+<li>Keep holding Button 2 for 5 seconds, until LED1 blinks fast.</li>
+<li>Let go within the next 5 seconds.</li>
+</ol>
+<p>LED1 stays on while it copies, for about 45 seconds. The boot log says <code>sealed</code>, and the board runs 1.5.0. Do the gesture
+again: it should do nothing, with one slow blink. That shows the copy is good.</p>
+<p><strong>Only do this gesture on a board flashed with this bootloader.</strong> On an older one, holding Button 2 while the application
+starts is a factory reset.</p>
+<h2 id="5-provision-it">5. Provision it</h2>
+<pre><code class="language-sh">python tools/provision_device.py                 # through the console with a console token, or AWS where signed in
+python tools/provision_device.py --via console   # through the console, always
+</code></pre>
+<p>This uses the board's serial console. It:</p>
+<ol>
+<li>Sets the board's ID with <code>INIT</code>. The default is its chip's 16-digit identifier, or pass <code>--id &lt;name&gt;</code>.</li>
+<li>Sends the Wi-Fi network from <code>~/.cranium/wifi_secrets.h</code>, with echo off, so the password never shows.</li>
+<li>Has the board make its own key pair. The private key never leaves the board.</li>
+<li>Registers the board in AWS IoT as <code>cranium-&lt;its identifier&gt;</code>, with a certificate for that key: through the console
+(below) with a console token, or with the AWS CLI where this computer is signed in to AWS and has
+<code>cloud/.deploy/outputs.json</code>. <code>--via console</code> or <code>--via aws</code> chooses; by default it takes AWS when signed in, and
+the console otherwise.</li>
+<li>Loads the certificate, Amazon's root certificate, the AWS IoT endpoint and the download address onto the board.</li>
+</ol>
+<p>It finishes by waiting for the board to reach AWS IoT. If the board was registered before and has been wiped, add
+<code>--new-identity</code>, which retires its old certificate. With more than one board plugged in, name the port with <code>--port</code>.</p>
+<h3 id="provisioning-through-the-console">Provisioning through the console</h3>
+<p><code>POST /api/devices/register</code> on the console's API, with a release manager's session (the console's pages), or
+<code>POST /api/t/devices/register</code> with a console token (<code>Authorization: Bearer crn_...</code>), as <code>provision_device.py</code> sends
+it. Console 2.6.1 and later.</p>
+<p>Request:</p>
+<pre><code class="language-json">{ &quot;id&quot;: &quot;&lt;board identifier&gt;&quot;, &quot;csr&quot;: &quot;&lt;PEM certificate signing request&gt;&quot;, &quot;reregister&quot;: false }
+</code></pre>
+<ul>
+<li><code>id</code>: the board's identifier, 16 lowercase hex digits; its thing is <code>cranium-&lt;id&gt;</code>. Nothing else is taken.</li>
+<li><code>csr</code>: what the board printed for <code>KEYGEN</code>: an ECDSA P-256 key's request, signed by that key with SHA-256, for
+<code>CN=cranium-&lt;id&gt;</code>. The board's private key never leaves it, and is never sent.</li>
+<li><code>reregister</code>: <code>false</code> (or left out) refuses a board whose thing has a certificate already, with 409
+<code>already_registered</code>. <code>true</code> registers it again, as for a board that was wiped, and retires its old certificates.</li>
+</ul>
+<p>Answer, 200:</p>
+<pre><code class="language-json">{ &quot;thing&quot;: &quot;cranium-&lt;id&gt;&quot;, &quot;certificatePem&quot;: &quot;...&quot;, &quot;rootCa&quot;: &quot;...&quot;, &quot;endpoint&quot;: &quot;...&quot;, &quot;downloadPrefix&quot;: &quot;...&quot; }
+</code></pre>
+<p><code>certificatePem</code> is the board's certificate, issued by AWS IoT for the request's key and checked to be for it;
+<code>rootCa</code> is Amazon Root CA 1; <code>endpoint</code> the AWS IoT data endpoint; <code>downloadPrefix</code> the one address the board may
+download firmware from. They go onto the board as the tool loads them: <code>STREAM_START ... CERT</code>, <code>... CA</code>, then
+<code>CLOUD|&lt;endpoint&gt;|&lt;downloadPrefix&gt;</code>.</p>
+<p>Errors have the API's usual shape, <code>{ &quot;error&quot;: { &quot;code&quot;, &quot;message&quot;, &quot;requestId&quot; } }</code>: 400 <code>invalid_id</code>,
+<code>invalid_csr</code>, <code>csr_mismatch</code> (the request is for another board), <code>invalid_reregister</code>, <code>invalid_board</code> or
+<code>unexpected_field</code>; 403 for anyone but a release manager, and for the apps' sign-in (the desktop app's, and the phone apps') older than
+15 minutes (<code>phone_sign_in_again</code>); 409 <code>already_registered</code> or
+<code>board_mismatch</code> (the thing is another board type's); 429 <code>rate_limited</code> after 20 in an hour by one person; 502
+<code>certificate_mismatch</code> if AWS IoT ever issued a certificate for another key, which is then retired and not handed out.</p>
+<p>Each registration is on record in the activity log as <code>device.register</code>. The console's API role may do only this in
+AWS IoT: create and update things named <code>cranium-*</code>, put them in the stack's device group, have a certificate issued
+from a request, attach and detach certificates and the device policy, make old ones inactive and delete them, and read
+the endpoint.</p>
+<h2 id="6-update-it-to-the-current-firmware">6. Update it to the current firmware</h2>
+<p>Open the console at https://console.craniumiot.com. The board should be online, running 1.5.0. On <strong>Firmware</strong>, deploy the
+newest release. <strong>Golden 1.5.0 waits for Button 1, so press it once</strong> when the page asks. From 1.7.2 on, updates start by
+themselves.</p>
+<h2 id="7-check-it">7. Check it</h2>
+<table>
+<thead>
+<tr>
+<th>Check</th>
+<th>How</th>
+<th>Expect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Online</td>
+<td>Console, Overview</td>
+<td>Online, with a recent heartbeat</td>
+</tr>
+<tr>
+<td>Firmware</td>
+<td>Overview, or <code>STATUS</code> on the serial console</td>
+<td>The release you deployed, confirmed</td>
+</tr>
+<tr>
+<td>Provisioned</td>
+<td><code>python tools/provision_device.py --status</code></td>
+<td>State <code>OPERATING</code>; ID, Wi-Fi and certificates set</td>
+</tr>
+<tr>
+<td>Bootloader</td>
+<td><code>python tools/recover.py --reset list</code></td>
+<td>The running image in slot 0. Then <code>python tools/recover.py reset</code> boots it again</td>
+</tr>
+</tbody>
+</table>
+<h2 id="if-something-goes-wrong">If something goes wrong</h2>
+<table>
+<thead>
+<tr>
+<th>What you see</th>
+<th>What to do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The build stops about the signing key</td>
+<td>To set up a board, you need none: <code>scripts/firmware/build.sh --keep --no-upload --without-key</code>, which <code>new-board.sh</code> runs for you. To build releases, get the team key; don't generate a new one, or no existing board will accept your images</td>
+</tr>
+<tr>
+<td><code>golden.py check</code> fails</td>
+<td>Your golden file isn't the frozen one: <code>git checkout -- binaries/golden</code></td>
+</tr>
+<tr>
+<td>Provisioning says the board was registered before</td>
+<td>It was wiped since. Run it again with <code>--new-identity</code>, which retires the old certificate</td>
+</tr>
+<tr>
+<td>The gesture gives three slow blinks and <code>refused</code></td>
+<td>Neither copy is the pinned golden image. Run step 4's <code>restore</code> again</td>
+</tr>
+<tr>
+<td>Provisioning can't find the network</td>
+<td>Usually the hotspot isn't on, or its name differs by a character. Keep the phone on the hotspot screen, and check the name with <code>python tools/cranium_secrets.py wifi</code></td>
+</tr>
+<tr>
+<td>Provisioning fails at AWS</td>
+<td>Your AWS sign-in has expired, or isn't an administrator's. Run <code>aws login</code> again, or provision through the console: <code>--via console</code> with a console token</td>
+</tr>
+<tr>
+<td>The board is offline afterwards</td>
+<td>Usually the hotspot: give it a few minutes. <code>python tools/provision_device.py --wifi</code> sends the network again</td>
+</tr>
+<tr>
+<td>You need to start over</td>
+<td><code>west flash --recover</code> and begin at step 3. Provisioning again needs <code>--new-identity</code></td>
+</tr>
+<tr>
+<td>A script says <code>$'\r': command not found</code></td>
+<td>The checkout has CRLF line endings. Clone again as in <a href="#line-endings">Line endings</a></td>
+</tr>
+<tr>
+<td><code>build.sh</code> says the SDK was not found</td>
+<td>On Linux or in WSL, the SDK is in <code>~/ncs</code> by default: set <code>NCS_DIR=~/ncs/v3.4.0</code>, or see <a href="#install-the-tools">Install the tools</a></td>
+</tr>
+<tr>
+<td><code>Permission denied</code> on <code>/dev/ttyACM1</code></td>
+<td>You aren't in <code>dialout</code> yet. Add yourself, then sign out and in</td>
+</tr>
+<tr>
+<td><code>no J-Link virtual COM port found</code> in WSL</td>
+<td>The board isn't attached to WSL: <code>usbipd attach</code>, as in <a href="#on-windows-use-wsl2">On Windows, use WSL2</a></td>
+</tr>
+<tr>
+<td><code>the board on &lt;port&gt; does not answer</code></td>
+<td>It's restarting, or that's the log port. Try the other one with <code>--port</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="dont">Don't</h2>
+<ul>
+<li>Don't run <code>west flash --recover</code>, <code>nrfutil device recover</code> or a full erase on a working board. They wipe its identity.</li>
+<li>Don't flash with <code>nrfutil device program</code> without <code>--options chip_erase_mode=ERASE_RANGES_TOUCHED_BY_FIRMWARE</code>. Its
+default erases TF-M storage.</li>
+<li>Don't hold Button 2 for 5 seconds while the board is running. That's a factory reset.</li>
+<li>Don't commit anything from <code>~/.cranium</code>, <code>cloud/.deploy</code> or <code>apps/config/cranium.json</code>, and don't publish an app
+built with it. They name the AWS account.</li>
+</ul>
+<h2 id="the-phone-apps">The phone apps</h2>
+<p>The iPhone app and the Android app do what the console's website does, and also update a board over Bluetooth.
+<a href="mobile-apps.html"><code>docs/mobile-apps.md</code></a> says what they do and how. You need the board only for Bluetooth.</p>
+<p><strong>The short way:</strong> <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/apps/README.md"><code>apps/README.md</code></a>. The newest builds are in git, in <code>apps/dist/</code>, and one command
+puts the app on a phone: <code>apps/install.sh android</code> or <code>apps/install.sh iphone</code> (macOS, Linux), or
+<code>apps\install.ps1</code> (Windows, Android). <code>apps/install.sh check</code> says what this computer is missing.</p>
+<p><strong>Start on the console's Apps page</strong> (Apps, in the masthead, once you can sign in): it has the team's Android app to
+download, with a QR code for the phone to scan, the iPhone app's version, and the configuration to download for a build
+of your own. What follows is the same, with the details.</p>
+<h3 id="an-account">An account</h3>
+<p>Each person needs a console account. An administrator makes it, signed in to AWS as for step 5 (<code>cloud/users.sh</code> is a
+bash script: on Windows, run it in WSL):</p>
+<pre><code class="language-sh">AWS_PROFILE=cranium cloud/users.sh add &lt;email&gt; release-manager    # or: viewer
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Role</th>
+<th>Can</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>viewer</code></td>
+<td>See everything. Change nothing</td>
+</tr>
+<tr>
+<td><code>release-manager</code></td>
+<td>Also upload, revoke and deploy firmware, and cancel deployments. In the apps, the serial console and updates over Bluetooth</td>
+</tr>
+</tbody>
+</table>
+<p>Cognito e-mails the person a temporary password, good for 3 days; <code>cloud/users.sh resend &lt;email&gt;</code> sends a new one. The
+first sign-in sets a new password, of at least 12 characters, and an authenticator app. The apps don't do those steps
+on their own screen: they send them to the AWS sign-in page. After that, a sign-in is the e-mail address, the password,
+then the six-digit code. A lost phone or password: <code>cloud/users.sh reset-mfa &lt;email&gt;</code>. A change made from a phone
+needs a sign-in in the last 15 minutes, and the app asks again when it is older.</p>
+<h3 id="the-configuration">The configuration</h3>
+<p>Both apps read <code>apps/config/cranium.json</code> when they are built. <code>apps/configure.sh</code> writes it from
+<code>cloud/.deploy/outputs.json</code>, which comes from whoever deployed:</p>
+<pre><code class="language-sh">apps/configure.sh
+</code></pre>
+<p>It names the AWS account, so git ignores it. Without <code>outputs.json</code>, sign in to the console and use <strong>Download the
+configuration</strong> on its Apps page, and put <code>cranium.json</code> in <code>apps/config/</code>. Without it, a build uses
+<code>apps/config/cranium.example.json</code>, whose values are made up, and can't sign in: an iPhone Debug build shows an orange
+banner, an iPhone Release build stops, and the Android build warns. On Windows, run <code>configure.sh</code> in WSL, or in Git
+Bash if <code>python3</code> works there, use the Apps page, or copy <code>cranium.json</code> from a teammate.</p>
+<h3 id="iphone">iPhone</h3>
+<p><strong>It takes a Mac.</strong> Building and installing an iPhone app needs Xcode, and Xcode runs only on macOS. There is no route
+from Windows or Linux. Without a Mac of your own:</p>
+<ul>
+<li>borrow one, and use your own Apple ID on it, or</li>
+<li>have a teammate with a Mac install it on your iPhone with their own free team. It counts as one of their 3 devices,
+and they renew it every 7 days, with your iPhone on their cable or their Wi-Fi.</li>
+</ul>
+<p>Once, on the Mac and the iPhone:</p>
+<ol>
+<li>Xcode 16 or later, from the App Store, selected with
+<code>sudo xcode-select -s /Applications/Xcode.app/Contents/Developer</code>. Then <code>brew install xcodegen</code>.</li>
+<li>Your Apple ID in Xcode: Xcode &gt; Settings &gt; Accounts &gt; + &gt; Apple ID. That makes a free Personal Team.</li>
+<li>On the iPhone: Settings &gt; Privacy &amp; Security &gt; Developer Mode, on. It restarts.</li>
+</ol>
+<p>Then:</p>
+<pre><code class="language-sh">apps/configure.sh
+apps/ios/scripts/phone.sh
+</code></pre>
+<p><code>phone.sh</code> checks Xcode and the configuration, keeps your team's ID in <code>~/.cranium/apple-team-id</code>, makes the project
+and opens it in Xcode. Then:</p>
+<ol>
+<li>Plug the iPhone into the Mac, and tap Trust on it.</li>
+<li>At the top of Xcode, choose the iPhone.</li>
+<li>Under the Cranium target's Signing &amp; Capabilities, the team should be your Personal Team.</li>
+<li>Press Run. The first time, on the iPhone: Settings &gt; General &gt; VPN &amp; Device Management &gt; your Apple ID &gt; Trust. Then
+open the app, and allow Bluetooth when it asks.</li>
+</ol>
+<p><strong>Every 7 days.</strong> An app from a free team stops opening 7 days after Xcode made its profile. Press Run again, or let
+the Mac renew it:</p>
+<pre><code class="language-sh">apps/ios/scripts/renew.sh --schedule      # every hour; renews when 36 hours or less are left
+apps/ios/scripts/renew.sh --status        # when it stops opening, and whether the iPhone is in reach
+apps/ios/scripts/renew.sh --unschedule    # stop
+</code></pre>
+<p>To renew over Wi-Fi, tick &quot;Connect via network&quot; for the iPhone in Xcode &gt; Window &gt; Devices and Simulators. The iPhone
+must be on the Mac's network and unlocked once since it restarted, and the Mac awake.</p>
+<p><strong>A second person.</strong> A bundle ID belongs to one team. If Xcode says <code>com.craniumiot.cranium</code> is taken, put another, such
+as <code>com.&lt;yourname&gt;.cranium</code>, in <code>~/.cranium/apple-bundle-id</code>, and run <code>phone.sh</code> again.</p>
+<p>TestFlight needs the paid Apple Developer Program: <code>apps/ios/scripts/testflight.sh</code>, in
+<a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/apps/ios/README.md"><code>apps/ios/README.md</code></a>.</p>
+<h3 id="android">Android</h3>
+<p>Android 8.0 or later, with Bluetooth LE. It works from Windows, Linux or macOS, in one of two ways.</p>
+<p><strong>A. The team's signed APK.</strong> Download it from the console's Apps page: on the phone, signed in to the console, tap
+<strong>Download</strong>; or on the computer press <strong>Show a QR code for a phone</strong> and scan it with the phone's camera, which
+downloads it without signing in, for 15 minutes. Whoever holds the release key, in <code>~/.cranium/android</code>, builds it with
+<code>apps/android/build-release.sh</code>, which writes <code>apps/dist/cranium-android-&lt;version&gt;.apk</code> and publishes it there with an
+API token. Only that person: on a computer without the key, the script makes a new one, and its APKs can't update the
+team's. It is never put in a public release.</p>
+<p>On the phone, open the APK from Files or the browser, and allow &quot;Install unknown apps&quot; for that app when Android asks.
+Or, with USB debugging on (Settings &gt; About phone, tap Build number seven times, then Developer options):</p>
+<pre><code class="language-sh">adb install -r cranium-android-&lt;version&gt;.apk
+</code></pre>
+<p><strong>B. Build it yourself.</strong> As above, only macOS has been run.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>macOS</th>
+<th>Linux</th>
+<th>Windows</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>JDK 17</td>
+<td><code>brew install openjdk@17</code></td>
+<td>Your distribution's, such as <code>openjdk-17-jdk</code></td>
+<td>Any JDK 17. Set <code>JAVA_HOME</code></td>
+</tr>
+<tr>
+<td>Android SDK</td>
+<td>Android Studio (<code>~/Library/Android/sdk</code>), or the command-line tools as in <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/apps/android/README.md"><code>apps/android/README.md</code></a></td>
+<td>Android Studio (<code>~/Android/Sdk</code>), or Google's command-line tools</td>
+<td>Android Studio (<code>%LOCALAPPDATA%\Android\Sdk</code>), or Google's command-line tools</td>
+</tr>
+<tr>
+<td><code>adb</code></td>
+<td>The SDK's <code>platform-tools</code></td>
+<td>The same. If <code>adb devices</code> says <code>no permissions</code>, your distribution's Android udev rules (<code>android-sdk-platform-tools-common</code> on Debian and Ubuntu)</td>
+<td>The same. Some phones need their maker's USB driver</td>
+</tr>
+</tbody>
+</table>
+<p>The SDK needs <code>platform-tools</code>, <code>platforms;android-37.0</code> and <code>build-tools;36.0.0</code>. Tell the build where it is with
+<code>ANDROID_HOME</code>, or with <code>sdk.dir</code> in <code>apps/android/local.properties</code>, which Android Studio writes when it opens
+<code>apps/android</code>. Then:</p>
+<pre><code class="language-sh">apps/configure.sh
+cd apps/android
+./gradlew assembleDebug                      # Windows, in cmd or PowerShell: gradlew.bat assembleDebug
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+./gradlew --stop
+</code></pre>
+<p>A debug build is signed with your computer's own debug key, not the team's. Android won't put it over the team's APK,
+or over another computer's debug build, and <code>adb install</code> fails. Uninstall first, which deletes the app's sign-in and
+the firmware it kept: <code>adb uninstall com.craniumiot.cranium</code>. Going back to the team's APK takes the same.</p>
+<p><strong>First use.</strong> Android asks for Nearby devices the first time the app looks for a board; Android 11 and older ask for
+location, which a Bluetooth scan needs there. The serial console (More, Serial console) needs a phone that can be a USB
+host, and a USB OTG cable or adapter from the phone to the board's debug USB port, the one the computer uses. Android
+asks to let the app use the board. An iPhone has no USB serial console.</p>
+<h3 id="with-the-board">With the board</h3>
+<p>Updating a board over Bluetooth, as a release manager:</p>
+<ol>
+<li>At the board, hold <strong>Button 1</strong> for 5 s and let go. LED1 flashes four times: Bluetooth is open for 3 minutes (2
+before firmware 1.11.2).</li>
+<li>In the app, pick the release, then the board: <code>Cranium-</code> and four hex digits.</li>
+<li>Type the 6-digit passkey the app shows into the phone's pairing prompt. A board that is offline has it only on its
+serial console, <code>[BT] passkey</code>. A board with its own passkey (after <code>BT_OFFLINE|NEW</code>) reports none, so the app shows
+none: type the board's own passkey.</li>
+<li>When the app has sent it, press <strong>Button 1</strong> on the board within 2 minutes to install it. <strong>Button 2</strong> throws it
+away.</li>
+</ol>
+<p>This needs firmware 1.9.0 or later, and the Bluetooth controller (<code>hci_ipc</code>) on the board's network core. Step 3 puts
+the controller there, so a board set up with this document has it. A board first flashed before 1.9.0 still has a
+blinky there, and the controller can't go over the air. Holding Button 1 then says
+<code>the network core does not run the Bluetooth controller</code> on the serial console. Put it on once, over USB, on the debug
+port (J2), with any serial terminal closed:</p>
+<pre><code class="language-sh">scripts/firmware/build.sh --keep --no-upload
+scripts/board/flash-netcore.sh --serial-number &lt;probe&gt;
+</code></pre>
+<p>It writes only the network core: the board's ID, Wi-Fi network, key, certificates and golden image stay.</p>
+<p>One update over Bluetooth has gone through end to end with a board: 1.11.3 to 1.11.4, from an iPhone with
+nRF Connect Device Manager (<a href="test-results.html#the-first-update-over-bluetooth-1113-to-1114">test results</a>). Our own
+iPhone app then sent 1.13.0 and 1.14.0 on 2026-11-05, both confirmed with proof cloud
+(<a href="test-results.html#firmware-1130-over-bluetooth-from-the-iphone-app">test results</a>). More in
+<a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/firmware/README.md#firmware-update-over-bluetooth"><code>firmware/README.md</code></a> and each app's README.</p>
+<p>More detail: <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/firmware/README.md"><code>firmware/README.md</code></a> for the firmware, the golden image and the serial console,
+<a href="aws-iot.html"><code>docs/aws-iot.md</code></a> for the board's identity in AWS, and <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/apps/ios/README.md"><code>apps/ios/README.md</code></a> and
+<a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/apps/android/README.md"><code>apps/android/README.md</code></a> for the apps.</p>
+</div>
+      <p class="source-note">Source: <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/new-board-setup.md">docs/new-board-setup.md</a></p>
+    </article></main>
+  <footer><div class="footer-wrap"><span class="brand">CRANIUM</span>
+    <span>ESE 5180 · IoT Venture · Team 07</span><a href="https://github.com/ese5180/f26-t07-the-cranium">Project repository</a>
+  </div></footer>
+</body>
+</html>

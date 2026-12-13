@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Code scanning · CRANIUM</title>
+  <meta name="description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta name="theme-color" content="#0b0b0b">
+  <meta property="og:title" content="Code scanning · CRANIUM">
+  <meta property="og:description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta property="og:image" content="https://ese5180.github.io/f26-t07-the-cranium/assets/final-report/cranium-400x400.jpg">
+  <link rel="icon" href="../assets/final-report/cranium-400x400.jpg">
+  <link rel="stylesheet" href="../assets/final-report.css">
+</head>
+<body class="documentation">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar"><div class="nav-wrap">
+    <a class="brand" href="../index.html">CRANIUM</a>
+    <nav aria-label="Main navigation">
+      <a href="../index.html#retrospective">Final report</a>
+      <a href="../index.html#hardware">Hardware</a>
+      <a href="index.html">Documentation</a>
+      <a href="https://github.com/ese5180/f26-t07-the-cranium">Source code</a>
+    </nav>
+  </div></header>
+  <main id="main"><article class="doc-body"><p class="eyebrow">PROJECT DOCUMENTATION</p>
+      <a class="back-link" href="index.html">All documentation</a>
+      <div class="prose"><h1 id="code-scanning">Code scanning</h1>
+<p>GitHub code scanning runs CodeQL (<code>.github/workflows/codeql.yml</code>) over the JavaScript, the Python and the workflows,
+with the security-extended queries, and lists what it finds as alerts on the repository's Security tab
+(<a href="ci.html#what-runs">ci.md</a>). Kotlin and Swift need full builds and are left out.</p>
+<p><strong>The alerts are from the last scan, on 2026-11-20.</strong> GitHub Actions is off for this repository since 2026-11-24
+(<a href="ci.html#local-ci-github-actions-is-off">ci.md</a>), so no new scan has run and the Security tab still shows the alerts
+fixed below as open; they close on the next scan that sees the fix. <code>scripts/ci/local-ci.sh</code> runs the same analysis
+when the CodeQL CLI is installed, and fails on any result. The false positives below stay in the code, and a
+dismissal on the Security tab does not reach a local run, so with the CLI installed that job reports them and fails
+until it is taught to skip what this page lists (#356).</p>
+<p>Of the 35 alerts, 3, 4, 5 and 11 were closed by earlier scans. Every other alert is either fixed here or a false
+positive, with its reason below. None is left without one or the other.</p>
+<h2 id="fixed">Fixed</h2>
+<table>
+<thead>
+<tr>
+<th>Alert</th>
+<th>Rule</th>
+<th>Fix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>30</td>
+<td><code>js/redos</code></td>
+<td><code>apps/desktop/scripts/version-of.mjs</code>: each indented line of <code>extraMetadata</code> now starts with exactly one <code>[ \t]</code> before <code>.*</code>, so it can be read only one way; a malformed file can no longer hang the release job</td>
+</tr>
+<tr>
+<td>12, 13</td>
+<td><code>js/incomplete-sanitization</code></td>
+<td><code>cloud/web/test/views.test.mjs</code>: <code>escaped()</code> escapes every regex metacharacter, and the run-title match uses it</td>
+</tr>
+<tr>
+<td>35</td>
+<td><code>js/incomplete-sanitization</code></td>
+<td><code>cloud/web/test/site.test.mjs</code>: <code>rule()</code> escapes every regex metacharacter</td>
+</tr>
+<tr>
+<td>14</td>
+<td><code>js/bad-tag-filter</code></td>
+<td><code>cloud/web/test/customer.test.mjs</code>: the &quot;no inline script&quot; check takes <code>&lt;/script &gt;</code>, <code>&lt;/script foo&gt;</code> and <code>&lt;/script/&gt;</code> as end tags, and not <code>&lt;/scriptx&gt;</code></td>
+</tr>
+<tr>
+<td>15</td>
+<td><code>js/bad-tag-filter</code></td>
+<td><code>cloud/web/test/site.test.mjs</code>: the same end-tag pattern</td>
+</tr>
+<tr>
+<td>18, 19, 21</td>
+<td><code>js/incomplete-url-substring-sanitization</code></td>
+<td><code>cloud/web/test/app.test.mjs</code>: the fake router and the &quot;every API request went to the console&quot; check match the origin plus <code>/</code>, not a bare prefix</td>
+</tr>
+<tr>
+<td>20</td>
+<td><code>js/incomplete-url-substring-sanitization</code></td>
+<td><code>cloud/web/test/bridge.test.mjs</code>: the &quot;only the user pool API was called&quot; check matches the origin plus <code>/</code></td>
+</tr>
+<tr>
+<td>23</td>
+<td><code>js/unnecessary-use-of-cat</code></td>
+<td><code>cloud/api/test/publish.test.mjs</code>: reads <code>apps/android/build-release.sh</code> with <code>readFileSync</code>, not a <code>cat</code> process</td>
+</tr>
+</tbody>
+</table>
+<h2 id="false-positives">False positives</h2>
+<p>None of these is dismissed: they stay open on the Security tab, and the reason for each is here. For reference only,
+should anyone dismiss them later, GitHub asks for a reason: &quot;Used in tests&quot; fits the ones in test code (6, 7 to 10,
+22, 24 to 26, 28, 29) and &quot;False positive&quot; the others (1, 2, 16, 17, 27, 31 to 34). The line numbers below are those
+of main when this page was written; the Security tab shows those of the scanned commit (c3cacf4), where alert 1 is at
+line 165 and alert 2 at line 477. The other lines have not moved.</p>
+<table>
+<thead>
+<tr>
+<th>Alert</th>
+<th>Rule</th>
+<th>File</th>
+<th>Why it is not a problem</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>32, 33, 34</td>
+<td><code>py/clear-text-logging-sensitive-data</code></td>
+<td><code>tools/cranium_secrets.py</code></td>
+<td>The three prints (lines 99, 109, 114) print only file-system paths: <code>WIFI</code> is <code>local.WIFI_SECRETS</code> (<code>~/.cranium/wifi_secrets.h</code>) and <code>SECRETS</code> is <code>local.LOCAL_DIR</code> (<code>~/.cranium</code>). CodeQL flags them only because of those names. The passphrase only ever goes to <code>os.fdopen().write</code> or to sudo's stdin, never to stdout</td>
+</tr>
+<tr>
+<td>1</td>
+<td><code>py/clear-text-logging-sensitive-data</code></td>
+<td><code>tools/provision_device.py</code></td>
+<td><code>provision_wifi</code> (line 139) prints only the SSID and the security type. CodeQL taints them because they come out of the same <code>read_wifi_secrets()</code> tuple as the passphrase, which is sent only to the board</td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>py/clear-text-logging-sensitive-data</code></td>
+<td><code>tools/provision_device.py</code></td>
+<td><code>show()</code> (line 341) prints the board's <code>STATUS</code> key/value lines to the operator's own terminal. They include the network name and the AWS IoT endpoint (which <code>tools/new_board.py</code> hides in its logs), but no secret: in <code>firmware/app/src/console_cmd.c</code>, <code>wifi password</code>, <code>private key</code> and <code>certificate</code> are <code>set_or_unset()</code> flags and <code>bt passkey</code> is a state name</td>
+</tr>
+<tr>
+<td>31</td>
+<td><code>js/http-to-file-access</code></td>
+<td><code>apps/desktop/src/lib/store.mjs</code></td>
+<td>Writing the downloaded bundle to disk is the store's whole job. No file name comes from the server: objects are written to <code>objects/&lt;sha256&gt;</code>, where the SHA-256 has passed <code>manifest.mjs</code>'s <code>/^[0-9a-f]{64}$/</code> check, plus the fixed <code>state.json</code> and <code>current.json</code>. <code>fetchObject</code> writes a body only after its size and SHA-256 match the validated manifest, and <code>bodyOf</code> caps the size</td>
+</tr>
+<tr>
+<td>16, 17</td>
+<td><code>js/biased-cryptographic-random</code></td>
+<td><code>cloud/web/src/site/assets/live.js</code></td>
+<td><code>random()</code> (<code>getRandomValues</code> / 2**32, line 75) is used only at line 154 to stretch a reconnect delay by up to 25%, so that a team's pages do not all reconnect at once. Nothing security-relevant depends on it being exactly uniform, and the bias from <code>Math.round</code> on a millisecond delay does not matter</td>
+</tr>
+<tr>
+<td>7, 8, 9, 10</td>
+<td><code>js/insufficient-password-hash</code></td>
+<td><code>apps/android/app/src/test/resources/srp/make-vectors.mjs</code>, <code>apps/ios/CraniumKit/Tests/srp-vectors.mjs</code>, <code>cloud/web/test/cognito.mjs</code></td>
+<td>The Cognito SRP stand-in and the test-vector generators for the iOS and Android SRP code. SHA-256 and HMAC-SHA256 are the hashes the SRP-6a/Cognito protocol prescribes (x = H(salt | H(pool user:password)), the claim HMAC), reproduced so the clients can be checked against what Cognito accepts. No password is stored, and the algorithm cannot change without breaking compatibility with Cognito</td>
+</tr>
+<tr>
+<td>27, 28, 29</td>
+<td><code>js/user-controlled-bypass</code></td>
+<td><code>cloud/dev/preview.mjs</code>, <code>cloud/web/test/cognito.mjs</code></td>
+<td>The local stand-ins for Cognito: the preview's managed-login routes (<code>path === '/oauth2/authorize'</code>) and the user-pool API's <code>ChallengeName</code> dispatch (<code>PASSWORD_VERIFIER</code>, <code>SOFTWARE_TOKEN_MFA</code>). They route on the request exactly as the real service does, and each handler still checks the SRP claim, the code or PKCE itself. Nothing in <code>cloud/dev</code> is packaged or deployed, and <code>cognito.mjs</code> is test scaffolding</td>
+</tr>
+<tr>
+<td>25, 26</td>
+<td><code>js/file-system-race</code></td>
+<td><code>cloud/web/test/history.test.mjs</code>, <code>cloud/web/test/versions.test.mjs</code></td>
+<td>Each test stats and then reads a file that its own child process has just written into the test's private temporary directory, to check its mode and its contents. Nothing else touches the file, and no decision about access depends on the stat</td>
+</tr>
+<tr>
+<td>22</td>
+<td><code>js/shell-command-injection-from-environment</code></td>
+<td><code>cloud/web/test/history.test.mjs</code></td>
+<td>The shell command is the constant <code>'umask 077; exec &quot;$0&quot; &quot;$@&quot;'</code>. <code>process.execPath</code> and the script's arguments reach it as separate argv entries (<code>$0</code> and <code>$@</code>, quoted), never spliced into the command text, so the path cannot inject anything</td>
+</tr>
+<tr>
+<td>24</td>
+<td><code>js/file-access-to-http</code></td>
+<td><code>cloud/dev/preview.test.mjs</code></td>
+<td>The test uploads a committed fixture image (<code>fixture(file)</code>, base64) to the local preview server on a loopback address to exercise the upload flow. No local data leaves the machine</td>
+</tr>
+<tr>
+<td>6</td>
+<td><code>py/overly-permissive-file</code></td>
+<td><code>firmware/tests/hil/test_check_image.py</code></td>
+<td><code>test_a_token_file_others_can_read_is_refused</code> deliberately sets a dummy <code>crn_x</code> token in a <code>TemporaryDirectory</code> to <code>0o644</code>, to prove that <code>check_image.console_token()</code> refuses a world-readable token, then restores <code>0o600</code>. The permissive mode is what the test is about</td>
+</tr>
+</tbody>
+</table>
+<h2 id="left-open">Left open</h2>
+<p>None: each alert is either fixed above or listed as a false positive.</p>
+</div>
+      <p class="source-note">Source: <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/code-scanning.md">docs/code-scanning.md</a></p>
+    </article></main>
+  <footer><div class="footer-wrap"><span class="brand">CRANIUM</span>
+    <span>ESE 5180 · IoT Venture · Team 07</span><a href="https://github.com/ese5180/f26-t07-the-cranium">Project repository</a>
+  </div></footer>
+</body>
+</html>

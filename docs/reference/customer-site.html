@@ -1,0 +1,840 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The customer site · CRANIUM</title>
+  <meta name="description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta name="theme-color" content="#0b0b0b">
+  <meta property="og:title" content="The customer site · CRANIUM">
+  <meta property="og:description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta property="og:image" content="https://ese5180.github.io/f26-t07-the-cranium/assets/final-report/cranium-400x400.jpg">
+  <link rel="icon" href="../assets/final-report/cranium-400x400.jpg">
+  <link rel="stylesheet" href="../assets/final-report.css">
+</head>
+<body class="documentation">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar"><div class="nav-wrap">
+    <a class="brand" href="../index.html">CRANIUM</a>
+    <nav aria-label="Main navigation">
+      <a href="../index.html#retrospective">Final report</a>
+      <a href="../index.html#hardware">Hardware</a>
+      <a href="index.html">Documentation</a>
+      <a href="https://github.com/ese5180/f26-t07-the-cranium">Source code</a>
+    </nav>
+  </div></header>
+  <main id="main"><article class="doc-body"><p class="eyebrow">PROJECT DOCUMENTATION</p>
+      <a class="back-link" href="index.html">All documentation</a>
+      <div class="prose"><h1 id="the-customer-site">The customer site</h1>
+<p>The website customers sign in to, on the name the team bought for it, with an <strong>Admin</strong> destination for the team that
+opens the firmware console. Customers see their own boards and nothing else; admins hand out the accounts and the boards
+from the console's <strong>Customers</strong> page. It is part of the console's stack (<code>cloud/</code>), from console 2.0.0.</p>
+<p><strong>It is live at https://craniumiot.com</strong>, first deployed with console 2.1.0 (bcc5a19). Since console 2.4.5, customers
+and staff use one sign-in form (<a href="#signing-in">Signing in</a>); staff see only boards assigned to their own identity and can
+open the console at https://craniumiot.com/admin. https://www.craniumiot.com sends the
+browser to the bare name. The team's console also stays on its own name, https://console.craniumiot.com. The public home
+page that used to be on craniumiot.com is no longer deployed (<code>HomeDomainName</code> is empty), and the customer site uses
+the certificate it had, which covers both names. DNS is at Cloudflare, with &quot;DNS only&quot; CNAMEs.</p>
+<p>Below, <code>example.com</code> stands for the customer site's name, so that the steps fit any name.</p>
+<h2 id="what-a-visitor-sees">What a visitor sees</h2>
+<table>
+<thead>
+<tr>
+<th>Address</th>
+<th>Who</th>
+<th>What</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>https://example.com/</code></td>
+<td>anybody</td>
+<td>Signed in, the overview; a visitor who is not signed in is sent to <code>/about</code> (in the apps, the sign-in)</td>
+</tr>
+<tr>
+<td><code>https://example.com/about</code></td>
+<td>anybody</td>
+<td>The project page (<code>cloud/web/src/site/home.html</code>): the pitch deck's story told with pictures first (screenshots of our own pages and drawings of the hardware) and the engineering in measured numbers, static, with no script; its Log in opens <code>#/sign-in</code></td>
+</tr>
+<tr>
+<td><code>#/sign-in</code></td>
+<td>everybody</td>
+<td>One form: e-mail and password; then the code of an authenticator app, in six boxes, when the account asks for one (a team account always); a new password at a customer's first sign-in. A staff account stays on the site</td>
+</tr>
+<tr>
+<td><code>#/forgot</code></td>
+<td>everybody</td>
+<td>A password reset with a code e-mailed by Cognito</td>
+</tr>
+<tr>
+<td><code>#/overview</code></td>
+<td>a customer</td>
+<td>The boards first, then the latest real session from the board or the customer's journal; an empty state until one exists</td>
+</tr>
+<tr>
+<td><code>#/overview</code>, <code>#/devices</code>, <code>#/devices/&lt;id&gt;</code></td>
+<td>a staff account</td>
+<td>Boards assigned to that staff identity; no other customer's data</td>
+</tr>
+<tr>
+<td><code>#/devices</code>, <code>#/devices/&lt;id&gt;</code></td>
+<td>a customer</td>
+<td>The boards as a table, each with a health dot; one board's health this week (a sentence and its restarts by day), state, firmware, last report, update, Wi-Fi signal, uptime and the last 30 days of what it did</td>
+</tr>
+<tr>
+<td><code>#/mixes/&lt;tab&gt;</code></td>
+<td>signed in</td>
+<td>History (sessions and transitions), Track library, Your listening and Saved moments, from what the board sent or what the customer imported. Nothing is made up: with neither, each page says it is empty</td>
+</tr>
+<tr>
+<td><code>#/sessions/&lt;id&gt;</code></td>
+<td>signed in</td>
+<td>One session: its shape on the two decks, every track, its transitions, Export set, and Remove for one of the journal</td>
+</tr>
+<tr>
+<td><code>#/account</code></td>
+<td>a customer</td>
+<td>Their address, a password change, two-step sign-in on or off, sign out</td>
+</tr>
+<tr>
+<td><code>#/account</code></td>
+<td>a staff account</td>
+<td>Staff identity, role and sign out; password and authenticator are managed through the console sign-in</td>
+</tr>
+<tr>
+<td><code>#/help</code></td>
+<td>anybody</td>
+<td>Questions and answers about the board, its updates and the account</td>
+</tr>
+<tr>
+<td><code>#/about</code></td>
+<td>anybody</td>
+<td>What Cranium is, the problem it solves and who it is for, and the team (<a href="#about">About</a>, below)</td>
+</tr>
+<tr>
+<td><code>https://example.com/admin</code></td>
+<td>the team</td>
+<td>The firmware console</td>
+</tr>
+<tr>
+<td><code>https://www.example.com/...</code></td>
+<td>anybody</td>
+<td>Sent to <code>https://example.com/</code> (or <code>/admin</code>), so that there is one origin</td>
+</tr>
+</tbody>
+</table>
+<p>The customer page has a dark sidebar in three groups, Your Cranium (Overview, Devices), Your mixes (History, Track
+library, Your listening, Saved moments) and Your account (Account, Help, About); a top bar with board status, Export,
+and <strong>Connect device</strong>; History combines sessions and transitions in collapsible sections. They show the board's own
+sessions or, until it has sent one, the customer's journal; there is no demo to switch to (console 2.31.23). Up to
+860 px the sidebar gives way to a floating tab bar of four sections (Overview, Devices, History,
+Library), with a fifth Admin tab only for staff; Account is in the top bar. On the web, <strong>Scan QR</strong> opens the laptop
+camera on a secure browser origin. The scanner reads printed board-label URLs from this site or the console (any https address, as the phone apps do) and asks the owner-checked
+customer API before opening a board. The QR is a selector; it does not grant ownership or start Bluetooth pairing.
+As the console's from 2.28.0, the bar is glass, a pill a gap in
+from the sides and the foot, concentric with an iPhone 17 Pro's 55 pt corners (24 px in, radius 31; in a browser 12 px
+in), the current tab a pill inside it, and the page runs on under it; a dialog on a phone is a sheet 8 px in with the
+screen's corners, radius 47. Words are 13 px or more, tables 14 px; a board is named by its label first and its own
+name second.
+About and Help are also in the foot of every page and on the sign-in page.
+Every field has a label, every state has a word or an icon as well as a colour, and focus moves to each page's heading.
+Lists fold open and shut under a heading with their count, and each stays as the reader left it in the browser or app
+(console 2.31.30). An open page looks for a new version of the site at most every 5 minutes and takes it by itself
+once nothing would be lost: not while a dialog is open, something is typed or the camera is scanning (console 2.31.31,
+in the apps too).</p>
+<h3 id="about">About</h3>
+<p><code>#/about</code> (<code>aboutView</code> in <code>customer-views.js</code>) says what Cranium is, the problem and who it is for, from the
+README's concept (3.2), and shows the team: four founders, each with a photo or, until there is one, their initials
+in a circle in the site's accent colours. It is public: signed out it opens on its own with Sign in, as Help does,
+including in the phone apps, where it is linked from the sign-in page; signed in it is in the studio's frame.</p>
+<p>The photos are not image files on the site: the phone apps' bundle holds only text files, and every app already
+installed refuses a bundle with any other kind. They are kept in <code>cloud/web/team-photos/</code> and written as <code>data:</code>
+addresses into <code>customer/assets/customer-team-photos.js</code> by <code>node cloud/web/build-team-photos.mjs</code>. Both the site's
+policy and the apps' allow <code>data:</code> images, so nothing in either policy changed. The tests check that the module is
+what the script writes from the folder, and that each photo is at most 60 KB.</p>
+<p>To put a real photo in place of a placeholder:</p>
+<ol>
+<li>Make it square, about 320 by 320, and at most 60 KB: for example
+<code>cwebp -q 78 -resize 320 320 -metadata none photo.png -o demetrius-bosket.webp</code>.</li>
+<li>Name it for the person, as the first one is: <code>vihaan-ravishankar.webp</code>, <code>demetrius-bosket.webp</code>,
+<code>adam-shalabi.webp</code>, <code>christian-durante.webp</code> (<code>.jpg</code> or <code>.png</code> work too), and put it in <code>cloud/web/team-photos/</code>.</li>
+<li>Run <code>node cloud/web/build-team-photos.mjs</code>, and commit the photo with <code>customer-team-photos.js</code>.</li>
+</ol>
+<p>The photo's alt text is the person's name. Nothing else about a person is on the page.</p>
+<h3 id="the-mixes-the-boards-sessions-and-the-customers-own-journal">The mixes: the board's sessions, and the customer's own journal</h3>
+<p>The mockup is a DJ journal: sessions, transitions, a track library and saved moments, synced from the board. The mixes
+come first from the board itself, once it has sent a session (<code>GET /api/c/sessions</code>, console 2.23.0, plays from 2.29.0:
+<a href="customer-data.html">customer-data.md</a>). The page then says &quot;From your board&quot;, with what is playing now, and lists the
+board's sessions alone, not the journal's. A board sends plays with firmware 1.20.1 or later, which forwards the Pi's tracks over the Pi link (#58).
+Until a board has sent something, the mixes come from one place only (<code>customer-mixes.js</code>,
+its pages in <code>customer-mix-views.js</code>):</p>
+<ul>
+<li><strong>The journal</strong>: the sessions the customer imports, kept under their e-mail address in their browser's <code>localStorage</code>, or in the phone app
+(<code>storage.*</code>, <a href="mobile-apps.html">docs/mobile-apps.md</a>), never on Cranium's servers. A file is a CSV of tracks, one line each (<code>session, started, title, artist, deck, start, end, bpm, key</code>; only <code>started</code> and <code>title</code> are needed, times in seconds or m:ss from the start of the set), or a JSON
+file of this site (<code>&quot;format&quot;: &quot;cranium-mixes&quot;, &quot;version&quot;: 1</code>). At most 1 MB, 200 sessions of 400 tracks; every field is
+checked and cut to size, and a session imported again replaces itself. The journal is empty until a file is imported,
+and says why (&quot;Nothing here is made up in the meantime&quot;). In the phone app the page's storage may not last: the
+journal is then kept while the page is open.</li>
+</ul>
+<p><strong>Nothing is made up</strong> (console 2.31.23). Until 2.31.22 the site also had a demo, three made-up sessions behind an
+&quot;Explore demo&quot; switch, each marked as such, and a made-up session file to download from the Import dialog. Both are
+gone, on the website and in the apps, which show these same pages. What an earlier version kept of the demo breaks
+no page:</p>
+<ul>
+<li>The choice of the demo, kept beside the range (<code>cranium.mixes.prefs.v1</code>), is not read: the journal shows, and what is
+kept from then on is the range alone.</li>
+<li>A moment kept from a pair of the demo (it was kept with <code>&quot;demo&quot;: true</code>) is left out of the journal, of every backup
+and of what an imported backup brings; the customer's other moments stay.</li>
+<li>A link to a session of the demo says &quot;There is no such session here&quot;, as for a session removed from the journal.</li>
+</ul>
+<p>A session page offers Remove for a session of the journal only, not for one the board sent.</p>
+<p>What each page works out, the same for both:</p>
+<table>
+<thead>
+<tr>
+<th>Page</th>
+<th>What</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Overview</td>
+<td>Time on the decks (two decks at once counted once), sessions, tracks played and how many different, overlaps; the last set; the four most played tracks; the longest overlap of the last set, to keep</td>
+</tr>
+<tr>
+<td>Sessions, one session</td>
+<td>Each set's shape on decks A and B, its tracks in the order they started with deck, BPM, key and when, a search, Export set (CSV)</td>
+</tr>
+<tr>
+<td>Transitions</td>
+<td>Each pair of tracks in start order, their BPMs, how long both played (when both tracks' times are known), and a bookmark to keep it</td>
+</tr>
+<tr>
+<td>Track library</td>
+<td>Every track, the most played first, with its plays, BPM and time on the decks, and a search</td>
+</tr>
+<tr>
+<td>Your listening</td>
+<td>This week and last week on the decks (weeks start Monday, in the reader's time), sessions per day for 14 days as a row of bars, top tracks and top artists over 30 days, the longest session, the busiest hour. Worked out in the page by <code>customer-stats.js</code> from every session of the source shown (the range does not apply); an empty state with no sessions, and a note when they are imported, not the board's</td>
+</tr>
+<tr>
+<td>Saved moments</td>
+<td>The pairs kept, each with the customer's own note (500 characters), to edit or forget</td>
+</tr>
+</tbody>
+</table>
+<p>Export (the top bar) backs the journal up as JSON, which Import brings back, or writes every track as a CSV, where a
+cell that starts like a formula starts with a quote instead. In the app, a file goes to the phone's share sheet.
+On iPhone and Android, the signed-in customer taps <strong>Pair</strong> on Devices and scans the QR code on the board's printed label.
+The QR selects a board but proves neither possession nor ownership. The customer API checks the current account owner and
+returns only the board's fresh Bluetooth advertising name (never its passkey). The phone matches that name, opens the
+native passkey prompt, then reads the board's hardware id over the authenticated link and asks the API to match it to the
+same current claim. An unclaimed board or another customer's board returns the same 404. The person must hold Button 1
+for 5 seconds to open Bluetooth for 3 minutes. The page never sees the passkey; after pairing it shows local firmware,
+Wi-Fi and cloud status.
+The browser gives setup steps and sends the customer to the phone app because browser-only pages have no passkey pairing
+prompt. Customer boards and their live data still come from the signed-in account's owner-checked customer API. A local
+Bluetooth connection does not claim a board or grant access to another account; the board must first be claimed with its
+one-time handoff code. The Bluetooth name helps the phone find the selected board but grants no access; the authenticated
+hardware id and customer API check associate the connection with the claimed board.</p>
+<p>Mixes continue to show the customer's server-reported sessions or their imported journal; a Bluetooth pairing does
+not make the Pi send tracks. Nothing rates a blend: an overlap is only how long two tracks played at once.</p>
+<p>Also not built: a board's <strong>location</strong> (the fleet work's location by Wi-Fi, <code>docs/fleet.md</code>; the page says &quot;Not reported&quot;),
+a <strong>QR code</strong> for setting up an authenticator app (the setup key is shown in groups of four, with a copy button and an
+<code>otpauth://</code> link that opens the app on a phone), a <strong>sign-up</strong> page, a <strong>support address</strong> (Help says there is none yet),
+<strong>updates started by a customer</strong> (the mockup has none, so updates stay with admins, on the console), and <strong>browser Web
+Bluetooth</strong> (the browser has no passkey entry UI; phone app pairing uses the native bridge).</p>
+<h2 id="accounts">Accounts</h2>
+<p>Two Cognito user pools, kept apart on purpose, behind one sign-in form (below).</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Staff pool (<code>UserPool</code>)</th>
+<th>Customer pool (<code>CustomerUserPool</code>)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Who</td>
+<td>The team: release managers and viewers</td>
+<td>Customers</td>
+</tr>
+<tr>
+<td>Made by</td>
+<td><code>cloud/users.sh add</code></td>
+<td>The console's Customers page (Cognito <code>AdminCreateUser</code>)</td>
+</tr>
+<tr>
+<td>Self sign-up</td>
+<td>Never</td>
+<td>Off, behind <code>CustomerSelfSignUp</code> (default <code>false</code>); the site has no sign-up page</td>
+</tr>
+<tr>
+<td>Sign-in name</td>
+<td>E-mail</td>
+<td>E-mail, case-insensitive</td>
+</tr>
+<tr>
+<td>Password</td>
+<td>12 characters, all four kinds</td>
+<td>At least 10 characters, nothing else asked</td>
+</tr>
+<tr>
+<td>Code</td>
+<td>Always (<code>MFA ON</code>)</td>
+<td>If the customer turns it on (<code>OPTIONAL</code>), on the Account page</td>
+</tr>
+<tr>
+<td>Recovery</td>
+<td>An admin only (<code>users.sh reset-mfa</code>)</td>
+<td>A code to the verified address (&quot;Forgot your password?&quot;)</td>
+</tr>
+<tr>
+<td>Temporary password</td>
+<td>3 days</td>
+<td>7 days</td>
+</tr>
+<tr>
+<td>Plan</td>
+<td>Essentials</td>
+<td>Essentials</td>
+</tr>
+<tr>
+<td>Clients</td>
+<td>The console's and the phone apps'</td>
+<td><code>CustomerUserPoolClient</code>: SRP only, no OAuth, no managed login, <code>PreventUserExistenceErrors</code> on, token revocation on, access token 60 minutes, may write <code>name</code> only. <code>CustomerMobileUserPoolClient</code> (console 2.0.1), the phone apps' (<a href="mobile-apps.html#customers">docs/mobile-apps.md</a>): the same, with a refresh token of 30 days that an app keeps only behind Face ID or a fingerprint</td>
+</tr>
+</tbody>
+</table>
+<p>The customer site signs in on its own page with the console's own code, <code>createAuth</code> in
+<code>cloud/web/src/site/assets/core.js</code>, which the site serves byte for byte, not a copy: SRP, so the password never leaves
+the browser; the code in the same six boxes; the refresh token revoked at once, so that none is kept. Two small
+additions made that possible: with no <code>loginOrigin</code> (no managed login pages) the refresh token is revoked through the user
+pool API (<code>RevokeToken</code>) and a sign-out goes back home; and with <code>newPasswordHere</code> a first sign-in's new password is asked
+for on the page. The console itself works as before.</p>
+<h3 id="signing-in">Signing in</h3>
+<p>One form for everybody (console 2.4.5, <code>signInEither</code> in <code>customer-core.js</code>). The e-mail address and the password go to
+the staff pool first, with USER_SRP_AUTH and the console's client, the address in lower case (the staff pool's names
+are case-sensitive, and <code>users.sh</code> keeps them lower case). Only if that pool says the address or the password is
+wrong do they go to the customer pool, the same way. So:</p>
+<ul>
+<li><strong>One try at each pool, at most</strong>, per submission: each pool's own throttling and lockout count every try, and their
+words (&quot;Too many tries. Wait a minute.&quot;) are shown as before. A throttled staff pool stops there.</li>
+<li><strong>One refusal for both</strong>: &quot;The e-mail address or password is wrong.&quot;, whichever pool refused. Both pools have
+<code>PreventUserExistenceErrors</code> on, so neither says whether it has the address, and the page never says which pool has
+the account.</li>
+<li><strong>After the password, the account's own steps</strong>: a staff account's code, always; a customer's code if they turned
+two-step sign-in on, and their new password at the first sign-in. A staff account that needs a step only the
+console's sign-in does is sent there.</li>
+<li><strong>Where it lands</strong>: a staff account stays on the customer site and sees boards assigned to that staff identity; a
+customer sees boards assigned to their customer identity. Staff get an <strong>Admin</strong> tab that opens <code>/admin</code>. A staff
+user does not need a second customer-pool account.</li>
+</ul>
+<p><strong>Forgot your password?</strong> is one form too. It asks both pools for a code, one request each: the staff pool hides
+addresses it does not have and answers as if a code went out, so its yes proves nothing and the customer pool is always
+asked as well. The code and the new password go to the staff pool first; if it takes them the reset is done there,
+otherwise they go to the customer pool. The page says the same either way: &quot;If <address> has an account, a code is on
+its way to it.&quot; The staff pool's recovery is admin-only (<code>users.sh reset-mfa</code>), so in practice the e-mailed code is a
+customer's.</p>
+<p>The console's own sign-in page, on its own name, stays staff-only: only staff accounts exist there.</p>
+<p>A customer's token never opens the console's API, and customer and staff tokens each have a separate customer-data
+route:</p>
+<ul>
+<li><strong>At the gateway.</strong> The console's authorizer keeps the staff pool as issuer and the staff clients as audience.
+<code>GET /api/c/{proxy+}</code> accepts the customer pool's site and phone clients. <code>GET /api/c/staff/{proxy+}</code> uses the staff
+authorizer and staff clients. Both require the user-pool API scope (<code>aws.cognito.signin.user.admin</code>), so an ID token is
+refused. Customer and staff tokens cannot cross these routes. Customer writes stay under the customer authorizer;
+staff board claiming uses the staff-authorized console API.</li>
+<li><strong>In the functions.</strong> The console's API checks <code>client_id</code> against the staff clients, as before. The customer API
+checks <code>token_use</code>, <code>client_id</code> and <code>iss</code> again; staff reads are restricted to GET routes and use the token's staff
+<code>sub</code> as their owner identity. Customer requests also check that the customer account is enabled and confirmed.
+Staff reads recheck that the staff account remains enabled, confirmed, and in an allowed console group. Cognito
+results are cached for at most one minute, so a disabled account or removed group loses customer-site access then.</li>
+<li><strong>By role.</strong> The customer API is a function of its own (<code>CustomerApiFn</code>). Its role may read customer ownership and
+claim items, conditionally write customer labels/preferences/claim attempt counters, atomically consume claims and
+create/release an <code>OWN</code> item, query the events table, read board shadows and look up a customer. Its writes are
+restricted to <code>OWN</code>, <code>CUS</code> and <code>CLM</code> keys; it has no firmware, deployment, staff-pool or console-audit permissions.</li>
+</ul>
+<h2 id="staff-destination">Staff destination</h2>
+<p>Staff accounts sign in on the same customer-site form with their e-mail, password and code. They stay on the customer
+site and see only boards assigned to their staff-pool <code>sub</code>; the staff-only <strong>Admin</strong> tab opens the console at <code>/admin</code>
+with the existing session. A viewer can read their own assigned boards, while the release-manager role is required to
+claim an unassigned board. No second customer-pool account is required. The console's account box links back to the
+<strong>Customer site</strong>.</p>
+<p><strong>Why the console is served under the customer site's name, not only on its own host:</strong></p>
+<ul>
+<li><strong>One sign-in, no token in an address.</strong> A browser keeps <code>sessionStorage</code> per origin and per tab. On one origin the
+staff member's session is in the tab when the console opens at <code>/admin</code>, under the console's own keys; on another host the
+console could only get it by a second sign-in, or by putting a token in an address, which this design never does.</li>
+<li><strong>CSP stays as strict.</strong> Each page keeps its own policy: the customer site may talk to its own origin and to Cognito's
+user pool API (<code>https://cognito-idp.&lt;Region&gt;.amazonaws.com</code>, one origin for both pools because they are in the same
+Region), and requires Trusted Types; <code>/admin</code> keeps the console's policy unchanged. Neither page can be framed, and
+neither loads anything from another origin. Both are only this project's own scripts (<code>script-src 'self'</code>, no inline
+code, no CDN), so sharing an origin shares no trust that was not shared already.</li>
+<li><strong>No CORS to open.</strong> Every request either page makes to the API is same-origin (<code>/api/...</code>, <code>/api/c/...</code> on the same
+name), and Cognito's user pool API already answers browsers from any origin. The API sends no CORS headers, as before.</li>
+<li><strong>The two sessions do not mix.</strong> A customer's session is kept under keys of its own (<code>customer:cranium.session</code>), an
+admin's under the console's; each sign-out clears its own keys and tells the other tabs of its kind. A customer's token
+is never sent to the console's API by the site, and would be refused if it were.</li>
+<li><strong>Simple.</strong> No second host to configure for admins: the console keeps its own name (<code>ConsoleDomainName</code>) as well, and
+the staff client gains one return address, <code>https://example.com/admin</code>, for the console's &quot;Use the AWS sign-in page&quot;
+and its sign-out.</li>
+</ul>
+<p>What it costs: an XSS bug in the customer site could act with an admin's session in the same tab. The site writes
+nothing but text into the page (views.js <code>render()</code>), forbids inline script, and requires Trusted Types, so that a
+string cannot become markup or script even if a bug tried.</p>
+<h2 id="ownership">Ownership</h2>
+<p>A board belongs to one customer at most. The console prepares a customer-bound claim from the Customers page; the customer enters its one-time code on the site or phone app. A release manager can still assign it directly as a privileged recovery action. The ownership item is
+<code>pk = OWN, sk = &lt;thing name&gt;</code> in the state table, with the owner's <code>sub</code>, an <strong>assignment id</strong> (16 hex digits drawn
+from the CSPRNG), an optional name the admin gives it (what the customer sees), and when and by whom. A customer reaches
+a board only by that id, among the boards they own now: never by its thing name, which the customer API never sends.
+Taking a board back removes the owner; giving it to someone else draws a new id, so a link an earlier owner kept leads
+nowhere. Another customer's board answers as if it did not exist (404).</p>
+<h3 id="claiming-a-board">Claiming a board</h3>
+<p>In the console, a release manager chooses an unowned registered board and prepares a claim for an existing customer.
+The API makes a 32-byte random code, stores only its SHA-256 digest, binds it to that board and customer, and expires it
+after 24 hours. The console shows the code once; the manager gives it to that customer as part of the physical board
+handoff. The customer enters it under Overview or Devices. A single DynamoDB transaction consumes the pending code,
+creates the <code>OWN</code> item and removes the board's pending-claim marker. A code issued to one customer returns the same
+not-found response to any other customer; an expired or consumed code also fails without revealing why. A pending claim
+prevents a second claim being prepared for that board. The customer can unclaim from the board page; the owner and
+assignment id are checked together, and the old page link stops working. DynamoDB TTL removes expired claim records.</p>
+<p>The code is a bearer proof that the intended customer received the handoff secret. It does not prove Bluetooth
+proximity or cryptographically attest the board. This flow makes no firmware change and does not use the board's
+Bluetooth pairing passkey. A factory reset does not erase cloud ownership or a pending claim: the customer must
+unclaim while signed in, or a release manager must take back/reissue the board in the console. A pending code expires
+after 24 hours. Direct admin assignment remains a privileged override and is audited separately.</p>
+<p><strong>A staff member's own board.</strong> The staff site and iPhone app use the same staff-pool sign-in for the customer board
+experience. A release manager can self-claim an unassigned registered board by scanning its printed label only while
+Button 1 has opened a fresh Bluetooth pairing window. The console API verifies registration and the window, then
+conditionally assigns the board's <code>OWN</code> item to that release manager's staff <code>sub</code> and writes an audit entry. A viewer
+cannot claim. A board already owned by a customer or another staff identity returns the same not-found response; this
+flow cannot take it over. Staff reads go through <code>/api/c/staff/{proxy+}</code>, which accepts only staff tokens and resolves
+every board through the current owner mapping for that token's <code>sub</code>. Unclaim and factory reset behavior remain the
+same: reset does not clear cloud ownership, and the owner must release it or a release manager must take it back.</p>
+<h3 id="claim-flow-verification-plan">Claim flow verification plan</h3>
+<p>Use a non-production stack and two confirmed test customers, Ada and Ben. The API and web tests use a fake clock and
+fake board store; the account-level attempt budget is 5/minute and 20/hour, in addition to the normal customer write
+limit. The board simulator (<a href="https://github.com/ese5180/f26-t07-the-cranium/pull/417">#417</a>, closed unmerged and kept
+as the tag <code>archive/board-simulator</code>) is not on <code>main</code>. It never modelled customer ownership or claim codes, so the
+API/site test stack is what tests claim authorization, and no simulator run counts as an end-to-end claim test.</p>
+<ol>
+<li>
+<p>Prepare a claim for Ada and a test board. Redeem it as Ada; verify the board appears in Ada's Overview and Devices
+pages and that its <code>OWN</code> record names Ada with a fresh assignment id.</p>
+</li>
+<li>
+<p>Before and after redemption, sign in as Ben. Try the code and then try Ada's board id against each board read, rename,
+and unclaim route. Ben must see no board or details (404), and the code must not transfer ownership.</p>
+</li>
+<li>
+<p>Advance the API test clock past 24 hours and verify expiry; redeem a valid code twice and verify the second attempt
+fails; submit guessed codes and verify they return the same response as an unknown code, do not appear in logs, and
+are rate limited at the configured thresholds.</p>
+</li>
+<li>
+<p>Unclaim as Ada and check the former assignment id no longer works. Restart or power-cycle a board and
+confirm the firmware has no claim protocol. Confirm through
+the test API that the cloud owner remains until Ada unclaims it or a release manager takes it back. On a provisioned,
+non-production real board, perform the actual factory reset as the final hardware check; verify claim,
+cross-account denial, reset retention and unclaim before considering the flow verified.</p>
+</li>
+<li>
+<p>In the iPhone app, tap <strong>Pair</strong> on Devices. The camera scans the printed board label; the QR
+selects a board but is not proof of ownership. The API first confirms that the signed-in customer owns it, then the
+phone waits for that board's current Bluetooth name. Complete the native passkey prompt, and confirm that the
+authenticated BLE hardware id matches the QR and the current owner before the page reports success. Reject a wrong
+account, a different board answering on Bluetooth, an expired pairing window, a bad passkey, and a disconnect during
+the session. Closing the page releases the radio. The customer API must continue to return 404 to the other account.</p>
+</li>
+<li>
+<p>On a provisioned non-production real board, do the same scan and passkey flow on the iPhone; disconnect, reopen
+Bluetooth and pair again (bonds are not kept). Confirm the customer account's board data remains visible after
+pairing. Then check unclaim, factory-reset ownership retention and re-claim. This real-board run is the final hardware
+check.</p>
+</li>
+</ol>
+<h3 id="pr-437-operator-checklist">PR #437 operator checklist</h3>
+<p>The pairing flow was merged as <a href="https://github.com/ese5180/f26-t07-the-cranium/pull/439">#439</a> (the first try,
+#437, was closed and replaced by it) and is live with console 2.31.x. The checks below were not recorded as done
+when the project ended on 2026-12-01. Build/install the iPhone app from <code>main</code> with the production app
+configuration. Sign in with the owner's customer account. The nRF DK must run firmware 1.20.1 or later and be registered
+to production. The QR is a selector only; the API and
+passkey-protected BLE identity remain the authorization checks.</p>
+<ul>
+<li>[x] Add a <strong>Pair</strong> action to the signed-in customer's Devices page and scan the printed board label in the iPhone app.</li>
+<li>[x] Confirm a scanned label only selects a <code>cranium-&lt;16 lowercase hex&gt;</code> board; the app does not open the encoded URL.</li>
+<li>[x] Return the temporary Bluetooth name only to the account that owns the board; never return its passkey from the
+customer API.</li>
+<li>[x] Match the Bluetooth advertiser to the scanned label, then compare the board's passkey-authenticated hardware id
+with the scanned id before confirming pairing.</li>
+<li>[x] Pass API ownership/passkey tests, the customer Pair flow test, the console scan test, and iOS QR parser tests.</li>
+<li>[ ] Sign in to the owner's production customer account and confirm the nRF DK is assigned to it, registered to
+production and running firmware 1.20.1 or later. Confirm the iPhone app uses the production customer pool/API.</li>
+<li>[ ] Press Button 1 for 5 seconds, tap <strong>Pair</strong>, scan the QR label, enter the passkey in the phone's system prompt, and
+confirm the board status and account data appear.</li>
+<li>[ ] Try the same QR while signed in to a second customer account; confirm the API refuses it and no board data appears.</li>
+<li>[ ] Close and reopen the Bluetooth window; confirm pairing works again, then unclaim and verify the old owner loses
+access. Factory reset does not erase cloud ownership; explicitly unclaim/re-claim to test that lifecycle.</li>
+</ul>
+<p>The local API/site/iPhone tests exercise the authorization and UI paths. Only the final checks with the owner's customer
+login and a real nRF DK prove camera, native passkey prompt, and BLE behavior. This checklist is verified only when those checks pass on the deployed API and the iPhone app built from <code>main</code>.
+Android has the same Pair flow from 0.9.18, and it was not checked on a board either.</p>
+<p>Only the real-board checks exercise the handoff code, Bluetooth proximity and the native OS pairing dialog; the customer
+API remains the authority for board ownership.</p>
+<p>What a customer is sent of a board: its name, its own device name, online/offline/updating/restarting, the firmware
+version and whether it is on trial, when it was last heard from, the update's step, progress and last result, the Wi-Fi
+signal and uptime, and when it became theirs. Of its events: connected, disconnected, firmware reported/changed/kept,
+an update waiting or downloading and how it ended, restarts and the Bluetooth window, as typed fields; never the
+console's own text, a job id, an error string, a MAC address, memory figures or anything of AWS.</p>
+<h2 id="board-health">Board health</h2>
+<p>Every board a customer sees has a health line in plain words, a dot (green for running normally, amber for attention,
+an empty ring for offline) and a strip of the last seven days with its restarts by day, the unexpected ones in amber,
+said beside it in words (&quot;No restarts this week&quot;, &quot;3 restarts this week: 2 unexpected&quot;; <code>restartSummary</code> in
+<code>customer-core.js</code>, console 2.31.1). The Overview shows the line, the strip and its words under each board, before the
+mixes; the Devices table the dot and the line, and a board's page a &quot;This week&quot; card. The customer API works it out (<code>cloud/api/src/customer/health.mjs</code>) from the restart, firmware and
+update events of the last 7 days, which its role already reads; it reads them at most once a minute per board, while
+offline comes from the shadow at every request. Restarts are only expected or unexpected: no fault name, reset cause,
+coredump or stack reaches a customer (<a href="customer-data.html#board-health">customer-data.md</a>). The phone apps' customer mode
+loads the same site, so it shows the same.</p>
+<h2 id="customer-actions">Customer actions</h2>
+<p>From console 2.18.0 a customer can change three things, on the site and in the phone apps' customer mode (which loads
+the same pages):</p>
+<ul>
+<li>
+<p><strong>Claim or unclaim a board.</strong> The Overview and Devices pages accept the one-time code supplied with the board, and a
+board's page offers Unclaim. The iPhone and Android customer modes use these same pages and API routes; they need no
+separate native pairing screen or app-store release. Desktop uses the website. Codes are accepted only once, for
+the customer they were issued to, within 24 hours. Attempts are limited to five per minute and twenty per hour per
+customer, and every attempt and unclaim is audited without storing the code. Factory reset does not change cloud
+ownership. See <a href="#claiming-a-board">Claiming a board</a>.</p>
+</li>
+<li>
+<p><strong>Rename a board.</strong> &quot;Rename&quot; on a board's page opens a dialog for the customer's own name for it, at most 40
+characters of Latin letters, digits, spaces and punctuation; empty takes it away. It is <code>customerLabel</code> on the
+board's ownership item (<code>OWN</code>), shown first wherever the board is named, before the admin's label and the board's
+own name. The thing name, the owner, the assignment id and the admin's label never change. The console's Customers
+page shows it as &quot;the customer's label&quot;. Taking the board back removes it, so the next owner starts with none.</p>
+</li>
+<li>
+<p><strong>E-mails about their boards.</strong> On the Account page, three switches: a board goes offline, an update is installed,
+a board restarts unexpectedly (as the board health counts it). Each is off until the customer turns it on. They are
+the item <code>pk = PRF, sk = &lt;the customer's sub&gt;</code> in the state table. See <a href="#notifications">Notifications</a> for why
+none is sent yet.</p>
+</li>
+<li>
+<p><strong>An update waiting at a board.</strong> When a board reports the step <code>awaiting_user</code> (firmware built with
+<code>CONFIG_APP_OTA_REQUIRE_USER_CONSENT</code>), its page has a card &quot;An update is waiting for you&quot; and a dialog that says
+how to accept it: Button 1 on the board installs it, Button 2 turns it down, and the team can install it over
+Bluetooth with the phone app. The site cannot accept it, by design: <code>ota_on_button()</code> in
+<code>firmware/app/src/ota/ota.c</code> is the only way out of that step, the cloud commands the firmware takes are <code>identify</code>,
+<code>report</code> and <code>memfault</code> (<code>firmware/app/src/cloud/command.c</code>), no shadow field is read for it, and the serial
+console's <code>BUTTON</code> command is a test bench's, absent from a release build. Accepting from the site would need a
+firmware change (a new command, checked against the pending job id), which this version does not make.</p>
+</li>
+</ul>
+<p>Every write (<code>POST /api/c/...</code>):</p>
+<ol>
+<li>the token: an access token of the customer pool's site or phone client, as for a read (401);</li>
+<li>the account, asked of Cognito at that moment, not from the minute's cache: enabled and confirmed (403, or 503 when
+Cognito cannot be asked);</li>
+<li>the limits: at most 10 changes a minute and 60 an hour per customer, counted from their entries in the audit
+table, so that every instance of the function agrees; one over is refused (429, <code>too_many_changes</code>) and leaves no
+entry. When the count cannot be read, the write fails (503). The gateway also holds the route to a burst of 5 and
+2 a second;</li>
+<li>the body: JSON of at most 1024 characters, only the fields of that route, each of its type (400);</li>
+<li>the board: found by its assignment id among the boards the caller owns now; another customer's board, a thing
+name or an id that does not exist all get the same 404 (<code>not_your_board</code>), and the update itself is conditional on
+the owner and the id, so a board taken back in between is refused the same way.</li>
+</ol>
+<p>Each write that passes the limits leaves exactly one entry, whatever happened to it (<code>ok</code>, <code>rejected</code> for a bad body,
+<code>denied</code> for a board that is not theirs, <code>error</code>), in the audit table's partition <code>CUS</code>: the action
+(<code>customer_action.rename</code> or <code>customer_action.notifications</code>), the customer's sub, never their address, the board's
+thing name for a rename, and the change before and after. The customer function logs each entry's digest, as the
+console does for its own. The console's activity log reads both partitions, newest first, and says &quot;A customer named
+CRADA01 on the customer site&quot;; its Customers filter includes them. The customer API's role may put and read that
+partition only, and is denied deleting or changing it.</p>
+<h3 id="notifications">Notifications</h3>
+<p>The choices are kept and the logic is written (<code>cloud/api/src/customer/notify.mjs</code>: which event is which kind, which
+owner asked for it, the words, never a thing name), but <strong>no e-mail is sent</strong>: <code>CUSTOMER_EMAILS_ENABLED</code> is false and
+nothing calls the mailer. The console's alerts go through an SNS topic that only the team subscribes to; addressing one
+customer through it would mean a subscription per customer that shows their address to anyone who lists the topic,
+and SNS sends its own confirmation e-mail first. The stack has no SES identity.</p>
+<p>To turn it on:</p>
+<ol>
+<li>Verify the domain (craniumiot.com) as an SES identity in the stack's Region, with its DKIM records at Cloudflare,
+and ask AWS to move the account out of the SES sandbox.</li>
+<li>Give the function that sees events (the recorder, <code>EventsRole</code>) <code>ses:SendEmail</code> on that identity only, with
+<code>ses:FromAddress</code> held to one sender, plus <code>GetItem</code> on the <code>PRF</code> partition and <code>cognito-idp:AdminGetUser</code> on the
+customer pool.</li>
+<li>Call <code>planCustomerEmails</code> with the events the recorder stores and <code>createCustomerMailer({ enabled: true, send })</code>
+with an SES sender, and set <code>CUSTOMER_EMAILS_ENABLED</code> (or a setting) on. Offline should come from the alerts'
+check after its minutes, not from every disconnection.</li>
+<li>Add an unsubscribe link that needs a sign-in (never the address in a URL) and the page's words change by themselves
+(<code>emails: &quot;on&quot;</code>).</li>
+</ol>
+<h2 id="routes-and-rights">Routes and rights</h2>
+<p>A board's activity, sessions, tracks, now playing and health are read from the time it was given to the customer who reads them (its <code>assignedAt</code>): a board taken back and given to someone else shows them nothing it did for its earlier owner, and a board given back to its first owner shows them only what it did since then.</p>
+<table>
+<thead>
+<tr>
+<th>Route</th>
+<th>Who</th>
+<th>On record</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET /api/c/me</code>, <code>/api/c/boards</code>, <code>/api/c/boards/{id}</code>, <code>/api/c/pairing/{socId}</code>, <code>/api/c/activity</code>, <code>/api/c/preferences</code></td>
+<td>a customer, their own only; pairing resolves only an owned hardware id and returns its fresh Bluetooth name, never its passkey</td>
+<td>no</td>
+</tr>
+<tr>
+<td><code>GET /api/c/staff/me</code>, <code>/api/c/staff/boards</code>, <code>/api/c/staff/boards/{id}</code>, <code>/api/c/staff/pairing/{socId}</code>, <code>/api/c/staff/activity</code>, <code>/api/c/staff/sessions</code></td>
+<td>staff pool only; every board is scoped to the caller's staff <code>sub</code></td>
+<td>no</td>
+</tr>
+<tr>
+<td><code>GET /api/c/sessions</code></td>
+<td>a customer, their own boards only</td>
+<td>no</td>
+</tr>
+<tr>
+<td><code>POST /api/c/boards/{id}/label</code> <code>{ label }</code></td>
+<td>a customer, their own boards only</td>
+<td><code>customer_action.rename</code> (partition <code>CUS</code>)</td>
+</tr>
+<tr>
+<td><code>POST /api/c/claims</code> <code>{ code }</code></td>
+<td>a customer, the customer bound to the pending code</td>
+<td><code>customer_action.claim</code> (partition <code>CUS</code>)</td>
+</tr>
+<tr>
+<td><code>POST /api/c/boards/{id}/unclaim</code> <code>{}</code></td>
+<td>a customer, their own board and assignment id</td>
+<td><code>customer_action.unclaim</code> (partition <code>CUS</code>)</td>
+</tr>
+<tr>
+<td><code>POST /api/c/preferences</code> <code>{ offline?, updated?, unexpectedRestart? }</code></td>
+<td>a customer, their own</td>
+<td><code>customer_action.notifications</code> (partition <code>CUS</code>)</td>
+</tr>
+<tr>
+<td><code>GET /api/customers</code></td>
+<td>release managers, asked of Cognito now</td>
+<td>no</td>
+</tr>
+<tr>
+<td><code>POST /api/customers</code> <code>{ email, name? }</code></td>
+<td>release managers</td>
+<td><code>customer.create</code></td>
+</tr>
+<tr>
+<td><code>POST /api/customers/{id}/resend</code></td>
+<td>release managers</td>
+<td><code>customer.resend</code></td>
+</tr>
+<tr>
+<td><code>POST /api/customers/{id}/boards</code> <code>{ thing, label? }</code></td>
+<td>release managers</td>
+<td><code>customer.assign</code></td>
+</tr>
+<tr>
+<td><code>POST /api/customers/{id}/boards/{thing}/claim</code> <code>{ label? }</code></td>
+<td>release managers</td>
+<td><code>customer.claim_issue</code></td>
+</tr>
+<tr>
+<td><code>POST /api/customers/self/boards/claim</code> <code>{ boardId }</code></td>
+<td>release managers; unassigned registered board with a fresh physical pairing window</td>
+<td><code>customer.assign_self</code></td>
+</tr>
+<tr>
+<td><code>POST /api/customers/{id}/boards/{thing}/remove</code></td>
+<td>release managers</td>
+<td><code>customer.unassign</code></td>
+</tr>
+<tr>
+<td><code>POST /api/customers/{id}/disable</code>, <code>.../enable</code></td>
+<td>release managers</td>
+<td><code>customer.disable</code>, <code>customer.enable</code></td>
+</tr>
+</tbody>
+</table>
+<p>Every change through the Customers routes is made on the website only: an app's session (<code>phone_not_allowed</code>) and an
+API token (<code>token_not_allowed</code>) are refused. From console 2.24.0 the list itself (<code>GET /api/customers</code>, like
+<code>GET /api/team</code>) is open to the apps' sessions too, for release managers only (asked of Cognito at each request); a
+token is still refused. Every request to them leaves one entry in the activity log, refusals included, which
+the console reads as sentences (&quot;invited the customer ...&quot;, &quot;gave CRVIHAAN01 to ...&quot;). A customer's own reads are not
+recorded; their changes are, in their own partition (<a href="#customer-actions">Customer actions</a>). An invitation waits for the site to have an address: until <code>CustomerDomainName</code> is set the API refuses it
+(<code>customer_site_has_no_address</code>), because the e-mail would name no site; boards can be given out before.</p>
+<h2 id="setting-up-the-name">Setting up the name</h2>
+<p>The customer site needs a certificate for the name and <code>www.</code>, a deployment with the name, and two DNS records. Nothing
+changes until both parameters are set: with them empty there is no customer site, no invitation goes out, and every
+other name answers as before. For craniumiot.com this is done: the certificate is the one the old home page had, and
+the two records are at Cloudflare.</p>
+<ol>
+<li>
+<p><strong>Request one certificate for both names</strong>, in the stack's Region (<code>us-east-1</code> unless <code>AWS_REGION</code> says otherwise),
+and read the two records that prove you own them:</p>
+<pre><code class="language-sh">aws acm request-certificate --domain-name example.com \
+  --subject-alternative-names www.example.com --validation-method DNS
+aws acm describe-certificate --certificate-arn &lt;arn&gt; \
+  --query 'Certificate.DomainValidationOptions[].ResourceRecord'
+</code></pre>
+</li>
+<li>
+<p><strong>Add both validation records</strong> at the DNS provider as CNAMEs (at Cloudflare with the proxy off, &quot;DNS only&quot;), and
+keep them: the certificate renews through them. Wait until its status is <code>ISSUED</code>:</p>
+<pre><code class="language-sh">aws acm describe-certificate --certificate-arn &lt;arn&gt; --query Certificate.Status
+</code></pre>
+</li>
+<li>
+<p><strong>Deploy with the name and the certificate.</strong> Give the name without <code>www.</code>:</p>
+<pre><code class="language-sh">cloud/deploy.sh CustomerDomainName=example.com CustomerCertificateArn=&lt;arn&gt;
+</code></pre>
+<p>The outputs <code>CustomerDomainTarget</code> and <code>CustomerWwwDomainTarget</code> are the two DNS targets, and <code>CustomerUrl</code> the
+address:</p>
+<pre><code class="language-sh">aws cloudformation describe-stacks --stack-name cranium-ota \
+  --query &quot;Stacks[0].Outputs[?starts_with(OutputKey, 'Customer')].[OutputKey, OutputValue]&quot; --output text
+</code></pre>
+</li>
+<li>
+<p><strong>Point the names at the targets.</strong> The bare name cannot have an ordinary CNAME, so it needs a provider that
+flattens one, or an ALIAS/ANAME record. Never an A record with addresses copied from the target: they change.</p>
+<ul>
+<li><strong>Cloudflare:</strong> a CNAME on <code>@</code> (the bare name) to <code>CustomerDomainTarget</code>, and a CNAME on <code>www</code> to
+<code>CustomerWwwDomainTarget</code>, both &quot;DNS only&quot;. Cloudflare flattens the one on the bare name by itself. If the name
+redirects somewhere today (a parking page, a forwarding rule), remove that first.</li>
+<li><strong>Another registrar:</strong> on the bare name, an <strong>ALIAS</strong>, <strong>ANAME</strong> or &quot;CNAME flattening&quot; record to
+<code>CustomerDomainTarget</code>, whatever the registrar calls it; on <code>www</code>, a CNAME to <code>CustomerWwwDomainTarget</code>. If the
+registrar has no such record for the bare name, move the name's DNS to a provider that has one (Cloudflare's free
+plan, or Route 53, where it is an alias record to the API Gateway domain name), keeping the registration where it is.</li>
+</ul>
+</li>
+<li>
+<p><strong>Check it.</strong> The page should answer 200 with a policy that names Trusted Types, <code>www.</code> should answer 308, and admin
+mode should be the console:</p>
+<pre><code class="language-sh">curl -sS -o /dev/null -D - https://example.com/ | grep -i -E '^(HTTP|content-security-policy)'
+curl -sS -o /dev/null -D - https://www.example.com/ | grep -i -E '^(HTTP|location)'
+curl -sS https://example.com/admin | grep -c 'Firmware console'
+</code></pre>
+</li>
+</ol>
+<p><code>Strict-Transport-Security</code> with <code>includeSubDomains</code> is sent on these pages too, for two years: once a browser has been
+to the bare name, it refuses plain HTTP on every name under it, names added later included. The customer site shares the
+page routes' request limit and the web function with the console (cloud/README.md, &quot;Request limits&quot;); the customer API
+has a request limit of its own (<code>GET /api/c/{proxy+}</code>: 20 at once, 10 a second).</p>
+<h2 id="the-admins-accounts">The admins' accounts</h2>
+<p>The four admins (the owner, Adam, Christian and Demetrius) are staff pool accounts, made after the deployment as every
+console account is. Their addresses are in the team table of the <a href="course-notebook.html#31-team-formation">root README</a> (3.1),
+and are not repeated here:</p>
+<pre><code class="language-sh">cloud/users.sh add &lt;the owner's e-mail&gt; release-manager
+cloud/users.sh add &lt;Adam's e-mail&gt; release-manager
+cloud/users.sh add &lt;Christian's e-mail&gt; release-manager
+cloud/users.sh add &lt;Demetrius's e-mail&gt; release-manager
+</code></pre>
+<p>Each gets the console's invitation, signs in once on the console (choosing a password and an authenticator app there),
+and from then on can sign in on the customer site's one form too. A person who already has a console account needs
+nothing new.</p>
+<h2 id="inviting-a-customer">Inviting a customer</h2>
+<p>On the console: <strong>Customers</strong>, <strong>Invite a customer</strong>, the address and, if you like, a name. Cognito
+e-mails the invitation with a temporary password that works for 7 days and names the site. <strong>Send the invitation again</strong>
+while it is unused. <strong>Give a board</strong> picks one of the boards nobody has, with an optional name the customer sees.
+<strong>Take back</strong> and <strong>Switch off</strong> ask once more before they act. A customer switched off cannot sign in, and stops
+reading within a minute. An account deleted from the pool by hand still shows (&quot;Account gone&quot;) with its boards, so that
+they can be taken back.</p>
+<h2 id="live-updates">Live updates</h2>
+<p>From console 2.4.0 the site keeps a WebSocket to the live API while a customer is signed in and the page is in view,
+and reads the Overview, Devices or a board's page again as soon as one of their boards changes, or which boards are
+theirs does (<a href="live.html">live.md</a>). A customer hears only of their own boards, named by the id of each assignment, never
+by a thing name. The 30-second refresh stays, for when the WebSocket is down.</p>
+<h2 id="known-limits">Known limits</h2>
+<ul>
+<li><strong>E-mail.</strong> The customer pool sends with Cognito's own e-mail, which allows about 50 messages a day, from a Cognito
+address. Many customers at once need Amazon SES configured on the pool (not done here).</li>
+<li><strong>A token that was copied</strong> goes on working at the gateway until it expires (60 minutes), as on the console; the
+customer API asks Cognito whether the account is on, at most a minute late. Turning two-step sign-in off needs no
+password again: whoever holds an open session can do it.</li>
+<li><strong>The masthead.</strong> The console's Customers item means the account box takes a second row at 1440 px wide; below
+1280 px it did already.</li>
+<li><strong>The phone apps</strong> (from 0.6.0) have the customer side: a customer signs in on the app and sees the same pages in the
+same words. A staff member uses their existing team sign-in to see boards assigned to their staff identity and opens
+the console from the Admin tab (<a href="mobile-apps.html#customers">docs/mobile-apps.md</a>). They do not have
+the Customers page: inviting customers and giving them boards stays on the website. Their activity log reads the
+new entries in the website's words (Android <code>Audit.kt</code>, iOS <code>Words.swift</code>, held to it by <code>WebsiteListsTest</code>,
+<code>AuditParityTest</code> and <code>ParityTests</code>), and their customer screens read the site's own (<code>CustomerWordsTest</code>,
+<code>CustomerWordsTests</code>).</li>
+<li><strong>On a stack that exists, the customer pool is created with deletion protection on</strong>, like the events table was; if
+that update failed and rolled back, CloudFormation could not delete the new pool, and it would have to be removed by
+hand. <code>cloud/teardown.sh</code> deletes it with the rest.</li>
+<li><strong>What the deployment has shown.</strong> The site answers on craniumiot.com with the certificate and the DNS above, and
+<code>www.</code> sends the browser to it. Everything else above runs in the tests and the local preview (below); no result of a
+customer's sign-in, an invitation e-mail or the gateway's refusals on AWS is recorded in
+<a href="test-results.html"><code>test-results.md</code></a> yet.</li>
+</ul>
+<h2 id="trying-it-without-aws">Trying it without AWS</h2>
+<pre><code class="language-sh">node cloud/dev/preview.mjs --customer --scenario customers
+</code></pre>
+<p>The real customer site and staff board view, the real customer API and console API, with stand-ins for both pools (SRP, the
+code, a first sign-in's new password, a password reset) and the customer pool's authorizer. The scenario has Ada with two
+boards, Ben with one, Cleo with an unused invitation, and a board nobody has; the preview prints the made-up passwords.
+<code>cloud/dev/customer.test.mjs</code>, <code>cloud/web/test/customer.test.mjs</code> and <code>cloud/api/test/customers.test.mjs</code> are its tests.</p>
+<h2 id="where-the-code-is">Where the code is</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>cloud/web/src/customer/</code></td>
+<td>The site: its page, <code>customer.js</code>, <code>customer-core.js</code>, <code>customer-views.js</code>, <code>customer.css</code>, and the About page's photos in <code>customer-team-photos.js</code>; a visitor who is not signed in is sent first to the project page at <code>/about</code> (<code>cloud/web/src/site/home.html</code>)</td>
+</tr>
+<tr>
+<td><code>cloud/web/team-photos/</code>, <code>cloud/web/build-team-photos.mjs</code></td>
+<td>The team's photos, and the script that writes them into <code>customer-team-photos.js</code></td>
+</tr>
+<tr>
+<td><code>cloud/web/src/customer-site.mjs</code></td>
+<td>How the web function loads it, with the console's three shared files, and its policy</td>
+</tr>
+<tr>
+<td><code>cloud/web/src/server.mjs</code></td>
+<td><code>CUSTOMER_HOSTS</code>: the site, <code>/admin</code>, <code>www.</code></td>
+</tr>
+<tr>
+<td><code>cloud/web/src/site/assets/customers.js</code></td>
+<td>The console's Customers page</td>
+</tr>
+<tr>
+<td><code>cloud/api/src/customer/</code></td>
+<td>The customer API (<code>app.mjs</code>, entry <code>customer.mjs</code>), what a customer is shown (<code>boards.mjs</code>), its adapters (<code>aws.mjs</code>), the e-mails it would send (<code>notify.mjs</code>) and settings</td>
+</tr>
+<tr>
+<td><code>cloud/api/src/handlers/customers.mjs</code></td>
+<td>The console's Customers routes</td>
+</tr>
+<tr>
+<td><code>cloud/infra/template.yaml</code></td>
+<td><code>CustomerUserPool</code>, <code>CustomerUserPoolClient</code>, <code>CustomerMobileUserPoolClient</code>, <code>CustomerAuthorizer</code>, <code>CustomerApiReadRoute</code>, <code>CustomerApiWriteRoute</code>, <code>CustomerApiFn</code> and its role, <code>CustomerDomain</code>, <code>CustomerWwwDomain</code></td>
+</tr>
+<tr>
+<td><code>apps/ios</code>, <code>apps/android</code></td>
+<td>The phone apps' customer side (docs/mobile-apps.md, &quot;Customers&quot;): iOS <code>CustomerAPI.swift</code>, <code>CustomerAccount.swift</code>, <code>CustomerWords.swift</code>, <code>CustomerSignIn.swift</code> in CraniumKit and the screens in <code>App/Views/Customer*.swift</code>; Android <code>core/Customer*.kt</code>, <code>ui/CustomerViewModel.kt</code>, <code>ui/CustomerScreens.kt</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="how-the-project-pages-pictures-are-made">How the project page's pictures are made</h3>
+<p><code>node cloud/web/shots/make-shots.mjs</code> serves our own pages locally against stand-in data taken from the console (<code>cloud/web/shots/standin/console.json</code>, its API's answers kept by an allow-list: people shown as their role, made-up AWS thing names, and no addresses, positions, Wi-Fi details or deployment notes), and saves the screenshots as <code>site/assets/home.*.jpg</code>, each light one also in the dark theme as <code>home.&lt;name&gt;-dark.jpg</code>, which the page shows a reader in that theme. The pictures hold the console's data of the final demo's day, Dec 1: every board is drawn online, though the record has them reporting at different times that day, so that day's fleet health score is the one of the boards as drawn; nothing is shown as live. The update shown is the one the console recorded for CRVIHAAN01 that afternoon. It needs macOS with Chrome and <code>sips</code>. <code>cloud/web/test/shots.test.mjs</code> checks the data and that the pictures are the ones it makes.</p>
+</div>
+      <p class="source-note">Source: <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/customer-site.md">docs/customer-site.md</a></p>
+    </article></main>
+  <footer><div class="footer-wrap"><span class="brand">CRANIUM</span>
+    <span>ESE 5180 · IoT Venture · Team 07</span><a href="https://github.com/ese5180/f26-t07-the-cranium">Project repository</a>
+  </div></footer>
+</body>
+</html>

@@ -1,0 +1,508 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pi OS updates: A/B slots, tryboot, and deltas · CRANIUM</title>
+  <meta name="description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta name="theme-color" content="#0b0b0b">
+  <meta property="og:title" content="Pi OS updates: A/B slots, tryboot, and deltas · CRANIUM">
+  <meta property="og:description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta property="og:image" content="https://ese5180.github.io/f26-t07-the-cranium/assets/final-report/cranium-400x400.jpg">
+  <link rel="icon" href="../assets/final-report/cranium-400x400.jpg">
+  <link rel="stylesheet" href="../assets/final-report.css">
+</head>
+<body class="documentation">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar"><div class="nav-wrap">
+    <a class="brand" href="../index.html">CRANIUM</a>
+    <nav aria-label="Main navigation">
+      <a href="../index.html#retrospective">Final report</a>
+      <a href="../index.html#hardware">Hardware</a>
+      <a href="index.html">Documentation</a>
+      <a href="https://github.com/ese5180/f26-t07-the-cranium">Source code</a>
+    </nav>
+  </div></header>
+  <main id="main"><article class="doc-body"><p class="eyebrow">PROJECT DOCUMENTATION</p>
+      <a class="back-link" href="index.html">All documentation</a>
+      <div class="prose"><h1 id="pi-os-updates-ab-slots-tryboot-and-deltas">Pi OS updates: A/B slots, tryboot, and deltas</h1>
+<p>The Pi's system is updated the way the nRF's firmware is (the bootloading poster): a new image goes into the slot
+that is not running, boots once on trial, and is kept only if it is healthy; otherwise the old one boots again.
+On the nRF, MCUboot does this with its test swap. On the Pi, the bootloader's <code>tryboot</code> does it, with two copies of
+the system on the SD card. An update carries only the 4 KiB blocks that changed, so most are a few MB: small
+enough to come from the nRF over SPI.</p>
+<table>
+<thead>
+<tr>
+<th>nRF (MCUboot)</th>
+<th>Pi (tryboot)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Secondary slot</td>
+<td>The slot that is not running (<code>boot_b</code> + <code>root_b</code>, or A)</td>
+</tr>
+<tr>
+<td>Download, check SHA-256</td>
+<td>Apply the delta onto a copy of the running slot, check SHA-256</td>
+</tr>
+<tr>
+<td>Mark test swap, reset</td>
+<td><code>[tryboot]</code> names the new slot, <code>reboot '0 tryboot'</code></td>
+</tr>
+<tr>
+<td>Boots on trial</td>
+<td>The bootloader boots <code>[tryboot]</code>'s slot, once</td>
+</tr>
+<tr>
+<td>Confirmed if it reaches AWS IoT in 5 min</td>
+<td>Kept if the health check passes in 5 min (<code>cranium-link --status</code>)</td>
+</tr>
+<tr>
+<td>Else MCUboot swaps the old one back</td>
+<td>Else the next boot is <code>[all]</code>'s slot: the old one</td>
+</tr>
+</tbody>
+</table>
+<h2 id="the-files">The files</h2>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>Runs on</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>pi/cranium_ota.py</code></td>
+<td>Pi, PC, CI</td>
+<td><code>make</code> an update; <code>apply</code> it; <code>confirm</code> at boot; <code>status</code>; <code>export</code> a slot as release images</td>
+</tr>
+<tr>
+<td><code>pi/bin/cranium-update</code></td>
+<td>Pi</td>
+<td>Runs <code>cranium_ota.py</code> (or, for <code>fetch</code>, <code>cranium_fetch.py</code>) with the settings of <code>cranium.conf</code></td>
+</tr>
+<tr>
+<td><code>pi/cranium_fetch.py</code></td>
+<td>Pi</td>
+<td><code>cranium-update fetch</code>: takes the update the nRF offers over SPI, and tells it each result (phase 2)</td>
+</tr>
+<tr>
+<td><code>pi/bin/cranium-ab-setup</code></td>
+<td>Pi</td>
+<td>Sets up a second SD card for A/B from the running system (it erases that card)</td>
+</tr>
+<tr>
+<td><code>pi/ota/cranium-update-confirm.service</code></td>
+<td>Pi, at boot</td>
+<td>Runs <code>cranium-update confirm</code> at every boot (from <code>/usr/local/lib/cranium-ota</code>, <a href="#what-runs-as-root-and-from-where">root's copy</a>)</td>
+</tr>
+<tr>
+<td><code>pi/ota/cranium-update-fetch.timer</code>, <code>.service</code></td>
+<td>Pi</td>
+<td>Runs <code>cranium-update fetch</code> a minute after boot, then every minute</td>
+</tr>
+<tr>
+<td><code>pi/cranium.conf.default</code></td>
+<td>Pi</td>
+<td>The health check and its time limit (<code>CRANIUM_OTA_HEALTH</code>, <code>CRANIUM_OTA_CONFIRM_SECONDS</code>); the audio check (<code>CRANIUM_OTA_AUDIO_SNAPSHOT</code>, <code>CRANIUM_OTA_AUDIO_MAX_AGE</code>)</td>
+</tr>
+<tr>
+<td><code>pi/tests/test_cranium_ota.py</code></td>
+<td>PC, Pi, CI</td>
+<td>54 tests on files that stand for the card's partitions</td>
+</tr>
+<tr>
+<td><code>pi/tests/test_cranium_fetch.py</code></td>
+<td>PC</td>
+<td>28 tests of <code>fetch</code> against the board's own C code (<code>pi_delta_harness</code>, <code>CRANIUM_PI_HARNESS</code>); skipped without it, and local CI sets it</td>
+</tr>
+<tr>
+<td><code>pi/ota/pi_os_signing_pub.pem</code></td>
+<td>Pi</td>
+<td>The public key updates are checked with (Ed25519; its private half is the owner's <code>~/.cranium/pi_os_signing_key.pem</code>, never in git)</td>
+</tr>
+</tbody>
+</table>
+<h2 id="the-card">The card</h2>
+<table>
+<thead>
+<tr>
+<th>Partition</th>
+<th>Label</th>
+<th>What</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><code>autoboot</code> (FAT, 64 MB)</td>
+<td><code>autoboot.txt</code>: which slot boots, and which one a <code>tryboot</code> boots</td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>boot_a</code> (FAT, 512 MB)</td>
+<td>Slot A: kernel, device tree, <code>config.txt</code>, <code>cmdline.txt</code></td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>boot_b</code> (FAT, 512 MB)</td>
+<td>Slot B</td>
+</tr>
+<tr>
+<td>4</td>
+<td><code>root_a</code> (ext4, 6 GB)</td>
+<td>Slot A's root filesystem, mounted read-only</td>
+</tr>
+<tr>
+<td>5</td>
+<td><code>root_b</code> (ext4, 6 GB)</td>
+<td>Slot B's</td>
+</tr>
+<tr>
+<td>6</td>
+<td><code>data</code> (ext4, the rest)</td>
+<td><code>/home</code> (Mixxx's settings and library, <code>~/.cranium</code>, this repository), the Wi-Fi connections, the update state</td>
+</tr>
+</tbody>
+</table>
+<pre><code>[all]
+tryboot_a_b=1
+boot_partition=2
+[tryboot]
+boot_partition=3
+</code></pre>
+<p>Three things make it work, and they are all <code>cranium-ab-setup</code> changes in the system:</p>
+<ul>
+<li><strong>The root is read-only</strong>, with Raspberry Pi OS's overlay file system (<code>overlayroot=tmpfs:recurse=0</code> in
+<code>cmdline.txt</code>, the <code>overlayroot</code> package): changes go to RAM and are gone at the next boot. So a slot stays,
+byte for byte, the release it was installed as, and a delta made from that release applies to it.
+(<code>recurse=0</code> keeps <code>/data</code> writable; raspi-config's own option would overlay it as well.)</li>
+<li><strong>What must outlive a reboot is on <code>data</code></strong>: <code>/home</code> and the Wi-Fi connections, mounted from it in <code>fstab</code>.
+Swap is zram only, as a swap file would now be in RAM. A udev rule
+(<code>/etc/udev/rules.d/90-cranium-ab.rules</code>) keeps the desktop from mounting the slots' partitions: a mounted
+slot changes its bytes, and a delta no longer applies to it.</li>
+<li><strong>Each slot mounts its own root</strong>: <code>cmdline.txt</code> says <code>root=PARTLABEL=root_a</code> in slot A and <code>root_b</code> in slot B.
+That one letter is the only byte where the two slots differ. Releases, deltas and their hashes always have
+<code>a</code>; the installer writes the slot's letter after it has checked the slot.</li>
+</ul>
+<p>The running version is the one in the running root's own <code>/etc/cranium-os</code>, which is part of the release, so it
+cannot disagree with what runs. <code>/data/cranium-ota/state.json</code> holds only what is not in a release: the update
+on trial, and the last result.</p>
+<h2 id="how-to-use-it">How to use it</h2>
+<h3 id="step-0-the-signing-key-once-on-your-pc">Step 0: the signing key (once, on your PC)</h3>
+<pre><code class="language-bash">openssl genpkey -algorithm ed25519 -out ~/.cranium/pi_os_signing_key.pem
+openssl pkey -in ~/.cranium/pi_os_signing_key.pem -pubout -out pi/ota/pi_os_signing_pub.pem
+</code></pre>
+<p>The private key stays off git, like the firmware key; whoever builds releases needs it. The public key is
+committed in <code>pi/ota/</code>, and the Pi refuses any update it did not sign.</p>
+<h3 id="step-1-set-up-the-ab-card-once-per-card-on-the-pi">Step 1: set up the A/B card (once per card, on the Pi)</h3>
+<ol>
+<li>
+<p>Put the new card in a USB card reader on the Pi. <code>lsblk</code> shows it, for example as <code>sda</code>.</p>
+</li>
+<li>
+<p>Copy this repository to the Pi (<code>~/cranium</code>), with the public key in it.</p>
+</li>
+<li>
+<p>Run, naming the card twice (it is erased):</p>
+<pre><code class="language-bash">sudo ~/cranium/pi/bin/cranium-ab-setup --device /dev/sda --erase /dev/sda
+</code></pre>
+<p>It refuses the card the Pi runs from, a mounted card, and a card too small for two slots. It takes a few
+minutes: it copies this Pi's system into slot A (version 1.0.0), and <code>/home</code> and the Wi-Fi connections to <code>data</code>.</p>
+</li>
+<li>
+<p>Shut the Pi down, put the new card in its SD slot (keep the old one: it is the way back), and start it.</p>
+</li>
+<li>
+<p>Check: <code>~/cranium/pi/bin/cranium-update status</code> says <code>&quot;slot&quot;: &quot;a&quot;</code>, <code>&quot;version&quot;: &quot;1.0.0&quot;</code>, <code>&quot;trial&quot;: false</code>.
+<code>findmnt /</code> shows an <code>overlay</code> root; <code>findmnt /data</code> shows <code>data</code> mounted.</p>
+</li>
+</ol>
+<h3 id="step-2-save-release-100-to-make-deltas-from">Step 2: save release 1.0.0 (to make deltas from)</h3>
+<p>Every delta is made from the images of the release the Pi runs, so keep each release's images (about 6.5 GB),
+off the card. On the Pi, to a USB drive:</p>
+<pre><code class="language-bash">sudo ~/cranium/pi/bin/cranium-update export --out /media/usb/cranium-os/1.0.0
+</code></pre>
+<h3 id="step-3-make-a-new-version-on-the-pi-or-a-linux-pc">Step 3: make a new version (on the Pi or a Linux PC)</h3>
+<p>A new version is the old one with something changed. For a first test, one changed file:</p>
+<pre><code class="language-bash">cp -r /media/usb/cranium-os/1.0.0 /media/usb/cranium-os/1.1.0
+sudo mount -o loop /media/usb/cranium-os/1.1.0/root.img /mnt
+echo 1.1.0 | sudo tee /mnt/etc/cranium-os
+sudo umount /mnt
+</code></pre>
+<h3 id="step-4-make-the-update-on-your-pc-with-the-private-key">Step 4: make the update (on your PC, with the private key)</h3>
+<pre><code class="language-bash">python3 pi/cranium_ota.py make --version 1.1.0 \
+    --boot 1.1.0/boot.img --root 1.1.0/root.img \
+    --from-version 1.0.0 --from-boot 1.0.0/boot.img --from-root 1.0.0/root.img \
+    --out cranium-os-1.1.0.update
+</code></pre>
+<p>It prints how many blocks changed and the update's size; for one file, a few KB. Without the <code>--from-*</code>
+options it makes a full image, which works on any Pi but is large.</p>
+<h3 id="step-5-install-it-on-the-pi-by-hand-from-the-nrf-phase-2phase-2-the-update-comes-from-the-nrf">Step 5: install it (on the Pi by hand; from the nRF: <a href="#phase-2-the-update-comes-from-the-nrf">phase 2</a>)</h3>
+<pre><code class="language-bash">sudo ~/cranium/pi/bin/cranium-update apply cranium-os-1.1.0.update
+</code></pre>
+<p>It checks the signature, that each part matches the manifest, that 1.1.0 is newer than what runs, and that
+the running slot really is 1.0.0. Then it writes slot B (a copy of A, then the delta), checks slot B's
+SHA-256, points <code>[tryboot]</code> at it, and reboots with <code>tryboot</code>. Slot A is never written, and <code>[all]</code> still
+names it.</p>
+<p><strong>Not while audio is playing</strong> (SEC 04): <code>apply</code> first reads the collector's <code>latest.json</code>. While a deck plays,
+or while Mixxx (or CRANIUM Mix's <code>nauticmixxx</code>) runs and <code>latest.json</code> is missing, older than 30 s or not
+live, it changes nothing and exits 3 (<code>not now: audio is playing</code>). With Mixxx not running, nothing plays.
+The restart into the trial waits the same way. Under <code>sudo</code>, only <code>latest.json</code> (the audio check) is the user's
+(<code>SUDO_USER</code>); the code and the settings are root's, as below.</p>
+<h3 id="what-runs-as-root-and-from-where">What runs as root, and from where</h3>
+<p>Everything that runs as root (the two services, and <code>sudo cranium-update</code>) comes from a root-owned copy that
+<code>cranium-ab-setup</code> installs in <code>/usr/local/lib/cranium-ota</code> (root:root, folders 755, files 644, scripts 755):
+<code>cranium_ota.py</code>, <code>cranium_fetch.py</code>, <code>cranium_link.py</code>, <code>bin/cranium-update</code>, <code>bin/cranium-env</code>,
+<code>bin/cranium-link</code>, <code>cranium.conf.default</code>, the public key (<code>ota/pi_os_signing_pub.pem</code>) and the root's own
+<code>cranium.conf</code>. The units point there. Nothing root runs, sources or trusts is under <code>/home</code>, which the
+<code>cranium</code> user (and so Mixxx, the collector and anything that gets into them) can change:</p>
+<ul>
+<li>Run as root, <code>bin/cranium-env</code> ignores <code>~/.config/cranium/cranium.conf</code> and any <code>CRANIUM_OTA_*</code> in the
+environment (the pinned key, the health check, the restart commands), and uses only
+<code>/usr/local/lib/cranium-ota/cranium.conf</code>, which it refuses if it is not owned by root or can be written by
+anyone else. Edit it with <code>sudo</code>.</li>
+<li><code>sudo ~/cranium/pi/bin/cranium-update ...</code> from a checkout runs the installed copy instead; as root, it never
+runs a copy under <code>/home</code>. After changing <code>pi/</code>, install the new code with a new release (the copy is part
+of the slot's root, so it is updated with the system) or by hand with <code>sudo install</code>.</li>
+<li><code>cranium-ab-setup</code> stops if <code>pi/ota/pi_os_signing_pub.pem</code> is missing, rather than make a Pi that takes
+nothing.</li>
+</ul>
+<h3 id="step-6-the-trial-automatic">Step 6: the trial (automatic)</h3>
+<p>The Pi starts slot B once. <code>cranium-update-confirm.service</code> runs the health check, <code>cranium-link --status</code>
+(the nRF answers over SPI), every 10 s for up to 5 min:</p>
+<p>What the default check proves, exactly: that the Pi's SPI link answers <code>cranium-link --status</code> and the nRF
+answers over it, that is, the kernel, the SPI driver, Python and <code>cranium_link.py</code> work in the new slot, and
+the nRF is alive. It does not prove that Mixxx or the collector run, or that the network, audio or the
+desktop do. To check more, make <code>CRANIUM_OTA_HEALTH</code> (in the root's <code>cranium.conf</code>) several commands, on
+separate lines or joined by <code>&amp;&amp;</code>; all of them must succeed in the same try. A sample that also needs
+the services up (the unit names here are examples: use the Pi's real ones):</p>
+<pre><code class="language-bash">CRANIUM_OTA_HEALTH=&quot;$CRANIUM_PI/bin/cranium-link --status
+systemctl is-active --quiet mixxx.service
+systemctl is-active --quiet cranium-collect.service&quot;
+</code></pre>
+<p>A check that is empty is refused, not treated as passing.</p>
+<ul>
+<li><strong>It passes:</strong> <code>[all]</code> now names slot B, and it boots from now on. <code>status</code> says <code>&quot;slot&quot;: &quot;b&quot;</code>,
+<code>&quot;version&quot;: &quot;1.1.0&quot;</code>, <code>&quot;last&quot;: {&quot;result&quot;: &quot;confirmed&quot;}</code>.</li>
+<li><strong>It fails</strong> (or slot B hangs, or the power goes): the Pi reboots, and the bootloader starts slot A, as
+<code>[all]</code> still names it. <code>status</code> says <code>&quot;version&quot;: &quot;1.0.0&quot;</code>, <code>&quot;last&quot;: {&quot;result&quot;: &quot;rolled back&quot;}</code>, and
+<code>last.reason</code> says why: <code>health check failed</code>, or <code>the trial ended before its health check passed</code> (it
+hung, lost power or restarted first).</li>
+<li><strong>The power goes just after it passes</strong> (slot B is the default, the trial not yet recorded as kept): the next
+normal boot sees slot B running as the default and records it as confirmed, not as rolled back.</li>
+</ul>
+<p>The updates that come in are never older than what the Pi runs: when <code>/etc/cranium-os</code> cannot be read, the
+last confirmed version is the one to beat, and with neither on record the Pi refuses the update (it says
+<code>the running version is unknown</code>) instead of installing blind. Versions compare by number, so <code>1.2</code> and
+<code>1.2.0</code> are the same.</p>
+<p>A slot that does not boot should give way too, as <code>tryboot</code> holds for one boot only: <code>cmdline.txt</code> has
+<code>panic=10</code> (<code>cranium-ab-setup</code> adds it), so a kernel that panics restarts after 10 s and the bootloader starts
+<code>[all]</code>'s slot; a hang once systemd runs is for the hardware watchdog, which Raspberry Pi OS arms
+(<code>RuntimeWatchdogSec</code>, 1 min). A kernel that hangs without panicking before systemd starts waits for a power
+cycle. <strong>Not yet seen on a Pi:</strong> a test release with <code>init=</code> naming a missing file booted normally, as the
+initramfs (there for the overlay root) falls back to <code>/sbin/init</code>, so <code>panic=10</code> was never reached.</p>
+<p>To see a rollback on purpose, unplug the SPI wires before step 5.</p>
+<p>The next update goes the other way: from slot B into slot A. It can go in as soon as the trial is kept, in
+the same boot: <code>apply</code> refuses only while a trial is undecided (an update pending, or a tryboot into a slot
+that is not <code>[all]</code>'s), not merely because the device tree still says tryboot until the Pi restarts.</p>
+<h3 id="if-something-goes-wrong">If something goes wrong</h3>
+<table>
+<thead>
+<tr>
+<th>What you see</th>
+<th>What to do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>apply</code>: the signature does not match</td>
+<td>The update was signed with another key than <code>pi/ota/pi_os_signing_pub.pem</code></td>
+</tr>
+<tr>
+<td><code>apply</code>: this delta does not apply to it</td>
+<td>The Pi does not run the delta's starting version: send a full image, or the delta from the version <code>status</code> shows</td>
+</tr>
+<tr>
+<td><code>apply</code>: not newer</td>
+<td>Updates only go forward. To go back to older contents, release them again under a higher version</td>
+</tr>
+<tr>
+<td><code>apply</code>: this boot is a trial</td>
+<td>A trial is not decided yet: wait for <code>cranium-update-confirm</code> to keep it or roll it back</td>
+</tr>
+<tr>
+<td><code>apply</code>: <code>bad_file: ...</code></td>
+<td>The file is not an update tar, or its manifest is not what <code>make</code> writes: build and release it again</td>
+</tr>
+<tr>
+<td><code>apply</code>: an <code>OSError</code> (no space left, an I/O error)</td>
+<td>The Pi's own problem, not the file's: free <code>/data</code> (old <code>.part</code> files in <code>/data/cranium-ota/</code>) and run it again</td>
+</tr>
+<tr>
+<td><code>apply</code>: <code>not now: audio is playing</code> (exit 3)</td>
+<td>Nothing changed: run it again when the music stops. <code>cannot tell</code> means Mixxx runs but the collector's <code>latest.json</code> is not fresh: start <code>cranium-collect</code>, or quit Mixxx</td>
+</tr>
+<tr>
+<td><code>status</code>: not a slot's boot partition</td>
+<td>The Pi did not boot from an A/B card</td>
+</tr>
+<tr>
+<td>Neither slot boots</td>
+<td>Put the old card back in: it was never changed</td>
+</tr>
+</tbody>
+</table>
+<h2 id="with-cranium-mix">With CRANIUM Mix</h2>
+<p>The Pi runs CRANIUM Mix (<a href="https://github.com/adamshal/cranium-mix">adamshal/cranium-mix</a>, checked at <code>0cd82db</code>
+from its source; the golden card of #471 runs a newer CRANIUM Mix on trixie, see
+<a href="demo-pi-setup.html"><code>demo-pi-setup.md</code></a>): a Pi 4, Debian 12 Bookworm (arm64), its app in <code>/opt/cranium/nauticmixxx</code>
+and its profile in <code>~/.cranium-nauticmixxx</code>. Its own offline installer and the A/B slots both change the
+system, so:</p>
+<ul>
+<li><strong>Install the appliance first, then run <code>cranium-ab-setup</code>.</strong> Slot A is copied from the running system,
+<code>/opt/cranium</code> and the appliance's boot changes (<code>cmdline.txt</code>, <code>config.txt</code>) with it. <code>/home</code>, and so the
+profile, the music and the app's backups, is on <code>data</code> and outlives every update.</li>
+<li><strong>After that, never run cranium-mix's <code>installer.py</code>, its boot-volume <code>install.sh</code> or its SD staging on that
+Pi.</strong> They write <code>/opt/cranium</code> (a slot's root) and <code>/boot/firmware</code> (a slot's boot) in place: the running
+slot then no longer matches its release, and the next delta is refused (&quot;this delta does not apply to it&quot;);
+only a full image goes in. A new CRANIUM Mix goes into a release instead: install it on the build Pi, then
+<code>export</code> (step 2) and <code>make</code> (step 4).</li>
+<li><strong>The same goes for the files its docs put on the boot volume</strong> (<code>cranium-console-enabled</code>,
+<code>cranium-no-diagnostics</code>, <code>cranium-app.txt</code>): each slot has its own boot partition, and a file added to the
+running one changes it. Put them in the release.</li>
+<li><strong>Do not use its <code>cmdline.before.txt</code> recovery on an A/B card.</strong> That copy is from before the A/B setup: it
+has the old <code>root=</code>, not <code>root=PARTLABEL=root_a</code>/<code>root_b</code>, so the slot would mount the wrong root (and
+<code>apply</code> refuses a boot partition without exactly one marker). Roll back with the A/B slots instead.</li>
+<li><strong>Its USB automounter</strong> (udiskie) follows <code>UDISKS_IGNORE</code>, which <code>90-cranium-ab.rules</code> sets for the slots'
+partitions. Its fallback, devmon, is not checked.</li>
+<li><strong>The Pi 4's bootloader</strong> must know <code>autoboot.txt</code> and <code>tryboot_a_b</code>: check <code>rpi-eeprom-update</code> before
+step 1, and update it if it is old. The tryboot steps here were run on files that stand for the card, and on
+a Pi 5 (below); git records no run on a Pi 4, and a Pi 4B's bootloader is updated once, as the demo guide says.</li>
+<li><strong>Python 3.11</strong> (Bookworm's): <code>cranium_ota.py</code> and its tests run on it. Where its <code>tarfile</code> has no extraction
+filter, <code>apply</code> extracts without one: each member is checked to be a plain file with a bare name first.</li>
+</ul>
+<h2 id="phase-2-the-update-comes-from-the-nrf">Phase 2: the update comes from the nRF</h2>
+<p>The console deploys an update file to a board as a <code>pi_os</code> job; the board downloads it onto its SD card,
+checks it and offers it to the Pi over the message link. The board's side and the contract for the Pi's side
+are in <code>docs/pi-os-update.md</code> (on <code>main</code> since #58, firmware 1.20.0). The Pi stays the SPI controller: Linux on a
+Pi cannot be an SPI target (<code>spi-dw</code>: &quot;spi-slave is not yet supported&quot;).</p>
+<p><strong>On the Pi: <code>cranium-update fetch</code></strong> (<code>pi/cranium_fetch.py</code>), from <code>cranium-update-fetch.timer</code> a minute after
+boot and then every minute. One run:</p>
+<ol>
+<li>Sends again any RESULT the board has not answered (the Pi restarted first).</li>
+<li>After a trial that <code>confirm</code> has decided: RESULT confirmed, or rolled back with <code>last.reason</code>.</li>
+<li>Sends what the Pi runs, as a message: <code>{&quot;t&quot;:&quot;os&quot;,</code> then the keys of <code>cranium-update status</code>.</li>
+<li>Asks FILE_INFO. Nothing to do unless a file is offered that it has not handled (by generation and
+SHA-256), and never while a trial is undecided.</li>
+<li>Not for this Pi (not newer, or a delta from a version it does not run): RESULT refused, in <code>apply</code>'s words,
+before any of it is read.</li>
+<li>Reads it with FILE_READ, 480 bytes a transfer, pipelined, into <code>/data/cranium-ota/&lt;sha256&gt;.part</code>, going on
+from where a run that was cut off stopped; then checks the whole file's SHA-256 (3 tries, then refused).</li>
+<li>Runs <code>apply</code> without its restart. An <code>UpdateError</code> (<code>bad_file:</code>, the signature, the starting point) is
+RESULT refused at once, as the same bytes fail the same way. An error of the Pi's own (an <code>OSError</code> such
+as <code>/data</code> full) is tried again on the next run, 3 runs at most, then refused with <code>local: &lt;the error&gt;</code>.
+Audio playing: nothing is sent, and the file waits for the next run.</li>
+<li>RESULT applied, its status again, then the restart into the trial once no audio plays. If that restart
+does not happen (fetch was stopped), the next run in the same boot does it.</li>
+</ol>
+<p><code>fetch</code> keeps its own state in <code>/data/cranium-ota/fetch.json</code>. While it holds <code>/run/lock/cranium-spi.lock</code>
+(around each request and the transfer that brings its answer, and each burst of reads), <code>cranium-link</code>
+waits; <code>cranium-link --status</code> polls twice, so an answer nobody took does not fail the health check.</p>
+<p>The contract's questions for the Pi's side (<code>docs/pi-os-update.md</code>), as answered here:</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Question</th>
+<th>Answer</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Where the generation waits across the trial</td>
+<td><code>fetch.json</code>'s <code>trial</code>, not <code>state.json</code></td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>apply</code> without its restart</td>
+<td>Yes: <code>apply_update(reboot=False)</code>, RESULT applied, then fetch restarts the Pi</td>
+</tr>
+<tr>
+<td>3</td>
+<td>A Pi on another version</td>
+<td>Refused, with <code>apply</code>'s reason; no code of its own</td>
+</tr>
+<tr>
+<td>4</td>
+<td>The lock, and <code>--status</code> after a request</td>
+<td><code>/run/lock/cranium-spi.lock</code> (flock); <code>--status</code> polls twice</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Reason text</td>
+<td><code>str(e)</code>, cut at 255 bytes on a character; the board keeps 32</td>
+</tr>
+<tr>
+<td>6</td>
+<td>The SPI clock</td>
+<td><code>CRANIUM_SPI_HZ</code>, 1 MHz by default: about a minute for 5 MB</td>
+</tr>
+<tr>
+<td>10</td>
+<td>The status message's type</td>
+<td><code>os</code></td>
+</tr>
+<tr>
+<td>11</td>
+<td>A reason for a rollback</td>
+<td><code>confirm</code> keeps it in <code>last.reason</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Tested:</strong> <code>pi/tests/test_cranium_fetch.py</code> runs <code>fetch</code> and the real <code>cranium_ota.py</code> against the board's C
+code: applied and confirmed; rolled back after a failed health check and after a trial that never got to
+<code>confirm</code>; refused before reading (not newer, another start); a bad signature; a full image; a read cut off
+and resumed; a noisy wire and a busy card; audio playing; a stopped restart; no offer during a trial; the next
+update in the same boot once the trial is kept; an error of the Pi's own three times; a result sent again;
+<code>--status</code> right after another program's request. On hardware, with the streaming <code>--pi</code> build (1.20.2 and later)
+on CRDEMI0001 and its Pi 5, <code>fetch</code> took Pi OS updates deployed from the console (#445, #458; see
+<code>docs/pi-os-update.md</code>, &quot;Untested on hardware&quot;).</p>
+<p><strong>On the nRF (<code>firmware/app</code>): done in #58</strong>, firmware 1.20.0, behind <code>CONFIG_APP_PI_DELTA</code> (a <code>--pi</code> build
+only). <code>docs/pi-os-update.md</code> is the contract, and its &quot;What phase 2 asks, and where it is&quot; maps each item
+below to the board's code:</p>
+<ol>
+<li><strong>Storing the update:</strong> in a file area at the end of the delta updates' SD card, of any size up to
+4 GiB − 1. External flash was the first idea, but a partition there would change a layout that boards in
+the field cannot change by an update.</li>
+<li><strong>Getting it from the cloud:</strong> a <code>&quot;op&quot;:&quot;pi_os&quot;</code> job with the file's URL, size and SHA-256, downloaded with
+HTTPS range requests that resume. The SHA-256 is checked on the file as read back from the card before
+the board offers it.</li>
+<li><strong>Answering the Pi:</strong> FILE_INFO, FILE_READ (480 bytes a frame) and RESULT on the message link, plus the
+Pi's <code>{&quot;t&quot;:&quot;os&quot;,...}</code> status message. The board is the SPI target and the Pi drives every transfer.</li>
+<li><strong>Reporting:</strong> the job's progress, SUCCEEDED and FAILED, and <code>os</code> in the heartbeat's <code>pi</code> object
+(<code>reported.pi.os.version</code> in the shadow).</li>
+<li><strong>Memory:</strong> about 6.4 KB of flash and 432 bytes of RAM in a <code>--pi</code> build, which keeps about 90 KB of
+flash and 18 KB of RAM free. The default build is unchanged. Figures are in the contract's &quot;Memory&quot;.</li>
+</ol>
+<p>The board's side ran on hardware as the streaming build, with no SD card (#438, #445, #458). Its card path never
+ran: see the contract's &quot;Untested on hardware&quot;.</p>
+<p><strong>In the cloud and CI</strong></p>
+<ol>
+<li>Keep the images of every release (<code>export</code>), and make a signed delta from each version still in use to
+the new one (<code>make</code>); a full image for any other.</li>
+<li>The update job picks the delta whose starting version is the one the Pi reported.</li>
+</ol>
+</div>
+      <p class="source-note">Source: <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/pi-tryboot.md">docs/pi-tryboot.md</a></p>
+    </article></main>
+  <footer><div class="footer-wrap"><span class="brand">CRANIUM</span>
+    <span>ESE 5180 · IoT Venture · Team 07</span><a href="https://github.com/ese5180/f26-t07-the-cranium">Project repository</a>
+  </div></footer>
+</body>
+</html>

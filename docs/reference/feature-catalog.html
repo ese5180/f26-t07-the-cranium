@@ -1,0 +1,958 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cranium IoT platform: feature catalog · CRANIUM</title>
+  <meta name="description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta name="theme-color" content="#0b0b0b">
+  <meta property="og:title" content="Cranium IoT platform: feature catalog · CRANIUM">
+  <meta property="og:description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta property="og:image" content="https://ese5180.github.io/f26-t07-the-cranium/assets/final-report/cranium-400x400.jpg">
+  <link rel="icon" href="../assets/final-report/cranium-400x400.jpg">
+  <link rel="stylesheet" href="../assets/final-report.css">
+</head>
+<body class="documentation">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar"><div class="nav-wrap">
+    <a class="brand" href="../index.html">CRANIUM</a>
+    <nav aria-label="Main navigation">
+      <a href="../index.html#retrospective">Final report</a>
+      <a href="../index.html#hardware">Hardware</a>
+      <a href="index.html">Documentation</a>
+      <a href="https://github.com/ese5180/f26-t07-the-cranium">Source code</a>
+    </nav>
+  </div></header>
+  <main id="main"><article class="doc-body"><p class="eyebrow">PROJECT DOCUMENTATION</p>
+      <a class="back-link" href="index.html">All documentation</a>
+      <div class="prose"><h1 id="cranium-iot-platform-feature-catalog">Cranium IoT platform: feature catalog</h1>
+<p>As of 2026-12-04. The features of the platform that are active today, as a reference for building other IoT devices. A feature is active when its code is on <code>main</code>, it is switched on in what runs (the console as deployed, the firmware the boards run, the Pi OS and CRANIUM Mix on the Pis, the released apps and the team's own tools), and it has really run. Features that were archived, put on ice, replaced or never run on hardware are not listed.</p>
+<h2 id="how-to-use-this-catalog">How to use this catalog</h2>
+<p>Cranium is a complete IoT fleet platform: firmware on Nordic nRF7002 DK boards, a cloud console on AWS, phone and Mac apps, and a customer website. Every active feature here can be lifted into a new IoT product.</p>
+<ul>
+<li><strong>Firmware</strong> (<code>firmware/</code>): Zephyr / nRF Connect SDK app, MCUboot bootloader, AWS IoT over Wi-Fi, Bluetooth for pairing and reading status, and the Raspberry Pi link.</li>
+<li><strong>Cloud and console</strong> (<code>cloud/</code>): AWS SAM stack (API, IoT jobs, device shadow, state table) and the team console at console.craniumiot.com.</li>
+<li><strong>Apps</strong> (<code>apps/</code>): iPhone, Android and native Mac apps, all hosting the same web bundle.</li>
+<li><strong>Customer site</strong>: craniumiot.com, for the people who own the devices.</li>
+</ul>
+<p>Each entry says what the feature does, how it works, where it lives in the repo and what to change to reuse it on another device. New active features are added here as they merge; the last section logs each active feature as it landed.</p>
+<h2 id="firmware-features">Firmware features</h2>
+<p>The firmware is one Zephyr application (<code>firmware/app</code>) behind MCUboot, documented section by section in <code>firmware/README.md</code>. Versions and memory per release are in <code>firmware/CHANGELOG.md</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Feature</th>
+<th>What it does</th>
+<th>Since</th>
+<th>Where</th>
+<th>Reuse notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Cloud update (OTA)</td>
+<td>Takes an AWS IoT job, downloads a signed image, checks it, swaps on restart, confirms or rolls back</td>
+<td>1.3.0</td>
+<td><code>src/ota/ota.c</code></td>
+<td>Any MCUboot device with a network link; keep the job states and the rollback trial</td>
+</tr>
+<tr>
+<td>Signed images</td>
+<td>Every image is signed; the bootloader holds only the public key</td>
+<td>1.0.0</td>
+<td><code>firmware/keys/</code>, <code>scripts/firmware/build.sh</code></td>
+<td>Keep the private key off the shared machines; build and sign on a trusted one</td>
+</tr>
+<tr>
+<td>Update recovery</td>
+<td>Interrupted, cancelled, stalled and refused updates each have a defined end state</td>
+<td>1.5.0</td>
+<td>README &quot;When an update fails&quot;</td>
+<td>The same table works for any OTA design</td>
+</tr>
+<tr>
+<td>Stuck detection</td>
+<td>Restarts a board whose Wi-Fi chip or update hangs, and reports why</td>
+<td>1.7.0</td>
+<td><code>src/policy/stuck_policy.h</code></td>
+<td>Watch progress, not just liveness</td>
+</tr>
+<tr>
+<td>Golden image</td>
+<td>One sealed image (1.5.0) in external flash that only the bootloader restores, from a button held at boot; the owner's board holds it</td>
+<td>1.5.0</td>
+<td>README &quot;Golden image&quot;, <code>sysbuild/mcuboot/golden</code></td>
+<td>The last way back with no laptop, Wi-Fi or cloud</td>
+</tr>
+<tr>
+<td>Pi OS updates with no SD card</td>
+<td>On the Pi build, streams the Pi's own A/B update file (Demetrius's tryboot design) from the server as the Pi reads it, with three 1 KiB read-ahead windows in RAM and no card; a read the windows do not hold yet is answered &quot;busy&quot; and the Pi asks again; the board offers the file over the Pi's link (FILE_INFO, FILE_READ), the Pi checks its SHA-256 and signature, applies it with tryboot and says what it runs (its <code>cranium-update status</code> line, as a message) and how it went (RESULT: applied, confirmed, rolled back, refused), which ends the <code>pi_os</code> job; the heartbeat's <code>pi.os</code> carries both; Pi delta-image jobs, which need a card, fail as <code>sd_absent</code></td>
+<td>1.20.2 (Demetrius; run on a board with Pi OS 1.3.0, kept; Pi OS 1.11.1 and 1.12.0 on the boards' Pis in December)</td>
+<td><code>docs/pi-os-update.md</code> &quot;Streaming, with no SD card&quot;, <code>docs/pi-tryboot.md</code>, <code>src/pi/pi_stream.c</code>, <code>src/pi/pi_os.c</code>, <code>src/pi/pi_dlink.c</code>, <code>src/pi/pi_delta_ota.c</code>, <code>pi/cranium_fetch.py</code>, <code>tools/pi_os_sim.py</code></td>
+<td>Any device whose storage fails or is missing, or that applies its own signed update and only needs the file and a channel back; the Pi must wait through busy answers (up to 600 rounds); frames and job decisions are plain C with host tests</td>
+</tr>
+<tr>
+<td>Bluetooth pairing (the Pi build)</td>
+<td>The one Bluetooth feature of the boards that run today. Hold Button 1 for 5 s and a passkey-protected pairing window opens; a phone pairs with LE Secure Connections and reads the board's status over the offline service, also with no Wi-Fi or cloud. The board's own 6-digit passkey is drawn on the board by <code>BT_OFFLINE|NEW</code> or stored with <code>BT_PASSKEY</code>, kept in protected storage; no bonds are kept, three failed pairings close the window (Button 2 closes it). Pair-only (<code>CONFIG_APP_BT_PAIR_ONLY</code>): no MCUmgr, so <strong>no firmware comes over Bluetooth</strong>; firmware and Pi updates come from the cloud</td>
+<td>1.19.0 (offline status and the board's passkey; on 1.19.1 the iPhone app paired with the owner's board and read its status, #205), on the Pi build from 1.20.3 (no hardware test of pairing on the Pi build recorded)</td>
+<td><code>CONFIG_APP_BT_PAIR_ONLY</code>, <code>firmware/app/pi_delta_bt.conf</code>, <code>src/bt/bt_ota.c</code>, <code>src/bt/bt_passkey.c</code>, <code>src/bt/bt_offline.c</code>, <code>tools/memory_budgets.json</code></td>
+<td>Drop the upload stack to fit pairing beside a large feature; passkey pairing with no bonds and a lock after 3 wrong tries; the network core must run the Bluetooth controller</td>
+</tr>
+<tr>
+<td>Serial recovery</td>
+<td>MCUboot takes an image over UART</td>
+<td>1.2.0</td>
+<td>README &quot;Serial recovery&quot;</td>
+<td>Needs neither Wi-Fi nor a debugger</td>
+</tr>
+<tr>
+<td>Factory mode</td>
+<td>A board with no valid ID boots into setup, off the network</td>
+<td>1.3.0</td>
+<td>README &quot;Factory mode&quot;</td>
+<td>Clean provisioning path</td>
+</tr>
+<tr>
+<td>Serial console</td>
+<td>Line commands: <code>STATUS</code> (or <code>STATUS|&lt;section&gt;</code>), <code>STATS</code>, <code>MQTT</code>, <code>WIFI</code>, <code>CLOUD</code>, <code>KEYGEN</code>, <code>REBOOT</code>, <code>FACTORY_RESET</code>, <code>BT_PASSKEY</code> and more; <code>HELP</code> lists every command and every STATUS section the board has</td>
+<td>1.3.0 (<code>MQTT</code> 1.11.0)</td>
+<td><code>src/console_cmd.c</code>, README &quot;Serial console&quot;</td>
+<td>One command table, help text built in from it</td>
+</tr>
+<tr>
+<td>Boot diary</td>
+<td>Last eight boots (version, cause, stage) kept in storage and sent to the shadow</td>
+<td>1.7.4</td>
+<td>README &quot;Boot diary&quot;</td>
+<td>Explains a reset with no serial port</td>
+</tr>
+<tr>
+<td>Events to the console</td>
+<td>Every console line (<code>[BT]</code>, <code>[WIFI]</code>, <code>[CMD]</code>…) also goes to the cloud's activity log, with secrets filtered out</td>
+<td>1.12.0</td>
+<td>README &quot;Events to the console&quot;</td>
+<td>A remote serial log for free</td>
+</tr>
+<tr>
+<td>Board compatibility</td>
+<td>Each image says which board and flash layout it is for; the board refuses others</td>
+<td>1.13.0</td>
+<td>README &quot;Board type and compatibility&quot;</td>
+<td>Stops a wrong-board image before it flashes</td>
+</tr>
+<tr>
+<td>Remote commands</td>
+<td>A release manager sends a board commands from the console</td>
+<td>1.13.0</td>
+<td>README &quot;Commands&quot;</td>
+<td>Signed, role-checked commands</td>
+</tr>
+<tr>
+<td>Location by Wi-Fi</td>
+<td>Reports the access points it hears, for a map position</td>
+<td>1.13.0</td>
+<td>README &quot;Location by Wi-Fi&quot;</td>
+<td>No GPS needed</td>
+</tr>
+<tr>
+<td>Memfault</td>
+<td>Reboot reasons, coredumps, hourly metrics and update events over the board's own AWS link</td>
+<td>1.14.0</td>
+<td><code>src/mflt/</code>, README &quot;Memfault&quot;</td>
+<td>Crash reporting without a second cloud link</td>
+</tr>
+<tr>
+<td>Plays from the Pi</td>
+<td>Forwards each Mixxx <code>np</code> through SPI to the cloud as a play, on the board's session topic (<code>cranium/&lt;thing&gt;/session</code>), which needs no clock on the board; the Pi includes its key and optional age from the history timestamp, and the cloud combines it with the board's wait time to preserve play order and duration on the customer site; a track from a USB stick that is not in Mixxx's library is sent too, from the deck's load and play (#476)</td>
+<td>firmware 1.20.0 (the session topic from 1.18.0; a play reached the console from a Pi on 2026-11-30, #458), Pi metadata in #427, USB tracks in #476 (2026-12-01, Demetrius)</td>
+<td><code>pi/cranium_collect.py</code>, <code>pi/mixxx</code>, <code>src/pi/pi_link.c</code>, <code>src/cloud/sessions.c</code>, <code>cloud/api/src/lib/sessions.mjs</code></td>
+<td>Keep the Pi message intact over SPI; date it in the cloud using both source and board ages; follow the player's log when its history leaves a source out</td>
+</tr>
+<tr>
+<td>Light heartbeat</td>
+<td>Between its full shadow reports the board sends its uptime alone every 5 s (<code>{&quot;uptime&quot;:N}</code>), and each report says the pace (<code>&quot;beat&quot;:5</code>), so the console can tell an online board from an offline one in about 13 s instead of 90; counted by the uptime, so a main loop that was held up sends at its next tick; a build with the option at 0, and older firmware (1.20.3 on CRDEMI0001), keep the 90 s</td>
+<td>1.20.4 (#466; tried on a board on 2026-11-30; CRVIHAAN01, CR0CHRIS01 and CRAdam0001 run it as 1.22.5)</td>
+<td><code>src/main.c</code> (<code>publish_beat()</code>), <code>CONFIG_APP_BEAT_INTERVAL_SECONDS</code>, README &quot;The light heartbeat&quot;</td>
+<td>The cheapest message that proves the device is there; let the device say its pace, so the cloud's window follows the firmware and old firmware keeps the old window</td>
+</tr>
+<tr>
+<td>LED and button language</td>
+<td>Fixed patterns for every state on the nRF7002 DK</td>
+<td>1.8.0 (LED1 and LED2 take turns while online)</td>
+<td><code>docs/led-guide.md</code>, README &quot;Buttons&quot;</td>
+<td>One table a customer can read</td>
+</tr>
+<tr>
+<td>Memory budgets</td>
+<td>Every build reports flash and RAM free per board; local CI fails below the floors</td>
+<td>— (#189)</td>
+<td><code>tools/memory_budget.py</code>, <code>tools/memory_budgets.json</code></td>
+<td>Catch growth before it reaches the board</td>
+</tr>
+</tbody>
+</table>
+<h2 id="cloud-and-console-features">Cloud and console features</h2>
+<p>The cloud is one AWS SAM stack (<code>cloud/infra/template.yaml</code>): an HTTP API, AWS IoT Core jobs and device shadows, and four DynamoDB tables (state, audit, events, and the live updates' connections). The console at console.craniumiot.com is a single-page app (<code>cloud/web/src/site</code>) that the apps also host. Each topic has its own doc in <code>docs/</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Feature</th>
+<th>What it does</th>
+<th>Since</th>
+<th>Where</th>
+<th>Reuse notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Devices and board pages</td>
+<td>Every board as it last reported: version, Wi-Fi, cloud, update state, boot diary, diagnostics</td>
+<td>1.0.0</td>
+<td><code>devices</code>, <code>device</code> pages</td>
+<td>Reads the device shadow; no polling of boards</td>
+</tr>
+<tr>
+<td>Lists that fold</td>
+<td>Every long list sits under one heading that names it and its count and opens and shuts it (a real details element, so keyboard and screen readers work); the choice is kept per page and list in the browser or app, and a list whose search or filters are set stays open</td>
+<td>2.31.30</td>
+<td><code>fold</code> in <code>cloud/web/src/site/assets/views.js</code>; the Firmware, Deployments, board, Map, Alerts, Customers, Apps, History pages and the customer site</td>
+<td>Call <code>fold({ page, list, title, count, open }, ...body)</code> for any new long list; never write a second disclosure look</td>
+</tr>
+<tr>
+<td>Raspberry Pi OS updates</td>
+<td>A release manager uploads a Pi release's own boot and root images (a 6 GiB root included) from the Firmware page, or straight from the Pi in 256 MiB parts (up to 64 GiB); an on-demand Fargate task checks their hashes, signs a full package and a delta from each of the latest three older releases, and records its progress. Deploy groups the boards by the Pi OS version they report and sends the matching delta, or the full package where none matches; the board streams it to its Pi with no card and no SSH. A Pi takes no older version, except a signed way back (a downgrade from exactly the release it runs); a golden release gives new Pis hour-long image links; the Pi's update services are built into every release, and releases are made on the Pi, each a snapshot of the one before. The Firmware page has a part of its own for them beside the board's firmware, drawn with the same pieces: the release row and its Details, the three steps of a deployment, and a page for each deployment with a card and the steps of each board's Pi</td>
+<td>2.31.12 (images straight from the Pi, a 6 GiB root and deltas on demand, 2.31.22)</td>
+<td><code>cloud/api/src/handlers/pi-os.mjs</code>, <code>cloud/pi-os-builder/build.py</code>, Firmware page (<code>piOsSection</code>, <code>piOsDeploymentView</code> in <code>cloud/web/src/site/assets/views.js</code>), <code>pi/bin/cranium-install-ota</code>, <code>pi/bin/cranium-make-release</code>, <code>scripts/console/upload-pi-os-images.py</code>, <code>docs/pi-os-update.md</code></td>
+<td>Big images need multipart uploads outside a write-once prefix; the update services must live where a read-only root cannot drop them; the private Ed25519 key stays in Secrets Manager, and the Pi OS public key must match the key in the Pi image; Fargate builds need Docker-based publishing and a configured VPC</td>
+</tr>
+<tr>
+<td>Board names</td>
+<td>A label first, the hardware ID second, everywhere</td>
+<td>2.25.14</td>
+<td><code>cloud/api/src/lib/names.mjs</code>, <code>docs/console-design.md</code></td>
+<td>People recognise names, not IDs</td>
+</tr>
+<tr>
+<td>Console navigation</td>
+<td>Sections in groups in the sidebar; on a phone a floating pill tab bar (Overview, Devices, Deploy, Alerts, More) whose corners follow the screen's; old addresses redirect</td>
+<td>2.28.0</td>
+<td><code>views.js</code> <code>navView</code>, <code>core.js</code> <code>MOVED</code>, <code>app.css</code> &quot;The frame&quot;, <code>docs/console-design.md</code></td>
+<td>Concentric radii from one token, <code>--radius-screen</code></td>
+</tr>
+<tr>
+<td>Firmware releases</td>
+<td>Upload a signed image; the console checks the signature and registers the version once. Revoking a release refuses its image and cancels its unfinished deployments; revoking again finishes what an earlier revocation missed</td>
+<td>1.0.0</td>
+<td><code>firmware</code> page, <code>cloud/api/src/handlers/firmware.mjs</code> <code>revoke</code>, <code>scripts/firmware/upload-to-console.sh</code></td>
+<td>A version number is burned once uploaded; a revocation that is cut off says so and is finished by revoking again</td>
+</tr>
+<tr>
+<td>Deployments and staged rollouts</td>
+<td>Send a release to one board, a group or the fleet, in waves, with rollback to the last good</td>
+<td>1.0.0 (staged rollouts with a canary 1.10.0, stages in parallel 2.8.0)</td>
+<td><code>deployments</code>, <code>rollouts</code>, <code>docs/mass-updates.md</code></td>
+<td>Built on AWS IoT jobs</td>
+</tr>
+<tr>
+<td>Roll back to last good</td>
+<td>One button on a group and on the Deployments page sends every board back to the last version it ran confirmed, from its update history, after a preview of each board from and to and of the boards left out</td>
+<td>2.14.0</td>
+<td><code>cloud/api/src/lib/last-good.mjs</code>, <code>deployments</code> page</td>
+<td>The way back comes from the update history, not from a stored &quot;good&quot; flag</td>
+</tr>
+<tr>
+<td>Scheduled starts and maintenance windows</td>
+<td>A deployment, a staged rollout or a roll back can start later, at a time in a time zone; a group can have a maintenance window inside which its rollouts' stages run</td>
+<td>2.20.0</td>
+<td><code>cloud/api/src/lib/schedule.mjs</code>, <code>cloud/api/src/handlers/schedules.mjs</code></td>
+<td>The rollout tick (<code>cloud/api/src/rollouts-tick.mjs</code>) starts what is due once a minute</td>
+</tr>
+<tr>
+<td>Canary time limit</td>
+<td>A canary that has not confirmed within 6 minutes (3 to 30 per rollout) halts the rest and says what it was doing; one still visibly downloading or restarting gets longer; a deployment of several boards gets a canary too</td>
+<td>2.30.1</td>
+<td><code>cloud/api/src/lib/fleet.mjs</code> <code>canaryClock</code>, <code>handlers/rollouts.mjs</code>, <code>docs/fleet.md</code></td>
+<td>Judge a hang by progress, not by time alone: a limit from measured update times, extended while the device reports progress</td>
+</tr>
+<tr>
+<td>Groups</td>
+<td>Boards grouped by type and by hand; roll out or roll back per group</td>
+<td>1.10.0</td>
+<td>Devices page, <code>cloud/api/src/handlers/groups.mjs</code></td>
+<td>Groups by board type are automatic</td>
+</tr>
+<tr>
+<td>Activity log and audit</td>
+<td>Every action and every board event, with what changed field by field</td>
+<td>1.0.0 (what changed, field by field, 2.13.1)</td>
+<td><code>activity</code>, <code>events</code>, <code>docs/audit-diff.md</code></td>
+<td>74 action types, readable words</td>
+</tr>
+<tr>
+<td>Live updates</td>
+<td>An open page hears of a board connecting, updating or failing as it happens</td>
+<td>2.4.0</td>
+<td><code>docs/live.md</code>, <code>cloud/api/src/lib/live.mjs</code></td>
+<td>WebSocket push, no refresh</td>
+</tr>
+<tr>
+<td>Online and offline in seconds</td>
+<td>A board that sends the light heartbeat (firmware 1.20.4) counts as offline two paces and 3 seconds after its last one (13 s for a pace of 5 s, and never less), where a board without it, the golden image or a board busy with an update (downloading, checking, or with its Bluetooth window open) keeps 90 s, and one that said it was restarting keeps 240 s; each board says its time and how long it has been silent, and the console and the customer site read their boards again, the boards alone and once for each answer, the moment one would turn offline, and 3 s after a live message</td>
+<td>2.31.26</td>
+<td><code>cloud/api/src/lib/shadow.mjs</code>, <code>cloud/api/src/lib/events.mjs</code>, <code>boardsCheckIn</code>, <code>createBoardsWatch</code> and <code>nextRead</code> in <code>cloud/web/src/site/assets/core.js</code>, <code>docs/aws-iot.md</code> &quot;The heartbeat&quot;</td>
+<td>The pace is the device's own word and counts only with the stamp of its last full report, so older firmware is never judged by it; the recorder keeps nothing of a heartbeat that only says the device is alive, and a list of boards that cannot be read is left to the page's own pace</td>
+</tr>
+<tr>
+<td>Alerts</td>
+<td>What the console tells people about and how a release manager tunes it</td>
+<td>1.10.0 (rules 2.13.0)</td>
+<td><code>alerts</code>, <code>docs/alerts.md</code></td>
+<td>Per-fleet thresholds</td>
+</tr>
+<tr>
+<td>Fleet health score</td>
+<td>One number 0 to 100 with its trend</td>
+<td>2.15.0</td>
+<td>Overview, <code>docs/fleet-health.md</code></td>
+<td>Summarises the fleet at a glance</td>
+</tr>
+<tr>
+<td>Search and filters</td>
+<td>The same search and filter bar on every long list</td>
+<td>2.12.0</td>
+<td><code>docs/search-filters.md</code></td>
+<td>One shared component</td>
+</tr>
+<tr>
+<td>Compare two boards</td>
+<td>Why one board behaves differently from another</td>
+<td>2.16.0</td>
+<td><code>compare</code>, <code>docs/compare.md</code></td>
+<td>Side-by-side config and history</td>
+</tr>
+<tr>
+<td>QR codes and labels for boards</td>
+<td>Once a board is online, its QR code and a label to print; every board's page has Show QR and Print label; the code opens the board's page (on the customer site, once its owner is checked)</td>
+<td>2.13.4</td>
+<td><code>cloud/web/src/site/assets/labels.js</code>, <code>cloud/web/src/site/assets/qrcode.js</code></td>
+<td>The encoder is vendored, so a label needs no network</td>
+</tr>
+<tr>
+<td>Plays</td>
+<td>What each board played on its Raspberry Pi, shown on the board page and in the customer's Mixes: title, artist, BPM, key, time played and order; the newest track is marked as playing</td>
+<td>2.29.0 (firmware 1.20.0; the Pi's key and play age 2.31.16)</td>
+<td><code>cloud/web/src/site/assets/plays.js</code>, <code>cloud/api/src/handlers/plays.mjs</code>, <code>docs/customer-data.md</code> &quot;Plays&quot;</td>
+<td>Forward the Pi event whole; combine its source age with the board's wait time in the cloud</td>
+</tr>
+<tr>
+<td>Weekly reports</td>
+<td>One page per week: how the fleet did, what was sent, what changed</td>
+<td>2.19.0</td>
+<td><code>reports</code>, <code>docs/reports.md</code></td>
+<td>Generated, not hand-written</td>
+</tr>
+<tr>
+<td>Map</td>
+<td>Boards placed by the Wi-Fi they hear</td>
+<td>1.10.0</td>
+<td><code>map</code></td>
+<td>Needs no GPS on the board</td>
+</tr>
+<tr>
+<td>Memfault page</td>
+<td>Crashes and metrics from Memfault inside the console</td>
+<td>2.6.0 (metrics 2.11.0)</td>
+<td><code>memfault</code>, <code>docs/memfault.md</code></td>
+<td>Nav label: Crashes</td>
+</tr>
+<tr>
+<td>Issues (our own)</td>
+<td>Crashes, faults and stuck restarts grouped by signature from the boards' own events: counts, boards, versions, fixed and regressed</td>
+<td>2.30.3</td>
+<td><code>cloud/api/src/lib/issues.mjs</code>, <code>cloud/api/src/handlers/issues.mjs</code>, <code>cloud/web/src/site/assets/issues-page.js</code>, <code>docs/own-observability.md</code></td>
+<td>Needs only restart events with a reason; a fault's function or address joins the signature when the firmware sends it</td>
+</tr>
+<tr>
+<td>Vitals (our own)</td>
+<td>Crash-free boards, connected time and the share on the newest release over 7, 30 or 90 days, by day, board and version (cohorts); a board's days with its signal, lowest free heap and longest uptime</td>
+<td>2.31.0</td>
+<td><code>cloud/api/src/lib/vitals.mjs</code>, <code>cloud/api/src/handlers/vitals.mjs</code>, <code>cloud/web/src/site/assets/vitals-page.js</code>, <code>docs/own-observability.md</code></td>
+<td>From the events and samples boards already send; samples are kept 7 days, so signal and memory reach back a week</td>
+</tr>
+<tr>
+<td>Diagnostics and serial console</td>
+<td>Read a board's diagnostics; talk to it over USB from the browser</td>
+<td>1.4.0 (Diagnostics); the Serial page is older than 2.10.1</td>
+<td><code>diagnostics</code>, <code>serial</code></td>
+<td>Web Serial in Chrome, native serial in apps</td>
+</tr>
+<tr>
+<td>Board setup</td>
+<td>First-time setup of an nRF7002 DK over USB, one board or several in a row, with the board registered through the console</td>
+<td>2.6.1 (registering a board; the Board setup page 2.6.2, several in a row 2.21.0)</td>
+<td><code>setup</code>, <code>docs/new-board-setup.md</code></td>
+<td>Guided, step by step</td>
+</tr>
+<tr>
+<td>Offline page</td>
+<td>Read a board's status over Bluetooth with no network; the boards' builds, Bluetooth for pairing only, never have an update waiting for it to accept</td>
+<td>2.27.0</td>
+<td><code>offline</code>, <code>cloud/web/src/site/assets/offline.js</code></td>
+<td>Opens from the sign-in screen; only in the apps that offer the <code>bleOffline</code> bridge feature</td>
+</tr>
+<tr>
+<td>Accounts and roles</td>
+<td>Release managers manage who signs in; only they see Team and Customers</td>
+<td>2.17.0</td>
+<td><code>team</code>, <code>customers</code>, <code>docs/accounts.md</code></td>
+<td>Role checks on every write</td>
+</tr>
+<tr>
+<td>API tokens</td>
+<td>Scoped tokens, e.g. upload-only for build machines</td>
+<td>1.3.0</td>
+<td><code>tokens</code></td>
+<td>Least privilege for CI</td>
+</tr>
+<tr>
+<td>Release notes and What's new</td>
+<td>A Release notes tab per product and every version, from the CHANGELOGs; What's new lists the console's own versions with their notes</td>
+<td>1.10.0 (the Release notes page 2.25.5)</td>
+<td><code>history</code>, <code>release-notes</code></td>
+<td>Built from the CHANGELOG's first paragraph</td>
+</tr>
+<tr>
+<td>Apps page</td>
+<td>Where to get the phone apps and how to put them on a phone: each member's own SideStore source link for the iPhone, each version as published, the Android download, and the configuration to build an app from</td>
+<td>1.10.0 (SideStore, iPhone builds published like APKs 2.1.0)</td>
+<td><code>apps</code>, <code>cloud/api/src/handlers/apps.mjs</code>, <code>cloud/api/src/handlers/sidestore.mjs</code></td>
+<td>A phone app's updates are published through the console, not a store</td>
+</tr>
+<tr>
+<td>Versions</td>
+<td>One version per product; the last number for small changes</td>
+<td>1.10.0</td>
+<td><code>docs/versions.md</code></td>
+<td>Never the first number</td>
+</tr>
+<tr>
+<td>Database page</td>
+<td>The console's own tables, read-only</td>
+<td>2.10.0</td>
+<td><code>database</code>, <code>docs/database.md</code></td>
+<td>For debugging</td>
+</tr>
+<tr>
+<td>Design system</td>
+<td>Tokens v2 and shared components (cards, tables, buttons, badges, meters, dialogs)</td>
+<td>2.25.16 (components 2.25.17)</td>
+<td><code>cloud/web/src/site/assets/app.css</code>, <code>docs/console-design.md</code></td>
+<td><code>ui-*</code> names, light and dark</td>
+</tr>
+<tr>
+<td>Deploy from <code>prod</code></td>
+<td>Only a commit on <code>prod</code> (and <code>main</code>) is deployed, by <code>cloud/deploy.sh</code> from a checkout of <code>prod</code>; only the owner starts a prod deploy, after approving its deploy package, and <code>console-v&lt;version&gt;</code> tags the deployed commit with the package's summary</td>
+<td>— (#372, 2026-11-28)</td>
+<td><code>cloud/deploy.sh</code>, <code>cloud/smoke.sh</code>, <code>docs/release-flow.md</code></td>
+<td>A merge or a tag deploys nothing; testing happens on <code>main</code>; a release moves a branch forward</td>
+</tr>
+<tr>
+<td>Pages that take a new version by themselves</td>
+<td>An open console or customer site looks at the page deployed (the build folder it names for its script) at most every 5 minutes, as it comes back into view and when the live updates tell of a change, and reloads where it is once that names newer pages; in the phone apps <code>app.bundleReady</code> leads to <code>app.reload</code> by the same rule, and in the Mac app, whose reload takes every window, the page names its Reload (Command-R). Never while it would lose something: a hidden tab, an open dialog or a message on the screen, a file chosen or on its way, a typed form or name, the camera scanning a board, a pairing or a Bluetooth or offline link, a board setup, a serial port or a board's lines, an export</td>
+<td>2.31.31</td>
+<td><code>core.js</code> <code>createVersionWatch</code>, <code>reloadWouldLose</code> in <code>app.js</code> and <code>customer.js</code>, <code>docs/mobile-apps.md</code> &quot;The app shell&quot;</td>
+<td>Content-hashed asset folders make &quot;is there a new version&quot; one GET of the page; hold the reload with the same rules that hold a refresh or a sign-in</td>
+</tr>
+</tbody>
+</table>
+<h2 id="apps">Apps</h2>
+<p>Every app is a thin native shell around the same web bundle, so a console change reaches all of them at once and they look exactly like the website. Native code only adds what a browser can't do, through one bridge contract (<code>apps/shared/bridge.json</code>). The iPhone and Android apps published on the console's Apps page are 0.9.1; the Mac app is built from a checkout (<code>docs/mac-app.md</code>).</p>
+<table>
+<thead>
+<tr>
+<th>App</th>
+<th>Platform</th>
+<th>Where</th>
+<th>What the shell adds</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>iPhone</td>
+<td>iOS, Swift, WKWebView</td>
+<td><code>apps/ios</code></td>
+<td>Offline mode (reads a board's status over Bluetooth, from 0.9.0), Face ID sign-in, safe areas for the iPhone 17 Pro</td>
+</tr>
+<tr>
+<td>Android</td>
+<td>Kotlin, WebView</td>
+<td><code>apps/android</code></td>
+<td>Offline mode over Bluetooth (from 0.9.0), USB serial to the board, app updates from what is published on the console</td>
+</tr>
+<tr>
+<td>Mac</td>
+<td>macOS 13+, WKWebView</td>
+<td><code>apps/macos</code></td>
+<td>Native serial (IOKit, J-Link only), menus, file picker</td>
+</tr>
+</tbody>
+</table>
+<p>Bridge features the active features need, each named in the contract and checked by tests: <code>auth</code>, <code>biometric</code>, <code>bleOffline</code>, <code>usb</code>, <code>clipboard</code>, <code>share</code>, <code>open</code>, <code>settings</code>, <code>storage</code> and <code>appUpdate</code> (Android's own updates).</p>
+<p>Shared behaviour worth reusing:</p>
+<ul>
+<li><strong>Built-in and downloaded bundle:</strong> each app ships a copy of the web pages and also downloads the live ones. The built-in copy wins when it is newer, and an app falls back after two failed starts.</li>
+<li><strong>One look:</strong> no native screens redraw a console page (<code>docs/mobile-apps.md</code>, <code>docs/mac-app.md</code>).</li>
+<li><strong>Releases:</strong> an app is built and published from a computer (<code>apps/android/build-release.sh</code>, <code>apps/ios/scripts/build-ipa.sh --publish</code>) and listed on the console's Apps page; a tag builds nothing. Apps 0.9.0 carry the Offline page.</li>
+</ul>
+<h2 id="customer-website">Customer website</h2>
+<p>craniumiot.com is where device owners sign in and see their own boards and nothing else. It is part of the console's stack from console 2.0.0, and the team reaches the console from it through admin mode (<code>docs/customer-site.md</code>).</p>
+<table>
+<thead>
+<tr>
+<th>Feature</th>
+<th>What it does</th>
+<th>Reuse notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>One sign-in form</td>
+<td>E-mail and password, then an authenticator code; a team account always needs one</td>
+<td>Cognito; password reset by e-mailed code</td>
+</tr>
+<tr>
+<td>Admin destination</td>
+<td>Staff open the console from a staff-only Admin link; customer board data remains owner-scoped</td>
+<td>One sign-in origin, separate console and customer APIs</td>
+</tr>
+<tr>
+<td>Customer accounts</td>
+<td>Release managers hand out accounts and boards from the console's Customers page</td>
+<td>A customer sees only their boards</td>
+</tr>
+<tr>
+<td>Customer board claims</td>
+<td>Release managers prepare a customer-bound one-time handoff code; customers claim and unclaim boards on the shared site</td>
+<td>256-bit code, 24-hour expiry, hashed at rest, owner-checked routes, attempt limits and audit records</td>
+</tr>
+<tr>
+<td>Customer web QR scanner</td>
+<td>Scan QR on the customer Devices page opens the laptop camera (console 2.31.20) and reads a printed board label, from 2.31.29 one printed from any console address too; the board opens once the customer API has checked its owner</td>
+<td>Secure browser camera access; exact-origin label parsing; the QR only selects the board, the customer API checks ownership before opening it, and nothing changes owner</td>
+</tr>
+<tr>
+<td>My boards</td>
+<td>Each board with a health dot, its week in a sentence, restarts by day, firmware and last report</td>
+<td>Health in plain words, not raw metrics</td>
+</tr>
+<tr>
+<td>Boards-first redesign</td>
+<td>The Overview opens on the boards and their health in words, then the mixes; a floating tab bar and sheets shaped for the iPhone 17 Pro's corners</td>
+<td>Same tokens and phone frame as the console</td>
+</tr>
+<tr>
+<td>Product pages</td>
+<td>Mixes, Now playing, play times and Your listening, from the board's sessions or, from console 2.29.0, its plays (with BPM and key), else from the session files the customer imported; nothing is made up, and with neither a page says it is empty (console 2.31.23)</td>
+<td>Swap in your own product's telemetry</td>
+</tr>
+<tr>
+<td>Project page</td>
+<td>A public page before the sign-in, at <code>/about</code> on the console and the customer site: the pitch deck's story told with screenshots of the real system (console, customer site, phone and Mac apps), drawings of the hardware and an over-the-air update as the console shows it, then the engineering as measured numbers with the full documents a link away; its Log in leads to the sign-in, and a signed-in person or an app never sees it</td>
+<td>Static HTML and CSS, no script (motion in CSS, still with reduced motion), no API call, its own policy</td>
+</tr>
+<tr>
+<td>Shared design</td>
+<td>The console's tokens, with the site's own dark sidebar</td>
+<td>One design system, two products</td>
+</tr>
+</tbody>
+</table>
+<h2 id="raspberry-pi-updates">Raspberry Pi updates</h2>
+<p>The Raspberry Pi beside an nRF7002 DK has no Wi-Fi: the board updates it. No board has an SD card, so the update is streamed: the console starts a <code>pi_os</code> job, the board fetches the Pi's update file over HTTPS as the Pi reads it, and the Pi applies it with tryboot and answers.</p>
+<pre><code class="language-text"> +----------------+  AWS IoT job   +---------------------------------+   SPI   +----------------------+
+ | Console        |  -----------&gt;  | nRF7002 DK                      |  ----&gt;  | Raspberry Pi         |
+ | pi_os job      |                | streams the update file over    |  &lt;----  | no Wi-Fi; applies it |
+ +----------------+                | HTTPS into read-ahead windows,  |  RESULT | with tryboot A/B     |
+                                   | no SD card                      |         +----------------------+
+                                   +---------------------------------+
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Feature</th>
+<th>State</th>
+<th>Where</th>
+<th>Reuse notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Raspberry Pi OS updates through the board</td>
+<td>On main since the Pi link (#58, firmware 1.20.0) and streamed with no card from 1.20.2 (#438); ran on hardware (#445, #458). Pi OS 1.12.0 runs on CR0CHRIS01's Pi (slot a) and 1.11.1 on CRDEMI0001's (slot b, confirmed)</td>
+<td><code>docs/pi-os-update.md</code>, <code>docs/pi-tryboot.md</code></td>
+<td>The board is the Pi's only link to the cloud</td>
+</tr>
+<tr>
+<td>Golden Pi OS release and demo Pi</td>
+<td>A new Pi is made from the golden Pi OS release the console keeps (<code>pi/bin/cranium-flash-golden --from-console</code>; the Pi's golden release, not the board's golden image), with CRANIUM Mix starting at login and the plays link running; plays and Pi OS updates share the SPI link at once (READY held with the SPI lock), and an update deployed again after a rollback is taken (Pi OS 1.12.0; #471, #458)</td>
+<td><code>docs/demo-pi-setup.md</code>, <code>pi/bin/</code></td>
+<td>A Pi made from the golden release takes every later release from the console on its own</td>
+</tr>
+</tbody>
+</table>
+<h2 id="pi-dj-application">Pi DJ application</h2>
+<p>CRANIUM Mix is the touchscreen DJ application that runs on the Raspberry Pi (<code>pi/cranium-mix/</code>, source commit <code>bc1237c</code> recorded in <code>pi/cranium-mix-source.json</code>). It is Adam's, and it is separate from the board's update path above.</p>
+<table>
+<thead>
+<tr>
+<th>Feature</th>
+<th>What it does</th>
+<th>Since</th>
+<th>Where</th>
+<th>Reuse notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Touchscreen DJ application</td>
+<td>CRANIUM Mix itself: a modified Mixxx engine with its own skin for an 800 x 480 touchscreen, the Pioneer DDJ-FLX4's controller mappings, CRANIUM's startup in a fullscreen appliance session, its settings, a Pi installer and the build tools, both source trees in one clone</td>
+<td>Source <code>0cd82db</code> (#272)</td>
+<td><code>pi/cranium-mix/cranium-nauticmixxx-engine/</code>, <code>pi/cranium-mix/cranium-nauticmixxx/</code>, <code>pi/cranium-mix/tools/test.sh</code></td>
+<td>An open-source engine under a product's own skin and controller mappings; the host checks run without a Pi</td>
+</tr>
+<tr>
+<td>Audio, FLX4 recovery and key browsing</td>
+<td>Overload protection and volume preservation, FLX4 cold-start and input recovery, Master Level, CFX filter endpoints, deterministic performance controls and WIDE tempo mode, played-track tags, and live master-key highlighting with exact and related key-range browsing</td>
+<td>Source <code>1405e71</code> (#440), in the native app installed on the Pi (<code>419e082</code>)</td>
+<td><code>pi/cranium-mix/</code>, <code>pi/cranium-mix-source.json</code></td>
+<td>A touchscreen app on a Pi can keep one canonical source and a provenance record</td>
+</tr>
+<tr>
+<td>Safe music USBs and shutdown</td>
+<td>Music USBs are locked read-only in the kernel and the filesystem (checked); eject unmounts every partition and confirms the device is gone; every music USB is unmounted before the Pi powers off; a two-tap SHUT DOWN button (red CONFIRM) on the performance screen; the boot recovery that resets shared USB power is blocked while any storage is attached</td>
+<td>Source <code>419e082</code> (#454; installed on the Pi; the full USB round trip unconfirmed)</td>
+<td><code>pi/cranium-mix/cranium-nauticmixxx/cranium/pi/usb.py</code>, <code>pi/cranium-mix/docs/USB-LIFECYCLE.md</code>, <code>PERFORMANCE-SHUTDOWN.md</code></td>
+<td>Verify a drive is safe by what the kernel reports, never by one partition</td>
+</tr>
+<tr>
+<td>FLX4 recovery with music USBs attached</td>
+<td>At boot, before the graphical login, every attached music USB is protected, unmounted and safely detached, then the FLX4's USB power is reset and the controller waited for, so it is found even with music drives plugged in</td>
+<td>Source <code>bc1237c</code> (#475; the startup fix worked on the physical setup on 2026-12-01)</td>
+<td><code>pi/cranium-mix/cranium-nauticmixxx/cranium/pi/usb.py</code>, <code>storage.py</code>, <code>pi/cranium-mix/docs/FLX4-BOOT-READINESS.md</code></td>
+<td>Recover a USB device only after every storage device on the shared power is safely gone</td>
+</tr>
+</tbody>
+</table>
+<h2 id="engineering-workflow">Engineering workflow</h2>
+<p>The way the platform is built and released is as reusable as the features.</p>
+<ol>
+<li><strong>Local CI before every merge</strong> (<code>scripts/ci/local-ci.sh</code>, <a href="ci.html#local-ci-github-actions-is-off">docs/ci.md</a>): the jobs of <code>.github/workflows/</code> run on a teammate's computer (GitHub Actions is off since 2026-11-24): cloud and web tests, host tests for firmware logic, firmware builds of the nRF7002 DK's configurations (default, no Bluetooth and the Pi one), the iPhone, Android, Mac and desktop apps, CRANIUM Mix's host tests, the closed-loop host tests, lint, CodeQL code scanning and secrets, and a check that no private key is in git. <code>--post</code> sets the <code>local-ci</code> commit status a pull request needs. A job that passed before on exactly the same inputs is not run again: its pass is reused, and the summary and the status name it with its commit. The cloud tests run only the test files the changed files reach, and Prettier checks only the changed files; <code>--whole</code> or <code>--all</code> runs everything (<a href="ci.html#which-cloud-tests-run">docs/ci.md</a>).</li>
+<li><strong>Memory floors.</strong> Each firmware build reports flash and RAM free per board; a build below its floor fails (<code>tools/memory_budgets.json</code>).</li>
+<li><strong>Release from <code>prod</code>.</strong> <code>main</code> holds reviewed work and <code>prod</code> what is live; a prod deploy moves <code>prod</code> forward to <code>main</code>, and <code>cloud/deploy.sh</code> deploys only a commit on <code>prod</code> (<a href="release-flow.html">docs/release-flow.md</a>). Only the owner starts a prod deploy, after approving its deploy package; testing happens on <code>main</code>, never by deploying. <code>console-v&lt;version&gt;</code> tags the deployed commit. Apps are built and published from a computer, from a commit of <code>prod</code>. Firmware builds are signed on a trusted machine, checked with <code>scripts/firmware/check-image.sh</code> (which reads the <code>local-ci</code> status of the commit it was built from) and uploaded to the console; people deploy them to boards.</li>
+<li><strong>A demo helper for the Pi.</strong> <code>scripts/pi/demo-pi.sh</code> (Demetrius) runs the Pi OS update and plays demo beside the console: <code>status</code>, <code>ready</code> (stops the play link and waits for a clean update check), <code>watch</code> (offered, reading, writing, rebooting on trial, kept), <code>plays-on</code>, <code>plays-off</code> and <code>board</code> (the board's STATUS over USB). Run on a board with firmware 1.20.3 and a Pi 5.</li>
+</ol>
+<p>Versions go up by the last number for almost everything, the middle number for something big, never the first (<code>docs/versions.md</code>). An uploaded firmware number is never reused.</p>
+<h2 id="catalog-log">Catalog log</h2>
+<p>Each feature as it lands, newest first. Earlier features are in the sections above, from the repo's CHANGELOGs.</p>
+<table>
+<thead>
+<tr>
+<th>Date</th>
+<th>Feature</th>
+<th>Version</th>
+<th>PR</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2026-12-05</td>
+<td>The project page leads with screenshots of the real system and drawings of the hardware, in under 600 words</td>
+<td>console 2.31.34</td>
+<td>#483</td>
+</tr>
+<tr>
+<td>2026-12-03</td>
+<td>The project page, visual first: one idea, one headline and one moving picture a screen, the engineering as measured numbers, motion in CSS only</td>
+<td>console 2.31.33</td>
+<td>#478</td>
+</tr>
+<tr>
+<td>2026-12-03</td>
+<td>A public project page before the sign-in, on the console's address and the customer site: the pitch deck's story and the engineering report, with Log in leading to the sign-in</td>
+<td>console 2.31.32</td>
+<td>#477</td>
+</tr>
+<tr>
+<td>2026-12-01</td>
+<td>Pages that take a new version by themselves: an open console or customer site reloads itself after a deploy, and the phone apps show the newer pages they fetched at once (the Mac app at its Reload), never while something would be lost</td>
+<td>console 2.31.31</td>
+<td>#462</td>
+</tr>
+<tr>
+<td>2026-12-01</td>
+<td>Local CI runs only what a change reaches: a job that passed on exactly the same inputs is reused, and the status names it with its commit; the cloud tests run only the test files the changed files reach, with Prettier on the changed files; <code>--whole</code> and <code>--all</code> run everything</td>
+<td>—</td>
+<td>#463</td>
+</tr>
+<tr>
+<td>2026-12-01</td>
+<td>Lists that fold open and shut under a heading with their count, kept as the reader left them; the Firmware page folds its upload, versions and deployments and lists every deployment</td>
+<td>console 2.31.30</td>
+<td>#464</td>
+</tr>
+<tr>
+<td>2026-12-01</td>
+<td>A board label printed from the console opens on the customer site's laptop camera too</td>
+<td>console 2.31.29</td>
+<td>#473</td>
+</tr>
+<tr>
+<td>2026-12-01</td>
+<td>Pi DJ application: the FLX4 recovered at boot with music USBs attached, after each drive is safely detached</td>
+<td>Mix source bc1237c</td>
+<td>#475</td>
+</tr>
+<tr>
+<td>2026-12-01</td>
+<td>Plays from a USB stick: a track CRANIUM Mix plays from a stick that is not in Mixxx's library is sent to the console too</td>
+<td>Pi (CRANIUM Mix)</td>
+<td>#476</td>
+</tr>
+<tr>
+<td>2026-12-01</td>
+<td>Pi: plays and Pi OS updates at once (READY held with the SPI lock; the link and collector as user services), and an update deployed again after a rollback is taken</td>
+<td>—</td>
+<td>#458</td>
+</tr>
+<tr>
+<td>2026-12-01</td>
+<td>CRANIUM Mix on Raspberry Pi OS trixie with over-the-air updates, a golden Pi OS release the console keeps, and the demo Pi's setup guide</td>
+<td>Pi OS 1.12.0</td>
+<td>#471</td>
+</tr>
+<tr>
+<td>2026-11-30</td>
+<td>Light heartbeat: between its full reports a board sends its uptime alone every 5 s and says the pace (<code>beat</code>), so the console can tell online from offline in about 13 s instead of 90 (the console's side is #460; tried on a board on 2026-11-30)</td>
+<td>firmware 1.20.4</td>
+<td>#466</td>
+</tr>
+<tr>
+<td>2026-11-30</td>
+<td>Online and offline in seconds: a board with the light heartbeat counts as offline 13 s after its last one, and an open page reads its boards again the moment one would turn offline, and 3 s after a live message</td>
+<td>console 2.31.26, with firmware 1.20.4</td>
+<td>#460, #466</td>
+</tr>
+<tr>
+<td>2026-11-30</td>
+<td>Board firmware and Pi OS alike on the console: two titled parts on the Firmware and Deployments pages, each with the same upload panel, open list of versions and releases with its search bar, release rows, three-step deploy dialog, deployment rows and deployment page</td>
+<td>console 2.31.25</td>
+<td>#456</td>
+</tr>
+<tr>
+<td>2026-11-30</td>
+<td>Pi DJ application: music USBs locked read-only, a verified whole-drive eject, every music USB unmounted before power-off, a two-tap SHUT DOWN on the performance screen, and boot recovery kept away from attached storage</td>
+<td>Mix source 419e082</td>
+<td>#454</td>
+</tr>
+<tr>
+<td>2026-11-30</td>
+<td>The Pi OS update and plays demo helper <code>scripts/pi/demo-pi.sh</code></td>
+<td>scripts only</td>
+<td>#450</td>
+</tr>
+<tr>
+<td>2026-11-30</td>
+<td>Customer site without made-up data: the demo sessions, the Explore demo switch, the Demo tags and the sample file are gone; the mixes show only what a board sent or what the customer imported</td>
+<td>console 2.31.23</td>
+<td>#448</td>
+</tr>
+<tr>
+<td>2026-11-30</td>
+<td>Bluetooth pairing on the Pi build (pair-only, Button 1 window, passkey, the board's status over the offline service, no MCUmgr, so no firmware over Bluetooth), with Pi updates kept</td>
+<td>firmware 1.20.3</td>
+<td>#447</td>
+</tr>
+<tr>
+<td>2026-11-30</td>
+<td>Pi OS updates with no SSH: update services built into each release, releases made on the Pi, full images sent in parts up to 64 GiB, deltas built on demand, a golden release with image links, signed ways back that keep the rule against older versions</td>
+<td>console 2.31.22</td>
+<td>#445</td>
+</tr>
+<tr>
+<td>2026-11-30</td>
+<td>Customer web QR scanning and simpler customer navigation: real-data default, History disclosures, and Admin only in staff navigation</td>
+<td>console 2.31.20</td>
+<td>#443</td>
+</tr>
+<tr>
+<td>2026-11-30</td>
+<td>The Pi build streams Pi OS updates to the Pi with no SD card</td>
+<td>firmware 1.20.2</td>
+<td>#438</td>
+</tr>
+<tr>
+<td>2026-11-30</td>
+<td>Pi DJ application: audio overload protection, FLX4 recovery and harmonic (key) browsing</td>
+<td>Mix source 1405e71</td>
+<td>#440</td>
+</tr>
+<tr>
+<td>2026-11-29</td>
+<td>Customer-bound one-time board claims with 24-hour expiry, customer-side redemption/unclaim, per-account attempt limits and audit records</td>
+<td>console 2.31.15</td>
+<td>#433</td>
+</tr>
+<tr>
+<td>2026-11-29</td>
+<td>Pi OS updates with A/B slots and tryboot (Demetrius's design): the board offers the Pi's update file over its link and ends the job with the Pi's result (streamed with no SD card from 1.20.2; ran on hardware)</td>
+<td>firmware 1.20.0</td>
+<td>#58</td>
+</tr>
+<tr>
+<td>2026-11-29</td>
+<td>Pi Mixxx plays carry the key and source age so the nRF's SPI queue preserves customer Mixes' keys, order and played times</td>
+<td>console 2.31.16</td>
+<td>#427</td>
+</tr>
+<tr>
+<td>2026-11-29</td>
+<td>Upload Pi OS boot and root images from the console; build signed full and per-version delta packages on demand, then deploy by each Pi's reported version</td>
+<td>console 2.31.12</td>
+<td>#419</td>
+</tr>
+<tr>
+<td>2026-11-29</td>
+<td>Pi DJ application: CRANIUM Mix's own source in the repository, a modified Mixxx engine with a touchscreen skin, the FLX4's mappings, an appliance startup and a Pi installer</td>
+<td>Mix source 0cd82db</td>
+<td>#272</td>
+</tr>
+<tr>
+<td>2026-11-28</td>
+<td>Release flow: <code>main</code> holds reviewed work, the new <code>prod</code> branch holds what is live; only the owner starts a prod deploy, after approving its deploy package; <code>cloud/deploy.sh</code> deploys only a commit on <code>prod</code> that is on <code>main</code> too, and firmware builds from elsewhere upload with a note in the release's notes</td>
+<td>—</td>
+<td>#372</td>
+</tr>
+<tr>
+<td>2026-11-26</td>
+<td>Local CI: <code>scripts/ci/local-ci.sh</code> runs the workflows' checks on a teammate's computer, picked by the changed files, and sets the <code>local-ci</code> commit status (GitHub Actions off)</td>
+<td>—</td>
+<td>#312</td>
+</tr>
+<tr>
+<td>2026-11-26</td>
+<td>Customer site redesign: boards before mixes, health in plain words, label first, floating tab bar for the iPhone 17 Pro</td>
+<td>console 2.31.1</td>
+<td>#309</td>
+</tr>
+<tr>
+<td>2026-11-26</td>
+<td>Our own Vitals: crash-free boards, connected time and the newest release, by day, board and version, from the events boards already send</td>
+<td>console 2.31.0</td>
+<td>#304</td>
+</tr>
+<tr>
+<td>2026-11-25</td>
+<td>Our own Issues: crashes, faults and stuck restarts grouped by signature, with boards, versions and regressions</td>
+<td>console 2.30.3</td>
+<td>#298</td>
+</tr>
+<tr>
+<td>2026-11-25</td>
+<td>Canary time limit: a canary that has not confirmed in time halts the rest, unless visibly still at work; a deployment of several boards gets a canary</td>
+<td>console 2.30.1</td>
+<td>#293</td>
+</tr>
+<tr>
+<td>2026-11-24</td>
+<td>Plays: what each board played from its Pi, in order with BPM, key and time played, on its page and the customer's Mixes</td>
+<td>console 2.29.0</td>
+<td>#283</td>
+</tr>
+<tr>
+<td>2026-11-12</td>
+<td>Console navigation in groups, a floating tab bar shaped for the iPhone 17 Pro's corners, Fleet folded into Devices and Deployments, Memfault named Crashes</td>
+<td>console 2.28.0</td>
+<td>#258</td>
+</tr>
+<tr>
+<td>2026-11-12</td>
+<td>Events timeline: group numbers readable, no overlaps, inside the plot on a phone</td>
+<td>console 2.27.7</td>
+<td>#250</td>
+</tr>
+<tr>
+<td>2026-11-11</td>
+<td>Board log keeps location lines; a cloud update refused because the image is for another board or flash layout says so in words instead of a code</td>
+<td>console 2.27.6</td>
+<td>#241</td>
+</tr>
+<tr>
+<td>2026-11-11</td>
+<td>Customer site: a reassigned board's health, like its activity and sessions, covers only the new owner's time</td>
+<td>console 2.27.5</td>
+<td>#227</td>
+</tr>
+<tr>
+<td>2026-11-11</td>
+<td>A Bluetooth passkey set at the serial console (<code>BT_PASSKEY</code>, <code>BT_OFFLINE|NEW</code>) goes on record, never the passkey</td>
+<td>console 2.27.5</td>
+<td>#227</td>
+</tr>
+<tr>
+<td>2026-11-11</td>
+<td>Apps: the serial passkey commands in the activity log, and on record from the Android app's USB serial console</td>
+<td>apps 0.9.1</td>
+<td>#227</td>
+</tr>
+<tr>
+<td>2026-11-11</td>
+<td>Offline page: board status over Bluetooth with no network, in the iPhone and Android apps</td>
+<td>console 2.27.0, firmware 1.19.1, apps 0.9.0</td>
+<td>#205</td>
+</tr>
+<tr>
+<td>2026-11-11</td>
+<td>Shared components: one set of cards, tables, buttons, badges, dialogs</td>
+<td>console 2.25.17</td>
+<td>#203</td>
+</tr>
+<tr>
+<td>2026-11-11</td>
+<td>Design tokens v2</td>
+<td>console 2.25.16</td>
+<td>#194</td>
+</tr>
+<tr>
+<td>2026-11-10</td>
+<td>Board names, label first</td>
+<td>console 2.25.14</td>
+<td>#190</td>
+</tr>
+<tr>
+<td>2026-11-10</td>
+<td>Firmware memory floors in CI</td>
+<td>—</td>
+<td>#189</td>
+</tr>
+<tr>
+<td>2026-11-10</td>
+<td>iPhone 17 Pro screen fit</td>
+<td>console 2.25.11</td>
+<td>#185</td>
+</tr>
+<tr>
+<td>2026-11-10</td>
+<td>Release notes tab per product</td>
+<td>console 2.25.5</td>
+<td>#162</td>
+</tr>
+</tbody>
+</table>
+</div>
+      <p class="source-note">Source: <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/feature-catalog.md">docs/feature-catalog.md</a></p>
+    </article></main>
+  <footer><div class="footer-wrap"><span class="brand">CRANIUM</span>
+    <span>ESE 5180 · IoT Venture · Team 07</span><a href="https://github.com/ese5180/f26-t07-the-cranium">Project repository</a>
+  </div></footer>
+</body>
+</html>

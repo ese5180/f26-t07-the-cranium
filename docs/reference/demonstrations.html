@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>demonstrations · CRANIUM</title>
+  <meta name="description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta name="theme-color" content="#0b0b0b">
+  <meta property="og:title" content="demonstrations · CRANIUM">
+  <meta property="og:description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta property="og:image" content="https://ese5180.github.io/f26-t07-the-cranium/assets/final-report/cranium-400x400.jpg">
+  <link rel="icon" href="../assets/final-report/cranium-400x400.jpg">
+  <link rel="stylesheet" href="../assets/final-report.css">
+</head>
+<body class="documentation">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar"><div class="nav-wrap">
+    <a class="brand" href="../index.html">CRANIUM</a>
+    <nav aria-label="Main navigation">
+      <a href="../index.html#retrospective">Final report</a>
+      <a href="../index.html#hardware">Hardware</a>
+      <a href="index.html">Documentation</a>
+      <a href="https://github.com/ese5180/f26-t07-the-cranium">Source code</a>
+    </nav>
+  </div></header>
+  <main id="main"><article class="doc-body"><p class="eyebrow">PROJECT DOCUMENTATION</p>
+      <a class="back-link" href="index.html">All documentation</a>
+      <div class="prose"><h2 id="35-wireless-demo--secure-firmware-updates">3.5 Wireless Demo &amp; Secure Firmware Updates</h2>
+<h3 id="355-firmware-security-implementation">3.5.5 Firmware Security Implementation</h3>
+<h4 id="351-bootloading-process">(3.5.1) Bootloading process</h4>
+<p><img src="../assets/reference/pics/Boot Process.png" alt="Boot process"></p>
+<p>On every reset, MCUboot checks the image's SHA-256 and ECDSA P-256 signature, and only boots it if both are valid. The image contains TF-M (secure world: crypto and encrypted storage) and our application (non-secure world). The network core runs the Bluetooth controller, which is flashed over the debug port and isn't updated over the air.</p>
+<p>To update, a release manager deploys a signed image from our console, which creates an AWS IoT job. The application downloads the image into the secondary slot, checks it and resets. MCUboot verifies the signature, swaps the slots and starts the new image on trial. If it can't reconnect to AWS IoT, the next reset swaps the old image back. A release manager can also send the image from our phone app over Bluetooth: it lands in the same slot, a person presses Button 1 at the board to install it, and the same signature check and trial follow.</p>
+<!-- SIZES: all image sizes are in the first two rows below. Update them, their label and "pics/Boot Process.png" for each release. -->
+<table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Answer</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>How large is your bootloader?</td>
+<td>MCUboot is 50,324 bytes of flash in a 64 KB partition, and uses 22,408 bytes of RAM (1.14.0 build).</td>
+</tr>
+<tr>
+<td>How large is your existing application code?</td>
+<td>The application is 745,168 of 794,474 bytes of flash and uses 404,284 of 405,504 bytes of RAM, with 4,032 more kept for Memfault's crash data. TF-M is 130,008 bytes of flash and uses 36,620 bytes of RAM. Signed together, they're 876,412 bytes in a 933,888-byte slot. The network core's Bluetooth controller is another 133,232 bytes (1.14.0 build, which the board runs).</td>
+</tr>
+<tr>
+<td>Does the bootloader or application code handle the firmware image download?</td>
+<td>The application. MCUboot has no network stack.</td>
+</tr>
+<tr>
+<td>What wireless communication is used to download the images?</td>
+<td>Wi-Fi (nRF7002). The job arrives over MQTT with mutual TLS, and the image comes over HTTPS from a signed S3 link. Bluetooth LE is the second way: our phone app uploads the image over a paired, authenticated link.</td>
+</tr>
+<tr>
+<td>Why this method?</td>
+<td>A signed image is about 860 KB. Wi-Fi reaches the server directly and downloads it in about a minute, with nobody at the board, so it's the main path. Bluetooth needs a phone next to the board and a press of Button 1, so it's for a board with no Wi-Fi in reach.</td>
+</tr>
+<tr>
+<td>Where are the downloaded firmware images stored?</td>
+<td>In the secondary slot on the DK's external flash (MX25R64, 8 MB), whichever way they came. The running image stays in internal flash until the swap.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Features that handle update failures</strong></p>
+<table>
+<thead>
+<tr>
+<th>Failure</th>
+<th>What happens</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Invalid signature</td>
+<td>MCUboot won't swap or boot it, so the board keeps its current firmware and reports the update as failed. The console also refuses it on upload.</td>
+</tr>
+<tr>
+<td>Faulty code with a valid signature</td>
+<td>The new image runs on trial and has 5 minutes to reach AWS IoT and confirm itself. A 120-second watchdog covers a hang. If it doesn't confirm, the next reset swaps the old image back.</td>
+</tr>
+<tr>
+<td>Corrupted download</td>
+<td>The application checks the SHA-256 against the job and erases the image on a mismatch. It retries with a fresh link, up to five attempts.</td>
+</tr>
+<tr>
+<td>Older firmware</td>
+<td>The console, the application and MCUboot each refuse a version that isn't newer.</td>
+</tr>
+<tr>
+<td>Image for another board (extra credit)</td>
+<td>From 1.13.0 every image names its board type and flash layout in its signed area. The console won't offer it to another board, and the board refuses it before installing.</td>
+</tr>
+<tr>
+<td>Reset or power loss</td>
+<td>During a download, the running image isn't touched. During a swap, MCUboot continues on the next boot.</td>
+</tr>
+<tr>
+<td>No update can reach the board</td>
+<td><a href="#serial-recovery-extra-credit">Serial recovery</a>, below. A person can also hold Button 2 through a reset to restore a frozen <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/firmware/README.md#golden-image">golden image</a>.</td>
+</tr>
+</tbody>
+</table>
+<h4 id="fota-implementation">FOTA implementation</h4>
+<table>
+<thead>
+<tr>
+<th>Requirement</th>
+<th>How it's met</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>MCUboot support in Zephyr</td>
+<td><code>SB_CONFIG_BOOTLOADER_MCUBOOT=y</code> in <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/firmware/app/sysbuild.conf"><code>firmware/app/sysbuild.conf</code></a>, with settings in <code>firmware/app/sysbuild/mcuboot/</code>.</td>
+</tr>
+<tr>
+<td>Firmware image in external flash</td>
+<td>The secondary slot is on the MX25R64.</td>
+</tr>
+<tr>
+<td>Signed images from our own keys</td>
+<td>ECDSA P-256 over SHA-256, with a key from <code>tools/keys.py</code>. Boards hold only the public half. See <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/secrets/README.md"><code>secrets/README.md</code></a>.</td>
+</tr>
+<tr>
+<td>FOTA over a wireless protocol</td>
+<td>Wi-Fi, through AWS IoT jobs: <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/firmware/app/src/ota/ota.c"><code>ota.c</code></a> and <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/firmware/app/src/ota/ota_job.c"><code>ota_job.c</code></a>. Bluetooth LE from the phone apps (extra credit, a second way): <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/firmware/app/src/bt/bt_ota.c"><code>bt_ota.c</code></a>.</td>
+</tr>
+</tbody>
+</table>
+<h4 id="beyond-the-requirements-extra-credit">Beyond the requirements (extra credit)</h4>
+<ul>
+<li><strong>Serial recovery over UART:</strong> the manual's named extra credit, <a href="#serial-recovery-extra-credit">below</a>.</li>
+<li><strong>A second update path, Bluetooth LE:</strong> our phone apps send a signed image to a board with no Wi-Fi in reach, into the same slot, with the same signature check and trial.</li>
+<li><strong>A golden image:</strong> a known-good image kept in external flash, restored by holding Button 2 through a reset (<a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/firmware/README.md#golden-image">firmware/README.md</a>).</li>
+<li><strong>Board-type and flash-layout checks:</strong> from 1.13.0 each signed image names the board and layout it's for, so neither the console nor the board will install it on the wrong one.</li>
+<li><strong>Checked before it reaches a board:</strong> the console checks each image's signature, version and size when it's uploaded, and refuses a version that isn't newer.</li>
+<li><strong>Download retries:</strong> a corrupted download is erased and fetched again with a fresh link, up to five attempts.</li>
+</ul>
+<h4 id="serial-recovery-extra-credit">Serial recovery (extra credit)</h4>
+<p>MCUboot also accepts a signed image over UART, as a backup when the network can't be used. Close any terminal on the board's second COM port, then run this from an nRF Connect SDK terminal:</p>
+<pre><code class="language-sh">python tools/recover.py --reset upload &lt;image&gt;  # restarts the board through the debug port
+python tools/recover.py upload &lt;image&gt;          # after holding Button 1 and pressing RESET
+</code></pre>
+<p>MCUboot checks the signature at the restart and won't start an image that fails. This path has no version check or revert.</p>
+<p>More detail: <a href="test-results.html">test results</a>, <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/firmware/README.md">firmware</a>, <a href="aws-iot.html">cloud</a>, <a href="mobile-apps.html">phone apps</a>, <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/binaries/README.md">binaries</a> and <a href="pi-os-update.html">Raspberry Pi updates</a>.</p>
+<h2 id="36-fleet-management">3.6 Fleet Management</h2>
+<p>From firmware 1.14.0 the boards report to Memfault, in our project in nRF Cloud. The board opens no connection of its own for it: it sends Memfault's data over the AWS IoT connection it already has, on <code>cranium/&lt;thing&gt;/memfault</code>, and a function in AWS posts each piece to Memfault with the project key, which never leaves AWS, and acknowledges it so the board sends the next. Updates still come only from our console or the phone app. How it works: <a href="memfault.html">docs/memfault.md</a>.</p>
+<table>
+<thead>
+<tr>
+<th>Feature</th>
+<th>What is built</th>
+<th>Shown on a board</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>OTA firmware updates with version info</td>
+<td>Each signed image carries its version (<code>1.22.3+0</code> on main when the project ended), which the board reports to the console and to Memfault as its software version, with <code>nrf7002dk</code> as its hardware version. A restart for an update is marked <code>FirmwareUpdate</code>, and each update that ends sends an event (<code>update_succeeded</code>, <code>update_failed</code>, <code>update_rolled_back</code> and others). <code>scripts/firmware/build.sh</code> uploads each release and its symbols to Memfault</td>
+<td>Yes, on 2026-11-09: three boards were updated over Wi-Fi from the console (1.14.6, the 1.14.7 fault build, then 1.15.0), and Memfault lists all three on software <code>1.15.0+0</code>, with its symbols uploaded. Earlier, on 2026-11-05, 1.14.0 went to a board over Bluetooth from our iPhone app</td>
+</tr>
+<tr>
+<td>Core dump</td>
+<td>After a crash the board keeps the registers, the stack that crashed and the other threads' stacks (3,968 bytes) in RAM that outlives a reset and a revert, and sends them once it's connected. A demonstration build (<code>CONFIG_APP_CRASH_DEMO</code>) crashes once, 60 s after it confirms itself</td>
+<td>Yes, on 2026-11-09: the 1.14.7 fault build (below) crashed on three boards, and Memfault shows five issues, each with three core dumps (one per board) and their backtraces</td>
+</tr>
+<tr>
+<td>Forward critical device information to Memfault</td>
+<td>Why each boot ended (power-on, watchdog, crash, update, a restart for being stuck), and an hourly heartbeat: Wi-Fi signal, connected time and disconnects, AWS IoT reconnects, free heap, and update attempts, failures and refusals. &quot;Send Memfault data now&quot; on the console sends a heartbeat at once</td>
+<td>Yes: every reboot, update event and core dump above reached Memfault through AWS IoT. The hourly heartbeat arrives too, but Memfault does not yet name its metrics, because it hasn't matched them to the build's symbols. Our own console shows the board's figures regardless: each board reports its Wi-Fi signal, uptime and heap (free, lowest and size, every 5 minutes) over AWS IoT, and the board's page charts the signal over 24 hours and shows the uptime, the heap and the cause of every reboot</td>
+</tr>
+<tr>
+<td>MCU reboot reasons</td>
+<td>Every boot sends why the one before ended: the hardware's reset cause (power-on, pin, watchdog, lockup, brownout, software) read once at start-up, the firmware's own (<code>FirmwareUpdate</code>, <code>FirmwareUpdateError</code>, <code>UserReset</code>, <code>FactoryReset</code>, and <code>StuckWifiSilent</code>, <code>StuckNoCloud</code>, <code>StuckUpdateStall</code> for a restart for being stuck), and a crash's (assert, hard fault, usage fault, watchdog)</td>
+<td>Yes, on 2026-11-09: Memfault lists 42 reboots that week by reason (<code>FirmwareUpdate</code>, <code>PinReset</code>, <code>PowerOnReset</code>, <code>UserReset</code>, the five faults, <code>HardwareWatchdog</code>), 16 of them marked unexpected</td>
+</tr>
+<tr>
+<td>Power status (stands in for battery state of charge)</td>
+<td>The DK has no battery and runs from USB, so from 1.15.0 the hourly heartbeat sends <code>power_usb_present</code> (1 when the USB regulator sees VBUS) and <code>supply_mv</code> (the supply voltage from one SAADC sample)</td>
+<td>Sent: the boards run 1.15.0, which puts both values in the hourly heartbeat. Not yet readable by name in Memfault (see the heartbeat above); our console doesn't show these two yet</td>
+</tr>
+<tr>
+<td>Zephyr default metrics</td>
+<td>From 1.15.0 the Memfault SDK's Zephyr defaults: CPU use (<code>cpu_usage_pct</code>), the stack use of the idle thread and the system work queue, free heap and heap use, connected time and syncs, boot time. Left out for RAM or privacy: the TCP/IP counters, the SDK's Wi-Fi metrics (they send the access point's OUI) and CPU temperature (no sensor on this core)</td>
+<td>Sent with 1.15.0 in the same heartbeat, with the same gap in Memfault. Our console shows the board's own heap figures</td>
+</tr>
+<tr>
+<td>Fault demonstration and one fix for the whole fleet (extra credit)</td>
+<td>A test image (<code>CONFIG_APP_FAULT_DEMO</code>, 1.14.7+0) faults once per boot, only after it has confirmed itself, five different ways: a failed assert, a write to flash, an undefined instruction, a stack overflow and a hung main loop caught by a watchdog, so Memfault shows five issues with core dumps. Release 1.15.0, deployed to every board at once, has no faults and the two metrics above</td>
+<td>Yes, on 2026-11-09: 1.14.7+0 went to the three boards, Memfault shows the five issues above, and 1.15.0 then went to every board</td>
+</tr>
+<tr>
+<td>Extra credit: staged rollout and A/B</td>
+<td>The console's staged rollouts send an update to a canary board first and to the rest in waves, and stop by themselves when the canary doesn't confirm or too many boards fail. Each board has A and B slots: MCUboot keeps the previous image and puts it back unless the new one confirms itself, and a crash's core dump outlives that revert, so Memfault shows why the new image was given up</td>
+<td>Staged rollout, yes, on 2026-11-09: 1.14.6 went to a canary board first, which confirmed it, then to the other boards. Since then each stage also waits until its boards show no new Memfault issue or unexpected reboot (a health gate). A/B, yes: every update on 2026-11-09 (1.14.6, 1.14.7, 1.15.0) went into the second slot, MCUboot swapped it in and ran it on trial, and it confirmed itself. The automatic swap back, for an image that doesn't confirm, has not been needed on a board yet</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Extra credit: what we built beyond the feature set</strong> (on our console, all deployed by 2026-11-09):</p>
+<ul>
+<li><strong>Staged rollouts:</strong> a canary board first, then 1–10 stages, each sent to all its boards at once. The console suggests a plan from the group's size, online boards and board types. Shown on boards: 1.14.6 to a canary, then the rest.</li>
+<li><strong>Health gate:</strong> a stage moves on only after its boards show no new Memfault issue and no unexpected reboot for a set time (10 minutes by default). If Memfault can't be read, the rollout stops rather than passing.</li>
+<li><strong>A/B slots:</strong> every update is installed into the second slot and run on trial, and MCUboot swaps the old image back if it doesn't confirm (see the table).</li>
+<li><strong>Roll back to last good:</strong> one click for a group or the fleet. A preview shows each board's version and target, then it runs as a staged rollout with the health gate on.</li>
+<li><strong>Alerts:</strong> rules for a board offline, a new Memfault issue, a crash loop, a rollout stopped by itself, and low supply voltage, by email and on any open console or app page.</li>
+<li><strong>Memfault in our console:</strong> its issues with their core dumps' backtraces, reboot reasons per board and across the fleet, metric charts, and the software versions in the fleet.</li>
+</ul>
+<p>Only the staged rollout and A/B are named in the manual; we'd ask the teaching team to approve the rest as &quot;other features&quot;.</p>
+<p>The code: <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/firmware/app/src/mflt/mflt.c"><code>mflt.c</code></a> and <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/firmware/app/src/mflt/mflt_link.c"><code>mflt_link.c</code></a> on the board, and <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/cloud/api/src/memfault.mjs"><code>memfault.mjs</code></a> with <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/cloud/api/src/forwarder.mjs"><code>forwarder.mjs</code></a> in AWS.</p>
+<h2 id="37-closing-the-loop-hil-testing--ai">3.7 Closing the Loop: HIL Testing + AI</h2>
+<p>Built on the open-source Hapimatic core, in <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/closed-loop"><code>closed-loop/</code></a> (Adam's bench). An AI coding agent starts from a written requirement with numbers in it, writes the firmware, builds and flashes it onto the nRF7002 DK's nRF5340, measures it with a Saleae logic analyzer and a Nordic PPK2, and changes the firmware again until the measurements pass, with no person in between. The pass tests (<a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/closed-loop/requirements.json"><code>closed-loop/requirements.json</code></a>) were written before any firmware or measurement. How to run it: <a href="hapimatic-demo.html">docs/hapimatic-demo.md</a>.</p>
+<table>
+<thead>
+<tr>
+<th>Feature (manual)</th>
+<th>What is built</th>
+<th>Shown on a board</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A peripheral feature from a requirements-based AI prompt, validated with the Saleae</td>
+<td>The prompt <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/closed-loop/prompts/PERIPHERAL.md"><code>closed-loop/prompts/PERIPHERAL.md</code></a>: the nRF5340 takes track and session events on UART0 at 115200 baud, framed with a CRC-16, a bounded length and a rising 32-bit sequence number, rejects corrupt, duplicate and stale frames, acknowledges each one and forwards it over Bluetooth LE to a subscribed client. Pass test: Saleae channel 0 on P0.22 (RX) and channel 1 on P0.20 (TX) independently decode exactly 100 test messages, the duplicate and the corrupted frame are refused, and every ACK comes within 50 ms; the raw captures and image hashes are saved</td>
+<td>Pending: both firmware builds and 29 host tests pass, and the bench is set up; the run on the board with the Saleae has not been recorded yet</td>
+</tr>
+<tr>
+<td>A low-power mode from an AI prompt, with PPK2 numbers before and after</td>
+<td>The prompt <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/closed-loop/prompts/LOW-POWER.md"><code>closed-loop/prompts/LOW-POWER.md</code></a>: the baseline advertises every 100 ms with the status LED and a 50 ms heartbeat; the candidate advertises every 1000 ms, turns the LED off and waits for UART events instead of polling. Pass test: the PPK2 in ampere mode on the nRF5340 + IOVDD rail (P22 VDD_MEAS), three alternating baseline/candidate pairs of 15 s each, at least 25% lower median current and lower in every pair, and the candidate still passes the Saleae test</td>
+<td>Pending: the PPK2 measurement on the prepared board has not been recorded yet</td>
+</tr>
+</tbody>
+</table>
+<p><strong>What closes the loop:</strong> measured feedback decides the agent's next change, or proves the candidate passes. A build that compiles, or a simulated capture, never counts; the bench refuses to flash or power anything until the DK, the Saleae and the PPK2 are the real, verified devices. CI runs the bench's host tests on every pull request (the job &quot;Closed-loop bench&quot;).</p>
+<p><strong>At the checkoff</strong> we explain, without AI tools: the UART framing, CRC-16 and sequence checks; how events reach Bluetooth LE and why a UART ACK isn't a delivery receipt; how the PPK2 measures the nRF5340 rail and why the debugger supply is excluded; and why waiting on events instead of polling, slower advertising and the LED off lower the current.</p>
+</div>
+      <p class="source-note">Source: <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/demonstrations.md">docs/demonstrations.md</a></p>
+    </article></main>
+  <footer><div class="footer-wrap"><span class="brand">CRANIUM</span>
+    <span>ESE 5180 · IoT Venture · Team 07</span><a href="https://github.com/ese5180/f26-t07-the-cranium">Project repository</a>
+  </div></footer>
+</body>
+</html>

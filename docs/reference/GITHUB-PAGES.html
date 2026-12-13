@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Final report website · CRANIUM</title>
+  <meta name="description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta name="theme-color" content="#0b0b0b">
+  <meta property="og:title" content="Final report website · CRANIUM">
+  <meta property="og:description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta property="og:image" content="https://ese5180.github.io/f26-t07-the-cranium/assets/final-report/cranium-400x400.jpg">
+  <link rel="icon" href="../assets/final-report/cranium-400x400.jpg">
+  <link rel="stylesheet" href="../assets/final-report.css">
+</head>
+<body class="documentation">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar"><div class="nav-wrap">
+    <a class="brand" href="../index.html">CRANIUM</a>
+    <nav aria-label="Main navigation">
+      <a href="../index.html#retrospective">Final report</a>
+      <a href="../index.html#hardware">Hardware</a>
+      <a href="index.html">Documentation</a>
+      <a href="https://github.com/ese5180/f26-t07-the-cranium">Source code</a>
+    </nav>
+  </div></header>
+  <main id="main"><article class="doc-body"><p class="eyebrow">PROJECT DOCUMENTATION</p>
+      <a class="back-link" href="index.html">All documentation</a>
+      <div class="prose"><h1 id="final-report-website">Final report website</h1>
+<p>The site is served from this IoT Venture repository by GitHub Pages. Its content
+is static HTML, CSS and JPEGs, so publication needs no custom GitHub Actions
+workflow, paid runner, cloud credentials or visitor sign-in.</p>
+<h2 id="publish-the-group-site">Publish the group site</h2>
+<p>A repository administrator must open <strong>Settings → Pages</strong>, choose <strong>Deploy from
+a branch</strong>, select <strong>main</strong> and <strong>/docs</strong>, and save. The final URL is:</p>
+<p>https://ese5180.github.io/f26-t07-the-cranium/</p>
+<p>The <code>.nojekyll</code> file tells Pages to serve the prepared files directly. The report
+links every project documentation page through its documentation index, and
+links firmware/software directories to their source in this repository.</p>
+<h2 id="update-the-content">Update the content</h2>
+<p>The approved retrospective answers and demonstration link are in
+<code>docs/final-report.json</code>. The root README presents the final report first and
+preserves all earlier course documentation below it. If an answer changes,
+update the root README and JSON together.</p>
+<p>Rebuild after changing Markdown documentation, the report data or the HTML
+builder:</p>
+<pre><code class="language-sh">python3 -m venv /tmp/cranium-report-tools
+/tmp/cranium-report-tools/bin/python -m pip install -r tools/final-report-requirements.txt
+/tmp/cranium-report-tools/bin/python tools/build_final_report_site.py
+</code></pre>
+<p>Commit the resulting <code>docs/index.html</code>, <code>docs/reference/</code> pages and assets.
+<code>docs/assets/final-report/cranium-400x400.jpg</code> is the exactly 400 × 400 JPEG
+requested for the course website. The other three JPEGs show the final enclosure
+from the front, the side and the inside. Published JPEGs contain no EXIF location
+metadata. The demonstration is hosted by Google Drive and linked/embedded here;
+its sharing must allow viewers to open it without requesting access.</p>
+<p>The site builder does not deploy firmware, change the Pi software or enable
+repository workflows. The documentation copies preserve the original records'
+distinction between hardware demonstrations, software checks and future work.</p>
+</div>
+      <p class="source-note">Source: <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/GITHUB-PAGES.md">docs/GITHUB-PAGES.md</a></p>
+    </article></main>
+  <footer><div class="footer-wrap"><span class="brand">CRANIUM</span>
+    <span>ESE 5180 · IoT Venture · Team 07</span><a href="https://github.com/ese5180/f26-t07-the-cranium">Project repository</a>
+  </div></footer>
+</body>
+</html>

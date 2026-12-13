@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Evidence: HW 03 Deck Interface and HW 04 Wired Audio Outputs · CRANIUM</title>
+  <meta name="description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta name="theme-color" content="#0b0b0b">
+  <meta property="og:title" content="Evidence: HW 03 Deck Interface and HW 04 Wired Audio Outputs · CRANIUM">
+  <meta property="og:description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta property="og:image" content="https://ese5180.github.io/f26-t07-the-cranium/assets/final-report/cranium-400x400.jpg">
+  <link rel="icon" href="../../assets/final-report/cranium-400x400.jpg">
+  <link rel="stylesheet" href="../../assets/final-report.css">
+</head>
+<body class="documentation">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar"><div class="nav-wrap">
+    <a class="brand" href="../../index.html">CRANIUM</a>
+    <nav aria-label="Main navigation">
+      <a href="../../index.html#retrospective">Final report</a>
+      <a href="../../index.html#hardware">Hardware</a>
+      <a href="../index.html">Documentation</a>
+      <a href="https://github.com/ese5180/f26-t07-the-cranium">Source code</a>
+    </nav>
+  </div></header>
+  <main id="main"><article class="doc-body"><p class="eyebrow">PROJECT DOCUMENTATION</p>
+      <a class="back-link" href="../index.html">All documentation</a>
+      <div class="prose"><h1 id="evidence-hw-03-deck-interface-and-hw-04-wired-audio-outputs">Evidence: HW 03 Deck Interface and HW 04 Wired Audio Outputs</h1>
+<p>README.md as at commit 83ba90ce of this repository (unchanged on main at 257d4a06; line numbers refer to it). Line
+numbers of files under <code>docs/</code> are as on main at 257d4a06; the data files give theirs at 83ba90ce. Test runs below were
+made on 2026-12-01 at 20:09 UTC on a Mac, Python 3.12.4, from <code>pi/cranium-mix/cranium-nauticmixxx</code>. No board was
+connected, and no board, serial port or build was touched.</p>
+<p>Everything here is quoted or copied from a file, a pull request or a command output. Where nothing was recorded, the
+text says &quot;not recorded&quot;.</p>
+<hr>
+<h2 id="hw-03-deck-interface">HW 03 Deck Interface</h2>
+<h3 id="readme-text-verbatim">README text (verbatim)</h3>
+<p>3.2.7 Hardware Requirements Specification, line 121:</p>
+<blockquote>
+<p>USB-C female port, 2 buttons, 2 USB-A female ports, and a 7-inch 800 x 480 capacitive touchscreen</p>
+</blockquote>
+<p>MVP Changes, line 91, the definition as it stands there, with its revision:</p>
+<blockquote>
+<p>USB-C female port, 2 USB-A female ports, and a 7-inch 800 x 480 capacitive touchscreenREVISION - 2 pressbutton
+functionality originally desired for emergency debug processes. Since made redundant by case allowing access to the
+7002DK’s reset as well as fleet management operations.</p>
+</blockquote>
+<p>and its status, &quot;Complete&quot;. So the MVP drops the two buttons: the case gives access to the DK's reset button.</p>
+<p>Parts that implement it (README Hardware BOM, quoted): &quot;Raspberry Pi 4 Model B, 2 GB RAM&quot;; &quot;Hosyond 7-inch IPS
+capacitive DSI display, 800 x 480&quot;; &quot;USB-C power supply ... Official US wall supply, 5.1 V / 3 A, 1.5 m cord&quot;. Block
+table (line 70): &quot;5.1 V / 3 A USB-C wall supply into the Raspberry Pi 4 ... its USB ports power the FLX4, the music
+drive and (planned) the nRF7002 DK.&quot;</p>
+<h3 id="how-it-was-verified">How it was verified</h3>
+<p>By reading the README, the bill of materials and the Pi documents in the repository, by reading the recorded test
+reports, and by running the two Pi helper test files listed under Data. No document records a count or photograph of the
+finished unit's external ports; that needs someone to look at the unit.</p>
+<h3 id="data">Data</h3>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Item</th>
+<th>Value</th>
+<th>Where</th>
+<th>When</th>
+<th>How measured</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>USB-C power input</td>
+<td>Official 5.1 V / 3 A USB-C supply listed, quantity 1</td>
+<td>BOM</td>
+<td>README at 83ba90ce</td>
+<td>Read</td>
+<td>README.md, BOM row &quot;USB-C power supply&quot;; power row of block table, line 70</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Two USB-A ports in use</td>
+<td>Block table says the Pi's USB ports power the FLX4, the music drive and (planned) the nRF7002 DK. The Pi 4 Model B in the BOM is the board that provides the USB-A ports. Count of ports on the case: not recorded</td>
+<td>BOM, block table</td>
+<td>README at 83ba90ce</td>
+<td>Read</td>
+<td>README.md lines 70-72 and BOM</td>
+</tr>
+<tr>
+<td>3</td>
+<td>FLX4 and music drive on the Pi's USB ports together</td>
+<td>Two saved boot reports on the returned SD card say &quot;USB storage is attached; shared power recovery skipped&quot;; the music drive was present and the FLX4 was absent from USB enumeration</td>
+<td>Pi deployment, SD card readback</td>
+<td>Returned SD of 2026-12-01 (hour not stated); install of commit 419e082</td>
+<td>Boot reports read back from the card</td>
+<td>pi/cranium-mix/docs/FLX4-BOOT-READINESS.md lines 1-8</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Display size and type</td>
+<td>7-inch IPS capacitive DSI display, 800 x 480, quantity 1</td>
+<td>BOM</td>
+<td>README at 83ba90ce</td>
+<td>Read</td>
+<td>README.md BOM row &quot;Touchscreen&quot;</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Deployed setup</td>
+<td>&quot;Pi 4, ARM64 Debian 12 Bookworm, 800 x 480 DSI display, ...&quot;</td>
+<td>Pi deployment scope</td>
+<td>Not dated in the file</td>
+<td>Read</td>
+<td>pi/cranium-mix/docs/PI-DEPLOYMENT.md lines 3-4</td>
+</tr>
+<tr>
+<td>6</td>
+<td>App window size</td>
+<td>&quot;The final app reported an 800×480 window&quot;</td>
+<td>Headless Sway/Mesa display in the builder, not the physical screen</td>
+<td>2026-11-09</td>
+<td>App's own report in a scripted run</td>
+<td>pi/cranium-mix/cranium-nauticmixxx/cranium/SCALING-TRIAL-VALIDATION.md lines 19 and 31</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Same file's own limit</td>
+<td>&quot;Physical Pi installation, touchscreen usability, FLX4 MIDI/audio, latency&quot; are listed as not covered</td>
+<td>as above</td>
+<td>2026-11-09</td>
+<td>Read</td>
+<td>SCALING-TRIAL-VALIDATION.md lines 54-56</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Two-finger touch</td>
+<td>Packaged native OpenGL-window touch checks passed at 800x480 and 1280x800 (spread 5 to 4 once, inward 4 to 5 once, cross-deck pinch 5 to 4 once, while playing). Native regression suite: 188 passed, 10 optional skipped</td>
+<td>Builder, injected touch events</td>
+<td>2026-11-09</td>
+<td>Test run in the builder</td>
+<td>PINCH-ZOOM-VALIDATION.md lines 1-53</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Physical-screen touch</td>
+<td>&quot;The physical screen's two-finger reporting and final feel still require an on-Pi trial&quot;; &quot;No real touchscreen or audio hardware was used during automated validation&quot;</td>
+<td>Same</td>
+<td>2026-11-09</td>
+<td>Read</td>
+<td>PINCH-ZOOM-VALIDATION.md lines 36-37, 53-54; SMOOTH-PINCH-VALIDATION.md lines 29 and 55</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Buttons as first designed</td>
+<td>G5a to G5e: a person held Button 2 on the nRF7002 DK; 5 of 5 passed (G5a 15 s, G5b 71 s, G5c 121 s, G5d 139 s, G5e 115 s)</td>
+<td>nRF7002 DK on the bench, USB cable</td>
+<td>2026-11-01, 08:34 to 08:41 (local time, zone not stated in the file), commit 53b0049, clean tree</td>
+<td>Person held the button; results logged</td>
+<td><a href="../test-results.html">docs/test-results.md</a> lines 265-276, 294-296</td>
+</tr>
+<tr>
+<td>11</td>
+<td>Button 1 on the DK</td>
+<td>Held for 5 s: &quot;[BT] open for 180 s&quot; (17:42:28); pressed: &quot;[BT] restarting into the bootloader&quot; and MCUboot found a test swap (17:45:09)</td>
+<td>nRF7002 DK, update of 1.11.3 to 1.11.4</td>
+<td>2026-11-03 (zone not stated)</td>
+<td>Board log</td>
+<td><a href="../test-results.html">docs/test-results.md</a> lines 148 and 154</td>
+</tr>
+<tr>
+<td>12</td>
+<td>Buttons revised away</td>
+<td>The README drops the two buttons from the unit. Rows 10 and 11 are the DK's own buttons, not buttons on the case; no test of a button on the case</td>
+<td>README</td>
+<td>83ba90ce</td>
+<td>Read</td>
+<td>README.md lines 91, 121</td>
+</tr>
+<tr>
+<td>13</td>
+<td>Pi helper tests, audio probe</td>
+<td>Ran 2 tests, OK (0.000 s): <code>test_aliases_and_other_apis_keep_their_port_index</code>, <code>test_alsa_hardware_identity_does_not_depend_on_enumeration_order</code></td>
+<td>Mac, no hardware</td>
+<td>2026-12-01 20:09 UTC</td>
+<td><code>python3 -m unittest discover -s cranium -p 'test_audio_probe.py' -v</code></td>
+<td><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence/data/deck-audio/test_audio_probe.txt">test_audio_probe.txt</a></td>
+</tr>
+<tr>
+<td>14</td>
+<td>Pi helper tests, profile</td>
+<td>Ran 6 tests, OK (0.026 s): master-level, touch, encoder, fx, color-filter and audio-copy profile updates</td>
+<td>Mac, no hardware</td>
+<td>2026-12-01 20:09 UTC</td>
+<td><code>python3 -m unittest discover -s cranium -p 'test_pi_profile.py' -v</code></td>
+<td><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence/data/deck-audio/test_pi_profile.txt">test_pi_profile.txt</a></td>
+</tr>
+</tbody>
+</table>
+<p>Rows 13 and 14 test software only. They support the touch-unlock and audio-profile helpers, and say nothing about ports
+or the screen.</p>
+<h3 id="result">Result</h3>
+<p><strong>Partly met.</strong> Shown by records: the bill of materials names a USB-C 5.1 V / 3 A supply, the Pi 4 Model B (the source
+of the USB-A ports), and a 7-inch 800 x 480 capacitive DSI display; the Pi runs on that display setup; the app opens an
+800x480 window in a headless run, with no screen attached; two-finger touch is built and passes injected-event tests.
+The revised button story (no buttons on the unit, case access to the DK's reset) is recorded in the README only.</p>
+<p>Not shown by data:</p>
+<ul>
+<li>That the finished unit has exactly one USB-C female and two USB-A female ports, and where they are. Only looking at
+the unit can confirm it.</li>
+<li>That the touchscreen's touch input and two-finger feel were tried on the physical screen (the repository says this is
+still untested).</li>
+<li>That the case gives access to the DK's reset button (README statement only).</li>
+<li>That two USB-A ports are in use at once with the FLX4 working. The saved boot reports of the FLX4 and music drive
+together (row 3) found the FLX4 absent from USB enumeration at boot; the fix that followed (<code>03f081b</code>) was reported
+working on December 1, without the number of cold starts (FLX4-BOOT-READINESS.md lines 9-12).</li>
+</ul>
+<h3 id="raw-data">Raw data</h3>
+<ul>
+<li><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence/data/deck-audio/readme-excerpt.txt">readme-excerpt.txt</a></li>
+<li><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence/data/deck-audio/hw03-sources.txt">hw03-sources.txt</a></li>
+<li><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence/data/deck-audio/test_audio_probe.txt">test_audio_probe.txt</a></li>
+<li><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence/data/deck-audio/test_pi_profile.txt">test_pi_profile.txt</a></li>
+</ul>
+<hr>
+<h2 id="hw-04-wired-audio-outputs">HW 04 Wired Audio Outputs</h2>
+<h3 id="readme-text-verbatim-1">README text (verbatim)</h3>
+<p>3.2.7 Hardware Requirements Specification, line 122 (MVP Changes, line 92, has the same definition):</p>
+<blockquote>
+<p>Audio shall play through the controller’s built-in sound card (on the FLX4, the RCA master output and the 3.5 mm
+headphone jack), so the MVP adds no audio hardware. Dual XLR outputs should be added in a later revision.</p>
+</blockquote>
+<p>Its status in MVP Changes, line 92:</p>
+<blockquote>
+<p>Complete - see block diagram. Dual XLR not possible with final board choice</p>
+</blockquote>
+<p>The block diagram's Peripherals row (line 72) says audio leaves through the FLX4’s RCA master output and headphone jack.</p>
+<h3 id="how-it-was-verified-1">How it was verified</h3>
+<p>By reading the BOM for audio hardware, reading the Pi documents that set up FLX4 routing, reading the hardware report of
+pull request 471, and running the two helper test files (same runs as rows 13 and 14 above). No document records
+listening to, or measuring, the FLX4's RCA or headphone output on hardware.</p>
+<h3 id="data-1">Data</h3>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Item</th>
+<th>Value</th>
+<th>Where</th>
+<th>When</th>
+<th>How measured</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>No added audio hardware</td>
+<td>BOM lists Raspberry Pi 4, display, USB-A to USB-C cable, USB-C supply, screws, casework, box. No audio part</td>
+<td>README BOM</td>
+<td>README at 83ba90ce</td>
+<td>Read, every row</td>
+<td>README.md BOM</td>
+</tr>
+<tr>
+<td>2</td>
+<td>FLX4 routing documented</td>
+<td>&quot;For FLX4 use master 1–2 and headphones 3–4&quot; (Audio Output Setup)</td>
+<td>Pi trial guide</td>
+<td>Not dated in the file</td>
+<td>Read</td>
+<td>pi/cranium-mix/cranium-nauticmixxx/cranium/PI-TRIAL.md lines 158-160</td>
+</tr>
+<tr>
+<td>3</td>
+<td>First-time setup</td>
+<td>Pick the DDJ-FLX4 as the output in the app's audio settings</td>
+<td>Demo guide</td>
+<td>Not dated in the file</td>
+<td>Read</td>
+<td><a href="../demo-pi-setup.html">docs/demo-pi-setup.md</a> lines 18, 78, 110</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Hardware master volume on RCA</td>
+<td>&quot;FLX4 RCA channels 1–2 retain their hardware volume without doubling the attenuation&quot;</td>
+<td>Design statement</td>
+<td>Not dated in the file</td>
+<td>Read; software, not a hardware run</td>
+<td>PI-TRIAL.md lines 99-102; pi/cranium-mix/docs/MASTER-LEVEL.md line 22</td>
+</tr>
+<tr>
+<td>5</td>
+<td>FLX4 output groups</td>
+<td>&quot;FLX4 main and cue&quot; are configured as separate output groups</td>
+<td>Mixing code notes</td>
+<td>Not dated in the file</td>
+<td>Read</td>
+<td>pi/cranium-mix/docs/AUDIO-HEADROOM.md lines 36-38</td>
+</tr>
+<tr>
+<td>6</td>
+<td>What the recorded listening used</td>
+<td>&quot;The physical report was one or two decks, Pi 3.5 mm output ...&quot;</td>
+<td>Pi's own 3.5 mm jack, physical listening report</td>
+<td>Not dated in the file</td>
+<td>A person's report</td>
+<td>AUDIO-HEADROOM.md lines 3-6 and 17-21</td>
+</tr>
+<tr>
+<td>7</td>
+<td>RCA hardware path check</td>
+<td>MASTER-LEVEL.md says to &quot;Repeat with RCA when available to verify the hardware path&quot;: a to-do, not a result</td>
+<td>Pi</td>
+<td>Not dated in the file</td>
+<td>Read</td>
+<td>MASTER-LEVEL.md lines 56-61</td>
+</tr>
+<tr>
+<td>8</td>
+<td>FLX4 on the hardware run</td>
+<td>&quot;The FLX4 has not been connected to any of this&quot; (gap 1, pull request 471 body)</td>
+<td>A demo board with its Pi 5</td>
+<td>2026-11-30 to 2026-12-01</td>
+<td>Read from the pull request</td>
+<td><a href="https://github.com/ese5180/f26-t07-the-cranium/pull/471">PR #471</a></td>
+</tr>
+<tr>
+<td>9</td>
+<td>Dual XLR</td>
+<td>No XLR output in the BOM or any record; the README says not possible with the final board choice</td>
+<td>README</td>
+<td>83ba90ce</td>
+<td>Read</td>
+<td>README.md line 92, 122</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Helper tests</td>
+<td>2 audio-probe tests OK and 6 profile tests OK (see HW 03 rows 13 and 14); software only</td>
+<td>Mac</td>
+<td>2026-12-01 20:09 UTC</td>
+<td><code>python3 -m unittest</code></td>
+<td><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence/data/deck-audio/test_audio_probe.txt">test_audio_probe.txt</a>, <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence/data/deck-audio/test_pi_profile.txt">test_pi_profile.txt</a></td>
+</tr>
+<tr>
+<td>11</td>
+<td>Audio level numbers</td>
+<td>Any dB, level or sample-rate measurement at the FLX4 RCA or headphone output: not recorded</td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<h3 id="result-1">Result</h3>
+<p><strong>Partly met.</strong> Shown: the BOM adds no audio hardware, and the FLX4 routing (master on channels 1-2, headphones on 3-4,
+RCA volume left to the hardware) is documented and covered by software checks. The README's own &quot;Dual XLR not possible&quot;
+is consistent with the BOM.</p>
+<p>Not shown by data:</p>
+<ul>
+<li>A recorded hardware run that played audio out of the FLX4's RCA master output and its headphone jack. The only
+recorded physical listening used the Pi's 3.5 mm output, and pull request 471 says the FLX4 was not connected in its
+hardware run.</li>
+<li>Any level, noise or latency number at the FLX4 outputs.</li>
+<li>Dual XLR outputs (not built; the README says it is not possible).</li>
+</ul>
+<p>To close it: connect the FLX4 to a Pi, play a deck, and record that sound came from the RCA outputs and from the
+headphone jack, with the date and the setup used.</p>
+<h3 id="raw-data-1">Raw data</h3>
+<ul>
+<li><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence/data/deck-audio/readme-excerpt.txt">readme-excerpt.txt</a></li>
+<li><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence/data/deck-audio/hw04-sources.txt">hw04-sources.txt</a></li>
+<li><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence/data/deck-audio/test_audio_probe.txt">test_audio_probe.txt</a></li>
+<li><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence/data/deck-audio/test_pi_profile.txt">test_pi_profile.txt</a></li>
+</ul>
+</div>
+      <p class="source-note">Source: <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence/deck-audio.md">docs/evidence/deck-audio.md</a></p>
+    </article></main>
+  <footer><div class="footer-wrap"><span class="brand">CRANIUM</span>
+    <span>ESE 5180 · IoT Venture · Team 07</span><a href="https://github.com/ese5180/f26-t07-the-cranium">Project repository</a>
+  </div></footer>
+</body>
+</html>

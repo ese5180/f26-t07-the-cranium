@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>What changed: the activity log&#x27;s diffs · CRANIUM</title>
+  <meta name="description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta name="theme-color" content="#0b0b0b">
+  <meta property="og:title" content="What changed: the activity log&#x27;s diffs · CRANIUM">
+  <meta property="og:description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta property="og:image" content="https://ese5180.github.io/f26-t07-the-cranium/assets/final-report/cranium-400x400.jpg">
+  <link rel="icon" href="../assets/final-report/cranium-400x400.jpg">
+  <link rel="stylesheet" href="../assets/final-report.css">
+</head>
+<body class="documentation">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar"><div class="nav-wrap">
+    <a class="brand" href="../index.html">CRANIUM</a>
+    <nav aria-label="Main navigation">
+      <a href="../index.html#retrospective">Final report</a>
+      <a href="../index.html#hardware">Hardware</a>
+      <a href="index.html">Documentation</a>
+      <a href="https://github.com/ese5180/f26-t07-the-cranium">Source code</a>
+    </nav>
+  </div></header>
+  <main id="main"><article class="doc-body"><p class="eyebrow">PROJECT DOCUMENTATION</p>
+      <a class="back-link" href="index.html">All documentation</a>
+      <div class="prose"><h1 id="what-changed-the-activity-logs-diffs">What changed: the activity log's diffs</h1>
+<p>From console 2.13.1, an entry of the activity log that changed something says what: each field, what it was and
+what it is now. On the Activity page such an entry has a &quot;What changed&quot; disclosure under it; opened, it is a grouped
+list, a row a field, with &quot;was&quot; before the old value (struck through, on red) and &quot;now&quot; before the new one (on
+green). The words say it as well as the colours, the old value is a <code>&lt;del&gt;</code> and the new one an <code>&lt;ins&gt;</code>, so neither
+colour nor sight is needed; the colours are the theme's tokens, so the dark themes have their own, and on a phone
+the field goes over its values, each on a line of its own. The overview's short log has no diffs.</p>
+<h2 id="what-is-recorded">What is recorded</h2>
+<p>The API's handlers add each change with <code>change(entry, field, from, to)</code> (cloud/api/src/lib/audit.mjs), after the
+change was made, so a refused request records none. <code>from</code> or <code>to</code> is null for none: a thing made has no &quot;was&quot;, a
+thing deleted no &quot;now&quot;. An entry is stored with <code>changes: [{ field, from, to }]</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Action</th>
+<th>Fields</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>firmware.upload</code></td>
+<td>status (none to active), notes</td>
+</tr>
+<tr>
+<td><code>firmware.revoke</code></td>
+<td>status (active to revoked), reason</td>
+</tr>
+<tr>
+<td><code>firmware.notes</code></td>
+<td>notes</td>
+</tr>
+<tr>
+<td><code>deployment.create</code></td>
+<td>deployment, version, boards</td>
+</tr>
+<tr>
+<td><code>deployment.cancel</code></td>
+<td>status (AWS IoT's, to CANCELED, or CANCELED (force))</td>
+</tr>
+<tr>
+<td><code>token.create</code></td>
+<td>name, status, expires, token (always hidden)</td>
+</tr>
+<tr>
+<td><code>token.revoke</code></td>
+<td>status (active to revoked)</td>
+</tr>
+<tr>
+<td><code>alert.subscribe</code>, <code>alert.unsubscribe</code></td>
+<td>alerts (none, pending or confirmed)</td>
+</tr>
+<tr>
+<td><code>alert.rules</code></td>
+<td>each setting of each rule, as <code>&lt;rule&gt;_&lt;setting&gt;</code> (offline_minutes, crashLoop_on)</td>
+</tr>
+<tr>
+<td><code>group.create</code>, <code>group.update</code>, <code>group.delete</code></td>
+<td>name, boards</td>
+</tr>
+<tr>
+<td><code>rollout.create</code></td>
+<td>rollout, version, phase (canary), boards, plan</td>
+</tr>
+<tr>
+<td><code>rollout.cancel</code></td>
+<td>phase (where it was, to cancelled)</td>
+</tr>
+<tr>
+<td><code>rollout.advance</code>, <code>rollout.stop</code></td>
+<td>phase (canary, waves or stage n; stopped)</td>
+</tr>
+<tr>
+<td><code>fleet.update_everything</code>, <code>group.rollback</code></td>
+<td>a rollout row for each one started, with its release</td>
+</tr>
+<tr>
+<td><code>customer.create</code></td>
+<td>e-mail address, name, account (invited)</td>
+</tr>
+<tr>
+<td><code>customer.assign</code>, <code>customer.unassign</code></td>
+<td>owner, label</td>
+</tr>
+<tr>
+<td><code>customer.assign_self</code></td>
+<td>owner, physical pairing-window proof</td>
+</tr>
+<tr>
+<td><code>customer.disable</code>, <code>customer.enable</code></td>
+<td>account (enabled or disabled)</td>
+</tr>
+</tbody>
+</table>
+<p>Boards are their thing names, or &quot;N boards&quot; when the names do not fit.</p>
+<h2 id="what-is-never-recorded-and-how-much-is">What is never recorded, and how much is</h2>
+<ul>
+<li>A secret. The same denylist as the Database page (lib/db.mjs <code>secretName</code>, <code>secretValue</code>): a field whose name says
+key, hash, passphrase, passkey, token, certificate and the like, or a value that is an API token, a PEM block or a
+JWT, is kept as <code>hidden</code>, with <code>hidden: true</code>, never the value. The page shows a &quot;hidden&quot; tag. It is checked again
+when an entry is read, so one that slipped in is hidden on the way out too.</li>
+<li>More than 12 changes, a value longer than 200 characters (it is cut, with an ellipsis), or more than 2,000
+characters in all. What does not fit is counted in <code>changesOmitted</code>, and the page says how many were left out.</li>
+</ul>
+<p>An entry with no changes is stored exactly as before, with no <code>changes</code> attribute, so its digest
+(cloud/api/verify-audit.mjs) is unchanged.</p>
+<h2 id="older-entries">Older entries</h2>
+<p>An entry of one of these actions from before 2.13.1 has no <code>changes</code>. Its disclosure says &quot;No details recorded for
+this entry.&quot; An entry that did not succeed, or that changes nothing (a sign-in, a download), has no disclosure.</p>
+<h2 id="with-the-search-and-filters">With the search and filters</h2>
+<p>The diffs are part of each entry, so they show on any page of the log: searched, filtered by kind, outcome or
+dates (docs/search-filters.md), or loaded further back. The search itself still looks at the target, the e-mail
+address and the request id, not at the values that changed.</p>
+</div>
+      <p class="source-note">Source: <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/audit-diff.md">docs/audit-diff.md</a></p>
+    </article></main>
+  <footer><div class="footer-wrap"><span class="brand">CRANIUM</span>
+    <span>ESE 5180 · IoT Venture · Team 07</span><a href="https://github.com/ese5180/f26-t07-the-cranium">Project repository</a>
+  </div></footer>
+</body>
+</html>

@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Accounts: the Team page, and customers&#x27; accounts · CRANIUM</title>
+  <meta name="description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta name="theme-color" content="#0b0b0b">
+  <meta property="og:title" content="Accounts: the Team page, and customers&#x27; accounts · CRANIUM">
+  <meta property="og:description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta property="og:image" content="https://ese5180.github.io/f26-t07-the-cranium/assets/final-report/cranium-400x400.jpg">
+  <link rel="icon" href="../assets/final-report/cranium-400x400.jpg">
+  <link rel="stylesheet" href="../assets/final-report.css">
+</head>
+<body class="documentation">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar"><div class="nav-wrap">
+    <a class="brand" href="../index.html">CRANIUM</a>
+    <nav aria-label="Main navigation">
+      <a href="../index.html#retrospective">Final report</a>
+      <a href="../index.html#hardware">Hardware</a>
+      <a href="index.html">Documentation</a>
+      <a href="https://github.com/ese5180/f26-t07-the-cranium">Source code</a>
+    </nav>
+  </div></header>
+  <main id="main"><article class="doc-body"><p class="eyebrow">PROJECT DOCUMENTATION</p>
+      <a class="back-link" href="index.html">All documentation</a>
+      <div class="prose"><h1 id="accounts-the-team-page-and-customers-accounts">Accounts: the Team page, and customers' accounts</h1>
+<p>From console 2.17.0 a release manager manages the people who sign in to the console from the console itself, on the
+Team page (<code>#/team</code>, under More on a phone), and the Customers page shows how each customer's account stands, with
+more of what can be done to it. <code>cloud/users.sh</code> still does the same from a terminal.</p>
+<p>The console never sees, sets or shows a password. Cognito makes every temporary password and e-mails it; a reset of a
+customer's password is Cognito's own, by a code it e-mails.</p>
+<h2 id="who-may">Who may</h2>
+<p>Release managers only, on the website: a viewer is refused, and so is an API token or a phone app's session, for
+reading as for changing (the routes are <code>token: false, phone: false</code> in <code>cloud/api/src/app.mjs</code>, like the Customers
+page). Every change asks Cognito, at that moment, whether the caller is still an enabled, confirmed release manager
+(<code>requireLiveWriter</code>, <code>cloud/api/src/auth.mjs</code>), whatever the token says.</p>
+<h2 id="the-team-page">The Team page</h2>
+<p>Every account of the staff pool: its e-mail address, its tier (release manager, viewer, or none if it is in neither
+group), whether it is enabled, whether it has signed in with its own password (Active), is still Invited, or has to
+choose a new password (Reset), whether an authenticator app is set up, when it was added, and when it last signed in.
+Cognito does not say when a user of this pool last signed in, so that time is the newest sign-in the activity log
+holds for the account (<code>account.sign_in</code>, the last 200 sign-ins). The list has a search and filters by tier and status
+(<a href="search-filters.html">search-filters.md</a>).</p>
+<table>
+<thead>
+<tr>
+<th>Action</th>
+<th>What happens</th>
+<th>Activity log</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Invite</td>
+<td>Cognito makes the account, e-mails the invitation with a temporary password (3 days), and the account is put in the group of its tier</td>
+<td><code>account.invite</code></td>
+</tr>
+<tr>
+<td>Send the invitation again</td>
+<td>While the person has not signed in yet; the earlier temporary password stops working</td>
+<td><code>account.resend</code></td>
+</tr>
+<tr>
+<td>Make release manager / Make viewer</td>
+<td>The new group is added before the old one is removed, so the account is never without a tier</td>
+<td><code>account.tier</code></td>
+</tr>
+<tr>
+<td>Disable / Enable</td>
+<td>A disabled account cannot sign in, and stops reading within a minute</td>
+<td><code>account.disable</code>, <code>account.enable</code></td>
+</tr>
+<tr>
+<td>Reset password and authenticator</td>
+<td>The account is replaced: signed out, deleted, and made again with the same tier; Cognito e-mails a new invitation</td>
+<td><code>account.reset</code></td>
+</tr>
+<tr>
+<td>Remove</td>
+<td>Signed out everywhere and deleted</td>
+<td><code>account.remove</code></td>
+</tr>
+</tbody>
+</table>
+<p>Each goes through a dialog that says what follows; Disable, Make viewer, Reset and Remove are marked as destructive.
+Each entry records what changed, before and after (<a href="audit-diff.html">audit-diff.md</a>): the tier, the account's state, the
+authenticator. Never a password.</p>
+<h3 id="why-a-reset-replaces-the-account">Why a reset replaces the account</h3>
+<p>The staff pool requires an authenticator app (<code>MfaConfiguration: 'ON'</code>) and lets only an administrator recover an
+account (<code>AccountRecoverySetting: admin_only</code>). So:</p>
+<ul>
+<li>Cognito's admin reset (<code>AdminResetUserPassword</code>) cannot be used: it needs self-service recovery, by which it would
+e-mail a code. The console may not set a password instead.</li>
+<li>An authenticator cannot be removed while MFA is required, and setting the MFA preference does not forget the app
+that is registered.</li>
+</ul>
+<p>A reset therefore does what <code>cloud/users.sh reset-mfa</code> does: it replaces the account, with its tier, and Cognito
+e-mails a new invitation. The person chooses a new password and sets up a new authenticator at the next sign-in, in
+one step. The new account has a new id: the old sessions can change nothing at once, and earlier entries of the
+activity log keep the old id. If a reset stops between the delete and the new invitation, invite the person again.</p>
+<h2 id="guards">Guards</h2>
+<ul>
+<li>Nobody demotes, disables, resets or removes their own account (<code>own_account</code>). The page offers nothing on your own
+row.</li>
+<li>There is always at least one enabled, confirmed release manager: a change that would take the last one away is
+refused (<code>last_release_manager</code>), counted from Cognito at the moment of the change. The page does not offer it.</li>
+<li>A pending account cannot be reset (send the invitation again), a disabled one cannot be reset (enable it first),
+and an account with no tier cannot be reset (give it one first).</li>
+</ul>
+<h2 id="the-customers-page">The Customers page</h2>
+<p>Each customer now shows whether they set up an authenticator app (theirs to choose), next to whether they are switched
+on and have signed in. Besides inviting customers and switching accounts off and on, release managers prepare board
+claims for handoff:</p>
+<table>
+<thead>
+<tr>
+<th>Action</th>
+<th>What happens</th>
+<th>Activity log</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Prepare board claim</td>
+<td>A 256-bit code, bound to one existing customer and an unowned board, is shown once and expires after 24 hours. Hand it to the customer with the physical board. The customer redeems it in the shared site; a release manager can still use direct assignment as recovery override</td>
+<td><code>customer.claim_issue</code></td>
+</tr>
+<tr>
+<td>Customer claim / unclaim</td>
+<td>The customer redeems the code once, or releases a board only while its owner and assignment id match. Attempts are limited to 5/minute and 20/hour per customer</td>
+<td><code>customer_action.claim</code>, <code>customer_action.unclaim</code></td>
+</tr>
+<tr>
+<td>Staff self-claim</td>
+<td>A release manager may claim an unassigned registered board only while its physical Button 1 pairing window is open; ownership is assigned to that staff <code>sub</code>, and another owner's board stays hidden</td>
+<td><code>customer.assign_self</code></td>
+</tr>
+<tr>
+<td>Reset password</td>
+<td>Cognito's admin reset: the old password stops working and Cognito e-mails a code to choose a new one with (the customer pool's recovery is by e-mail). Not for an invited customer, nor a switched-off one</td>
+<td><code>customer.reset_password</code></td>
+</tr>
+<tr>
+<td>Remove</td>
+<td>Signed out everywhere and deleted. Boards still given to the account stay listed under it, as gone, to be taken back</td>
+<td><code>customer.remove</code></td>
+</tr>
+</tbody>
+</table>
+<p>Both ask a second time before they act.</p>
+<p>Claim codes are never logged in plaintext. The backend stores only a SHA-256 digest, and failed, reused and expired code
+submissions return the same not-found result. A customer claim is supported by the shared customer website used by
+desktop and the iPhone/Android customer modes, so the native apps do not need a separate pairing implementation.
+Factory reset does not remove a cloud ownership record; unclaim in the customer site or take the board back from the
+console before transferring it.</p>
+<h2 id="iam">IAM</h2>
+<p>The API function's role (<code>cloud/infra/template.yaml</code>, <code>ApiRole</code>) has, besides the live check's <code>AdminGetUser</code> and
+<code>AdminListGroupsForUser</code>:</p>
+<ul>
+<li><code>ManageTeam</code>, on the staff pool only: <code>ListUsers</code>, <code>AdminCreateUser</code>, <code>AdminAddUserToGroup</code>,
+<code>AdminRemoveUserFromGroup</code>, <code>AdminDisableUser</code>, <code>AdminEnableUser</code>, <code>AdminUserGlobalSignOut</code>, <code>AdminDeleteUser</code>.</li>
+<li><code>ManageCustomers</code>, on the customer pool only: what it had, and <code>AdminResetUserPassword</code>, <code>AdminUserGlobalSignOut</code>,
+<code>AdminDeleteUser</code>.</li>
+</ul>
+<p>Nothing sets a password or an attribute, or changes MFA or a pool: <code>cloud/api/test/infra.test.mjs</code> checks it. No
+function gained a setting.</p>
+<h2 id="code">Code</h2>
+<table>
+<thead>
+<tr>
+<th>Part</th>
+<th>Where</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The routes</td>
+<td><code>cloud/api/src/handlers/team.mjs</code>, <code>cloud/api/src/handlers/customers.mjs</code></td>
+</tr>
+<tr>
+<td>Cognito</td>
+<td><code>cloud/api/src/aws-team.mjs</code> (staff pool), <code>cloud/api/src/customer/aws.mjs</code> (customer pool)</td>
+</tr>
+<tr>
+<td>The pages</td>
+<td><code>cloud/web/src/site/assets/team.js</code>, <code>customers.js</code></td>
+</tr>
+<tr>
+<td>Tests</td>
+<td><code>cloud/api/test/team.test.mjs</code>, <code>customers.test.mjs</code>, <code>aws.test.mjs</code>, <code>infra.test.mjs</code>; <code>cloud/web/test/team.test.mjs</code></td>
+</tr>
+</tbody>
+</table>
+</div>
+      <p class="source-note">Source: <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/accounts.md">docs/accounts.md</a></p>
+    </article></main>
+  <footer><div class="footer-wrap"><span class="brand">CRANIUM</span>
+    <span>ESE 5180 · IoT Venture · Team 07</span><a href="https://github.com/ese5180/f26-t07-the-cranium">Project repository</a>
+  </div></footer>
+</body>
+</html>

@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fleet management demonstration (manual 3.11) · CRANIUM</title>
+  <meta name="description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta name="theme-color" content="#0b0b0b">
+  <meta property="og:title" content="Fleet management demonstration (manual 3.11) · CRANIUM">
+  <meta property="og:description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta property="og:image" content="https://ese5180.github.io/f26-t07-the-cranium/assets/final-report/cranium-400x400.jpg">
+  <link rel="icon" href="../assets/final-report/cranium-400x400.jpg">
+  <link rel="stylesheet" href="../assets/final-report.css">
+</head>
+<body class="documentation">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar"><div class="nav-wrap">
+    <a class="brand" href="../index.html">CRANIUM</a>
+    <nav aria-label="Main navigation">
+      <a href="../index.html#retrospective">Final report</a>
+      <a href="../index.html#hardware">Hardware</a>
+      <a href="index.html">Documentation</a>
+      <a href="https://github.com/ese5180/f26-t07-the-cranium">Source code</a>
+    </nav>
+  </div></header>
+  <main id="main"><article class="doc-body"><p class="eyebrow">PROJECT DOCUMENTATION</p>
+      <a class="back-link" href="index.html">All documentation</a>
+      <div class="prose"><h1 id="fleet-management-demonstration-manual-311">Fleet management demonstration (manual 3.11)</h1>
+<p>This is the record of the demonstration for the 3.11 checkoff, which has passed (the project ended on 2026-12-01). The
+releases and versions below are those of that day; <code>scripts/fleet/fleet-check.sh</code> still checks them.</p>
+<p>What to show, in order, for the 3.11 checkoff, and where each requirement is met. The design is in
+<a href="memfault.html"><code>memfault.md</code></a> and <a href="fleet.html"><code>fleet.md</code></a>; the README's &quot;3.11 Fleet Management&quot; section is the summary
+the manual asks for. The TA agreed that Memfault in nRF Cloud may get its data through AWS, as it does here.</p>
+<h2 id="before">Before</h2>
+<ol>
+<li><code>scripts/fleet/fleet-check.sh</code>. It only reads, and says whether the console answers, whether the two demonstration
+releases are on the Firmware page (the crash demonstration <code>1.14.0+1</code> and <code>1.14.2</code>, the release that ends it),
+how the board is, and whether Memfault has the board and the releases.</li>
+<li>Plug the board in. It joins Wi-Fi and the console shows it online within a minute, on <code>1.14.0+0</code>.</li>
+<li><code>aws login --profile cranium --region us-east-1</code> in the Terminal app, for the live
+logs: <code>cloud/logs.sh memfault</code> shows each chunk the board sends to Memfault.</li>
+<li>Open Memfault (app.memfault.com, the project in nRF Cloud) on Devices, Issues and Software, and the console on the
+board's page.</li>
+</ol>
+<h2 id="1-ota-firmware-updates-with-version-information">1. OTA firmware updates with version information</h2>
+<p>On the console: Deployments, then a new deployment of <code>1.14.0+1</code> to the board (or a staged rollout with the board as
+its canary, for the extra credit below). Show:</p>
+<ul>
+<li>the console: the job's progress, the board's version changing, the trial and the confirmation;</li>
+<li>Memfault, Devices, the board: software version <code>1.14.0+1</code>, hardware <code>nrf7002dk</code>; its timeline shows the reboot as
+<code>FirmwareUpdate</code> and an <code>update_succeeded</code> event once the board confirms the image.</li>
+</ul>
+<h2 id="2-a-core-dump">2. A core dump</h2>
+<p><code>1.14.0+1</code> is the crash demonstration (<code>CONFIG_APP_CRASH_DEMO</code>). About 60 s after it confirms itself it stops with
+<code>k_oops()</code>, once: it keeps the version it crashed on, so it does not crash again. It restarts on the same image and
+sends the coredump over its AWS IoT connection. Show:</p>
+<ul>
+<li>Memfault, Issues: a new issue with the backtrace into <code>crash_demo_on_tick()</code> in <code>src/mflt/mflt.c</code> (Memfault has the
+build's symbols), the registers and the threads' stacks;</li>
+<li>the board's timeline: the reboot as a kernel panic.</li>
+</ul>
+<h2 id="3-critical-device-information-forwarded-to-memfault">3. Critical device information forwarded to Memfault</h2>
+<p>On the board's page in the console: <strong>Send Memfault data now</strong>. A heartbeat goes at once instead of at the end of the
+hour, and is in Memfault a few seconds later. Show in Memfault, the board's metrics: the Wi-Fi signal, connected time
+and disconnects, AWS IoT reconnects, free heap, and update attempts, failures and refusals; and the reboot reasons
+(power-on, watchdog, crash, update). <code>cloud/logs.sh memfault</code> shows each chunk forwarded and Memfault's 202.</p>
+<h2 id="4-back-to-an-ordinary-release-and-the-extra-credit">4. Back to an ordinary release (and the extra credit)</h2>
+<p>Deploy <code>1.14.2</code> to the board. It is newer than <code>1.14.0+1</code>, so the board takes it, and Memfault shows the version change
+again.</p>
+<p>Extra credit, said with the screens above:</p>
+<ul>
+<li><strong>Staged rollout:</strong> the console's staged rollouts send an update to a canary first, then the rest in waves, and stop
+by themselves when the canary does not confirm or too many boards fail (<a href="fleet.html"><code>fleet.md</code></a>).</li>
+<li><strong>A/B:</strong> MCUboot keeps the previous image in the second slot and puts it back unless the new one confirms itself.
+A crash on trial is kept through that revert, so Memfault shows why B was given up (<code>FirmwareUpdateError</code>,
+<code>update_rolled_back</code>).</li>
+</ul>
+<h2 id="if-something-goes-wrong">If something goes wrong</h2>
+<ul>
+<li><strong>The board is offline:</strong> it is on the wrong Wi-Fi, or the network gives it no internet. A deployment waits for
+it; the update can also go over Bluetooth from the phone app (the board's page, Bluetooth).</li>
+<li><strong>No issue in Memfault after the crash:</strong> the coredump goes once the board is connected again; Send Memfault data
+now pushes it. <code>cloud/logs.sh memfault</code> shows whether chunks arrive.</li>
+<li><strong>The board does not take a release:</strong> it takes only a newer version than it runs. After <code>1.14.2</code> a new crash
+demonstration needs a build above it (<code>scripts/firmware/build.sh</code> picks the next version; docs/memfault.md).</li>
+</ul>
+</div>
+      <p class="source-note">Source: <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/fleet-demo.md">docs/fleet-demo.md</a></p>
+    </article></main>
+  <footer><div class="footer-wrap"><span class="brand">CRANIUM</span>
+    <span>ESE 5180 · IoT Venture · Team 07</span><a href="https://github.com/ese5180/f26-t07-the-cranium">Project repository</a>
+  </div></footer>
+</body>
+</html>

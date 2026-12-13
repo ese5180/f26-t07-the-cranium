@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Demo Pi setup · CRANIUM</title>
+  <meta name="description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta name="theme-color" content="#0b0b0b">
+  <meta property="og:title" content="Demo Pi setup · CRANIUM">
+  <meta property="og:description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta property="og:image" content="https://ese5180.github.io/f26-t07-the-cranium/assets/final-report/cranium-400x400.jpg">
+  <link rel="icon" href="../assets/final-report/cranium-400x400.jpg">
+  <link rel="stylesheet" href="../assets/final-report.css">
+</head>
+<body class="documentation">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar"><div class="nav-wrap">
+    <a class="brand" href="../index.html">CRANIUM</a>
+    <nav aria-label="Main navigation">
+      <a href="../index.html#retrospective">Final report</a>
+      <a href="../index.html#hardware">Hardware</a>
+      <a href="index.html">Documentation</a>
+      <a href="https://github.com/ese5180/f26-t07-the-cranium">Source code</a>
+    </nav>
+  </div></header>
+  <main id="main"><article class="doc-body"><p class="eyebrow">PROJECT DOCUMENTATION</p>
+      <a class="back-link" href="index.html">All documentation</a>
+      <div class="prose"><h1 id="demo-pi-setup">Demo Pi setup</h1>
+<p>Blank microSD card → a Pi 5 or Pi 4B that plays on the FLX4, shows each track on the console, and takes over-the-air
+updates. About 45 minutes. The card gets <strong>Pi OS 1.12.0</strong>, with CRANIUM Mix and the Cranium plays link. This is
+the same software tested on CRDEMI0001's Pi.</p>
+<p><strong>Shortcut:</strong> if Demetrius's Pi (CRDEMI0001's) comes to the demo, it is already set up: skip to step 2.</p>
+<h2 id="you-need">You need</h2>
+<ul>
+<li><strong>Demo Pi:</strong> Raspberry Pi 5, or Pi 4B with 2 GB or more. Plus its power supply, an HDMI screen (micro-HDMI on
+both), a USB keyboard and mouse</li>
+<li><strong>microSD card, 16 GB or larger</strong>, and a <strong>USB card reader</strong></li>
+<li><strong>Helper Pi with internet</strong> (any Pi 4 or 5 on stock Raspberry Pi OS). The demo Pi can be the helper, booted from
+any stock card.</li>
+<li><strong>Console API token</strong> (console → account menu → API tokens, a release manager's)</li>
+<li><strong>nRF7002 DK</strong> (CRDEMI0001) and its USB cable, <strong>6 female-to-female jumpers</strong></li>
+<li><strong>DDJ-FLX4</strong>, its USB cable, speakers, and a <strong>USB stick of music</strong></li>
+</ul>
+<h2 id="1-write-the-card-25-min-on-the-helper-pi">1. Write the card (25 min, on the helper Pi)</h2>
+<p><strong>Pi 4B only, once:</strong> boot the demo Pi 4B from any stock Raspberry Pi OS card and run
+<code>sudo rpi-eeprom-update -a &amp;&amp; sudo reboot</code>. An older Pi 4 bootloader can't do the A/B slots that updates use. A Pi 5
+needs nothing.</p>
+<p>Do this before campus, or give the helper Pi a phone hotspot or Ethernet: the campus Wi-Fi takes only signed-in
+users or registered devices.</p>
+<pre><code class="language-bash">sudo apt install -y git gdisk dosfstools
+git clone https://github.com/ese5180/f26-t07-the-cranium.git cranium &amp;&amp; cd cranium
+
+mkdir -p ~/.cranium &amp;&amp; read -rs -p &quot;API token: &quot; t &amp;&amp; printf '%s\n' &quot;$t&quot; &gt; ~/.cranium/console-token &amp;&amp; chmod 600 ~/.cranium/console-token; echo
+CRANIUM_CONSOLE_URL=https://craniumiot.com python3 scripts/console/golden-images.py --out images.json
+
+lsblk -d -o NAME,SIZE,MODEL                # find the new card: ~15 GB, NOT mmcblk0
+CARD=/dev/sdX                              # the card's name, as lsblk shows it (for example /dev/sda)
+sudo pi/bin/cranium-flash-golden --device &quot;$CARD&quot; --erase &quot;$CARD&quot; --from-console images.json --demo-home
+</code></pre>
+<ul>
+<li><strong>This erases the disk you name.</strong> Give the whole card, as <code>lsblk</code> lists it (<code>/dev/sda</code>, not <code>/dev/sda1</code>).</li>
+<li><strong>A wrong name makes a file, not a card.</strong> The flasher takes a path that is not a disk as a card image to create,
+so a mistyped or missing name quietly makes an image file there and leaves the card as it was. Check the name
+against <code>lsblk</code> first.</li>
+<li>It ends with <code>Done</code>.</li>
+<li>The download links last an hour. If it fails, run <code>golden-images.py</code> again.</li>
+</ul>
+<p><strong>From a Mac:</strong> the flasher needs Linux (<code>losetup</code>, <code>sgdisk</code>, <code>mkfs</code>), so it does not run on a Mac. On the helper Pi,
+give a file instead of the card, <code>--device cranium-card.img --erase cranium-card.img</code>, to make a card image. Copy it
+to the Mac and write it to the card with Raspberry Pi Imager (<em>Use custom</em>) or <code>dd</code>.</p>
+<p><strong>With Demetrius's USB drive instead:</strong> use Raspberry Pi Imager on any computer. Choose <em>Use custom</em> and pick
+<code>cranium-os-1.12.0-card.img.xz</code>. Answer <strong>No</strong> to OS customisation. About 10 minutes.</p>
+<h2 id="2-wire-the-pi-to-the-dk-both-powered-off">2. Wire the Pi to the DK (both powered off)</h2>
+<p><img src="../assets/reference/docs/images/pi-nrf-wiring.svg" alt="Raspberry Pi 5 to nRF7002 DK wiring"></p>
+<table>
+<thead>
+<tr>
+<th>Signal</th>
+<th>Pi 5 header</th>
+<th>nRF7002 DK</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SCLK</td>
+<td>pin 23</td>
+<td>D13</td>
+</tr>
+<tr>
+<td>MOSI</td>
+<td>pin 19</td>
+<td>D11</td>
+</tr>
+<tr>
+<td>MISO</td>
+<td>pin 21</td>
+<td>D12</td>
+</tr>
+<tr>
+<td>CS</td>
+<td>pin 24</td>
+<td>D10</td>
+</tr>
+<tr>
+<td>READY</td>
+<td>pin 22</td>
+<td>D9</td>
+</tr>
+<tr>
+<td>Ground</td>
+<td>pin 25</td>
+<td>GND</td>
+</tr>
+</tbody>
+</table>
+<p>Same pins on a Pi 4B and a Pi 5. Straight across, no resistors: both sides are 3.3 V. Pin 1 is the square pad.</p>
+<h2 id="3-start-it">3. Start it</h2>
+<ol>
+<li>Card in the Pi. Plug in the screen, keyboard, mouse, the <strong>FLX4</strong>, and the DK's USB cable.</li>
+<li>Power on the Pi. It logs in by itself and <strong>CRANIUM Mix opens full screen</strong>. The plays link starts with it.</li>
+<li><strong>Board Wi-Fi.</strong> Open the DK's serial console at 115200 baud (<code>screen /dev/ttyACM0 115200</code> on the Pi, or a Mac).
+<ul>
+<li>On campus, type <code>WIFI|&lt;the campus network for registered devices&gt;|&lt;password&gt;</code>.</li>
+<li>Type <code>STATUS</code> until it says <code>cloud connected</code>.</li>
+<li>The board remembers one network only, so redo this after it has been used elsewhere.</li>
+</ul>
+</li>
+<li><strong>First time only:</strong> in CRANIUM Mix, open <strong>MENU</strong> → audio settings and pick the <strong>DDJ-FLX4</strong> as the output.</li>
+<li>Plug in the music stick and choose it under <strong>SOURCE</strong>.</li>
+</ol>
+<p>The Pi itself needs no network. Use its own keyboard and screen: on campus, a laptop can't ssh to it.</p>
+<h2 id="4-check-it-2-min">4. Check it (2 min)</h2>
+<ol>
+<li>Play a track on the FLX4. Within seconds, the console's <strong>CRDEMI0001</strong> page lists it under <strong>Plays</strong>.</li>
+<li>The console's <strong>Firmware → Raspberry Pi OS updates</strong> shows the Pi on <strong>1.12.0</strong>.</li>
+</ol>
+<p>No play? Check the wiring. Then open a terminal on the Pi (Ctrl+Alt+T) and run
+<code>~/cranium/pi/bin/cranium-link --status</code>: it should print a <code>Frame(type=0x81 ...)</code> line.</p>
+<h2 id="5-demo-the-over-the-air-updates">5. Demo the over-the-air updates</h2>
+<table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Console</th>
+<th>Time</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1. nRF firmware</td>
+<td>Firmware → deploy <strong>1.20.4</strong> to CRDEMI0001</td>
+<td>~2 min, the board restarts</td>
+</tr>
+<tr>
+<td>2. Pi OS</td>
+<td>Raspberry Pi OS updates → deploy <strong>1.12.1</strong></td>
+<td>~2 min to read, ~10 min to restart and keep</td>
+</tr>
+<tr>
+<td>3. Pi OS again</td>
+<td>deploy <strong>1.12.2</strong>, later <strong>1.12.3</strong></td>
+<td>the same</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Pause the music first.</strong> While a deck plays, the Pi holds the restart on purpose: show it waiting, then pause.</li>
+<li><strong>Wait a minute after Kept</strong> before the next deploy: the console learns the new version from the board.</li>
+<li><strong>The Pi restarts during each Pi OS update.</strong> CRANIUM Mix and the plays link come back by themselves.</li>
+<li><strong>Do the nRF update first.</strong> It hasn't been run with the Pi yet, so this leaves time if it misbehaves.</li>
+<li><strong>Demetrius's Pi takes different updates.</strong> It runs 1.11.x, so it gets <strong>1.11.2 → 1.11.3 → 1.11.4</strong> instead.</li>
+</ul>
+<h2 id="if-something-goes-wrong">If something goes wrong</h2>
+<table>
+<thead>
+<tr>
+<th>Problem</th>
+<th>Fix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pi 4B boots, but updates fail or stay <em>Offered</em></td>
+<td>Update its bootloader: step 1, Pi 4B only</td>
+</tr>
+<tr>
+<td><em>No Output Devices</em></td>
+<td>Press <strong>Continue</strong>, then pick the DDJ-FLX4 in MENU → audio settings</td>
+</tr>
+<tr>
+<td>FLX4 does nothing</td>
+<td>Unplug and replug it</td>
+</tr>
+<tr>
+<td>No plays on the console</td>
+<td>Wiring; <code>cranium-link --status</code>; the board's <code>STATUS</code> says <code>cloud connected</code></td>
+</tr>
+<tr>
+<td>Plays from the USB stick never show</td>
+<td>The Pi's collector predates USB plays if <code>grep -c CRANIUM_LOADED ~/cranium/pi/cranium_collect.py</code> prints 0. From a checkout of main: <code>scp pi/cranium_collect.py cranium@PI:cranium/pi/</code>, <code>scp pi/mixxx/controllers/Cranium-Metrics.js cranium@PI:.cranium-nauticmixxx/controllers/</code>, then on the Pi <code>systemctl --user restart cranium-collect</code></td>
+</tr>
+<tr>
+<td>Update stuck at <em>Offered</em></td>
+<td>Pause the music. Otherwise wait: the Pi checks every minute</td>
+</tr>
+<tr>
+<td>Deploy says <em>device busy</em></td>
+<td>Cancel the old deployment <strong>with force</strong>, then deploy</td>
+</tr>
+<tr>
+<td>Deploy says <em>no package</em></td>
+<td>Wait a minute and deploy again</td>
+</tr>
+<tr>
+<td>Don't unplug anything during an update</td>
+<td>A failed update goes back by itself, and the console says <strong>Failed</strong></td>
+</tr>
+</tbody>
+</table>
+</div>
+      <p class="source-note">Source: <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/demo-pi-setup.md">docs/demo-pi-setup.md</a></p>
+    </article></main>
+  <footer><div class="footer-wrap"><span class="brand">CRANIUM</span>
+    <span>ESE 5180 · IoT Venture · Team 07</span><a href="https://github.com/ese5180/f26-t07-the-cranium">Project repository</a>
+  </div></footer>
+</body>
+</html>

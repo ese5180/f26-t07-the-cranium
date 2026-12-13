@@ -1,0 +1,51 @@
+{
+  "title": "CRANIUM",
+  "subtitle": "Your controller. No laptop.",
+  "description": "A touchscreen attachment that brings standalone DJ performance to the controller you already own.",
+  "course": "ESE 5180 · IoT Venture · Team 07",
+  "date": "December 2026",
+  "demo_url": "https://drive.google.com/file/d/1P-9inhgi1kRKphCtzfgfX41orVSubypx/view",
+  "answers": [
+    {
+      "number": "3.14.2",
+      "question": "What parts of your project would you consider a success? Why?",
+      "title": "What worked",
+      "answer": "We built a working prototype that lets DJs use an existing FLX4 controller without a laptop. The touchscreen interface, Rekordbox USB browsing and custom enclosure brought our core concept to life. Stakeholder testing helped us improve navigation and audio behavior around how DJs actually use the product."
+    },
+    {
+      "number": "3.14.3",
+      "question": "What parts of your project didn’t go well? Why?",
+      "title": "What challenged us",
+      "answer": "Achieving consistent performance took more work than expected. Slow startup, overheating, track-loading delays, audio distortion, USB reliability and controller detection required repeated troubleshooting. Splitting updates and connectivity between the Raspberry Pi and Nordic board also introduced additional firmware, communication and integration complexity."
+    },
+    {
+      "number": "3.14.4",
+      "question": "If you had to do it again, how might you change your development approach given the finite time and money resources?",
+      "title": "How we would develop it again",
+      "answer": "We would establish reliable two-deck playback, controller startup and safe USB handling before expanding the feature set. We would measure boot time, processing load and temperature earlier, and test with stakeholders sooner. Keeping everyone on one shared software baseline with small, tested releases would also reduce integration work."
+    },
+    {
+      "number": "3.14.5",
+      "question": "Would you change your system design after this development cycle?",
+      "title": "What we would change",
+      "answer": "Yes. Our biggest change would be moving updates, usage logging and cloud communication directly onto the Raspberry Pi, eliminating the Nordic board and simplifying the hardware and software. We would retain Wi-Fi for connectivity and wired connections for control and audio. A lean Linux image, faster startup and validated cooling would be priorities. Customer feedback reinforced that dependable audio, intuitive touchscreen controls and affordability matter more than battery power or wireless audio."
+    }
+  ],
+  "photos": [
+    {
+      "file": "hardware-front.jpg",
+      "title": "The finished enclosure",
+      "alt": "Front view of the CRANIUM touchscreen in its white enclosure with a USB music drive beside it."
+    },
+    {
+      "file": "hardware-side.jpg",
+      "title": "Built for the DJ table",
+      "alt": "Side view of the angled CRANIUM housing, its stand, USB connections and touchscreen."
+    },
+    {
+      "file": "hardware-inside.jpg",
+      "title": "Inside CRANIUM",
+      "alt": "Rear view showing the Raspberry Pi, display ribbon cable and wiring inside the enclosure."
+    }
+  ]
+}

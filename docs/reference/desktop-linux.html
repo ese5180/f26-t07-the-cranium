@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The desktop app on Linux · CRANIUM</title>
+  <meta name="description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta name="theme-color" content="#0b0b0b">
+  <meta property="og:title" content="The desktop app on Linux · CRANIUM">
+  <meta property="og:description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta property="og:image" content="https://ese5180.github.io/f26-t07-the-cranium/assets/final-report/cranium-400x400.jpg">
+  <link rel="icon" href="../assets/final-report/cranium-400x400.jpg">
+  <link rel="stylesheet" href="../assets/final-report.css">
+</head>
+<body class="documentation">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar"><div class="nav-wrap">
+    <a class="brand" href="../index.html">CRANIUM</a>
+    <nav aria-label="Main navigation">
+      <a href="../index.html#retrospective">Final report</a>
+      <a href="../index.html#hardware">Hardware</a>
+      <a href="index.html">Documentation</a>
+      <a href="https://github.com/ese5180/f26-t07-the-cranium">Source code</a>
+    </nav>
+  </div></header>
+  <main id="main"><article class="doc-body"><p class="eyebrow">PROJECT DOCUMENTATION</p>
+      <a class="back-link" href="index.html">All documentation</a>
+      <div class="prose"><h1 id="the-desktop-app-on-linux">The desktop app on Linux</h1>
+<p>What is Linux's own about the desktop app; the rest is in <a href="desktop-app.html">docs/desktop-app.md</a>. x64, with a desktop
+(X11 or Wayland), and BlueZ for Bluetooth.</p>
+<h2 id="the-files">The files</h2>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>For</th>
+<th>What it installs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>cranium_&lt;version&gt;_amd64.deb</code></td>
+<td>Debian, Ubuntu, Mint, Pop!_OS</td>
+<td>The app in <code>/opt/Cranium</code>, the command <code>cranium</code>, the menu entry with its icon, the J-Link's udev rule, and on Ubuntu 24.04 an AppArmor profile for the sandbox</td>
+</tr>
+<tr>
+<td><code>cranium-&lt;version&gt;.x86_64.rpm</code></td>
+<td>Fedora, openSUSE, RHEL</td>
+<td>The same as the .deb</td>
+</tr>
+<tr>
+<td><code>Cranium-&lt;version&gt;.AppImage</code></td>
+<td>Any distribution</td>
+<td>Nothing: one file that runs as it is. No menu entry, no udev rule</td>
+</tr>
+</tbody>
+</table>
+<p>None is signed; check them against <code>apps/dist/SHA256SUMS</code> with <code>sha256sum -c</code> if you like.</p>
+<h2 id="installing-from-the-file">Installing from the file</h2>
+<p><strong>The .deb</strong> (the one to choose on Ubuntu):</p>
+<pre><code class="language-sh">sudo apt install ./cranium_&lt;version&gt;_amd64.deb
+</code></pre>
+<p>Then open <strong>Cranium</strong> from the applications menu, or run <code>cranium</code>. <code>sudo apt remove cranium</code> removes it. The sign-in
+and the pages kept stay in <code>~/.config/Cranium</code>; delete that folder too to remove everything.</p>
+<p><strong>The .rpm:</strong> <code>sudo dnf install ./cranium-&lt;version&gt;.x86_64.rpm</code> (on openSUSE, <code>sudo zypper install</code>). Remove it with
+<code>sudo dnf remove cranium</code>.</p>
+<p><strong>The AppImage:</strong></p>
+<pre><code class="language-sh">chmod +x Cranium-&lt;version&gt;.AppImage
+./Cranium-&lt;version&gt;.AppImage
+</code></pre>
+<p>It needs FUSE 2: on Ubuntu 22.04 and later, <code>sudo apt install libfuse2t64</code> (<code>libfuse2</code> before 24.04). It adds
+nothing to the menu by itself. For the USB console, give yourself the serial port as below.</p>
+<h2 id="the-sandbox">The sandbox</h2>
+<p>Every page of the app runs in Chromium's sandbox, which needs one of two things from Linux:</p>
+<ul>
+<li><strong>User namespaces.</strong> Most distributions allow them.</li>
+<li><strong>The setuid helper <code>chrome-sandbox</code>.</strong> It must belong to root with mode 4755.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>The .deb and the .rpm</strong></td>
+<td>Their install script, electron-builder's own, makes <code>chrome-sandbox</code> setuid where user namespaces do not work. On Ubuntu 24.04 and later, where AppArmor allows user namespaces only to profiled programs, it installs and loads an AppArmor profile for <code>/opt/Cranium/cranium</code> (<code>/etc/apparmor.d/cranium</code>). Nothing to do</td>
+</tr>
+<tr>
+<td><strong>The AppImage</strong></td>
+<td>Its <code>chrome-sandbox</code> cannot be setuid, so it relies on user namespaces. On Ubuntu 23.10 and later AppArmor refuses those to an AppImage, and the app stops with <em>The SUID sandbox helper binary was found, but is not configured correctly</em>. Use the .deb there. Do not start it with <code>--no-sandbox</code>: that turns the protection off for every page</td>
+</tr>
+<tr>
+<td><strong>From a checkout</strong> (<code>npm start</code>)</td>
+<td>Once: <code>sudo chown root:root node_modules/electron/dist/chrome-sandbox &amp;&amp; sudo chmod 4755 node_modules/electron/dist/chrome-sandbox</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="the-usb-console">The USB console</h2>
+<p>The console's USB page opens the board's J-Link serial port through Web Serial. On Linux, a serial port belongs to root
+and the <code>dialout</code> group, so a person needs one of these:</p>
+<ul>
+<li>
+<p><strong>The .deb or the .rpm</strong> install <code>/usr/lib/udev/rules.d/70-cranium-jlink.rules</code>. It gives SEGGER's devices (USB
+vendor 1366) to whoever is logged in at the computer (<code>uaccess</code>), and reloads udev, so a J-Link already plugged in
+works at once. Nothing to do.</p>
+</li>
+<li>
+<p><strong>With the AppImage</strong>, either install the rule yourself:</p>
+<pre><code class="language-sh">sudo curl -o /etc/udev/rules.d/70-cranium-jlink.rules https://raw.githubusercontent.com/ese5180/f26-t07-the-cranium/main/apps/desktop/resources/linux/70-cranium-jlink.rules
+sudo udevadm control --reload-rules &amp;&amp; sudo udevadm trigger
+</code></pre>
+<p>or join the <code>dialout</code> group (Fedora: also <code>dialout</code>; Arch: <code>uucp</code>):
+<code>sudo usermod -aG dialout &quot;$USER&quot;</code>, then log out and in again.</p>
+</li>
+</ul>
+<p>SEGGER's own J-Link software installs a udev rule of its own too, which does the same.</p>
+<h2 id="bluetooth">Bluetooth</h2>
+<p>Chromium has Web Bluetooth on Linux, through BlueZ (5.41 or later), but only when asked. So the Linux part of the app
+(<code>src/platform/linux.mjs</code>) switches it on before Electron starts: <code>--enable-features=WebBluetooth</code> and
+<code>--enable-experimental-web-platform-features</code>. Windows needs neither, and has neither.</p>
+<p>When the app pairs with a board, BlueZ asks the app, and the app shows a box for the passkey. Type the six digits the
+console shows at the top of its Bluetooth page, or, for a board that has its own passkey (made with <code>BT_OFFLINE|NEW</code>), that one; the page says when to type it. BlueZ keeps the pairing (<code>bluetoothctl devices Paired</code>).</p>
+<p><strong>Signing in.</strong> The refresh token is sealed with the desktop's keyring through Electron's <code>safeStorage</code>: GNOME Keyring
+or KWallet, through the Secret Service. Without a keyring (a bare window manager), the app keeps it in memory only,
+so each start asks to sign in again (<a href="desktop-app.html#signing-in">docs/desktop-app.md</a>).</p>
+<h2 id="building-it">Building it</h2>
+<p>On Linux, with Node.js 22 or newer, and <code>rpm</code> for the .rpm (Ubuntu: <code>sudo apt install rpm</code>):</p>
+<pre><code class="language-sh">cd apps/desktop
+npm ci
+npm run dist -- linux         # or --example for the example configuration
+</code></pre>
+<p>That makes the three files in <code>dist/</code>, and <code>dist/linux-unpacked/</code> with <code>cranium</code> itself. The settings are in
+<a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/apps/desktop/electron-builder.linux.yml"><code>electron-builder.linux.yml</code></a>, over the base file:</p>
+<ul>
+<li>the version, with its entry in <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/apps/desktop/CHANGELOG.linux.md"><code>CHANGELOG.linux.md</code></a>;</li>
+<li>the menu entry;</li>
+<li>the packages' names;</li>
+<li>the udev rule (<a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/apps/desktop/resources/linux/70-cranium-jlink.rules"><code>resources/linux/70-cranium-jlink.rules</code></a>);</li>
+<li>the packages' install script (<a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/apps/desktop/resources/linux/after-install.tpl"><code>resources/linux/after-install.tpl</code></a>).</li>
+</ul>
+<p>The install script is electron-builder's own, word for word, with the udev step after it. <code>test/linux.test.mjs</code> fails
+when an upgrade of electron-builder changes its template, so the copy is brought up to date.</p>
+<p><strong>In CI</strong>, the <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/.github/workflows/desktop-linux.yml">Desktop app for Linux</a> workflow ran on every push that touched
+the app, on Ubuntu 24.04, until GitHub Actions was turned off; it is disabled, and its checks now run only through
+<code>scripts/ci/local-ci.sh --job desktop-linux</code> on a Linux computer (below). The checks:</p>
+<ul>
+<li>it runs the tests and starts the app once from the checkout, under a virtual display;</li>
+<li>it builds the three files with the example configuration;</li>
+<li>it looks into them: the package names, the udev rule in both packages, the menu entry named Cranium with its icon;</li>
+<li>it installs the .deb, finds the command, the rule and the menu entry, and starts the installed app under its
+sandbox for 25 seconds;</li>
+<li>it removes the .deb and checks the rule went with it;</li>
+<li>it keeps the three files and their <code>SHA256SUMS</code> as the run's artifact <code>cranium-desktop-linux-&lt;version&gt;-example</code>, for
+14 days.</li>
+</ul>
+<p>Those builds sign nobody in. A release was a tag <code>desktop-linux-v&lt;version&gt;</code>, which builds nothing while the release
+workflow is disabled with the rest of GitHub Actions (<a href="desktop-app.html#releases">docs/desktop-app.md</a>).</p>
+<p>arm64 is not built: a Raspberry Pi or an Arm laptop would want it, but nothing here could try it.</p>
+<h2 id="what-has-been-tried-and-what-has-not">What has been tried, and what has not</h2>
+<p>CI built the three files on Ubuntu 24.04 and looked into each, installed the .deb, started the installed app under its
+sandbox, and removed it. With GitHub Actions off, <code>scripts/ci/local-ci.sh --job desktop-linux --install-packages</code> does
+the same on a Linux computer (docs/ci.md, &quot;Local CI&quot;).</p>
+<p>Not tried when the project ended on 2026-12-01:</p>
+<ul>
+<li>the AppImage started, and the .rpm installed;</li>
+<li>a desktop session with a person at it;</li>
+<li>signing in;</li>
+<li>the USB console over a J-Link, with the udev rule;</li>
+<li>Bluetooth through BlueZ, with the passkey box.</li>
+</ul>
+</div>
+      <p class="source-note">Source: <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/desktop-linux.md">docs/desktop-linux.md</a></p>
+    </article></main>
+  <footer><div class="footer-wrap"><span class="brand">CRANIUM</span>
+    <span>ESE 5180 · IoT Venture · Team 07</span><a href="https://github.com/ese5180/f26-t07-the-cranium">Project repository</a>
+  </div></footer>
+</body>
+</html>

@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 420" font-family="Helvetica, Arial, sans-serif" font-size="14">
+  <title>Raspberry Pi 5 to nRF7002 DK wiring for the Cranium SPI link</title>
+  <rect x="0" y="0" width="760" height="420" fill="#ffffff"/>
+
+  <!-- Pi header block -->
+  <rect x="20" y="40" width="250" height="340" rx="8" fill="#e8f3ea" stroke="#2c6b3f" stroke-width="2"/>
+  <text x="145" y="28" text-anchor="middle" font-weight="bold" font-size="16" fill="#1d2329">Raspberry Pi 5 (40-pin header)</text>
+  <text x="145" y="64" text-anchor="middle" font-size="12" fill="#2c6b3f">pin 1 is the square pad, nearest the SD card end</text>
+
+  <!-- DK block -->
+  <rect x="490" y="40" width="250" height="340" rx="8" fill="#e6eef8" stroke="#2f5f9e" stroke-width="2"/>
+  <text x="615" y="28" text-anchor="middle" font-weight="bold" font-size="16" fill="#1d2329">nRF7002 DK (Arduino header)</text>
+  <text x="615" y="64" text-anchor="middle" font-size="12" fill="#2f5f9e">D9 to D13 on the digital row; GND on the power row</text>
+
+  <!-- rows: y = 105, 150, 195, 240, 285, 330 -->
+  <g font-size="14" fill="#1d2329">
+    <text x="40" y="110">pin 23 · GPIO11 · SCLK</text>
+    <text x="40" y="155">pin 19 · GPIO10 · MOSI</text>
+    <text x="40" y="200">pin 21 · GPIO9 · MISO</text>
+    <text x="40" y="245">pin 24 · GPIO8 · CE0</text>
+    <text x="40" y="290">pin 22 · GPIO25 · READY</text>
+    <text x="40" y="335">pin 25 · GND</text>
+
+    <text x="510" y="110">D13 · P1.15 · SCK</text>
+    <text x="510" y="155">D11 · P1.13 · MOSI</text>
+    <text x="510" y="200">D12 · P1.14 · MISO</text>
+    <text x="510" y="245">D10 · P1.12 · CS</text>
+    <text x="510" y="290">D9 · P1.11 · READY</text>
+    <text x="510" y="335">GND</text>
+  </g>
+
+  <g stroke-width="4" fill="none" stroke-linecap="round">
+    <line x1="255" y1="105" x2="500" y2="105" stroke="#d9822b"/>
+    <line x1="255" y1="150" x2="500" y2="150" stroke="#2f80c9"/>
+    <line x1="255" y1="195" x2="500" y2="195" stroke="#2e9e5b"/>
+    <line x1="255" y1="240" x2="500" y2="240" stroke="#c9a227"/>
+    <line x1="255" y1="285" x2="500" y2="285" stroke="#8e44ad"/>
+    <line x1="255" y1="330" x2="500" y2="330" stroke="#333333"/>
+  </g>
+  <g fill="#1d2329">
+    <circle cx="255" cy="105" r="5"/><circle cx="500" cy="105" r="5"/>
+    <circle cx="255" cy="150" r="5"/><circle cx="500" cy="150" r="5"/>
+    <circle cx="255" cy="195" r="5"/><circle cx="500" cy="195" r="5"/>
+    <circle cx="255" cy="240" r="5"/><circle cx="500" cy="240" r="5"/>
+    <circle cx="255" cy="285" r="5"/><circle cx="500" cy="285" r="5"/>
+    <circle cx="255" cy="330" r="5"/><circle cx="500" cy="330" r="5"/>
+  </g>
+  <text x="380" y="400" text-anchor="middle" font-size="13" fill="#5d6874">6 female-to-female jumpers, short (under 20 cm). Power both off while wiring. Both are 3.3 V logic.</text>
+</svg>

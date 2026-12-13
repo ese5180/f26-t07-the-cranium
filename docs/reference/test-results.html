@@ -1,0 +1,940 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Test results · CRANIUM</title>
+  <meta name="description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta name="theme-color" content="#0b0b0b">
+  <meta property="og:title" content="Test results · CRANIUM">
+  <meta property="og:description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta property="og:image" content="https://ese5180.github.io/f26-t07-the-cranium/assets/final-report/cranium-400x400.jpg">
+  <link rel="icon" href="../assets/final-report/cranium-400x400.jpg">
+  <link rel="stylesheet" href="../assets/final-report.css">
+</head>
+<body class="documentation">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar"><div class="nav-wrap">
+    <a class="brand" href="../index.html">CRANIUM</a>
+    <nav aria-label="Main navigation">
+      <a href="../index.html#retrospective">Final report</a>
+      <a href="../index.html#hardware">Hardware</a>
+      <a href="index.html">Documentation</a>
+      <a href="https://github.com/ese5180/f26-t07-the-cranium">Source code</a>
+    </nav>
+  </div></header>
+  <main id="main"><article class="doc-body"><p class="eyebrow">PROJECT DOCUMENTATION</p>
+      <a class="back-link" href="index.html">All documentation</a>
+      <div class="prose"><h1 id="test-results">Test results</h1>
+<p>What has been measured on the board, and what has not. The firmware and the bootloader that each result
+came from are in the table below.</p>
+<p><strong>Which firmware.</strong> The golden image, the one a person can always go back to, is firmware 1.5.0. It is
+frozen: <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/firmware/golden.json"><code>firmware/golden.json</code></a> names it, and the bootloader holds its digest.
+The first release with <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/firmware/README.md#when-the-board-is-stuck">what restarts a stuck board</a> is
+1.7.0. From 1.7.2 an update starts with no button. The latest with results recorded here is 1.14.0, sent to the board
+over Bluetooth from the iPhone app on 2026-11-05. Test images for the bench are numbered around them.</p>
+<p><strong>After 2026-11-28, as of 2026-12-01.</strong> This page has no new measurements since the entries below: the project ended
+on 2026-12-01, and nothing newer was written up here. What git and the pull requests record: firmware 1.20.2's streamed
+Pi OS updates ran on hardware with Pi OS 1.3.0 (its changelog entry), and the Pi OS updates that ran after it are in
+<a href="pi-os-update.html#untested-on-hardware"><code>pi-os-update.md</code></a>. Firmware 1.20.4's light heartbeat (#466) was tried on
+CRVIHAAN01 on 2026-11-30 with the live console 2.31.26: unplugged by hand, the board showed as offline 8 to 14 s after
+it lost power, and Online again once it was plugged back in (the record is on #453, which #466 replaced). The three
+over-the-air demo builds 1.22.1 to 1.22.3 (#474) are 1.20.4's code, and the boards run 1.22.5 for the final demo.
+Nothing records a hardware test of #447's pairing over Bluetooth with Pi updates, of the golden image promotion over
+the air, or of the nRF5340 DK, which is on ice. The closed-loop bench has no hardware run recorded.</p>
+<p><strong>Earlier, as of 2026-11-28.</strong> The results below are from 1.14.0 and earlier. Firmware 1.19.0 (offline Bluetooth mode) runs
+on an nRF7002 DK, according to its changelog. On 2026-11-11 the owner's nRF7002 DK took 1.19.1 and then 1.19.2 over the
+air and confirmed each (#205, #207), and on 1.19.1 the iPhone app paired with it and read the Offline status card. 1.19.3
+has run on it, with its new bootloader, since 2026-11-12; the golden image promotion over the air that it adds has not been
+tried, and the golden image in external flash is still 1.5.0. Accepting an update from the Offline page has not been tried
+from a phone or a Mac against a board. The closed-loop bench has 29 host tests, which run in CI; it has not been run on
+hardware (<a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/closed-loop/VALIDATION.md"><code>closed-loop/VALIDATION.md</code></a>).</p>
+<p>Every run below was on one nRF7002 DK. The benches write one line per run to a local
+<code>results.jsonl</code>, which is not in git. A result is about the firmware and the bootloader it ran on:</p>
+<table>
+<thead>
+<tr>
+<th>Result</th>
+<th>Firmware</th>
+<th>Bootloader</th>
+<th>Date</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="#firmware-1140-over-bluetooth-and-the-first-data-in-memfault">Firmware 1.14.0 over Bluetooth, and the first data in Memfault</a></td>
+<td>1.13.0 to 1.14.0</td>
+<td>The one that holds the pin</td>
+<td>2026-11-05</td>
+</tr>
+<tr>
+<td><a href="#firmware-1130-over-bluetooth-from-the-iphone-app">Firmware 1.13.0 over Bluetooth from the iPhone app</a></td>
+<td>1.12.0 to 1.13.0</td>
+<td>The one that holds the pin</td>
+<td>2026-11-05</td>
+</tr>
+<tr>
+<td><a href="#the-phone-apps-over-wi-fi-and-released-from-github">The phone apps over Wi-Fi, and released from GitHub</a></td>
+<td>(no board)</td>
+<td>(no board)</td>
+<td>2026-11-05</td>
+</tr>
+<tr>
+<td><a href="#the-golden-image-on-firmware-150">Golden image tests</a>, by the debug port and by a person</td>
+<td>1.5.0, the frozen file. G13 also 1.5.40</td>
+<td>The one that holds the pin</td>
+<td>2026-11-01</td>
+</tr>
+<tr>
+<td><a href="#getting-into-the-bootloader-on-firmware-150">Getting into the bootloader</a></td>
+<td>1.5.0</td>
+<td>The one that holds the pin</td>
+<td>2026-11-01</td>
+</tr>
+<tr>
+<td><a href="#signing-in-to-the-console">Signing in to the console</a></td>
+<td>1.5.0</td>
+<td>The one that holds the pin</td>
+<td>2026-11-01</td>
+</tr>
+<tr>
+<td><a href="#the-serial-console-on-firmware-150">Serial console, by the bench</a></td>
+<td>1.5.0</td>
+<td>The one that holds the pin</td>
+<td>2026-11-01</td>
+</tr>
+<tr>
+<td><a href="#the-consoles-serial-page-on-firmware-150">Serial console, by the web page</a></td>
+<td>1.5.0</td>
+<td>The one that holds the pin</td>
+<td>2026-11-01</td>
+</tr>
+<tr>
+<td><a href="#the-serial-console-on-firmware-130">Serial console, by the bench</a></td>
+<td>1.3.0</td>
+<td>From before the golden image</td>
+<td>2026-10-31</td>
+</tr>
+<tr>
+<td><a href="#over-the-air-on-the-older-shell-firmware">Over the air, and serial recovery</a></td>
+<td>1.1.x and 1.2.0, with the older Zephyr shell</td>
+<td>From before the golden image</td>
+<td>2026-10-31</td>
+</tr>
+<tr>
+<td><a href="#firmware-1120-over-wi-fi-the-board-log-and-the-phones-own-sign-in">Firmware 1.12.0 over Wi-Fi, the board log, and the phone's own sign-in</a></td>
+<td>1.11.4 to 1.12.0</td>
+<td>The one that holds the pin</td>
+<td>2026-11-04</td>
+</tr>
+<tr>
+<td><a href="#the-first-update-over-bluetooth-1113-to-1114">The first update over Bluetooth</a></td>
+<td>1.11.3 to 1.11.4</td>
+<td>The one that holds the pin</td>
+<td>2026-11-03</td>
+</tr>
+<tr>
+<td><a href="#the-serial-console-and-a-real-hang-on-firmware-170">The serial console, and a real hang</a></td>
+<td>1.7.0</td>
+<td>The one that holds the pin</td>
+<td>2026-11-01</td>
+</tr>
+<tr>
+<td><a href="#over-the-air-on-the-final-firmware">One update to 1.7.0</a></td>
+<td>1.5.0 to 1.7.0</td>
+<td>The one that holds the pin</td>
+<td>2026-11-01</td>
+</tr>
+</tbody>
+</table>
+<h2 id="firmware-1140-over-bluetooth-and-the-first-data-in-memfault">Firmware 1.14.0 over Bluetooth, and the first data in Memfault</h2>
+<p>On 2026-11-05 the owner sent 1.14.0 to the board over Bluetooth from the iPhone app, from 1.13.0, with the console at
+2.1.0. From the board's own log on the console, and the Memfault forwarder's log (UTC):</p>
+<table>
+<thead>
+<tr>
+<th>When (UTC)</th>
+<th>What</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>19:30:34</td>
+<td><code>firmware 1.14.0+0 has arrived …: press Button 1 to install it</code></td>
+</tr>
+<tr>
+<td>19:32:20</td>
+<td><code>on trial: 1.14.0+0 from 1.13.0+0</code></td>
+</tr>
+<tr>
+<td>19:32:31</td>
+<td><code>update over Bluetooth: 1.14.0+0 from 1.13.0+0, succeeded, proof cloud, update 3 of this board</code></td>
+</tr>
+<tr>
+<td>19:32:31</td>
+<td><code>status advertised for 120 s after the update over Bluetooth</code></td>
+</tr>
+<tr>
+<td>19:32:34</td>
+<td>The forwarder posted the board's first two Memfault chunks; Memfault answered 202, and the board was acknowledged</td>
+</tr>
+<tr>
+<td>19:34:31</td>
+<td>The status no longer advertised</td>
+</tr>
+</tbody>
+</table>
+<p><strong>1.14.0 is on the board, confirmed, and online.</strong> Its new status window works on hardware: after the update over
+Bluetooth the board advertised its status service for 2 minutes and then stopped. <strong>Memfault, as far as it went:</strong> the
+chunks went over the board's AWS IoT connection, the forwarder (console 2.1.0) posted them, and Memfault lists the
+board with hardware <code>nrf7002dk</code> and software <code>1.14.0+0</code>.</p>
+<p>As expected, Button 1's line from before the restart did not reach the console this time: the install ran on 1.13.0,
+which does not have that fix. It counts for updates sent to a board that runs 1.14.0, which has not been seen yet.</p>
+<p>Not yet shown: a coredump (it needs the crash demonstration build, <a href="memfault.html#showing-311-on-the-board"><code>memfault.md</code></a>),
+and the first hourly heartbeat's metrics in Memfault.</p>
+<h2 id="firmware-1130-over-bluetooth-from-the-iphone-app">Firmware 1.13.0 over Bluetooth from the iPhone app</h2>
+<p>On 2026-11-05, at about 12:14 local time (17:14 UTC), the owner sent 1.13.0 to the board from the iPhone app 0.6.2,
+from 1.12.0. The app put the board's passkey on the clipboard (0.6.2's change) for pasting into the iPhone's pairing
+box. After Button 1 the board restarted at about 12:14:50 and was online at 12:15:00, and 1.13.0 confirmed itself on
+reaching AWS IoT. The first update over Bluetooth from our own app recorded here; the one before it (1.11.4, below) was
+from nRF Connect Device Manager.</p>
+<p>On 1.12.0 the board had dropped off the cloud several times, for a reason not known (one of them is below, on
+2026-11-04). No drop was seen on 1.13.0 between its update and 1.14.0's, about two hours later: too short to say the
+cause is gone.</p>
+<h2 id="the-phone-apps-over-wi-fi-and-released-from-github">The phone apps over Wi-Fi, and released from GitHub</h2>
+<p><strong>Over Wi-Fi, no cable.</strong> On 2026-11-05 <code>apps/ios/scripts/renew.sh</code> built the iPhone app from c0925a0 and installed it
+on the owner's iPhone over the Mac's Wi-Fi, with no cable, in 2 min 15 s; <code>--if-due</code> then found nothing newer and did
+nothing (commit baff264).</p>
+<p><strong>The release workflow's first runs</strong> (<code>.github/workflows/release-apps.yml</code>, from tags, on 2026-11-05):</p>
+<table>
+<thead>
+<tr>
+<th>Tag</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ios-v0.7.0</code></td>
+<td>Passed: built the unsigned IPA and published it on the console</td>
+</tr>
+<tr>
+<td><code>android-v0.7.0</code></td>
+<td>Failed at &quot;Build the signed APK&quot;, exit code 2 and no message: <code>build-release.sh</code> read the SDK's path from <code>apps/android/local.properties</code>, which only a developer's machine has. Fixed in 0e3545e</td>
+</tr>
+<tr>
+<td><code>ios-v0.7.1</code>, <code>android-v0.7.1</code></td>
+<td>Passed</td>
+</tr>
+<tr>
+<td><code>ios-v0.7.2</code>, <code>android-v0.7.2</code></td>
+<td>Passed</td>
+</tr>
+</tbody>
+</table>
+<p><code>apps/fetch-builds.sh</code> then put the published 0.7.2 builds in <code>apps/dist/</code>, each checked against the SHA-256 the
+console recorded. Not recorded here yet: an Android phone installing an update by itself, and SideStore on another
+member's iPhone.</p>
+<h2 id="firmware-1120-over-wi-fi-the-board-log-and-the-phones-own-sign-in">Firmware 1.12.0 over Wi-Fi, the board log, and the phone's own sign-in</h2>
+<p>On 2026-11-04, on the console at commit 7f34f56, one board (CRVIHAAN01), from 1.11.4 to 1.12.0 over Wi-Fi, started on
+the console's Firmware page. Times from the console's event log and the board's own log:</p>
+<table>
+<thead>
+<tr>
+<th>When (UTC)</th>
+<th>What</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>17:56:42</td>
+<td>Deployment made</td>
+</tr>
+<tr>
+<td>17:56:47</td>
+<td>Downloading 1.12.0+0 (848,995 bytes)</td>
+</tr>
+<tr>
+<td>17:57:37</td>
+<td>Checking the download</td>
+</tr>
+<tr>
+<td>17:57:38</td>
+<td>Restarting into 1.12.0+0</td>
+</tr>
+<tr>
+<td>17:59:32</td>
+<td>Running 1.12.0+0 on trial (the board's log line)</td>
+</tr>
+<tr>
+<td>17:59:37</td>
+<td>Wi-Fi connected, signal -61 dBm</td>
+</tr>
+<tr>
+<td>17:59:41</td>
+<td>Connected to AWS IoT; firmware 1.12.0+0 confirmed; update succeeded</td>
+</tr>
+<tr>
+<td>17:59:55</td>
+<td>Deployment completed</td>
+</tr>
+</tbody>
+</table>
+<p>3 min 13 s from the deployment to its end, about 50 s of it the download. <strong>The board log works:</strong> the first boot of
+1.12.0 sent its own lines to <code>cranium/&lt;thing&gt;/events</code>, and the Events page's Board log showed them in order, with the
+board's local address and signal as it printed them and nothing withheld. The device policy deployed before it (662e305)
+let the board publish; the topic guard had nothing to do. Not measured yet: how soon a status change reaches the console
+(the steps above were reported by 1.11.4, which waits for its heartbeat), lines held while offline, and the rate limit.</p>
+<p>The same afternoon the board lost its connection to AWS IoT by itself, at 18:29:40, while on its USB power and Wi-Fi.
+Its serial console showed every new connection timing out (<code>mqtt_connect</code> error -116), while this Mac reached the same
+AWS IoT endpoint on 8883 and 443, so the fault was on the board's side of the network. <strong>The stuck timer from 1.7.0
+brought it back:</strong> after 15 minutes with no cloud it restarted itself (18:45:01, reason <code>no_cloud</code>, the first time),
+joined Wi-Fi on channel 64 instead of 132 at 18:45:06, and was connected at 18:45:09. The console recorded the
+disconnection, the restart for being stuck and its reason, and the board log carried the board's own warning line. Why
+the connection was lost is not known: the channel change suggests a different access point.</p>
+<p>The same day, the iPhone app (19226de) signed in on its own screen for the first time: e-mail, password, then the code in
+six boxes, against the live user pool after the deploy that allowed SRP for the phone client. It went straight through.</p>
+<p>Also on 2026-11-04, the iPhone app a244efa on the owner's iPhone 17 Pro: Face ID turned on after a full sign-in, and reopening the app asked for Face ID instead of the password and code. Reported by the owner. Not tried yet on the phone: the lock after 5 minutes away, a changed face, a removed passcode, and the 30-day session (live since the deploy of 7f34f56).</p>
+<h2 id="the-first-update-over-bluetooth-1113-to-1114">The first update over Bluetooth, 1.11.3 to 1.11.4</h2>
+<p>On 2026-11-03, on the real board, with nRF Connect Device Manager on an iPhone 17 Pro (&quot;Upload only&quot;), the board on a
+computer's USB port and on Wi-Fi. <strong>It worked from start to finish.</strong></p>
+<table>
+<thead>
+<tr>
+<th>Time</th>
+<th>What the board said</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>17:42:28</td>
+<td><code>[BT] open for 180 s</code>, after Button 1 was held for 5 s; advertising as <code>Cranium-DB1B</code></td>
+</tr>
+<tr>
+<td>17:43:35</td>
+<td><code>[BT] a phone connected</code>; the link at 2M PHY, packets of 251 bytes both ways</td>
+</tr>
+<tr>
+<td>17:43:37</td>
+<td><code>[BT] passkey …</code>, which also reached the console and was read from there</td>
+</tr>
+<tr>
+<td>17:43:50</td>
+<td><code>[BT] paired: LE Secure Connections, authenticated</code></td>
+</tr>
+<tr>
+<td>17:43:58</td>
+<td><code>[BT] upload started, 844762 bytes</code></td>
+</tr>
+<tr>
+<td>17:44:55</td>
+<td><code>[BT] firmware 1.11.4+0 has arrived</code>: <strong>57 s for the whole image</strong>, about 14.8 KB/s</td>
+</tr>
+<tr>
+<td>17:45:09</td>
+<td>Button 1 pressed: <code>[BT] restarting into the bootloader</code>, and MCUboot found a test swap</td>
+</tr>
+<tr>
+<td>17:46:42</td>
+<td><code>[BT] on trial: 1.11.4+0 from 1.11.3+0</code>, 91 s after the swap started</td>
+</tr>
+<tr>
+<td>17:46:53</td>
+<td><code>[app] Connected to AWS IoT</code>, and <code>[BT] update over Bluetooth: 1.11.4+0 from 1.11.3+0, succeeded, proof cloud</code></td>
+</tr>
+</tbody>
+</table>
+<p>The device shadow then showed firmware 1.11.4+0 confirmed, the Bluetooth record <code>succeeded</code>, proof <code>cloud</code>, update 1 of
+this board, and the new <code>diag.id</code>. What changed since the first attempt, which ended on reason 0x22: 1.11.2 gave a person
+more time, and 1.11.3 stopped the board asking the phone for other connection timing. The link stayed up through pairing
+and the upload this time.</p>
+<p>Not yet tried: our own apps doing the same, an update over Bluetooth with no Wi-Fi (the <code>proof: person</code> path), and the
+failure cases in the firmware README's test table.</p>
+<h2 id="firmware-180-to-1112-bluetooth-the-event-log-and-the-new-sign-in">Firmware 1.8.0 to 1.11.2, Bluetooth, the event log and the new sign-in</h2>
+<p>All on 2026-11-02, on the bootloader that holds the pin, with the board on a computer's USB port.</p>
+<p><strong>Updates over the air.</strong> Each one confirmed itself; the boot diary shows a software restart into each, and each reached
+the cloud.</p>
+<table>
+<thead>
+<tr>
+<th>Update</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1.7.4 to 1.7.5 and 1.7.6 (the demo images)</td>
+<td><code>SUCCEEDED</code></td>
+</tr>
+<tr>
+<td>1.7.6 to 1.8.0</td>
+<td><code>SUCCEEDED</code>; LED1 and LED2 take turns when online</td>
+</tr>
+<tr>
+<td>1.8.0 to 1.10.0</td>
+<td><code>SUCCEEDED</code>; the <code>diag</code> report arrives: the MAC address, Wi-Fi channel 157 and the heap</td>
+</tr>
+<tr>
+<td>1.10.0 to 1.11.0</td>
+<td><code>SUCCEEDED</code></td>
+</tr>
+<tr>
+<td>1.11.0 to 1.11.2</td>
+<td><code>SUCCEEDED</code>, 2 min 51 s from the download starting: 47 s to download, 1 min 44 s from the restart to the cloud</td>
+</tr>
+</tbody>
+</table>
+<p><strong>The network core.</strong> <code>scripts/board/flash-netcore.sh</code> put the Bluetooth controller on it over the debug port. The board came
+back on 1.11.0, confirmed, with its ID, Wi-Fi and certificates as before.</p>
+<p><strong>Bluetooth, first test, partial.</strong> With nRF Connect Device Manager on an iPhone, on 1.11.0:</p>
+<table>
+<thead>
+<tr>
+<th>What</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Button 1 for 5 s opens Bluetooth</td>
+<td>Yes: the shadow says <code>bluetooth</code>, four times</td>
+</tr>
+<tr>
+<td>The phone finds the board and connects</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>The passkey reaches the phone's person through the console</td>
+<td>Yes, twice</td>
+</tr>
+<tr>
+<td>An image arrives</td>
+<td><strong>No.</strong> Once the board dropped the paired link after 30 s with nothing sent, while its person chose a mode; once the link ended on reason 0x22, a link-layer exchange that got no answer within 40 s, 40 s after connecting. Device Manager's Upgrade flow also stalled, because it asks for settings the board refuses</td>
+</tr>
+</tbody>
+</table>
+<p>1.11.2 gives a quiet link 120 s and the window 180 s, and says on the console what the link negotiated and why it ended,
+for the next test. Not fixed until an image goes through.</p>
+<p><strong>The event log.</strong> Deployed from eed1e50. The 1.11.0 to 1.11.2 update was recorded step by step: downloading,
+checking, restarting, the disconnect (the board closed it), the connect, the restart after 30 min up with its cause from
+the boot diary, the firmware change, and the update's success. Signal samples arrive every 30 s.</p>
+<p><strong>Signing in on the console's own page.</strong> Deployed from 22e9c37. The owner signed in with their own account: the
+password and then the six-box code. Cognito accepted the exchange and the console's API accepted the token.</p>
+<p><strong>Not run yet:</strong> the <code>MQTT</code> commands on the board itself (they are tested on the simulator), either phone app on a
+phone, and the iPhone app built for iOS.</p>
+<!-- OVER-THE-AIR REGRESSION: the section under this comment is the one place that says whether the over-the-air regression on the final firmware has run. Other documents link to it. When it has run, replace its text with the date, the firmware, the bootloader, the results and what failed on the way, and add a row to the table above. -->
+<h2 id="over-the-air-on-the-final-firmware">Over the air on the final firmware</h2>
+<p><strong>Updates have finished on 1.7.0, 1.7.1 and 1.7.2, one failed the same way twice, and the regression has not run.</strong>
+All on 2026-11-01, on the bootloader that holds the pin:</p>
+<table>
+<thead>
+<tr>
+<th>Time</th>
+<th>Update</th>
+<th>Deployed through</th>
+<th>On a computer's USB?</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>12:15</td>
+<td>1.5.0 to 1.7.0</td>
+<td><code>scripts/firmware/ota.sh</code>, invoking the console's API function directly</td>
+<td>Yes</td>
+<td><code>SUCCEEDED</code>, 188 s after the button</td>
+</tr>
+<tr>
+<td>14:32</td>
+<td>1.7.0 to 1.7.1</td>
+<td>The website, signed in, with Button 1 pressed by a person</td>
+<td>Yes</td>
+<td><code>SUCCEEDED</code>, 188 s from the job starting</td>
+</tr>
+<tr>
+<td>16:01</td>
+<td>1.7.1 to 1.7.2</td>
+<td>The website, signed in</td>
+<td><strong>No</strong></td>
+<td><code>FAILED</code>, <code>not_installed</code>; the board went back to 1.7.1 by itself</td>
+</tr>
+<tr>
+<td>16:07</td>
+<td>1.7.1 to 1.7.2, the same file</td>
+<td>The website, signed in</td>
+<td><strong>No</strong></td>
+<td><code>FAILED</code>, <code>not_installed</code>; the same again</td>
+</tr>
+<tr>
+<td>16:15</td>
+<td>1.7.1 to 1.7.2, the same file</td>
+<td>The bench, with a job made directly</td>
+<td>Yes</td>
+<td><code>SUCCEEDED</code>, 188 s after the button</td>
+</tr>
+<tr>
+<td>16:28</td>
+<td>1.7.2 to 1.7.3</td>
+<td>The website, signed in, with no button</td>
+<td>Yes</td>
+<td><code>SUCCEEDED</code>, 210 s, with a Wi-Fi drop on the way, cause not known</td>
+</tr>
+<tr>
+<td>16:41</td>
+<td>1.7.3 to 1.7.3+1</td>
+<td>The bench, with no button</td>
+<td>Yes</td>
+<td><code>SUCCEEDED</code>, 185 s</td>
+</tr>
+<tr>
+<td>16:53</td>
+<td>1.7.3+1 to 1.7.4</td>
+<td>The website, signed in, with no button</td>
+<td>Yes</td>
+<td><code>SUCCEEDED</code>, 172 s</td>
+</tr>
+</tbody>
+</table>
+<p><strong>The two failures are not explained.</strong> There was no console on them, so what follows is from timing. Each took
+165 to 183 s from the restart to 1.7.1 running again, which fits a swap of 81 s, a reset within seconds, and a swap
+back, and not a refusal, which is much quicker. <code>not_installed</code> only says that the new image never recorded that it
+was on trial, so it died very early. The same file then installed with no error while on USB, so the code alone
+does not explain it. The difference between those runs is the USB connection, and so the board's power. That
+may be the cause, and no test has shown it yet. Either way the board recovered by itself each time, which is the first
+real rollback on this bootloader. It was seen from the cloud only.</p>
+<p>The power source those two failures ran on is no longer available, so they have not been reproduced, and this has
+<strong>not been fixed</strong>. From 1.7.4 the board keeps a <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/firmware/README.md#boot-diary">boot diary</a>, which should show the reason
+if it happens again. Until then, the successful updates are all from a board on a computer's USB port.</p>
+<p>The update at 12:15 is the one timed here:</p>
+<table>
+<thead>
+<tr>
+<th>Step</th>
+<th>After the button</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Download</td>
+<td>69 s</td>
+</tr>
+<tr>
+<td>Restart for the swap</td>
+<td>96 s</td>
+</tr>
+<tr>
+<td>The new image on trial</td>
+<td>179 s</td>
+</tr>
+<tr>
+<td>Confirmed, job <code>SUCCEEDED</code></td>
+<td>188 s</td>
+</tr>
+</tbody>
+</table>
+<p>Not run on any firmware from 1.5.0 on: ten updates in a row, the failure scenarios, and <code>ota_bench.py chip-dead</code>.
+The plan, after installing 1.7.2 over the air with the board off USB: a corrupted download (<code>corrupt</code>), a bad signature
+(<code>bad-signature</code>), an older version (<code>older</code>) and one rollback (<code>faulty</code>, with a test image that never confirms itself).
+Those rest on the job and the shadow alone, and each line of <code>results.jsonl</code> says that it ran <code>cloud-only</code>, so a swap or
+a revert is only seen by what the board reports afterwards. Ten updates in a row and the hang test (<code>chip-dead-cloud</code>)
+are for later, after the checkoff. These cannot run without a cable, and are <code>NOT_APPLICABLE</code> until one is plugged in:
+<code>reset-download</code>, <code>reset-swap</code>, <code>chip-dead</code>, <code>recovery</code> and <code>console_bench.py</code>. <code>golden_bench.py</code> also takes the serial
+ports and the debug probe.
+G15 and G16 below also took real jobs into the bootloader's swap, and the gesture went back to 1.5.0 on purpose.
+Until then, the other over-the-air results are those
+<a href="#over-the-air-on-the-older-shell-firmware">on the older shell firmware</a>, below.</p>
+<h2 id="the-golden-image-on-firmware-150">The golden image, on firmware 1.5.0</h2>
+<p>All of this is from <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/firmware/tests/hil/golden_bench.py"><code>firmware/tests/hil/golden_bench.py</code></a>, on the
+frozen image and its bootloader, with no Wi-Fi but for G15 and G16. <code>results.jsonl</code> has the SHA-256 of both in each line.
+Each row is the last run of that test. In G5a to G5e a person held Button 2 and pulled the USB cable. In
+every other test the debug port held Button 2 down, and the bootloader has no test code for this. Of 22
+tests, 21 passed and 1 is <code>PARTIAL</code> because a part needs a person.</p>
+<table>
+<thead>
+<tr>
+<th>Test</th>
+<th>Outcome</th>
+<th>What it did, and what it showed</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>G0</td>
+<td>PASS</td>
+<td>Recorded the board, and read its old bootloader back through the debug port.</td>
+</tr>
+<tr>
+<td>G1</td>
+<td>PASS</td>
+<td>The host tests and the tools' tests.</td>
+</tr>
+<tr>
+<td>G2</td>
+<td>PASS</td>
+<td><code>tools/golden.py restore</code> put the image in the primary slot over UART in 230 s. It refused a file with a flipped byte.</td>
+</tr>
+<tr>
+<td>G3</td>
+<td>PASS</td>
+<td>Flashed the bootloader only. The image and the provisioning stayed: all three credentials were still set, and <code>list</code> showed the pinned digest.</td>
+</tr>
+<tr>
+<td>G4</td>
+<td>PASS</td>
+<td>The gesture with 1.5.0 running sealed the golden copy in 44 s. A repeat did nothing: one slow blink.</td>
+</tr>
+<tr>
+<td>G5a</td>
+<td>PASS</td>
+<td>By a person: Button 2 for 2 s through a reset. A normal boot, nothing written.</td>
+</tr>
+<tr>
+<td>G5b</td>
+<td>PASS</td>
+<td>By a person: held past 10 s and let go at 30 s. No action, and it boots after the release.</td>
+</tr>
+<tr>
+<td>G5c</td>
+<td>PASS</td>
+<td>By a person: held for 80 s, past the bootloader's 60 s limit and into the application. The board was not wiped: it was <code>OPERATING</code>, with all three credentials still set.</td>
+</tr>
+<tr>
+<td>G5d</td>
+<td>PASS</td>
+<td>10 resets and, by a person, 10 power cuts with the USB cable. Each one booted, and none said anything about the golden image.</td>
+</tr>
+<tr>
+<td>G5e</td>
+<td>PASS</td>
+<td>By a person: the primary slot damaged through the debug port, the USB cable pulled, Button 2 held while plugging it back in. The board restored 1.5.0 with the pinned digest, and all three credentials were still set. The whole test took 115 s.</td>
+</tr>
+<tr>
+<td>G5f</td>
+<td>PASS</td>
+<td>The button held from the input driver on, for 15.2 s, which reaches the check in <code>ui.c</code>: no factory reset.</td>
+</tr>
+<tr>
+<td>G6</td>
+<td>PASS</td>
+<td>A confirmed image goes bad: one that crashes on purpose. The gesture restored 1.5.0 in 62 s.</td>
+</tr>
+<tr>
+<td>G7</td>
+<td>PASS</td>
+<td>Both slots damaged: the bootloader stayed in serial recovery and listed nothing. The gesture restored 1.5.0 in 62 s.</td>
+</tr>
+<tr>
+<td>G8</td>
+<td>PASS</td>
+<td>The primary slot damaged through the debug port. The gesture restored 1.5.0 in 64 s.</td>
+</tr>
+<tr>
+<td>G9</td>
+<td>PASS</td>
+<td>A bootloader pinned to another digest refused, over a valid primary slot and over a damaged one, with three slow blinks and nothing written. With the right bootloader back, the gesture restored 1.5.0 in 63 s.</td>
+</tr>
+<tr>
+<td>G10</td>
+<td>PASS</td>
+<td>An image damaged a byte of the golden copy, in its signature and then in its body. The gesture refused both.</td>
+</tr>
+<tr>
+<td>G11</td>
+<td><strong>PARTIAL</strong></td>
+<td>A restore cut off by a reset at 8 points, and a seal at 5. Each restore left serial recovery and never a partial image, each seal left the running image, and a repeat of the gesture finished the job. Power cuts have not run: somebody has to pull the cable.</td>
+</tr>
+<tr>
+<td>G12</td>
+<td>PASS</td>
+<td>Over serial recovery, with no tool in the way: an image signed with another key, and the golden image with a flipped byte. Each was refused at two boots: <code>Image in the primary slot is not valid!</code>.</td>
+</tr>
+<tr>
+<td>G13</td>
+<td>PASS</td>
+<td>Serial recovery moved the board forward from 1.5.0 to 1.5.40. The gesture then restored 1.5.0, in 63 s.</td>
+</tr>
+<tr>
+<td>G14</td>
+<td>PASS</td>
+<td>An upload for another image number: refused. See below.</td>
+</tr>
+<tr>
+<td>G15</td>
+<td>PASS</td>
+<td>A real job from 1.5.0, over Wi-Fi and AWS, put an image that never confirms itself on trial, as firmware 1.5.20. The gesture restored 1.5.0 in 61 s, with no swap and no revert after it. The job closed as <code>FAILED</code> with <code>rolled_back</code>.</td>
+</tr>
+<tr>
+<td>G16</td>
+<td>PASS</td>
+<td>The same, with the forward image, and the gesture 6 s into the bootloader's swap. It restored 1.5.0 in 61 s, and the swap did not resume. The job closed as <code>FAILED</code> with <code>not_installed</code>.</td>
+</tr>
+</tbody>
+</table>
+<p>G15 and G16 ran at 08:53 to 09:02 on 2026-11-01, from commit cf9a591 with a clean tree, and the debug port
+held the button. They stored the image in S3 and created the job directly with AWS credentials, so they
+did not go through the console.</p>
+<p>The run by a person was at 08:34 to 08:41 on 2026-11-01, from commit 53b0049 with a clean tree: 5 of 5
+passed. G5a took 15 s, G5b 71 s, G5c 121 s, G5d 139 s and G5e 115 s. G4 and G11 were not part of it: G4 by
+a person needs a golden copy that is not sealed yet, and this board's is. Nobody was asked what LED1 did.</p>
+<p>The times include the gesture. After each restore the firmware was 1.5.0, and the root CA, the private
+key and the certificate were still set. <code>tools/golden.py qualify</code> has not been used, so
+<code>firmware/golden.json</code> names no qualifying run. That needs the power cuts of G11 by a person and the
+over-the-air regression. <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/firmware/README.md#tests"><code>firmware/README.md</code></a> has the command for the
+person's part.</p>
+<p><strong>A hole in serial recovery, found and closed.</strong> An upload over serial recovery names an image
+number, and MCUboot uses that number as an index into a table of flash areas with no bounds check. So
+anyone on the serial port could have had an upload erase and write another area: the bootloader's own
+partition, TF-M storage or the golden copy. This was found by reading MCUboot's source, while the
+golden image was being built. <code>image_number_guard.c</code> now refuses every number but 0, on every build of
+this bootloader, with the golden image on or off.</p>
+<p>G14 sent the first chunk of an upload for image numbers 1 and 3 to the frozen bootloader. Each one got
+error 3. The board still ran 1.5.0, and the gesture then found both copies good and wrote nothing.
+G14 does not send the numbers that would reach the bootloader's own partition, TF-M storage or the
+golden copy, and it does not run on a bootloader without the guard, so this bench has never run the
+hole itself. A board only gets the guard with a debug-port flash of its bootloader, because MCUboot is not
+updated over the air.</p>
+<p><strong>What failed on the way.</strong> Both of these were repeated until they passed:</p>
+<ul>
+<li>G1, first run: a test of the settings assumed that the golden image stays off, so it failed on the
+frozen tree. A fault in the test.</li>
+<li>G13, first run: <code>the bootloader did not answer</code>. Text left over from before a restart made
+<code>tools/recover.py</code> restart the board again while the bootloader was listening, and it took an answer
+from before that restart for success, so the upload went to the application. A fault in the tool,
+fixed in commit fd2522e.</li>
+</ul>
+<h2 id="getting-into-the-bootloader-on-firmware-150">Getting into the bootloader, on firmware 1.5.0</h2>
+<p>30 entries over the debug port, the way <code>tools/recover.py --reset</code> does it, after the fix above: 29 at
+the first restart, 1 after one more restart, and none failed. Each took 2.1 to 4.9 s, median 2.2 s.</p>
+<h2 id="the-serial-console-on-firmware-150">The serial console, on firmware 1.5.0</h2>
+<p><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/firmware/tests/hil/console_bench.py"><code>firmware/tests/hil/console_bench.py</code></a> ran 9 checks without
+erasing the board. 4 passed: <code>protocol</code>, <code>boot-input</code> (2.3 s), <code>check-2-bad-init</code> and <code>bootloader</code>,
+which is <code>recover.py --console list</code>.</p>
+<p>5 failed: <code>log-lines</code>, <code>check-4-join</code>, <code>check-5-wrong-password</code>, <code>settings-kept</code> and <code>back-online</code>.
+They failed only because the hotspot had gone away during the 4-minute serial upload of G2. The board
+said <code>network not found</code> 82 times and never joined. These five are neither passes nor firmware
+failures: they show nothing about the firmware.</p>
+<p><strong>The rerun, with the hotspot on, the morning of 2026-11-01.</strong> <code>log-lines</code> passed (31 s) and
+<code>check-4-join</code> passed (17 s). <code>check-5-wrong-password</code> found a firmware fault:</p>
+<ul>
+<li>At 08:17:41, the second the board had joined, the check stored a new network. By 08:17:45 the link was
+down, and from 08:17:51 the driver logged <code>hal_rpu_ready_wait: Timed out waiting</code> and <code>Timeout waiting to get free cmd buff from RPU</code> about every 2 s: the Wi-Fi chip had stopped answering.</li>
+<li>Scans failed, and every 30 s the firmware said <code>[WIFI] failed reason=no answer</code> and tried again. The
+console kept answering and the main loop kept feeding the watchdog, so nothing restarted the board.</li>
+<li>The run was stopped by hand after more than 3.5 minutes. A software restart cleared it: 14 s later the
+chip reported the wrong password properly, with no driver errors, and the right network then joined
+and reached the cloud.</li>
+</ul>
+<p>Its root cause is not known. It has not been forced in a loop, on purpose, because that keeps the board off the
+hotspot, but it came again in a normal run on 1.7.0: see
+<a href="#the-serial-console-and-a-real-hang-on-firmware-170">the serial console and a real hang</a>. 1.5.0 is frozen and keeps this behaviour, so on the golden
+image a hang like this needs a restart by hand. 1.7.0 has
+<a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/firmware/README.md#when-the-board-is-stuck">timers for it</a>. <code>settings-kept</code> and <code>back-online</code> have not been rerun, and
+<code>check-5-wrong-password</code> has not passed on this firmware.</p>
+<p>The checks that erase the board have not run on 1.5.0.</p>
+<h2 id="the-serial-console-and-a-real-hang-on-firmware-170">The serial console, and a real hang, on firmware 1.7.0</h2>
+<p><code>console_bench.py</code> ran the checks that need Wi-Fi, on 2026-11-01 from 12:27, with the hotspot on. <code>log-lines</code>
+passed (31 s), <code>check-4-join</code> passed (20 s) and <code>check-5-wrong-password</code> passed (16 s).</p>
+<p><code>settings-kept</code> and <code>back-online</code> failed. This is what happened, from the board's log:</p>
+<table>
+<thead>
+<tr>
+<th>Time</th>
+<th>What the board did</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>12:28:30</td>
+<td><code>CLEAR_WIFI</code>, and in the same second the bench stored the right network again with <code>WIFI</code></td>
+</tr>
+<tr>
+<td>12:28:40</td>
+<td>The same driver errors as on 1.5.0: the Wi-Fi chip had stopped answering</td>
+</tr>
+<tr>
+<td>12:29:02 and on</td>
+<td><code>[WIFI] failed reason=no answer</code>, again and again, and no join</td>
+</tr>
+<tr>
+<td>12:30:30</td>
+<td><code>[STUCK] restarting reason=wifi_silent count=1</code></td>
+</tr>
+<tr>
+<td>12:30:35</td>
+<td>Booted, and logged that it had restarted for being stuck</td>
+</tr>
+<tr>
+<td>12:30:39 and on</td>
+<td><code>[WIFI] failed reason=network not found</code>, with the chip answering</td>
+</tr>
+</tbody>
+</table>
+<p>So the <code>wifi_silent</code> timer ran on a real hang for the first time, and did what it is for: the board restarted
+itself, 2 minutes after the link changed, and the chip answered again. This is the second hang seen, and both came
+within a second or so of a connect request while the link was changing. The cause is not proven.</p>
+<p>The board then did not rejoin, and <code>settings-kept</code> gave up after its 600 s wait. It reported <code>network not found</code>
+for as long as anyone looked. The likely cause is the phone hotspot, which stops broadcasting when nothing has been
+connected for a while, but the log does not prove that. A person's Chrome was also connected to the same port
+by 12:46, and the log is mixed after that. The checks that erase the board have not run on 1.7.0.</p>
+<h2 id="signing-in-to-the-console">Signing in to the console</h2>
+<p>On 2026-11-01, at about 09:06, a person signed in to the deployed console with a password and an
+authenticator code, as a release manager. This is the first time that real sign-in and the API's check of
+its token have been tried. Overview, Firmware, Serial console and History all opened. Overview showed the
+board online on 1.5.0, reported 6 s earlier, which only the signed-in API can give it. The console was
+deployed from commit 5f8eb6d.</p>
+<p>Not tried: a viewer's account, an upload or a deployment through the website, and connecting a board on
+that Serial console page.</p>
+<h2 id="the-consoles-serial-page-on-firmware-150">The console's serial page, on firmware 1.5.0</h2>
+<p>The console's real serial page, in real Chrome, against the real board: 30 of 32 checks passed. The
+two that failed, <code>the page shows the board joining the network</code> and <code>the board joins Wi-Fi after the restart</code>, are the same missing hotspot, and have not been repeated. What stood in: <code>navigator.serial</code>,
+bridged to the board's port. So Chrome's own Web Serial and its port chooser were not tested. That
+harness is not in this repository.</p>
+<h2 id="the-serial-console-on-firmware-130">The serial console, on firmware 1.3.0</h2>
+<p>The same bench, with the checks that erase the board. 9 of 11 passed: <code>protocol</code>, <code>boot-input</code> (2.4 s),
+<code>check-2-bad-init</code>, <code>bootloader</code>, <code>check-7-factory-reset</code>, <code>check-1-factory-mode</code>,
+<code>check-1-erased-storage</code>, <code>check-3-init</code> and <code>check-6-power-loss</code>. LED1 was not checked in <code>check-1</code>.</p>
+<p>2 failed: <code>back-online</code> and <code>restore</code>, with <code>cloud not connected</code>. The board said <code>network not found</code>
+22 times in that run and never joined. They were not repeated on 1.3.0. So the Wi-Fi checks of this
+bench did not pass on this firmware.</p>
+<p>A first run that day failed <code>boot-input</code> and <code>bootloader</code>, and is not in <code>results.jsonl</code>. Something
+changed before the run above, and these logs do not say what.</p>
+<h2 id="over-the-air-on-the-older-shell-firmware">Over the air on the older shell firmware</h2>
+<p>All of this ran on the deployed AWS IoT, on 2026-10-31, with
+<a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/firmware/tests/hil/ota_bench.py"><code>firmware/tests/hil/ota_bench.py</code></a>. The times count from the button
+press, which that firmware waited for. Firmware from 1.7.2 on starts with no press, and these have not been timed there.</p>
+<p>These results have four limits:</p>
+<ul>
+<li><strong>Firmware.</strong> They were measured on firmware with the older Zephyr shell: test images 1.1.x, then
+1.2.0, on the bootloader from before the golden image. They have not been re-run on later firmware
+or on the bootloader that holds the pin:
+<a href="#over-the-air-on-the-final-firmware">see above</a>.</li>
+<li><strong>Console.</strong> No run went through API Gateway or a console sign-in. Decline, both cancel runs and the
+update to 1.2.0 invoked the deployed API function directly, which bypasses both. The other runs,
+including the ten updates, stored the image in S3 and created the job directly with AWS credentials.
+Some of those images are ones the console refuses. Serial recovery used neither.</li>
+<li><strong>Cloud.</strong> They ran against the cloud as deployed that day. The console was deployed again after
+these runs, on the evening of 2026-10-31 with security changes and on 2026-11-01 from commit
+5f8eb6d, and the runs were not repeated against it. Commit eecce27 changed the console's page after
+that, and has not been deployed.</li>
+<li><strong>Buttons.</strong> The bench pressed the buttons with a shell command that takes the path of the real
+button.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Ten updates in a row</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Versions</td>
+<td>1.1.30 to 1.1.39, each newer than the last. All ten passed.</td>
+</tr>
+<tr>
+<td>Button 1 to confirmed</td>
+<td>181 to 227 s, median 192.5 s</td>
+</tr>
+<tr>
+<td>Download</td>
+<td>62 to 86 s, median 71.5 s</td>
+</tr>
+<tr>
+<td>Swap in MCUboot</td>
+<td>81 s on every update</td>
+</tr>
+<tr>
+<td>Rest of the time</td>
+<td>The SHA-256 check, a 20-second wait for a late cancellation, the first boot and the reconnect</td>
+</tr>
+</tbody>
+</table>
+<p>The update to 1.2.0, from 1.1.40, took 190 s after the button. <code>scripts/firmware/ota.sh</code> ran it through the
+console's API function, invoked directly, so it bypassed API Gateway and sign-in.</p>
+<table>
+<thead>
+<tr>
+<th>Scenario</th>
+<th>Result on the board</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Job for a version that is not newer</td>
+<td><code>REJECTED</code> with <code>not_newer</code>. The old image kept running.</td>
+</tr>
+<tr>
+<td>Button 2 (decline)</td>
+<td><code>REJECTED</code> with <code>declined</code>. Nothing was downloaded.</td>
+</tr>
+<tr>
+<td>Cancel while offered</td>
+<td>Back to idle, last result <code>cancelled</code>.</td>
+</tr>
+<tr>
+<td>Forced cancel in mid-download</td>
+<td>Stopped, last result <code>cancelled</code>. Nothing was installed.</td>
+</tr>
+<tr>
+<td>One flipped byte in the download</td>
+<td><code>FAILED</code> with <code>digest_mismatch</code>. The old image kept running.</td>
+</tr>
+<tr>
+<td>Image signed with another key</td>
+<td><code>FAILED</code> with <code>not_installed</code>. MCUboot logged <code>Image in the secondary slot is not valid!</code>. Run twice.</td>
+</tr>
+<tr>
+<td>Image never confirms</td>
+<td><code>FAILED</code> with <code>rolled_back</code>, after 576 s and 593 s. Run twice.</td>
+</tr>
+<tr>
+<td>Image hangs</td>
+<td><code>FAILED</code> with <code>rolled_back</code>, after 390 s.</td>
+</tr>
+<tr>
+<td>Image crashes</td>
+<td><code>FAILED</code> with <code>rolled_back</code>, after 572 s.</td>
+</tr>
+<tr>
+<td>Reset in mid-download</td>
+<td><code>FAILED</code> with <code>interrupted</code>. The old image kept running.</td>
+</tr>
+<tr>
+<td>Reset during the swap</td>
+<td>The swap finished and the update succeeded.</td>
+</tr>
+<tr>
+<td>Serial recovery</td>
+<td>Entered with <code>--reset</code>. An image signed with another key was refused: <code>Image in the primary slot is not valid!</code>. With no valid image left the bootloader stayed, the good image went in over UART in about 4 minutes (227 s), and the board reached AWS. This firmware has no serial console, so <code>--console</code> could not be tried, and Button 1 was not.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>What failed on the way.</strong> The first runs did not all pass. Each was repeated until it passed.
+Three of these four were faults in the bench or its tools. The fourth has a likely cause but no proof:</p>
+<ul>
+<li>Decline: the bench uploaded a file name with a <code>+</code> in it, and the console refused the name
+(<code>invalid_filename</code>). A bench bug.</li>
+<li>Reset during the swap: the bench's own <code>nrfutil device reset</code> command failed. Repeated, it passed.</li>
+<li>Serial recovery, first run: <code>tools/recover.py</code> stopped with an error after 15 s. A client bug.</li>
+<li>Serial recovery, second run: the wrong key was refused and the good image was sent, but the board
+could not rejoin Wi-Fi (link down). The likely cause is the phone hotspot, which stops broadcasting
+when nothing is connected for a while. The log does not prove this. The bench gave up after 240 s
+and now waits 600 s. The next recovery run passed.</li>
+</ul>
+<p><strong>Firmware bugs the hardware found.</strong> There were two, and both are fixed.</p>
+<ul>
+<li>After a final report, a stale job list changed the last result to <code>interrupted</code>. This was fixed
+and re-tested on the board.</li>
+<li>Mbed TLS error -141 was the TLS heap running out with two sessions: MQTT and the download. The
+peak was 86,192 bytes and the heap is 81,920 bytes. Setting <code>CONFIG_MBEDTLS_SSL_OUT_CONTENT_LEN=4096</code>
+brought the peak to 61,616 bytes. MQTT stays up during a download, so a cancellation still
+arrives.</li>
+</ul>
+</div>
+      <p class="source-note">Source: <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/test-results.md">docs/test-results.md</a></p>
+    </article></main>
+  <footer><div class="footer-wrap"><span class="brand">CRANIUM</span>
+    <span>ESE 5180 · IoT Venture · Team 07</span><a href="https://github.com/ese5180/f26-t07-the-cranium">Project repository</a>
+  </div></footer>
+</body>
+</html>

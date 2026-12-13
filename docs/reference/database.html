@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The Database page · CRANIUM</title>
+  <meta name="description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta name="theme-color" content="#0b0b0b">
+  <meta property="og:title" content="The Database page · CRANIUM">
+  <meta property="og:description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta property="og:image" content="https://ese5180.github.io/f26-t07-the-cranium/assets/final-report/cranium-400x400.jpg">
+  <link rel="icon" href="../assets/final-report/cranium-400x400.jpg">
+  <link rel="stylesheet" href="../assets/final-report.css">
+</head>
+<body class="documentation">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar"><div class="nav-wrap">
+    <a class="brand" href="../index.html">CRANIUM</a>
+    <nav aria-label="Main navigation">
+      <a href="../index.html#retrospective">Final report</a>
+      <a href="../index.html#hardware">Hardware</a>
+      <a href="index.html">Documentation</a>
+      <a href="https://github.com/ese5180/f26-t07-the-cranium">Source code</a>
+    </nav>
+  </div></header>
+  <main id="main"><article class="doc-body"><p class="eyebrow">PROJECT DOCUMENTATION</p>
+      <a class="back-link" href="index.html">All documentation</a>
+      <div class="prose"><h1 id="the-database-page">The Database page</h1>
+<p>The console keeps its data in three DynamoDB tables (<code>cloud/infra/template.yaml</code>): <strong>state</strong> (releases, API tokens,
+groups, staged rollouts, the phone apps' releases, SideStore links, customers' boards), <strong>audit</strong> (the activity log) and
+<strong>events</strong> (what the boards did: events, readings, log lines, the update history, positions and alerts). The Database
+page, under <strong>Developer → Database</strong> from console 2.10.0, lets a release manager look into them. It is read only: nothing
+on it changes an item.</p>
+<h2 id="who-may-use-it">Who may use it</h2>
+<p>Release managers only, asked of Cognito at each request, as the Customers page does. A viewer sees a page that says so
+and nothing is read for them; the API refuses a viewer with <code>release_manager_required</code>, an API token with
+<code>token_not_allowed</code>, and a customer's sign-in is no sign-in of the console at all. The phone and desktop apps show the
+page as the website does (<code>apps/shared/pages.json</code>), with the same sign-in rules.</p>
+<h2 id="what-is-never-shown">What is never shown</h2>
+<p>A field that holds a credential, or something as good as one, reads <code>hidden</code>, for everybody, release managers
+included, in the list, on an item's page and in an export. <code>cloud/api/src/lib/db.mjs</code> decides, with a denylist that a
+test goes through (<code>cloud/api/test/db.test.mjs</code>):</p>
+<ul>
+<li>a field, at any depth, whose name (without case or punctuation) is <code>pin</code>, <code>psk</code>, <code>key</code>, <code>ref</code>, <code>pem</code>, <code>csr</code>, <code>cert</code>,
+<code>sig</code>, <code>otp</code> or <code>mfa</code>; contains <code>hash</code>, <code>digest</code>, <code>secret</code>, <code>password</code>, <code>passwd</code>, <code>passphrase</code>, <code>passkey</code>, <code>token</code>,
+<code>credential</code>, <code>certificate</code>, <code>private</code>, <code>signature</code> or <code>session</code>; or ends in <code>key</code>, <code>pin</code>, <code>pem</code>, <code>cert</code>, <code>csr</code> or
+<code>ref</code>. <code>id</code>, <code>tokenId</code> and <code>keyId</code> are ids, and shown.</li>
+<li>a value that is a credential whatever its field is called: an API token (<code>crn_…</code>), a SideStore key (<code>crs_…</code>), a PEM
+block, a JWT.</li>
+<li>an item's own key where it is a credential's digest: an API token's (<code>pk</code> TOK, its <code>sk</code> the token's SHA-256) and a
+SideStore link's (<code>pk</code> SRC, <code>sk</code> <code>key#&lt;SHA-256&gt;</code>). Such an item has no page of its own (its fields show in the list
+instead), and its key is never in a page cursor: a page that would end on one reads on past it.</li>
+</ul>
+<p>The text filter looks in what is shown, so a hidden value cannot be found by searching for it.</p>
+<h2 id="pages-filters-and-what-they-cost">Pages, filters and what they cost</h2>
+<p>Each table is a tab with DynamoDB's own count of its items and its size. Those come from <code>DescribeTable</code>, which
+DynamoDB brings up to date about every six hours: they are rough, and the page says so.</p>
+<p>The filters are a kind of item (or an exact partition), a board, a time range and text. How they are read:</p>
+<table>
+<thead>
+<tr>
+<th>Filter</th>
+<th>Read</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A kind or a partition (state: REL, TOK, GRP, …; events: positions, alerts)</td>
+<td>a Query of that partition</td>
+</tr>
+<tr>
+<td>A board, on the events table</td>
+<td>a Query of the board's partition (<code>&lt;thing&gt;</code>, or <code>UPD#&lt;thing&gt;</code> for the update history)</td>
+</tr>
+<tr>
+<td>A time range, on the audit table or on events, readings or log lines of a board</td>
+<td>a key range of that Query</td>
+</tr>
+<tr>
+<td>A board, on the state table</td>
+<td>a Query of SEEN or OWN by the board, or a filter on <code>thing</code> and <code>things</code></td>
+</tr>
+<tr>
+<td>Nothing that names a partition</td>
+<td>a Scan of one page, with a Limit</td>
+</tr>
+<tr>
+<td>Text</td>
+<td>looked for in the page that was read, after the read</td>
+</tr>
+</tbody>
+</table>
+<p>A page is at most 100 items read (50 by default). <strong>Load more</strong> reads the next page from where the last one stopped.
+The page reads when it is opened, when a filter is applied and when Refresh is pressed, never by a timer, so no view of
+it scans a whole table. A time range of a board in the events table needs a kind of item (events, readings or log
+lines), whose time is in the key; elsewhere a time range is a filter on the item's <code>at</code>, <code>createdAt</code> or <code>updatedAt</code>.</p>
+<h2 id="export">Export</h2>
+<p><strong>CSV</strong> or <strong>JSON</strong> of the items of the current filters, as they are shown (hidden fields hidden), up to <strong>10,000
+items</strong>. It also stops after 60 reads of DynamoDB, 9 seconds, or about 4 MB of text, and then says which. CSV has <code>pk</code>
+and <code>sk</code> first, then every other top-level field by name; a list or a map is its JSON, and a cell that would start a
+spreadsheet formula starts with <code>'</code>.</p>
+<p>Every export goes in the activity log as <strong>db.export</strong>: who, the table, the format, the filters, the number of items,
+and what stopped it early if anything. A refused export is there too.</p>
+<p>On the website the file is downloaded. In an app with the bridge's <code>file.share</code> (apps/shared/bridge.json), the
+iPhone and Android apps hand it to the share sheet (Save to Files, AirDrop, mail) and the desktop app to a save dialog.
+An app without it shows the export buttons off and says to export from the website.</p>
+<h2 id="the-api">The API</h2>
+<table>
+<thead>
+<tr>
+<th>Route</th>
+<th>Answer</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET /api/db/tables</code></td>
+<td><code>{ approximate: true, exportLimit, tables: [{ name, label, about, items, bytes, kinds }] }</code></td>
+</tr>
+<tr>
+<td><code>GET /api/db/{table}?kind=&amp;partition=&amp;board=&amp;from=&amp;to=&amp;text=&amp;limit=&amp;cursor=</code></td>
+<td><code>{ table, reading, partition, rows: [{ key, item }], read, cursor, stopped }</code></td>
+</tr>
+<tr>
+<td><code>GET /api/db/{table}/item?pk=&amp;sk=</code></td>
+<td><code>{ table, key, item }</code>, or 404 <code>unknown_item</code></td>
+</tr>
+<tr>
+<td><code>GET /api/db/{table}/export?format=csv|json&amp;&lt;filters&gt;</code></td>
+<td><code>{ name, type, content, count, capped }</code>, on record as <code>db.export</code></td>
+</tr>
+</tbody>
+</table>
+<p><code>table</code> is <code>state</code>, <code>audit</code> or <code>events</code>. Parameters are checked before anything is read: <code>unknown_table</code>,
+<code>invalid_filter</code>, <code>invalid_key</code>, <code>invalid_format</code>, <code>invalid_time</code>, <code>invalid_limit</code>, <code>invalid_cursor</code>.</p>
+<h2 id="permissions">Permissions</h2>
+<p>The API function's role had Query on the three tables and GetItem on the state table. The page adds one statement,
+<code>BrowseDatabase</code>: <code>dynamodb:DescribeTable</code> and <code>dynamodb:Scan</code> on the three tables, and nothing else. An item's page is a
+Query of its exact key, so no GetItem is added. The role's Deny of every change to the audit table stays. The infra
+tests (<code>cloud/api/test/infra.test.mjs</code>) hold the role to this.</p>
+<h2 id="code">Code</h2>
+<ul>
+<li><code>cloud/api/src/handlers/db.mjs</code>: the four routes.</li>
+<li><code>cloud/api/src/lib/db.mjs</code>: the tables and their kinds, the plan of a read, the denylist, cursors, CSV and JSON.</li>
+<li><code>cloud/api/src/aws-db.mjs</code>: DescribeTable, Query and Scan, every name and value a placeholder.</li>
+<li><code>cloud/web/src/site/assets/db-page.js</code>: the page.</li>
+<li>Tests: <code>cloud/api/test/db.test.mjs</code>, <code>cloud/web/test/db.test.mjs</code>, <code>cloud/api/test/infra.test.mjs</code>, and the apps'
+page parity tests.</li>
+</ul>
+</div>
+      <p class="source-note">Source: <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/database.md">docs/database.md</a></p>
+    </article></main>
+  <footer><div class="footer-wrap"><span class="brand">CRANIUM</span>
+    <span>ESE 5180 · IoT Venture · Team 07</span><a href="https://github.com/ese5180/f26-t07-the-cranium">Project repository</a>
+  </div></footer>
+</body>
+</html>

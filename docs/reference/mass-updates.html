@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Updating many boards at once · CRANIUM</title>
+  <meta name="description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta name="theme-color" content="#0b0b0b">
+  <meta property="og:title" content="Updating many boards at once · CRANIUM">
+  <meta property="og:description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta property="og:image" content="https://ese5180.github.io/f26-t07-the-cranium/assets/final-report/cranium-400x400.jpg">
+  <link rel="icon" href="../assets/final-report/cranium-400x400.jpg">
+  <link rel="stylesheet" href="../assets/final-report.css">
+</head>
+<body class="documentation">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar"><div class="nav-wrap">
+    <a class="brand" href="../index.html">CRANIUM</a>
+    <nav aria-label="Main navigation">
+      <a href="../index.html#retrospective">Final report</a>
+      <a href="../index.html#hardware">Hardware</a>
+      <a href="index.html">Documentation</a>
+      <a href="https://github.com/ese5180/f26-t07-the-cranium">Source code</a>
+    </nav>
+  </div></header>
+  <main id="main"><article class="doc-body"><p class="eyebrow">PROJECT DOCUMENTATION</p>
+      <a class="back-link" href="index.html">All documentation</a>
+      <div class="prose"><h1 id="updating-many-boards-at-once">Updating many boards at once</h1>
+<p>Two ways to send one release to a whole fleet. The first is built and works. The second would have let Memfault decide
+who gets what, while AWS still delivers the image; it was not built, and the project ended on 2026-12-01 without it.</p>
+<h2 id="1-from-the-console-built">1. From the console (built)</h2>
+<p>The console already updates many boards at once (<a href="fleet.html"><code>fleet.md</code></a>, &quot;Groups and rollouts&quot;):</p>
+<ul>
+<li>
+<p><strong>One deployment to many boards.</strong> A deployment targets some boards, a group (&quot;lab bench&quot;, &quot;demo&quot;), a board type, or
+the whole fleet. It only takes boards that can run the release: the right board type and flash layout, and an older
+version.</p>
+</li>
+<li>
+<p><strong>A staged rollout.</strong> One release goes to a canary board first, then to the rest in stages (1 to 10, from console
+2.8.0). Each stage updates all its boards at once, and the next starts only once it has ended within its failure
+limit, after an optional soak time. It stops by itself when the canary does not confirm, or has not confirmed within
+its time limit (6 minutes unless changed, longer while it is visibly still downloading or restarting; from console
+2.30.1), or too many boards of a stage fail. A deployment of several boards from the API gets a canary too.</p>
+</li>
+<li>
+<p><strong>A health gate</strong> (from console 2.13.0, on by default for 10 minutes). Before each next stage, the boards updated so
+far must run the release that long with no new Memfault issue and no unexpected reboot (Assert, fault, watchdog).
+Otherwise the rollout stops, naming the board and the issue with a link, and raises an alert. If Memfault cannot be
+read, it waits up to 30 minutes and then stops: it never passes without an answer (<a href="fleet.html"><code>fleet.md</code></a>).</p>
+</li>
+<li>
+<p><strong>Chosen with help.</strong> The Roll out dialog asks the console for a plan (<code>GET /api/rollouts/suggest</code>): the canary, the
+number of stages and their sizes (growing, say 10 % → 30 % → the rest), the soak time and the health gate, each with
+its reason, and
+warnings such as most of the group being offline. Any of it can be changed before starting.</p>
+</li>
+<li>
+<p><strong>Each board is safe on its own.</strong> MCUboot runs the new image on trial and puts the old one back unless the new one
+confirms itself (A/B).</p>
+</li>
+<li>
+<p><strong>Roll back to last good</strong> (from console 2.14.0). One button on a group, and one on the Deployments page for every board,
+sends each board back to the last version it ran confirmed before the one it runs (from its update history). Boards
+are grouped by the release that takes them there, one staged rollout per release, with the health gate always on.
+The preview shows each board from → to, and who is left out and why (no known good version, revoked, no rebuild yet,
+offline, another type). A board takes only newer firmware, so going back means a rebuild of the old source under a
+newer number, uploaded with a note that begins <code>Rebuild of &lt;version&gt;</code> (<a href="fleet.html"><code>fleet.md</code></a>).</p>
+</li>
+<li>
+<p><strong>Later, or in a maintenance window</strong> (from console 2.20.0). Each of these can be scheduled (&quot;Schedule for later&quot;:
+&quot;at 02:00 tonight&quot;, in a time zone), and a group can have a maintenance window (&quot;weekdays 01:00–05:00,
+America/New_York&quot;): a rollout to it starts no stage outside the window, and a scheduled start waits for it. The
+console starts a schedule with the same checks as a start by hand, once, and the Deployments page lists what is
+scheduled, waiting, started or not started and why (<a href="fleet.html"><code>fleet.md</code></a>).</p>
+</li>
+</ul>
+<p><strong>The steps:</strong></p>
+<ol>
+<li>Upload the release on the Firmware page. <code>scripts/firmware/build.sh</code> builds the next version, uploads it there and gives
+Memfault its release and symbols.</li>
+<li>Put the boards in a group, under Devices, Groups.</li>
+<li>Start a deployment or a staged rollout to the group, the type, or every board, now or scheduled for later (give
+the group a maintenance window to keep its stages inside it). For a group, look at the suggested
+stages, change them if needed, and start; the rollout's page shows each stage as it goes, and why it stopped if
+it did. Alerts (rules on the Alerts page, <a href="alerts.html"><code>alerts.md</code></a>) say so by e-mail and on every open page.</li>
+</ol>
+<p>Spare releases built ahead with <code>scripts/firmware/build.sh --no-upload</code> wait in <code>binaries/</code>. Upload one when it's needed:</p>
+<ul>
+<li><code>scripts/firmware/upload-to-console.sh binaries/&lt;image&gt;</code>;</li>
+<li>for Memfault, <code>memfault --org-token … upload-mcu-symbols</code> with the build's <code>zephyr.elf</code>, kept beside each spare.</li>
+</ul>
+<p>A board takes only a release newer than the one it runs, so use the spares in order.</p>
+<p><strong>Going back:</strong> build the old source under the next free version, upload it with a note that begins
+<code>Rebuild of &lt;old version&gt;</code>, then press Roll back to last good on the group or the Deployments page, read the preview, and start.</p>
+<h2 id="2-with-memfault-deciding-not-built">2. With Memfault deciding (not built)</h2>
+<p>This part is a design record, kept in case the idea is taken up again. Nothing of it is in the console.</p>
+<p>Memfault has its own OTA side: <strong>releases</strong>, <strong>cohorts</strong> (named sets of devices) and <strong>staged deployments</strong> (a share of a
+cohort at a time, raised by hand or on a schedule). A device asks Memfault whether there is a release for it:</p>
+<pre><code>GET https://device.memfault.com/api/v0/releases/latest
+    ?device_serial=…&amp;hardware_version=nrf7002dk&amp;software_type=app&amp;current_version=1.14.0+0
+Memfault-Project-Key: &lt;project key&gt;
+→ 204 when it is up to date, else a release with its artifact's URL
+</code></pre>
+<p>The nRF Connect SDK can do this on the board (<code>CONFIG_MEMFAULT_FOTA</code>). We should not:</p>
+<ul>
+<li>it needs the project key in every image;</li>
+<li>it needs a second TLS connection, which our RAM does not have room for (about 1.5 KB free on 1.14.0);</li>
+<li>it would bypass the console's checks.</li>
+</ul>
+<p><strong>The fitting design asks Memfault from AWS, for each board, and lets AWS deliver as now:</strong></p>
+<pre><code class="language-mermaid">flowchart LR
+  MF[Memfault&lt;br/&gt;releases, cohorts,&lt;br/&gt;staged deployment] -- &quot;releases/latest&lt;br/&gt;per board&quot; --&gt; L[Lambda in AWS&lt;br/&gt;project key from&lt;br/&gt;Secrets Manager]
+  L -- &quot;update due: same signed image&lt;br/&gt;already on the console&quot; --&gt; J[AWS IoT Job]
+  J --&gt; B[Board]
+  B -- &quot;chunks: version, events&quot; --&gt; MF
+</code></pre>
+<ol>
+<li><strong>Cohorts:</strong> put the boards in cohorts in Memfault, e.g. &quot;canary&quot; and &quot;fleet&quot;. Upload the same signed image as a
+Memfault release (<code>tools/memfault_upload.py</code> already makes the release).</li>
+<li><strong>Deployments:</strong> deploy that release in Memfault to a cohort, at 10 %, then 50 %, then 100 %.</li>
+<li><strong>Asking:</strong> a function in AWS runs every few minutes, or when a board reports. For each online board, it asks
+Memfault's releases/latest with the board's serial and version, using the project key it already holds.</li>
+<li><strong>Delivering:</strong> when Memfault answers with a release, the function matches its version to the release on our
+console and creates the AWS IoT job: the same signed image, the same checks. It never fetches Memfault's own
+artifact.</li>
+<li><strong>Showing it:</strong> Memfault shows the rollout's progress from the versions the boards report, which it already
+receives.</li>
+</ol>
+<p><strong>What it would take:</strong></p>
+<ul>
+<li>the function and its schedule;</li>
+<li>an IAM role able to read the key and create jobs;</li>
+<li>a map from Memfault version to console release;</li>
+<li>a &quot;Managed by Memfault&quot; switch per group, so the console and Memfault never both roll out to a board.</li>
+</ul>
+<p>Nothing changes on the board: it already reports its version to Memfault and takes AWS jobs. An estimate: a day of work,
+plus tests with a fake Memfault, as for the forwarder.</p>
+</div>
+      <p class="source-note">Source: <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/mass-updates.md">docs/mass-updates.md</a></p>
+    </article></main>
+  <footer><div class="footer-wrap"><span class="brand">CRANIUM</span>
+    <span>ESE 5180 · IoT Venture · Team 07</span><a href="https://github.com/ese5180/f26-t07-the-cranium">Project repository</a>
+  </div></footer>
+</body>
+</html>

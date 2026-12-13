@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Console design · CRANIUM</title>
+  <meta name="description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta name="theme-color" content="#0b0b0b">
+  <meta property="og:title" content="Console design · CRANIUM">
+  <meta property="og:description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta property="og:image" content="https://ese5180.github.io/f26-t07-the-cranium/assets/final-report/cranium-400x400.jpg">
+  <link rel="icon" href="../assets/final-report/cranium-400x400.jpg">
+  <link rel="stylesheet" href="../assets/final-report.css">
+</head>
+<body class="documentation">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar"><div class="nav-wrap">
+    <a class="brand" href="../index.html">CRANIUM</a>
+    <nav aria-label="Main navigation">
+      <a href="../index.html#retrospective">Final report</a>
+      <a href="../index.html#hardware">Hardware</a>
+      <a href="index.html">Documentation</a>
+      <a href="https://github.com/ese5180/f26-t07-the-cranium">Source code</a>
+    </nav>
+  </div></header>
+  <main id="main"><article class="doc-body"><p class="eyebrow">PROJECT DOCUMENTATION</p>
+      <a class="back-link" href="index.html">All documentation</a>
+      <div class="prose"><h1 id="console-design">Console design</h1>
+<p>The console (console.craniumiot.com, the admin mode of the phone apps, and the desktop app) is one set of pages:
+<code>cloud/web/src/site/assets/</code>. From console 2.9.0 it is laid out as an app: phone first, and still at home in a
+desktop browser. This page says what it follows and where each part is.</p>
+<h2 id="design-principles">Design principles</h2>
+<p>What the console applies, and where it comes from:</p>
+<ul>
+<li><strong>Content first, one column on a phone</strong> (mobile-web practice). A page is its large title, a line under it, then
+sections. No grid of cards: a section is a heading over one group.</li>
+<li><strong>Grouped, inset lists</strong> (Apple HIG, Lists and tables; Material 3, Lists). A group is a rounded surface inset from
+the edges, its rows parted by hairlines. A row has a leading mark of state, its primary text, its secondary detail,
+and a trailing value or a chevron when the whole row leads somewhere. Facts are label and value on one row, as in
+Settings.</li>
+<li><strong>A tab bar of the primary sections, the rest under More</strong> (HIG, Tab bars; Material 3, Navigation bar). From console
+2.28.0 (#114) four tabs, Overview, Devices, Deploy (Deployments) and Alerts, and More, which opens a sheet with the
+others in their groups and the account. The bar floats: a pill a gap in from the sides and the foot, the current tab
+a smaller pill inside it, and the page runs on under it. From 861 px wide a sidebar holds every section in four
+groups (the main three; Releases; Monitoring; Admin) and who is signed in (Material 3, Navigation drawer), and the
+content stops at 76 rem, in two columns only where a page has two things to set side by side.</li>
+<li><strong>One place for each thing</strong> (#115). The Fleet page is gone: its board types and groups are on Devices, its staged
+rollouts, Update everything and Roll back to last good on Deployments. <code>#/fleet</code> leads to Deployments and says so
+(<code>core.js</code> <code>MOVED</code>). Board setup belongs to Devices (&quot;Set up a board&quot;), and Memfault is named Crashes in the nav.</li>
+<li><strong>Designed with the screen's rounded corners</strong> (#212). On an iPhone 17 Pro the corners are about 55 pt. Nothing is
+kept out of them with blank padding: what floats near a corner is concentric with it, set a gap in from the edge with
+the radius 55 less that gap (the tab bar 24 px in, radius 31; a sheet or a dialog 8 px in, radius 47 at the top and
+the foot alike; a group inside a sheet 16 px further in, radius 31). Backgrounds run edge to edge into the corners.
+In a browser the screen's radius is 0 and the same rules give a 12 px gap and the usual card radius.</li>
+<li><strong>A large title that collapses</strong> (HIG, Navigation bars). The page's own heading is large; once it has scrolled under
+the top bar, the bar shows it small. Section headings stay at the top while their rows go by.</li>
+<li><strong>Sheets for actions</strong> (HIG, Sheets; Material 3, Bottom sheets). On a phone More and every dialog rise from the
+foot of the screen; a dialog keeps one height for all of its steps, so that its buttons do not move.</li>
+<li><strong>Back works with the browser</strong> (HIG, Navigation). A page's Back goes back in the history when that is where it
+leads, so the page's Back, the browser's and Android's agree and the place in the list is kept.</li>
+<li><strong>Targets of 44 pt or more</strong> (HIG; WCAG 2.2, 2.5.8 Target size). Tabs are 56 px tall, rows and the bar's buttons
+at least 44 px.</li>
+<li><strong>Type that scales</strong> (HIG, Typography and Dynamic Type). System fonts in rem, at 400 to 700; nothing is set in
+pixels that should grow with the reader's text size.</li>
+<li><strong>Contrast and colour</strong> (WCAG 2.2 AA, 1.4.3 and 1.4.11). Text 4.5:1 and marks 3:1 in both themes, checked by
+<code>cloud/web/test/site.test.mjs</code>. A state is never colour alone: its word or icon is next to it.</li>
+<li><strong>Dark mode, reduced motion, keyboard and forced colours</strong> (prefers-color-scheme, prefers-reduced-motion, WCAG
+2.4.7 and 2.4.11). Every colour is a token with a dark value; motion stops when asked; the focus ring is always
+drawn and never under a bar; the current tab is outlined in forced colours.</li>
+<li><strong>Safe areas</strong> (mobile-web practice). The bars keep clear of the notch and the home indicator with
+<code>env(safe-area-inset-*)</code>, through <code>--safe-*</code> (<code>viewport-fit=cover</code> in <code>index.html</code>).</li>
+<li><strong>Loading, empty and error states that say what to do</strong> (Material 3; skeletons over spinners). A section that is
+loading shows grey lines where its rows will be, with what it is loading in words; a page with nothing yet says how
+to make the first one; a failed read says what could not be read, with Try again.</li>
+</ul>
+<h2 id="tokens">Tokens</h2>
+<p>All in <code>:root</code> of <code>app.css</code>, with dark values under <code>prefers-color-scheme: dark</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Token</th>
+<th>Use</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--grouped</code>, <code>--surface</code></td>
+<td>the page behind the groups, and the groups</td>
+</tr>
+<tr>
+<td><code>--bar</code>, <code>--scrim</code></td>
+<td>the top bar and tab bar; behind a sheet</td>
+</tr>
+<tr>
+<td><code>--ink</code>, <code>--ink-2</code>, <code>--ink-3</code></td>
+<td>text, secondary, tertiary</td>
+</tr>
+<tr>
+<td><code>--accent</code>, <code>--accent-wash</code></td>
+<td>the current tab, links that act, the brand</td>
+</tr>
+<tr>
+<td><code>--good</code>, <code>--warn</code>, <code>--bad</code>, <code>--work</code> and their washes</td>
+<td>states, always with a word or an icon</td>
+</tr>
+<tr>
+<td><code>--space-1</code> … <code>--space-6</code></td>
+<td>4, 8, 12, 16, 24, 32 px</td>
+</tr>
+<tr>
+<td><code>--radius-group</code>, <code>--tap</code>, <code>--topbar</code>, <code>--tabbar</code>, <code>--sidebar</code>, <code>--content</code></td>
+<td>the frame's sizes</td>
+</tr>
+<tr>
+<td><code>--radius-screen</code></td>
+<td>the screen's own corner: 55px where there is a bottom safe area, else 0 (console 2.28.0)</td>
+</tr>
+<tr>
+<td><code>--edge-gap</code>, <code>--radius-tabbar</code>, <code>--radius-tab</code></td>
+<td>the floating tab bar's gap, its pill, and the current tab's pill inside it</td>
+</tr>
+<tr>
+<td><code>--sheet-gap</code>, <code>--radius-sheet</code>, <code>--radius-inset</code></td>
+<td>a sheet's or a phone dialog's gap, its corners, and a group's inside it</td>
+</tr>
+</tbody>
+</table>
+<p>The customer site (<code>cloud/web/src/customer/</code>) shares these colours and its grouped look. It also loads <code>app.css</code>, so
+the console's page rules are under the <code>console</code> class of the console's <code>&lt;body&gt;</code>.</p>
+<h2 id="components">Components</h2>
+<p>From console 2.25.17 the pieces every page uses have one set of names, <code>ui-*</code>, in <code>app.css</code> (&quot;Shared components&quot;):
+page head, card, stat tile, table, filter bar, buttons, badges, step list, meter, the empty, loading and error states,
+notice, toast and dialog. A new page uses these names only. The older names (<code>btn</code>, <code>badge</code>, <code>card</code>, <code>data-table</code>,
+<code>dialog</code> and the rest) are aliases for one release: the rules that style a piece on its own carry both, and the views write
+both. Each page's redesign moves its own rules to the new names; then the older names go. A board is named by its label
+first and its ID second (<code>ui-board</code>). <code>cloud/web/test/site.test.mjs</code> pins the names, the aliases and their contrast.</p>
+<p>A list that may be folded away is drawn with <code>fold()</code> (<code>views.js</code>, console 2.31.30; <code>ui-fold</code> in <code>app.css</code>): a heading
+that names the list and its count, such as &quot;Deployments (12)&quot;, with a chevron, which opens and shuts the list under it.
+It is the same on every page of the console and the customer site. A list read on every visit stays open; a long list
+below what the page is for folds; a list of one or two items never folds, and neither does what a page is for. Each fold
+says how it stands until the reader chooses (open, or shut), and the reader's choice is kept by that browser or app, in
+<code>localStorage</code> under <code>cranium.fold.&lt;page&gt;.&lt;list&gt;</code> (&quot;open&quot; or &quot;shut&quot;, and only while it differs from how the list stands
+by default). Without storage, as in a private window or the iPhone and Mac apps between launches, each list stands as
+it does by default, and a refresh of the page keeps what the reader did either way. A list is held open (<code>force</code>)
+while its search or filters are set, or while an upload in it is under way. The fold is a real <code>&lt;details&gt;</code> and
+<code>&lt;summary&gt;</code>: the keyboard (Tab to the heading, then Enter or Space) and screen readers, which hear a button that is
+expanded or collapsed, have it from the browser. <code>cloud/web/test/fold.test.mjs</code> pins how it behaves.</p>
+<h2 id="where-things-are">Where things are</h2>
+<table>
+<thead>
+<tr>
+<th>Part</th>
+<th>Code</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The frame: top bar, tab bar, More sheet, sidebar</td>
+<td><code>index.html</code>, <code>app.css</code> &quot;The frame&quot;, <code>views.js</code> <code>navView</code> (<code>SECTIONS</code>, <code>NAV_GROUPS</code>, <code>TAB_LABELS</code>), <code>app.js</code> <code>showMore</code></td>
+</tr>
+<tr>
+<td>The large title</td>
+<td><code>app.js</code> <code>watchTitle</code>, <code>#masthead-title</code></td>
+</tr>
+<tr>
+<td>Grouped lists</td>
+<td><code>app.css</code> &quot;Console 2.7: grouped lists&quot;, <code>views.js</code> <code>card()</code> (<code>.card-body</code>)</td>
+</tr>
+<tr>
+<td>The Overview's glance strip</td>
+<td><code>views.js</code> <code>glanceStrip</code></td>
+</tr>
+<tr>
+<td>The page before the sign-in (the project page, at <code>/about</code>)</td>
+<td><code>site/home.html</code>, <code>site/assets/home.css</code>, and its images <code>site/assets/home.*.jpg</code></td>
+</tr>
+<tr>
+<td>Icons (one stroke set)</td>
+<td><code>views.js</code> <code>ICONS</code></td>
+</tr>
+<tr>
+<td>Search and filters of a long list</td>
+<td><code>views.js</code> <code>filterBar</code>, <code>filterSelect</code>, <code>filterDay</code>; <code>app.css</code> &quot;Search and filters&quot;; <a href="search-filters.html">search-filters.md</a></td>
+</tr>
+</tbody>
+</table>
+<p>The renderer is <code>views.js</code> <code>h()</code> and <code>render()</code>. The pages' policy forbids inline style, so a value that a page sets
+is a CSS custom property through the <code>vars</code> prop. The words are compared with the phone apps' own by their tests, so a
+word changes only with its native constant.</p>
+</div>
+      <p class="source-note">Source: <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/console-design.md">docs/console-design.md</a></p>
+    </article></main>
+  <footer><div class="footer-wrap"><span class="brand">CRANIUM</span>
+    <span>ESE 5180 · IoT Venture · Team 07</span><a href="https://github.com/ese5180/f26-t07-the-cranium">Project repository</a>
+  </div></footer>
+</body>
+</html>

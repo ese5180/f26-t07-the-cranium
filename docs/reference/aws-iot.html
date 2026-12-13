@@ -1,0 +1,1706 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Firmware updates through AWS IoT · CRANIUM</title>
+  <meta name="description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta name="theme-color" content="#0b0b0b">
+  <meta property="og:title" content="Firmware updates through AWS IoT · CRANIUM">
+  <meta property="og:description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta property="og:image" content="https://ese5180.github.io/f26-t07-the-cranium/assets/final-report/cranium-400x400.jpg">
+  <link rel="icon" href="../assets/final-report/cranium-400x400.jpg">
+  <link rel="stylesheet" href="../assets/final-report.css">
+</head>
+<body class="documentation">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar"><div class="nav-wrap">
+    <a class="brand" href="../index.html">CRANIUM</a>
+    <nav aria-label="Main navigation">
+      <a href="../index.html#retrospective">Final report</a>
+      <a href="../index.html#hardware">Hardware</a>
+      <a href="index.html">Documentation</a>
+      <a href="https://github.com/ese5180/f26-t07-the-cranium">Source code</a>
+    </nav>
+  </div></header>
+  <main id="main"><article class="doc-body"><p class="eyebrow">PROJECT DOCUMENTATION</p>
+      <a class="back-link" href="index.html">All documentation</a>
+      <div class="prose"><h1 id="firmware-updates-through-aws-iot">Firmware updates through AWS IoT</h1>
+<p>How the Cranium boards, AWS IoT and the firmware console work together. Account-specific
+values (account ID, endpoints, bucket and pool names) are never written here or anywhere
+else in the repository: <code>cloud/deploy.sh</code> stores them in the ignored <code>cloud/.deploy/</code>.</p>
+<pre><code>                    signed image (HTTPS)                        HTTPS GET, signed link (10 min)
+  release manager ─────────────────────▶ firmware console ──▶ S3 ◀──────────────────────────┐
+        browser         sign-in: Cognito   API Gateway + Lambda                              │
+                        password + TOTP          │ creates a job                             │
+                                                 ▼                                           │
+                                           AWS IoT Core ◀── MQTT, mutual TLS ──▶ nRF7002 DK ─┘
+                                           jobs · shadows · thing registry          Wi-Fi
+</code></pre>
+<h2 id="what-is-deployed">What is deployed</h2>
+<p>Two CloudFormation stacks, <code>cranium-ota-bootstrap</code> and <code>cranium-ota</code>
+(<code>cloud/infra/</code>), plus <code>cranium-budget</code> for the cost alert. <code>cloud/trail.sh</code> adds a separate
+stack, <code>cranium-trail</code>, with a CloudTrail record of management events.</p>
+<table>
+<thead>
+<tr>
+<th>Resource</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>IoT thing group <code>cranium-devices</code></td>
+<td>The fleet. The console lists and deploys to its members only.</td>
+</tr>
+<tr>
+<td>IoT policy <code>cranium-device</code></td>
+<td>What a board may do (below). Attached to each board's certificate.</td>
+</tr>
+<tr>
+<td>IoT jobs <code>cranium-…</code>, <code>gold-…</code>, <code>pi-…</code></td>
+<td>One job per deployment of a firmware release (<code>cranium-*</code>), per golden image promotion (<code>gold-*</code>, console 2.27.7) and per Raspberry Pi image deployment (<code>pi-*</code>, console 2.30.0): the three prefixes the API's role allows from 2.30.4. AWS IoT is the only record of a deployment. The hardware bench also creates <code>cranium-bench-…</code> jobs, which the console's deployment list leaves out and a revocation does not cancel.</td>
+</tr>
+<tr>
+<td>S3 bucket</td>
+<td>Firmware images, stored once under their SHA-256. Private, versioned, write-once. The bench also stores test images here, including damaged and wrongly signed ones. Boards refuse those.</td>
+</tr>
+<tr>
+<td>IAM role for signing links</td>
+<td>Lets AWS IoT Jobs (and nothing else) create a download link for an image.</td>
+</tr>
+<tr>
+<td>DynamoDB tables</td>
+<td>The list of releases, the audit log, and the boards' event log. The API's role may put and query audit entries, and nothing else; it may only query the event log. What that does and does not guarantee is under <a href="#security-decisions">Security decisions</a>.</td>
+</tr>
+<tr>
+<td>IoT rules and the recorder</td>
+<td>Four AWS IoT rules hand each shadow report, each connection, each line a board prints on its console and, from console 2.23.0, each session a board sends (<code>BoardSessionRule</code>, <code>cranium/+/session</code>) to a small Lambda function that writes the boards' events: <a href="#the-event-log">The event log</a>.</td>
+</tr>
+<tr>
+<td>Cognito user pool</td>
+<td>Console accounts: created by an administrator, password plus authenticator app. A small Lambda function, the sign-in trigger, gives the console's own sign-in page its scope: <a href="#sign-in">Sign-in</a>.</td>
+</tr>
+<tr>
+<td>Cognito customer pool</td>
+<td>The customer site's accounts, apart from the staff pool: invited from the console's Customers page, password of 10 characters, an authenticator app if the customer wants one: <a href="customer-site.html">docs/customer-site.md</a>.</td>
+</tr>
+<tr>
+<td>HTTP API and two Lambda functions</td>
+<td>The console: one function serves the pages, one is the console's API. A third function, the recorder, has no route, and neither has the sign-in trigger, which only Cognito calls. The same page function serves the customer site, and a fifth function, the customer API, answers <code>GET /api/c/</code> behind the customer pool's own authorizer. The page function can also serve a public home page on a name of its own (<code>HomeDomainName</code>), which is not deployed now: craniumiot.com is the customer site.</td>
+</tr>
+<tr>
+<td>Fleet functions</td>
+<td>The staged rollouts' schedule, the location function and the e-mail alerts' topic: <a href="#the-fleet-board-types-groups-and-staged-rollouts">The fleet</a>.</td>
+</tr>
+<tr>
+<td>Memfault forwarder</td>
+<td>From console 2.1.0: <code>MemfaultRule</code> hands each chunk a board publishes on <code>cranium/&lt;thing&gt;/memfault</code> to <code>MemfaultFn</code>, which posts it to Memfault with the project key from Secrets Manager and answers the board: <a href="memfault.html"><code>memfault.md</code></a>.</td>
+</tr>
+<tr>
+<td>Live updates</td>
+<td>From console 2.4.0: a WebSocket API, <code>LiveFn</code> and its connections table. The tables' streams (keys only) tell <code>LiveFn</code> what changed, and it tells each open page that may see it, which reads it again at once: <a href="live.html"><code>live.md</code></a>.</td>
+</tr>
+<tr>
+<td>CloudWatch log groups</td>
+<td>API access log, function logs, AWS IoT logs.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="a-boards-identity">A board's identity</h2>
+<p>Each board is one <em>thing</em> named <code>cranium-&lt;16 hex digits&gt;</code>, derived from the nRF5340's
+hardware ID, with one X.509 certificate of its own.</p>
+<p>Setting up a blank board, from flashing to online, is in <a href="new-board-setup.html"><code>new-board-setup.md</code></a>.</p>
+<p><code>python3 tools/provision_device.py</code> does the following over the board's serial console (firmware
+1.3.0 or later, see <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/firmware/README.md#serial-console"><code>firmware/README.md</code></a>):</p>
+<ol>
+<li>Sets the device ID of a board in factory mode (<code>INIT</code>), then sends the Wi-Fi network
+from <code>~/.cranium/wifi_secrets.h</code>. The board stores it in TF-M.</li>
+<li>Asks the board to create a P-256 key pair. The private key is generated on the board
+and stays there; the board prints a certificate signing request.</li>
+<li>Registers the board in AWS IoT:
+<code>create-thing</code>, <code>add-thing-to-thing-group</code>, <code>create-certificate-from-csr</code>,
+<code>attach-policy</code>, and <code>attach-thing-principal</code> with <code>EXCLUSIVE_THING</code>, so the
+certificate cannot be attached to a second thing.</li>
+<li>Loads the certificate and Amazon Root CA 1 into the board (TF-M Protected Storage),
+and tells it the AWS IoT endpoint and the one URL prefix it may download from.</li>
+</ol>
+<p>Nothing account-specific and no credential is compiled into the firmware, so the image
+in S3 and in the board's external flash holds no secrets.</p>
+<p>To retire a certificate (lost or stolen board):</p>
+<pre><code class="language-sh">aws iot update-certificate --certificate-id &lt;id&gt; --new-status INACTIVE
+aws iot detach-thing-principal --thing-name &lt;thing&gt; --principal &lt;certificate arn&gt;
+</code></pre>
+<p>Provisioning the board again with <code>--new-identity</code> creates a new key pair and
+certificate and retires the old one.</p>
+<h2 id="what-a-board-may-do">What a board may do</h2>
+<p>The policy uses the thing name of the connecting client, so a certificate only works for
+its own thing and its own topics. <code>T</code> stands for that thing name.</p>
+<table>
+<thead>
+<tr>
+<th>Action</th>
+<th>Resource</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Connect</td>
+<td>client ID <code>T</code>, and only while the certificate is attached to thing <code>T</code></td>
+</tr>
+<tr>
+<td>Publish</td>
+<td><code>$aws/things/T/shadow/update</code>, <code>$aws/things/T/jobs/$next/get</code>, <code>$aws/things/T/jobs/&lt;job&gt;/update</code>, <code>cranium/T/events</code>, <code>cranium/T/location</code>, <code>cranium/T/memfault</code>, <code>cranium/T/session</code></td>
+</tr>
+<tr>
+<td>Subscribe, receive</td>
+<td><code>$aws/things/T/jobs/notify-next</code>, <code>$aws/things/T/jobs/$next/get/*</code>, <code>$aws/things/T/jobs/&lt;job&gt;/update/*</code>, <code>cranium/T/commands</code></td>
+</tr>
+</tbody>
+</table>
+<p>A board cannot read or write another board's shadow or jobs, cannot publish to any other
+topic, and has no last-will message. <code>cranium/T/events</code> is where firmware 1.12.0 and later publish the lines of
+the board's console (<a href="#the-board-log">The board log</a>): publish only, nobody subscribes to it but a rule, and the board
+gets nothing back on it. From 1.13.0 (<a href="#the-fleet-the-map-commands-and-alerts">The map, commands and alerts</a>):
+<code>cranium/T/location</code>, publish only, what the board hears of the Wi-Fi around it, which only a rule reads; and
+<code>cranium/T/commands</code>, subscribe (as a topic filter) and receive only, where the console's commands arrive. A board
+can neither send itself a command nor hear another board's or anyone's scans. From 1.14.0 (console 2.1.0):
+<code>cranium/T/memfault</code>, publish only, the Memfault SDK's chunks, which only the Memfault rule reads; the answers come
+on <code>cranium/T/commands</code> (<a href="memfault.html"><code>memfault.md</code></a>). From firmware 1.18.0 (console 2.23.0): <code>cranium/T/session</code>,
+publish only, the board's listening sessions, their tracks and what is on the decks now, which only
+<code>BoardSessionRule</code> reads (<a href="customer-data.html"><code>customer-data.md</code></a>).</p>
+<p>The policy has a fixed name, <code>cranium-device</code>, because provisioning attaches it by name. Changing its document is an
+update in place: CloudFormation's <code>AWS::IoT::Policy</code> says &quot;Update requires: No interruption&quot; for <code>PolicyDocument</code> and
+&quot;Replacement&quot; only for <code>PolicyName</code>. AWS IoT keeps the policy, adds the new document as a version and makes it the
+default, so every certificate it is attached to has the new topic at once, and no board has to be provisioned again.
+AWS IoT keeps at most five versions of a policy; whether CloudFormation deletes the oldest by itself once there are five
+is not stated on that page. This policy had never changed since it was created on 2026-10-10 (git history of
+<code>cloud/infra/template.yaml</code>), so the <code>events</code> topic was its first change; the commands and location topics (console
+1.10.0) and the memfault topic (2.1.0) changed it again. If a deployment fails on the version limit,
+<code>aws iot list-policy-versions --policy-name cranium-device</code> shows them and <code>aws iot delete-policy-version</code> removes one
+that is not the default.</p>
+<h2 id="shadow-what-the-console-shows-about-a-board">Shadow: what the console shows about a board</h2>
+<p>The board writes its state to its classic shadow when something changes and, as its heartbeat, every
+30 seconds (<code>CONFIG_APP_SHADOW_INTERVAL_SECONDS</code>):</p>
+<pre><code class="language-json">{ &quot;state&quot;: { &quot;reported&quot;: {
+    &quot;fw&quot;:   { &quot;version&quot;: &quot;1.0.1+0&quot;, &quot;confirmed&quot;: true },
+    &quot;ota&quot;:  { &quot;state&quot;: &quot;idle&quot;, &quot;job&quot;: null, &quot;progress&quot;: 0, &quot;last&quot;: &quot;succeeded&quot;, &quot;error&quot;: &quot;&quot; },
+    &quot;wifi&quot;: { &quot;rssi&quot;: -52 },
+    &quot;stuck&quot;: { &quot;count&quot;: 0, &quot;reason&quot;: &quot;none&quot; },
+    &quot;beat&quot;: 5,
+    &quot;uptime&quot;: 1234 } } }
+</code></pre>
+<p><code>stuck</code> is there from firmware 1.7.2 on: how many restarts in a row <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/firmware/README.md#when-the-board-is-stuck">the board's timers</a>
+have come to, and the last reason. The Diagnostics page shows it.</p>
+<p><code>beat</code> is there from firmware 1.20.4 on: the pace, in seconds, of <a href="#the-light-heartbeat">the light heartbeat</a>, which
+carries the uptime between two of these reports. Older firmware, the golden image and a build with the light
+heartbeat off (<code>CONFIG_APP_BEAT_INTERVAL_SECONDS=0</code>) say no <code>beat</code>.</p>
+<p><code>ota.state</code> is <code>idle</code>, <code>awaiting_user</code>, <code>downloading</code>, <code>verifying</code>, <code>rebooting</code> or
+<code>testing</code>. A build for firmware update over Bluetooth can also report <code>bluetooth</code>. Everything in a shadow
+comes from the board, so the console validates each field before showing it and never bases a decision on it.</p>
+<p>Beside the heartbeat a board sends reports of their own, each into the same shadow: its boot diary (<code>diary</code>,
+from 1.7.4, when it reaches the cloud), the record of its last update over Bluetooth (<code>bt</code>, from 1.9.0, when it
+connects), and its diagnostics (<code>diag</code>, from 1.10.0, when it reaches the cloud and every 5 minutes: the Wi-Fi
+address and channel, and the free heap). <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/firmware/README.md#boot-diary"><code>firmware/README.md</code></a> gives their
+shapes. The API reads each field by field (<code>cloud/api/src/lib/shadow.mjs</code>) and the Diagnostics page shows them.
+From firmware 1.11.4 the diagnostics also carry the board's own name, <code>diag.id</code>: the device ID a person set at its serial
+console (<code>INIT|&lt;id&gt;</code>, <code>SET_ID|&lt;id&gt;</code>, 1 to 32 letters and digits). The API passes a valid one on as <code>name</code> beside <code>thing</code>,
+and the console shows it first wherever it shows a board. The thing name stays the board's identity in AWS IoT, in
+every URL, deployment and log entry; older firmware sends no <code>id</code>, and the console then shows the thing name alone.
+While a phone is pairing, the shadow also holds the pairing passkey (<code>btpair</code>); only the pairing route reads it.</p>
+<h3 id="the-heartbeat">The heartbeat</h3>
+<p>This report is the heartbeat. Up to firmware 1.20.3 there is no second message; from 1.20.4 there is one,
+<a href="#the-light-heartbeat">the light heartbeat</a>, below. There is no last will: the device policy allows a board to
+publish to its own shadow, jobs and board-log topics only, and a connection that announces any other topic is refused. AWS IoT
+stamps the time at which it received <code>uptime</code>, and a board is online when that is less than 90 seconds ago
+(<code>ONLINE_WINDOW_MS</code> in <code>cloud/api/src/lib/shadow.mjs</code>). A board that dies counts as offline in the API after 90
+seconds, and a page that is open shows it a second or two later (console 2.31.26): each board says how many seconds it
+may stay silent (<code>window</code>) and how many it had been when the API answered (<code>silent</code>), and the page reads its boards
+again a moment after the first of them would turn offline (<code>boardsCheckIn</code> in <code>core.js</code>, which the console and the
+customer site both go by), by its own clock from when the answer came. That read is of the boards alone, not of all
+that the page shows, and there is one for each answer: a list that it brings no newer copy of, because the read
+failed or the page was held, is not asked for again on that account, and the page keeps to its own pace
+(<code>createBoardsWatch</code>, <code>nextRead</code>). Before that it could take about 125
+seconds: the API kept a shadow for 5 seconds, and a page with nothing under way asks every 30 seconds. The API now
+keeps a shadow for 2 seconds, and never past the moment its board would turn offline by it: at that edge it is read
+again, so the cache takes nothing from a board's time. (What a board says it is doing, such as connecting, restarting or an
+update's steps, reaches an open page within about a second from console 2.4.0: <a href="live.html">live updates</a>. A board that
+just stops says nothing: it turns offline when its heartbeat is late, which no table records, and AWS IoT's word that
+it disconnected, when that comes, is told like any event.) A board on the golden image, which reports every 60 seconds, stays online
+with one report that is late, and counts as offline from 90 seconds until its next report if one is lost.</p>
+<p>A board that last said <code>rebooting</code> gets 240 seconds (<code>RESTART_WINDOW_MS</code>), because a real restart takes longer than
+90 seconds: about 21 seconds to the reset, 81 for the swap, and the first report of the image about 113 seconds after
+the last report. The page keeps saying Restarting and keeps asking every 3 seconds. So a board that dies in that state
+says Restarting for up to 240 seconds. The API sends the
+flag and the time, and the page shows them, as <code>Online, heartbeat 6 s ago</code> or <code>Offline, last heartbeat 3 min ago</code>,
+without working out the flag again.</p>
+<p>A heartbeat costs 2,880 messages a day per board. With the light heartbeat, from firmware 1.20.4, the uptime goes
+17,280 times a day: <a href="#the-light-heartbeat">its cost</a> is below.</p>
+<h4 id="what-the-console-makes-of-the-light-heartbeat-firmware-1204">What the console makes of the light heartbeat (firmware 1.20.4)</h4>
+<p>The board's side, what it sends and when, is <a href="#the-light-heartbeat">The light heartbeat</a> below. Between its reports a board sends an update that holds its uptime and nothing else, every 5 seconds
+(<code>CONFIG_APP_BEAT_INTERVAL_SECONDS</code>; 0 turns it off), and its report says the pace (<code>&quot;beat&quot;: 5</code>). Such a board is
+online while the stamp of its uptime is less than two paces and 3 seconds old: 13 seconds for a pace of 5, so one
+heartbeat may be lost on the way, and the console shows a board that died within about 15 seconds instead of 90 to
+125. A stamp is a whole second, so of the 3 seconds between 2 and 3 are left for the heartbeat after the one that
+was lost; a heartbeat with none lost before it may be 7 to 8 seconds late. A pace under 5 seconds counts as 5: no
+board's time is under 13 seconds, whatever it says, so that one board cannot set the pace of every page that
+shows it. What keeps the 13 seconds from calling a board offline that is not:</p>
+<ul>
+<li><strong>The pace counts only with the board's last report.</strong> AWS IoT stamps each member of the shadow with the time of the
+update that carried it, and only a report carries the version and the pace. A pace with another stamp than the
+version's is what firmware the board no longer runs left there (an older image after a way back, the golden image):
+that board sends no light heartbeat, and keeps 90 seconds.</li>
+<li><strong>A busy board keeps 90 seconds.</strong> While it downloads or checks an update, has its Bluetooth window open, or its
+Pi's card or update file is being written, a heartbeat can be late, and late is not gone: the check of an image and
+the erase of its slot hold the main loop, and the erase also follows a Bluetooth window that closes after an
+upload, while the board's last report still says <code>bluetooth</code>. On 2026-11-30 the four boards' reports came every 30.0
+seconds over six hours (31 at the 99th percentile), and one board once went 126 seconds without one during an update.</li>
+<li><strong>A board that just turned offline is looked at again.</strong> The page reads its boards every 5 seconds for two minutes
+after a board with the light heartbeat was last heard, so one late heartbeat does not leave it offline on the page
+for half a minute.</li>
+<li><strong>The recorder keeps nothing of it.</strong> A light heartbeat is the document whose stamps are those of the one before it
+but for the uptime's, and in which the board says what it said before, but for an uptime that did not go down
+(<code>isBeat</code> in <code>cloud/api/src/lib/events.mjs</code>): no event, no reading, no line in the recorder's log. The second half
+is there because a stamp is a whole second: a change sent in the second of an update before it keeps the stamp it
+had, and is still told; and an uptime that went down is a restart, whatever came with it. A board's readings stay
+one every 30 seconds.</li>
+</ul>
+<p>How soon an open page shows that a board stopped, counted from when it stops:</p>
+<table>
+<thead>
+<tr>
+<th>The board runs</th>
+<th>Its time</th>
+<th>Shows as offline after</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>firmware 1.20.4, at rest</td>
+<td>13 s</td>
+<td>8 to 15 s</td>
+</tr>
+<tr>
+<td>firmware 1.20.4, busy with an update</td>
+<td>90 s</td>
+<td>about 85 to 92 s (its heartbeat goes on while it downloads)</td>
+</tr>
+<tr>
+<td>older firmware, a report every 30 s</td>
+<td>90 s</td>
+<td>60 to 92 s</td>
+</tr>
+<tr>
+<td>the golden image, a report every 60 s</td>
+<td>90 s</td>
+<td>30 to 92 s</td>
+</tr>
+</tbody>
+</table>
+<p>A board that comes back shows as online about 3 seconds after it connects where the page has the
+<a href="live.html">live API</a>: the message makes it read at once, and once more 3 seconds later. Without it, a board with the
+light heartbeat is found within about 5 seconds for two minutes after it was last heard, and any other board at the
+page's next read.</p>
+<p>The light heartbeat costs 17,280 shadow updates a day per board at a pace of 5 seconds, six times the heartbeat alone.
+AWS IoT meters a shadow update by the size of the shadow, about 2.2 KB here. A pace of 10 seconds halves it, and the
+console then needs about 25 seconds. An open page that shows such a board reads its boards about every 10 seconds
+instead of every 30, one request each time, and all else that it shows at the pace it had.</p>
+<p>Nothing else goes out with it, and nothing comes back: the board subscribes to its jobs topics only, so it gets no
+<code>update/accepted</code> for it. It goes out from the main loop on the MQTT connection, which a download does not use: a
+download has a thread and a TLS connection of its own. While a download runs, the same report also goes out at every
+10% of it, and that starts the 30 seconds over. Jobs have their own messages, which do not depend on it.</p>
+<h3 id="the-light-heartbeat">The light heartbeat</h3>
+<p>From firmware 1.20.4 a board also sends its uptime alone, between two reports, so that the console can tell an
+online board from an offline one in about 15 seconds instead of 90 (<code>publish_beat()</code> in <code>firmware/app/src/main.c</code>):</p>
+<pre><code class="language-json">{ &quot;state&quot;: { &quot;reported&quot;: { &quot;uptime&quot;: 1239 } } }
+</code></pre>
+<ul>
+<li><strong>When.</strong> While the cloud is connected, when <code>CONFIG_APP_BEAT_INTERVAL_SECONDS</code> (5) have passed since the last
+message that carried the uptime. A report carries it too and starts the count again, whether or not it gets out,
+so five of these go between two reports, and the reports go exactly as they did: every 30 seconds, and at once
+when something changes. Offline, nothing is sent. One that does not get out is not sent again: the next goes a
+pace later. A build with the option at 0 sends none. One whose pace is not below the report's 30 seconds sends
+one only when a report is late, after a main loop that was held up, though its report says the pace.</li>
+<li><strong>What it changes in the shadow.</strong> The uptime, and the time AWS IoT stamps on it
+(<code>metadata.reported.uptime.timestamp</code>), which is what the console reads. Every other member keeps its value and
+its own stamp. So the uptime's stamp no longer says when the last report came: the stamp of <code>fw</code> does, as of every
+member that only a report carries.</li>
+<li><strong><code>beat</code>.</strong> A report says the pace, <code>&quot;beat&quot;: 5</code>, and the console goes by it. A board whose last report said
+<code>&quot;beat&quot;: N</code>, and which is not updating, is online while its uptime's stamp is under 2 x N + 3 seconds old (13 s for
+5): two heartbeats missed, and 3 s for the way there. It is never more than 90 s, which is what 44 and above come
+to, and never less than 13 s: the console counts a pace under 5 as 5. A board that does not say it, the golden
+image and a board that is updating keep 90 s, where updating is
+<code>downloading</code>, <code>verifying</code> and, in a build that takes firmware over Bluetooth, <code>bluetooth</code>; <code>rebooting</code> keeps
+240 s. The console's side of this is <a href="#what-the-console-makes-of-the-light-heartbeat-firmware-1204">above</a> (console 2.31.26, #460). AWS IoT keeps a member until it is set to null, so a board that goes
+back to firmware without the light heartbeat leaves its old <code>beat</code> in the shadow, with an old stamp: what counts
+is the last report, the stamp of <code>beat</code> against the stamp of <code>fw</code>.</li>
+<li><strong>Late.</strong> It goes from the main loop's tick, and by the uptime, not by a count of ticks: a main loop that was held
+up sends it at the first tick it gets to. What holds the loop for seconds belongs to a firmware update (the check
+of a downloaded image, and the erase of the slot after an image that is refused or withdrawn, or after an upload
+over Bluetooth), which is why a board that is updating keeps 90 s.
+<a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/firmware/README.md#the-light-heartbeat"><code>firmware/README.md</code></a> has the list.</li>
+<li><strong>A link that stalls.</strong> TCP on the board ends a connection 15 to 23 seconds after the first segment that got no
+answer, and the board then waits 30 seconds before it connects again. With something sent every 5 seconds such a
+segment is at most 5.5 seconds into a stall, so a link that passes nothing for more than 28.5 seconds, with the board
+still on its Wi-Fi, always ends the connection and takes the board away for about a minute. Up to 1.20.3 a stall
+between two reports went unnoticed, and only one of over 53 seconds was sure to end the connection. From the SDK's
+source, not timed on a board.</li>
+<li><strong>Cost.</strong> Six times as many shadow updates carry the uptime: 17,280 a day per board instead of 2,880. Each is a
+message and a shadow operation for AWS IoT, which meters shadow operations by the kilobyte of the whole document,
+and each also passes the events rule, for one invocation of the recorder (<a href="#the-event-log">The event log</a>, Cost),
+which writes a sample for it only in a console before 2.31.26 (#460). A pace of 10 s halves it, for about 25 s to tell.</li>
+</ul>
+<h2 id="an-update-message-by-message">An update, message by message</h2>
+<p>An example job document:</p>
+<pre><code class="language-json">{ &quot;op&quot;: &quot;fw_update&quot;, &quot;v&quot;: 1,
+  &quot;fw&quot;: { &quot;version&quot;: &quot;1.0.1+0&quot;, &quot;size&quot;: 768066, &quot;sha256&quot;: &quot;&lt;64 hex digits&gt;&quot;,
+          &quot;url&quot;: &quot;${aws:iot:s3-presigned-url-v2:https://s3.&lt;region&gt;.amazonaws.com/&lt;bucket&gt;/firmware/&lt;sha256&gt;.bin}&quot; } }
+</code></pre>
+<p>AWS IoT replaces the placeholder with a signed link each time the board asks for the
+document, so a link is never stored and is valid for 10 minutes only.</p>
+<table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Board</th>
+<th>Job execution</th>
+<th>Shadow <code>ota.state</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Deployment created</td>
+<td>gets <code>notify-next</code>, asks for <code>$next</code></td>
+<td><code>QUEUED</code></td>
+<td><code>idle</code></td>
+</tr>
+<tr>
+<td>A check failed: known format, strictly newer version, fits the slot, allowed URL prefix</td>
+<td>reports the refusal</td>
+<td><code>REJECTED</code>, <code>reason</code></td>
+<td><code>idle</code></td>
+</tr>
+<tr>
+<td>Document checked</td>
+<td>announces the start at once, with the link that came with it, and waits for AWS IoT to accept</td>
+<td><code>IN_PROGRESS</code>, <code>step=downloading</code></td>
+<td><code>downloading</code></td>
+</tr>
+<tr>
+<td>Download over HTTPS into the secondary slot</td>
+<td></td>
+<td></td>
+<td><code>downloading</code>, <code>progress</code></td>
+</tr>
+<tr>
+<td>SHA-256 and signed header checked</td>
+<td>announces the installation, waits for AWS IoT to accept</td>
+<td><code>IN_PROGRESS</code>, <code>step=rebooting</code></td>
+<td><code>verifying</code>, then <code>rebooting</code></td>
+</tr>
+<tr>
+<td>20 seconds later</td>
+<td>fetches the job once more; goes on only if it is still in progress</td>
+<td></td>
+<td><code>rebooting</code></td>
+</tr>
+<tr>
+<td>Reset: MCUboot verifies the signature and swaps</td>
+<td></td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td>New image running on trial</td>
+<td>reconnects to AWS IoT, confirms itself</td>
+<td><code>SUCCEEDED</code>, <code>running</code></td>
+<td><code>testing</code>, then <code>idle</code></td>
+</tr>
+<tr>
+<td>Not confirmed within 5 minutes, or the watchdog fires (120 seconds)</td>
+<td>reset, MCUboot swaps back, old image reports</td>
+<td><code>FAILED</code>, <code>reason=rolled_back</code></td>
+<td><code>idle</code></td>
+</tr>
+</tbody>
+</table>
+<p>That is firmware from 1.7.2 on. Firmware before it, the golden image 1.5.0 among it, and a build with
+<code>CONFIG_APP_OTA_REQUIRE_USER_CONSENT</code> wait for a button once the document has been checked: the execution stays <code>QUEUED</code>
+and the shadow says <code>awaiting_user</code>. Button 2 declines (<code>REJECTED</code>, <code>reason=declined</code>). Button 1 asks for the document
+again, for a fresh link, and goes on with the start as above.</p>
+<p>An update that has not reached a board yet is withdrawn by cancelling its deployment, and on a board that
+waits for a button so is one on offer. Because the board waits for AWS IoT to accept both
+announcements, an update that is cancelled, or whose release is revoked, after the
+button press is dropped before it is installed.</p>
+<p>AWS IoT applies a forced cancellation a few seconds after it is requested (5 to 15
+seconds, measured), and still accepts a board's announcements until then. That is why
+the board waits 20 seconds after its second announcement and looks at the job once
+more. Only then does it ask the bootloader for the swap, so a reset during the wait
+installs nothing.</p>
+<p>Failure reasons a board can report: <code>download_failed</code>, <code>digest_mismatch</code>,
+<code>header_mismatch</code>, <code>incompatible_board</code>, <code>incompatible_layout</code>, <code>flash_error</code>, <code>interrupted</code>, <code>rolled_back</code>,
+<code>not_installed</code>, <code>trial_lost</code>. The last
+means that the board runs the update's version with nothing proving it and nothing to revert to: a
+golden image restore cut off at its start can leave that, as can a serial upload of the same version.
+Refusal reasons: <code>bad_document</code>, <code>unsupported</code>, <code>url_not_allowed</code>, <code>not_newer</code>,
+<code>too_large</code>, <code>declined</code>.</p>
+<h3 id="the-download-link">The download link</h3>
+<p>Measured on the deployed setup: the link has the form
+<code>https://&lt;bucket&gt;.s3.&lt;region&gt;.amazonaws.com/firmware/&lt;sha256&gt;.bin?X-Amz-…</code>, is about
+1,200 characters long (the board accepts up to 2,047 after the host name) and the whole
+jobs message is about 1.6 kB (the board's buffer is 4 kB). The board only downloads from
+the provisioned prefix <code>https://&lt;bucket&gt;.s3.&lt;region&gt;.amazonaws.com/firmware/</code>, over TLS
+verified against Amazon Root CA 1, using a credential slot that holds no client key.</p>
+<h3 id="two-tls-sessions-at-once">Two TLS sessions at once</h3>
+<p>The MQTT connection stays up during a download, so that a cancellation still arrives. That
+makes two TLS sessions on one Mbed TLS heap of 81,920 bytes. The second handshake first
+failed with Mbed TLS error -141, which looked like a certificate problem. It was the heap
+running out: the two sessions peaked at 86,192 bytes. Each session took 16 KB record buffers
+in both directions. Setting <code>CONFIG_MBEDTLS_SSL_OUT_CONTENT_LEN=4096</code> brought the peak to
+61,616 bytes. What comes in must still fit 16 KB, because neither S3 nor AWS IoT can be asked
+to send shorter records.</p>
+<h2 id="the-console">The console</h2>
+<p>The console is at https://console.craniumiot.com, and also at https://craniumiot.com/admin, as the customer site's
+admin mode. https://craniumiot.com is the customer site (below), and https://www.craniumiot.com sends the browser
+there; the public home page that was on that name is no longer deployed. Sign-in is through Cognito: accounts are created by an administrator, and every
+account needs a password of at least 12 characters and a code from an authenticator app. A temporary
+password works for 3 days. A session lasts 60 minutes. The console keeps no refresh token, so it then
+asks for the password and the code again. <em>Viewers</em> can look; <em>release managers</em> can upload, deploy,
+cancel and revoke. All four of the team are release managers. <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/cloud/README.md#add-users"><code>cloud/README.md</code></a> has the
+details.</p>
+<p><strong>The customer site</strong> (<a href="customer-site.html">docs/customer-site.md</a>) is a website for customers on a name of its own
+(<code>CustomerDomainName</code>, craniumiot.com), with accounts in a second user pool. One sign-in for both pools, with roles, is
+not built (it was planned). A customer sees their own boards, by an id of the
+board's assignment, never by its thing name; a token of the customer pool opens only the customer API, and a staff token
+only the console's, at the gateway and again in each function. Release managers invite customers and give them boards
+on the console's Customers page, each change in the activity log. On that name the console is the site's <strong>admin
+mode</strong>, at <code>/admin</code>: an admin signs in once, with the staff account's password and code, on the site's one sign-in form
+(the staff pool is tried first, then the customer pool), and the console opens with that session.</p>
+<h3 id="sign-in">Sign-in</h3>
+<p><strong>What a person sees.</strong> The console signs people in on a page of its own, in its own design. First
+the e-mail address and the password. Then the code from the authenticator app, in six boxes: a typed
+digit moves to the next box, Backspace in an empty box goes back and clears that one, the arrow keys
+move, and a code that is pasted or filled in by the browser or phone, as <code>123456</code> or <code>123 456</code>, fills
+all six from any box. The sixth digit sends the code by itself, once. A wrong code clears the boxes,
+puts the cursor in the first one and says so. Each box is labelled for a screen reader (&quot;Digit 1 of
+6&quot;), the six are one labelled group, and every message is announced. The page is the default whenever
+the tab has no session: on opening the console, a minute before a session ends, after a sign-out and
+when the API turns a token away. It asks in place, so the address stays and so does a firmware file
+that was chosen and not yet sent.</p>
+<p><strong>How it signs in.</strong> The browser calls Cognito's user pool API directly
+(<code>https://cognito-idp.&lt;Region&gt;.amazonaws.com/</code>, JSON with an <code>x-amz-target</code> header): <code>InitiateAuth</code>
+with <code>USER_SRP_AUTH</code>, then <code>RespondToAuthChallenge</code> with <code>PASSWORD_VERIFIER</code>, then with
+<code>SOFTWARE_TOKEN_MFA</code> and the code. SRP lets the browser prove that it knows the password without
+sending it; Cognito keeps only a verifier. Cognito's variant of SRP-6a is written out in
+<code>cloud/web/src/site/assets/core.js</code> with <code>BigInt</code> and WebCrypto, with no AWS SDK and no library, since
+the page's content security policy allows no outside script. The details (the 3072-bit prime of RFC
+3526 with g = 2, numbers hashed as Java writes them, k = H(N | g), u = H(A | B),
+x = H(salt | H(pool | user | &quot;:&quot; | password)), a 16-byte HKDF key with the info &quot;Caldera Derived Key&quot;,
+the claim an HMAC over pool, user, secret block and a time written <code>Mon Nov 2 03:04:05 UTC 2026</code>)
+were taken from Cognito's own JavaScript library (amazon-cognito-identity-js) and checked against
+pycognito. The tests (<code>cloud/web/test/signin.test.mjs</code>) play Cognito's side of the exchange with a
+server written apart from the console's code, with Node's crypto and Node's copy of the prime, and
+check every step, including fixed values for the time format, the padding and HKDF. The app client
+allows <code>USER_SRP_AUTH</code> and not <code>USER_PASSWORD_AUTH</code>, which would send the password.</p>
+<p>The password is read from its field when the form is sent, and the field is emptied at once. It is
+used to make the proof and is then dropped: it is not kept in the page's state, in storage or in a
+log, and it is never sent. The fields have no <code>name</code>, and the policy's <code>form-action 'none'</code> keeps the
+form from going anywhere. Cognito's session for the step of the code is kept in memory only. The
+result is the same session as before: the access token and when it ends, in <code>sessionStorage</code> for the
+tab, and the refresh token revoked at once at <code>/oauth2/revoke</code>. The page config carries the user pool
+ID and the address of the user pool API, both public, and <code>connect-src</code> allows exactly that address
+next to the login pages.</p>
+<p><strong>The sign-in trigger.</strong> A token made through the user pool API carries one scope,
+<code>aws.cognito.signin.user.admin</code>, and not <code>cranium/console</code>, which every API route demands. A Cognito
+pre token generation trigger, event version 2 (<code>SignInScopeFn</code>, <code>cloud/api/src/signin-scope.mjs</code>),
+fixes that for the console's web client only, and only at the end of such a sign-in
+(<code>TokenGeneration_Authentication</code>) or at a refresh (<code>TokenGeneration_RefreshTokens</code>): it adds
+<code>cranium/console</code> and takes <code>aws.cognito.signin.user.admin</code> out, so the token cannot be used to read
+or change the account through Cognito's user APIs. That is exactly what the managed login pages give
+the same person. Their tokens, the phone apps' client and every other step pass through unchanged, and
+the groups go back as they came. The function calls nothing; its role may only write its own log, and
+only Cognito, for this user pool in this account, may invoke it. The pool names it by ARN, with a
+fixed function name, because the function is told the client's ID and the client belongs to the pool.</p>
+<p><strong>The AWS sign-in page stays.</strong> Both steps offer &quot;Use the AWS sign-in page&quot;, which is the managed login
+flow as before (OAuth 2.0 code with PKCE, <code>prompt=login</code>). The console goes there by itself for what
+its page does not do: a first sign-in that sets a new password, setting up an authenticator app, a
+password that must be reset, any other challenge, and &quot;Forgot your password?&quot;. This pool lets only an
+administrator reset a password (<code>cloud/users.sh reset-mfa</code>), so the AWS page cannot do more for a
+forgotten one than this page; whether it offers a reset at all with that setting has not been tried.</p>
+<p><strong>In words.</strong> A wrong password and an address that has no account get the same message, &quot;The e-mail
+address or password is wrong.&quot; Others: a wrong code, a sign-in that took too long (it starts again at
+the password), too many tries, a lost connection. Cognito's own messages are never shown.</p>
+<p><strong>What was weighed.</strong> <code>USER_PASSWORD_AUTH</code> would have been a few lines, and sends the password to
+Cognito in the request; SRP keeps it in the browser, at the price of writing Cognito's SRP by hand. The
+scope is added for the console's client alone, because a trigger that added it for any client would
+open the API to every client of the pool that can sign in through the API. The admin scope is taken
+out, because the console never needs it and a token without it is worth less to a thief. The managed
+login pages stay, for the steps above and as a way in if this page fails.</p>
+<p><strong>What a deployment has shown.</strong> This page has been deployed since 22e9c37. On 2026-11-02 the owner signed in on it
+with the password and the six-box code: Cognito accepted the exchange, so it takes the claim, and the console's API
+accepted the token, which it does only with <code>cranium/console</code>. On 2026-11-04 the iPhone app signed in the same way
+(<a href="test-results.html"><code>test-results.md</code></a>). Not checked one by one yet: that the token lacks the admin scope and still has
+the groups, that <code>/oauth2/revoke</code> revokes a refresh token made this way, and how Cognito answers repeated wrong codes. While the trigger cannot be called nobody gets a token, by either page or app:
+on the first deployment with it, for the moments between the update of the pool and the creation of the
+function. <code>cloud/logs.sh signin</code> shows its invocations.</p>
+<ul>
+<li><strong>Upload.</strong> The console accepts only an MCUboot image whose SHA-256 and ECDSA P-256
+signature verify against this project's public key, built for this product's flash
+layout, with a version higher than every release registered before. It holds the
+public key only: it can check a signature but never create one.</li>
+<li><strong>Deploy.</strong> Pick a release and boards. A board with an unfinished update is not offered
+another one.</li>
+<li><strong>Cancel.</strong> Withdraws the offer from boards that have not started. With <em>force</em>, boards
+that already started stop before installing.</li>
+<li><strong>Revoke.</strong> Marks a release as bad: no new deployments, running deployments of it are
+cancelled, and its file is tagged so that S3 refuses every download, including links
+that were already issued. Its golden image promotions that a board has not taken yet are
+cancelled too (from console 2.31.3), so no board makes a revoked release its golden image.
+From console 2.31.5 the rollout tick also cancels, once a minute, any promotion of a revoked
+release that is still open (one made in the same seconds as the revocation, or not yet in
+its listing), and revoking again answers 200, not <code>already_revoked</code>, when it still
+cancelled something. A promotion that a board has taken already (its execution is
+IN_PROGRESS) may still be sealed at that board's restart: a cancellation does not stop
+firmware 1.19.4 or earlier there, and stops 1.19.5 only before the board's last look.
+From console 2.31.7 such a promotion never counts as stopped: the revocation answers
+<code>revoke_incomplete</code> and is not recorded as complete, the tick logs it as unconfirmed with
+the boards (<code>golden_sweep_cancel_unconfirmed</code>, at warn level from console 2.31.10), and
+revoking again finishes once AWS has stopped the board. Whether the board sealed it shows
+in that board's own golden image report. A board that had already finished a promotion the
+tick cancels has sealed it, most likely after the revocation; from console 2.31.8 the tick
+names such boards in its log (<code>golden_sweep_promotion_sealed</code>, at error level from 2.31.10).
+A promotion that every board finished is over (COMPLETED), so neither the revocation nor
+the tick looks at it, and no page marks a revoked golden image yet (#389).</li>
+<li><strong>Activity.</strong> Every upload, deployment, cancellation and revocation that reaches the API
+function, with the person it names and whether it was allowed, and every API token made or
+revoked. A change made with an API token names the token's owner and the token's ID. Entries
+made by <code>scripts/firmware/ota.sh</code> with AWS credentials, or by the test bench, name the release manager they
+act for, not a signed-in session. Their request IDs start with <code>bench-</code>. Actions taken directly in
+AWS, such as the AWS CLI stop in <code>cloud/README.md</code>, the bench's own jobs or anything an
+administrator does, do not pass through the API and are not listed here. Every sign-in and every
+change made to a board at its serial console from the console are there too:
+<a href="#what-the-activity-log-records">What the activity log records</a>.</li>
+</ul>
+<h3 id="what-the-activity-log-records">What the activity log records</h3>
+<p>Each entry is one action, with who (the account's sub and its e-mail address at that moment), what, on what, and how
+it ended (<code>ok</code>, <code>rejected</code>, <code>denied</code>, <code>error</code>). The Activity page puts each in a sentence, a board by the name it has
+in the list of boards now: &quot;vihaan@… deployed 1.12.0+0 to CRVIHAAN01&quot;, &quot;… set the Wi-Fi network of CRVIHAAN01 over
+USB&quot;, &quot;… signed in on the phone app&quot;.</p>
+<table>
+<thead>
+<tr>
+<th>Action</th>
+<th>What it is</th>
+<th>Details</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>firmware.upload</code></td>
+<td>An image uploaded, or refused</td>
+<td>file, size, SHA-256</td>
+</tr>
+<tr>
+<td><code>firmware.revoke</code></td>
+<td>A release revoked</td>
+<td>reason, deployments cancelled</td>
+</tr>
+<tr>
+<td><code>deployment.create</code></td>
+<td>A deployment started</td>
+<td>version, <code>things</code> (how many boards), <code>boards</code> (their thing names, up to eight), <code>from: phone</code></td>
+</tr>
+<tr>
+<td><code>deployment.cancel</code></td>
+<td>A deployment cancelled</td>
+<td>force</td>
+</tr>
+<tr>
+<td><code>firmware.download</code></td>
+<td>An image downloaded to a phone</td>
+<td></td>
+</tr>
+<tr>
+<td><code>pairing.read</code></td>
+<td>A board's Bluetooth passkey read by a phone</td>
+<td>the board's thing name</td>
+</tr>
+<tr>
+<td><code>firmware.bluetooth_send</code></td>
+<td>The check right before a send over Bluetooth</td>
+<td>SHA-256, the board's Bluetooth name</td>
+</tr>
+<tr>
+<td><code>token.create</code>, <code>token.revoke</code></td>
+<td>An API token made or ended</td>
+<td>its name, its lifetime</td>
+</tr>
+<tr>
+<td><code>account.sign_in</code></td>
+<td>A sign-in with password and code</td>
+<td><code>client</code>: <code>web</code> or <code>phone</code></td>
+</tr>
+<tr>
+<td><code>serial.command</code></td>
+<td>A command that changed a board at its serial console, sent over USB from the console</td>
+<td><code>command</code>, the board's device ID as the target, the firmware <code>version</code> it gave, <code>from: phone</code></td>
+</tr>
+<tr>
+<td><code>firmware.notes</code></td>
+<td>A release's note changed after its upload (&quot;changed the note of 1.11.3+0&quot;)</td>
+<td>the new note, cut to 200 characters; the old note's length</td>
+</tr>
+<tr>
+<td><code>firmware.golden_record</code>, <code>golden.promote</code></td>
+<td>From the website only (console 2.27.7, firmware 1.19.3): a release's signed golden promotion record kept, and a promotion job made for boards that run that release</td>
+<td>the release, the counter, the boards</td>
+</tr>
+<tr>
+<td><code>group.create</code>, <code>group.update</code>, <code>group.delete</code></td>
+<td>A group of boards made, renamed or changed, deleted</td>
+<td>its name, <code>renamedFrom</code>, boards added and removed, their thing names</td>
+</tr>
+<tr>
+<td><code>rollout.create</code></td>
+<td>A staged rollout started</td>
+<td>version, <code>kind</code> of target, <code>group</code>, boards, <code>canary</code></td>
+</tr>
+<tr>
+<td><code>rollout.cancel</code></td>
+<td>A staged rollout cancelled</td>
+<td>force, jobs cancelled</td>
+</tr>
+<tr>
+<td><code>fleet.update_everything</code></td>
+<td>&quot;Update everything&quot;: one staged rollout per board type</td>
+<td>the rollouts, the releases by type, how many boards</td>
+</tr>
+<tr>
+<td><code>group.rollback</code></td>
+<td>A group rolled back to the release before the newest (before 2.19.1; entries stay in the history)</td>
+<td>the group, the rollouts</td>
+</tr>
+<tr>
+<td><code>rollout.advance</code>, <code>rollout.stop</code></td>
+<td>The console's own, by the schedule: the waves started after a canary confirmed, or a rollout stopped by itself</td>
+<td>version, the waves' job, why it stopped. No person: the actor is empty</td>
+</tr>
+<tr>
+<td><code>device.seen</code></td>
+<td>A phone saw a board over Bluetooth and said so</td>
+<td>the version it saw, the board's Bluetooth name, <code>from: phone</code></td>
+</tr>
+<tr>
+<td><code>app.upload</code></td>
+<td>A URL handed out to send an Android APK to S3 with (<a href="#the-phone-apps-on-the-console">The phone apps</a>)</td>
+<td>the app's version as the target, SHA-256, size, <code>versionCode</code></td>
+</tr>
+<tr>
+<td><code>app.publish</code></td>
+<td>An APK checked and published on the Apps page</td>
+<td>the same</td>
+</tr>
+<tr>
+<td><code>app.download</code></td>
+<td>A download link to an APK handed out, to anyone signed in</td>
+<td><code>via</code>: <code>link</code>, or <code>qr</code> for the QR code a phone scans; SHA-256</td>
+</tr>
+<tr>
+<td><code>customer.create</code>, <code>customer.resend</code></td>
+<td>A customer invited to the customer site, or their invitation sent again (<a href="customer-site.html">docs/customer-site.md</a>)</td>
+<td>the customer's account id as the target, <code>email</code></td>
+</tr>
+<tr>
+<td><code>customer.assign</code>, <code>customer.unassign</code></td>
+<td>A board given to a customer, or taken back</td>
+<td>the board's thing name as the target, <code>customer</code>, <code>email</code>, <code>label</code></td>
+</tr>
+<tr>
+<td><code>customer.disable</code>, <code>customer.enable</code></td>
+<td>A customer's account switched off or on</td>
+<td>the customer's account id as the target, <code>email</code></td>
+</tr>
+</tbody>
+</table>
+<p>A refused request also carries the <code>code</code> it was refused with. A customer's own reads on the customer site are not
+recorded.</p>
+<p><strong>Sign-ins.</strong> The API records a sign-in when it sees the first request of it: a sign-in is the token's <code>sub</code>, its
+<code>auth_time</code> (when the person gave the password and code) and its client, <code>web</code> for the console's app client and
+<code>phone</code> for the phone apps'. A refreshed token keeps its <code>auth_time</code>, so a phone that refreshes its session for days
+is one sign-in; the website keeps no refresh token, so each sign-in there is one. A request with an API token is no
+sign-in, and neither is one that <code>cloud/smoke.sh</code> or the bench makes up (request IDs <code>smoke-</code> and <code>bench-</code>). The
+request has to get past the live check first, so an account that is disabled or in neither group is not recorded.
+The entry is dated at <code>auth_time</code> and keyed by the sign-in itself (<code>&lt;auth_time&gt;#signin.&lt;sub&gt;.&lt;client&gt;.&lt;auth_time&gt;</code>),
+so every instance of the API function makes the same key, and the conditional put that every entry gets lets the
+first one in. Each instance remembers the sign-ins it has recorded, and puts once for each: a sign-in costs one put
+per instance of the function that serves it, one or two in practice, of which one is stored and the rest refused. It
+is written after the request's own work, waits at most 1.5 s, and never changes the request's answer; one that
+could not be written is tried again by the next request. No address is recorded.</p>
+<p><strong>What cannot be recorded here.</strong> A failed sign-in never reaches the API: a wrong password or code is between the
+browser or phone and Cognito, so it is not in the activity log. Cognito's own record of sign-in attempts, the user
+activity log and its auth event history (<code>AdminListUserAuthEvents</code>), is part of threat protection and needs the Plus
+tier; this pool is on Essentials, and a Lambda trigger on the sign-in path was ruled out. What Essentials does have is
+CloudTrail: Cognito logs every call of the user pool API, <code>InitiateAuth</code> and <code>RespondToAuthChallenge</code> among them, and
+the managed login pages' <code>login_POST</code> and <code>mfa_totp_POST</code>, as management events, a failed one with its <code>errorCode</code>
+(<code>NotAuthorizedException</code> for a wrong password, <code>CodeMismatchException</code> for a wrong code) and the user's sub in
+<code>additionalEventData</code>, never the user name. The <code>cranium-trail</code> stack keeps those (<code>cloud/trail.sh</code>), and CloudTrail's
+event history shows the last 90 days of them without a trail. That is from AWS's documentation and has not been looked
+at for this pool; the console does not read CloudTrail. Cognito's lockout after repeated wrong passwords happens all the
+same (see <a href="#known-limits">Known limits</a>). Not recorded either: signing out (the console only forgets its
+tokens and revokes the refresh token at Cognito), a session that simply expires, what a person only reads (reads are
+not logged, apart from the image and the passkey), what a person does at a serial console outside the console's own
+Serial page (another terminal, <code>tools/provision_device.py</code>), and what a board is told by its buttons.</p>
+<p><strong>Changes at a board's serial console.</strong> The Serial page drives a board over USB from the browser, so the server sees
+no command. Once the board has answered OK to one that changes it (<code>INIT</code>, <code>SET_ID</code>, <code>RESET_CONFIG</code>, <code>FACTORY_RESET</code>,
+<code>WIFI</code>, <code>WIFI_SEC</code>, <code>CLEAR_WIFI</code>, <code>CLOUD</code>, <code>KEYGEN</code>, <code>MQTT_HOST</code>, <code>MQTT_RECONNECT</code>, <code>BUTTON</code>, <code>REBOOT</code>,
+<code>ENTER_BOOTLOADER</code>, <code>BT_PASSKEY</code>, <code>BT_OFFLINE</code>), the page posts <code>POST /api/serial/commands</code> with the command's name, and the board's device ID
+and firmware version as the board gave them (<code>GET_ID</code>). Never a value: the body may hold those three fields and
+nothing else, so a client that sent a network name or a password would be refused, on record. Only a release manager
+may post, as for every change; a phone app's session needs no fresh sign-in for it, as for the calls made at a board
+for Bluetooth, because the change is already made and refusing the record would only keep it off the log. At most 30
+a minute per person, counted from the activity log itself; one more gets <code>429 rate_limited</code> and, unlike every other
+refusal, leaves no entry, since the limit is there to keep the log from filling up. If the post fails, the command
+still counts as done, and the page says that the record did not get through. What is recorded is what the poster
+says: a release manager's session could post a command that was never sent. From firmware 1.12.0 the board itself
+reports the same commands in its log (<code>[CONSOLE] WIFI done on the serial console: …</code>), which is the board's word for
+it.</p>
+<h3 id="api-tokens">API tokens</h3>
+<p>A personal API token lets a script, such as <code>scripts/firmware/ota.sh</code>,
+use the console's API as you without signing in. Every member, viewer or release manager, makes and
+revokes their own on the console, under <strong>Developer &gt; API tokens</strong>, and sees only their own.</p>
+<ul>
+<li><strong>Making one.</strong> Choose <strong>New token</strong>, give it a name (1 to 40 characters) and a lifetime of 1 to
+90 days (30 unless you choose). The token, <code>crn_</code> and 43 characters, is shown once, with a copy
+button. The console keeps only its SHA-256, so it cannot show it again. A person has at most 10
+tokens that still work.</li>
+<li><strong>Keeping it.</strong> Treat it like a password. <code>scripts/firmware/ota.sh</code> reads it from <code>CRANIUM_TOKEN</code> or from
+<code>~/.cranium/console-token</code>, a file of your own with mode 600, and refuses any other file
+(<a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/scripts/README.md#otash-with-an-api-token">scripts/README.md</a>).</li>
+<li><strong>Using it.</strong> A request to <code>/api/t/&lt;path&gt;</code> with <code>Authorization: Bearer crn_…</code> is the request to
+<code>/api/&lt;path&gt;</code>: <code>GET /api/t/firmware</code> lists releases, <code>POST /api/t/deployments</code> deploys, and
+<code>GET /api/t/me</code> says whose token it is and whether it may write. These two routes have no authorizer
+at the gateway; the API function looks the token up by its digest and refuses one that is unknown,
+revoked or expired with <code>401 invalid_token</code>.</li>
+<li><strong>What it may do.</strong> What its owner may do at that moment. On every request the function asks
+Cognito whether the owner is active and in which groups, so a person who is demoted, disabled or
+removed takes the power of their tokens with them at once. A viewer's token only reads. A token
+cannot make or revoke tokens, and cannot read a board's Bluetooth passkey.</li>
+<li><strong>Revoking it.</strong> <strong>Revoke</strong> next to the token, then confirm in the dialog. It is refused from the
+next request on. Revoking only marks the token; nothing is deleted.</li>
+<li><strong>On record.</strong> Making and revoking a token are entries in the activity log (<code>token.create</code>,
+<code>token.revoke</code>), and a change made with a token carries the token's ID. A request whose token
+names nobody (missing, malformed, unknown, revoked or expired) leaves no entry, as a request the
+gateway's authorizer refuses leaves none: whoever holds a revoked or expired token cannot fill the
+log in its owner's name. The function log has a line for it all the same, with the token's ID and,
+for a revoked or expired one, <code>tokenState</code>. The function log names a token by its ID only; neither
+the token nor its digest is ever logged.</li>
+</ul>
+<h2 id="the-event-log">The event log</h2>
+<p>The console's <strong>Events</strong> page shows what every board did, over time, and <strong>Diagnostics</strong> how each board is now.
+Both read an event log that AWS IoT feeds as the boards report.</p>
+<pre><code>  board ── shadow report ──▶ AWS IoT ── rule: $aws/things/+/shadow/update/documents ──┐
+        ── MQTT connect / disconnect ──▶ AWS IoT ── rule: $aws/events/presence/+/+ ───┤
+        ── console line (1.12.0) ──▶ AWS IoT ── rule: cranium/+/events ──────────────┤
+        ── session (1.18.0) ──▶ AWS IoT ── rule: cranium/+/session ──────────────────┤
+                                                                                      ▼
+            console API ◀── Query ── DynamoDB events table ◀── PutItem ── recorder (Lambda)
+</code></pre>
+<p><strong>How.</strong> After each report AWS IoT publishes the board's shadow before and after it on
+<code>$aws/things/&lt;thing&gt;/shadow/update/documents</code>, and when a client connects or disconnects it publishes a presence
+message on <code>$aws/events/presence/&lt;connected|disconnected&gt;/&lt;client id&gt;</code>. A board's client ID is its thing name. Two
+topic rules (<code>ShadowEventsRule</code>, <code>PresenceEventsRule</code> in <code>cloud/infra/template.yaml</code>) pass these on, for things named
+<code>cranium-…</code> only, to the recorder (<code>EventsFn</code>, the API's code with the entry point <code>cloud/api/src/events.mjs</code>), which
+AWS IoT invokes without waiting. The recorder compares the two shadows and writes one item for each change
+(<code>cloud/api/src/lib/events.mjs</code>). Its role may write to its log group and put items in the events table, and nothing
+else. A message that cannot be written is tried once more and dropped after an hour. From console 2.23.0 a fourth
+rule, <code>BoardSessionRule</code>, hands the recorder what a board sends on <code>cranium/&lt;thing&gt;/session</code> the same way: its
+listening sessions, what is on the decks now and, from 2.29.0, its plays (<a href="customer-data.html"><code>customer-data.md</code></a>).</p>
+<p><strong>What is recorded.</strong> Each event has a kind, a short sentence and a few typed fields:</p>
+<table>
+<thead>
+<tr>
+<th>Kind</th>
+<th>Events</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>connection</code></td>
+<td>Connected; disconnected, with AWS IoT's reason (<code>CONNECTION_LOST</code>, <code>MQTT_KEEP_ALIVE_TIMEOUT</code>, ...)</td>
+</tr>
+<tr>
+<td><code>firmware</code></td>
+<td>The version changed (and whether it is on trial); a version on trial was confirmed; the first version a board reported</td>
+</tr>
+<tr>
+<td><code>update</code></td>
+<td>Each step of an update, with its deployment and the progress at that step; how it ended (<code>succeeded</code>, <code>failed</code>, <code>rolled_back</code>, <code>declined</code>, <code>refused</code>, <code>cancelled</code>, with the board's error code)</td>
+</tr>
+<tr>
+<td><code>restart</code></td>
+<td>The uptime went down; the boot diary grew, with why the boot before ended (reset cause) and how far that one got; the board restarted itself for being stuck, with the timer that fired</td>
+</tr>
+<tr>
+<td><code>bluetooth</code></td>
+<td>The Bluetooth window opened or closed; the Bluetooth update record changed</td>
+</tr>
+<tr>
+<td><code>health</code></td>
+<td>The Wi-Fi channel changed; the free heap fell below 15% of the heap at least once (once per boot); the board reported its name (<code>diag.id</code>) for the first time, or a different one</td>
+</tr>
+</tbody>
+</table>
+<p>Lines of a board's log (<a href="#the-board-log">below</a>) have a kind too: one of these, or <code>setting</code> or <code>log</code>.</p>
+<p>Failed, rolled back and refused updates, a restart by the watchdog, a brownout or a lockup, a restart for being stuck,
+a Bluetooth update that did not stay, and memory that ran low are marked as warnings. Every report is also one
+<em>sample</em>: the signal, the uptime and, from firmware 1.10.0, the free heap and its lowest since the board started. The
+Diagnostics page draws the last 24 hours of them. The Events page adds the console's activity log as a lane of its
+own, from <code>GET /api/audit</code>.</p>
+<p><strong>Kept.</strong> Items are keyed by board and time (<code>E#&lt;time&gt;#&lt;random&gt;</code> for an event, <code>S#&lt;time&gt;</code> for a sample). Events are
+kept 90 days and samples 7: each item carries its expiry in <code>ttl</code>, and DynamoDB deletes it some time after that,
+usually within a few days; the API leaves out what has expired meanwhile. Point-in-time recovery and deletion
+protection are on, as for the other tables, and <code>cloud/teardown.sh</code> removes the table with the rest. The time of an
+event is the one AWS IoT stamped on the message, to the second.</p>
+<p><strong>Never stored.</strong> The pairing passkey (<code>btpair</code>) is never read by the recorder. Of a presence message only the client
+ID, the time, connected or disconnected and the reason are kept: never the IP address, the certificate's principal or
+the session. No shadow is stored whole: only what the table above names, after the same field-by-field checks as the
+console's own reads. The recorder's log names the board and the kinds it recorded, never what the board said.</p>
+<p><strong>Read.</strong> Two read routes, for viewers and release managers alike (also with an API token), which go on no record:</p>
+<ul>
+<li><code>GET /api/events?from=&lt;ISO&gt;&amp;to=&lt;ISO&gt;&amp;thing=&lt;name&gt;&amp;kinds=&lt;a,b&gt;&amp;cursor=&lt;cursor&gt;</code> lists events newest first, at most
+500 a page and 31 days at a time, for one board or every board of the group. From console 2.12.0 it also takes
+<code>q=&lt;text&gt;</code> and <code>level=warn|info</code>, in the same Query (<a href="search-filters.html">search-filters.md</a>).</li>
+<li><code>GET /api/devices/&lt;thing&gt;/samples?hours=&lt;1-168&gt;</code> gives a board's samples oldest first, merged into at most 600
+points: the mean signal, the last uptime and the lowest heap of each stretch.</li>
+</ul>
+<p><strong>Cost.</strong> A board on 1.10.0 sends about 3,200 shadow reports a day (the heartbeat every 30 s, diagnostics every
+5 minutes, and the rest), so each rule, each invocation of the recorder and each sample written comes to about
+100,000 a month per board. At the prices AWS publishes for rules, Lambda and on-demand DynamoDB that is of the order of
+10 to 20 US cents a month per board, and the table holds a few megabytes. With the
+<a href="#the-light-heartbeat">light heartbeat</a> of firmware 1.20.4 a board sends about 17,600 updates a day, and
+the rule and the recorder run for every one of them: about 530,000 a month per board, five times as many. The samples
+written stay at about 100,000, because the recorder keeps nothing of a light heartbeat; it is still started for it.
+What that comes to has not been checked against a bill. The Events page asks every 15 seconds while
+its range ends now, one query per board; the Diagnostics page asks for each board's last day of samples once a minute
+while it is open. Check the bill once boards report through the rules.</p>
+<p>A board on firmware 1.20.4 sends about 17,600 a day: <a href="#the-light-heartbeat">the light heartbeat</a> adds 14,400 shadow
+updates that change the uptime alone, and the rule passes every one of them on. That is about 530,000 a month per
+board for the rule and for the recorder's invocations, five and a half times the above. The samples depend on the
+console. The recorder of console 2.31.26 (#460) knows a light heartbeat by its stamps, which are those of the document before it
+but for the uptime's (<code>isBeat()</code> in <code>cloud/api/src/lib/events.mjs</code>), and writes nothing for it, so a board's samples
+stay one every 30 seconds. A console without that writes one for each: as many more samples in the table for the
+7 days they are kept, each of them the signal and the heap of the last report again with a newer uptime.</p>
+<p><strong>What has been checked, and what only a deployment can.</strong> The rule SQL, the document and presence shapes and the
+fact that AWS IoT publishes presence messages without being asked come from AWS's documentation and have been tested
+only against the stand-in in <code>cloud/api/test/fake-aws.mjs</code>. After a deployment, <code>cloud/logs.sh events</code> should show one
+<code>recorded</code> line per report of a board, and a <code>connection</code> event should appear on the Events page when a board
+restarts.</p>
+<h3 id="the-board-log">The board log</h3>
+<p>From firmware 1.12.0 a board also sends every line it prints on its serial console, one MQTT message each at QoS 0,
+on <code>cranium/&lt;thing&gt;/events</code> (<a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/firmware/README.md#events-to-the-console">&quot;Events to the console&quot;</a> in the firmware's
+README): <code>{&quot;t&quot;:61234,&quot;seq&quot;:17,&quot;boot&quot;:42,&quot;up&quot;:61240,&quot;tag&quot;:&quot;WIFI&quot;,&quot;text&quot;:&quot;connected ip=10.0.0.7 rssi=-51&quot;}</code>. A third rule,
+<code>BoardLogRule</code>, hands each to the recorder:</p>
+<pre><code class="language-sql">SELECT *, topic(2) AS thing, timestamp() AS received FROM 'cranium/+/events'
+WHERE startswith(topic(2), 'cranium-') AND isUndefined(thing) AND isUndefined(received)
+</code></pre>
+<p>The board's name comes from the topic, which the device policy lets a board publish on for itself only, and the time
+of arrival from AWS IoT. WHERE reads the message as it came, so a message that carries a <code>thing</code> or <code>received</code> of its
+own is not passed on at all: a board cannot write into another board's log or choose when it arrived, whichever value
+the SELECT would keep when two have one name (AWS does not say). The recorder takes a message as a line because it has
+<code>received</code>, which only this rule adds, and reads nothing else of it as a shadow or a connection.</p>
+<p><strong>Checked again, as if the board had checked nothing</strong> (<code>cloud/api/src/lib/lines.mjs</code>): <code>t</code> and <code>up</code> whole numbers with
+<code>t &lt;= up</code>, <code>seq</code> from 1, <code>boot</code> and <code>dropped</code> whole numbers, the <code>tag</code> one of the 16 sources the firmware may send
+(<code>BT</code>, <code>WIFI</code>, <code>STUCK</code>, <code>CONSOLE</code> and the application's log modules), the text a string of at most 1024 characters. The
+text is then made printable ASCII (anything else becomes <code>?</code>), and a line with any of <code>passkey</code>, <code>passphrase</code>,
+<code>password=</code>, <code>password:</code>, <code>psk=</code>, <code>secret</code>, <code>-----begin</code>, <code>private key</code> or <code>x-amz-</code> in it, in any case, is not stored
+at all, nor is a debug line (<code>DBG: </code>): the firmware's own rule, again. The recorder logs such a line as
+<code>line_withheld</code> with its board, tag and reason, never its text, so <code>cloud/logs.sh events</code> counts them. In what is left
+a network name between quotes in a <code>WIFI</code> or <code>net</code> line becomes &quot;the network&quot;, a URL becomes &quot;a URL&quot; and a host name
+ending in <code>.amazonaws.com</code> becomes &quot;AWS&quot;, and the text is cut to 160 characters, ending in <code>...</code>.</p>
+<p><strong>Kinds.</strong> Each line becomes an event of the kind its source is about, so that the kind filters on the Events page work
+the same for events and lines:</p>
+<table>
+<thead>
+<tr>
+<th>Source</th>
+<th>Kind</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>BT</code>, <code>bt_ota</code></td>
+<td><code>bluetooth</code></td>
+<td>the Bluetooth window and the update over it</td>
+</tr>
+<tr>
+<td><code>ota</code></td>
+<td><code>update</code></td>
+<td>an update over the air</td>
+</tr>
+<tr>
+<td><code>STUCK</code>, <code>stuck</code>, <code>boot_diary</code></td>
+<td><code>restart</code></td>
+<td>why a board restarted, or is about to</td>
+</tr>
+<tr>
+<td><code>WIFI</code>, <code>net</code>, <code>health</code></td>
+<td><code>health</code></td>
+<td>the Events page's &quot;Wi-Fi and memory&quot;</td>
+</tr>
+<tr>
+<td><code>CONSOLE</code>, <code>factory</code></td>
+<td><code>setting</code> (new)</td>
+<td>a setting of the board changed at its serial console, or erased by a factory reset: what a person did to the board, which the page can then show on its own</td>
+</tr>
+<tr>
+<td><code>app</code>, <code>cloud</code>, <code>identity</code>, <code>location</code> (from console 2.27.6), <code>store</code>, <code>ui</code></td>
+<td><code>log</code> (new)</td>
+<td>the rest of what the board says</td>
+</tr>
+</tbody>
+</table>
+<p><code>connection</code> stays AWS IoT's own word that a board connected or disconnected: the page draws when a board was online
+from it, and a line of the board's must never count as one. A line that starts with <code>WRN: </code> or <code>ERR: </code>, or a <code>STUCK</code>
+line, is a warning.</p>
+<p><strong>Dated and stored once.</strong> A line happened <code>up - t</code> milliseconds before the board sent it, so it is dated at the time AWS
+IoT got it less that. A line is one item, <code>L#&lt;time&gt;#&lt;boot&gt;.&lt;seq&gt;</code>, 90 days like an event, with its tag, <code>boot</code>, <code>seq</code> and
+<code>dropped</code> (how many lines are missing before it). The first line of a boot can arrive twice, in two connections: the
+second copy has another <code>up</code> and arrives at another time, so its date differs by how much longer one copy took on its
+way, and a key with the time in it cannot catch it. So a line is first claimed: an item <code>K#&lt;boot&gt;.&lt;seq&gt;</code> with its date,
+put only where none is, where the one there has the same date (Lambda handing over the same message again, which then
+makes the same line key and replaces its own item), or where the one there is more than 10 s away, which is a board
+counting its boots from 1 again after a factory reset. A copy within 10 s is the same line and is not stored again
+(<code>line_repeated</code> in the log). Two puts per line.</p>
+<p><strong>Read.</strong> <code>GET /api/events/log?from=&lt;ISO&gt;&amp;to=&lt;ISO&gt;&amp;thing=&lt;name&gt;&amp;kinds=&lt;a,b&gt;&amp;tags=&lt;A,b&gt;&amp;cursor=&lt;cursor&gt;</code> lists lines newest
+first, with the same range, pages, limits, <code>q</code> and <code>level</code> as <code>GET /api/events</code>, for viewers and release managers alike:
+<code>{ lines: [{ thing, at, id, kind, tag, level, text, boot, seq, dropped? }], cursor, from, to }</code>. <code>GET /api/events</code>
+returns no lines, so what it returned before is unchanged. The Events page lists the lines in a <strong>Board log</strong> card
+of their own, under the events, with their source, a filter by source, and a button to hide it; on the timeline each
+line is a short tick at the foot of its board's lane, in the colour of its kind's family, so that the markers stay as
+few as they were.</p>
+<p><strong>Cost.</strong> At most 5 lines a second per board, by the firmware's limit: 432,000 messages a day at the very most, which
+would be of the order of 30 US dollars a month for one board flooding all day (messages, rule, Lambda, two puts).
+A board that is well says far less: a few dozen lines when it starts and connects, and a few an hour after that. The
+recorder has no limit of its own beyond the firmware's.</p>
+<h3 id="update-history">Update history</h3>
+<p>From console 2.1.1 the Overview's Updates, the Deployments page (<strong>Every update</strong>), a board's page and both phone apps
+list every update of every board, however it came: a deployment (an AWS IoT job, board by board), an update over
+Bluetooth from a phone, or one by USB or another tool. Only a deployment is in AWS IoT Jobs; for the rest the board's
+own reports are all there is, so the recorder keeps what they say of an update as <strong>facts</strong>
+(<a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/cloud/api/src/lib/updates.mjs"><code>lib/updates.mjs</code></a>), in the events table, a partition per board, kept for good:</p>
+<table>
+<thead>
+<tr>
+<th>Key (pk <code>UPD#&lt;thing&gt;</code>)</th>
+<th>From</th>
+<th>Says</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>V#&lt;time&gt;</code></td>
+<td>the shadow's <code>fw.version</code> changed</td>
+<td><code>from</code>, <code>to</code>, <code>confirmed</code>, and the <code>job</code> its report named</td>
+</tr>
+<tr>
+<td><code>C#&lt;time&gt;</code></td>
+<td><code>fw.confirmed</code> became true</td>
+<td><code>version</code></td>
+</tr>
+<tr>
+<td><code>B#&lt;count&gt;#&lt;from&gt;#&lt;to&gt;#&lt;result&gt;</code></td>
+<td>the shadow's <code>bt</code>, or a BT line (&quot;update over Bluetooth: …&quot;, &quot;last update over Bluetooth: …&quot;, &quot;on trial: …&quot;)</td>
+<td><code>from</code>, <code>to</code>, <code>result</code>, <code>proof</code>, <code>count</code> (the board's own number for the update)</td>
+</tr>
+<tr>
+<td><code>A#&lt;time&gt;#&lt;boot&gt;.&lt;seq&gt;</code></td>
+<td>the BT line &quot;firmware X has arrived&quot;</td>
+<td><code>to</code></td>
+</tr>
+<tr>
+<td><code>R#&lt;job&gt;#&lt;result&gt;</code></td>
+<td>the shadow's <code>ota.last</code> for a job</td>
+<td><code>job</code>, <code>result</code></td>
+</tr>
+<tr>
+<td><code>M#backfill</code></td>
+<td>the backfill of this board is done</td>
+<td><code>facts</code>, <code>oldest</code></td>
+</tr>
+</tbody>
+</table>
+<p>Each has <code>at</code>, when the board said it, and is put only where none is or where the one there is later
+(<code>attribute_not_exists(sk) OR at &gt; :at</code>): a retried message, the record a board says again on every boot, the shadow
+and the log saying the same, or the backfill after the recorder, leave one fact at its first time. On read the API
+folds a board's facts and its executions into one <strong>record</strong> per update: each execution is a deployment; each Bluetooth
+count is an update over Bluetooth, with the first result that is not <code>pending</code>; a version change is that of one of them
+when it is near it (the same versions within a day, or the job its report named or in the job's time), the end of
+one that was not kept when it goes back to where that one came from (a rollback, within a day), and otherwise an update
+of its own, by USB or another tool. Who sent an update over Bluetooth is whoever's phone made the check before the send
+(<code>firmware.bluetooth_send</code> in the activity log, answered yes, for that version and that board or none named) in the
+two hours before the board first said anything of it, and that check's time is when the update started.</p>
+<pre><code>GET /api/updates?thing=&lt;name&gt;&amp;limit=&lt;1-100, 25&gt;&amp;cursor=&lt;cursor&gt;
+  -&gt; { updates: [{ id, thing, from, to, how: deployment | bluetooth | usb_or_other, deployment, who: { sub, email, name },
+                   outcome: kept | rolled_back | not_installed | pending, startedAt, endedAt, status }], cursor, generatedAt }
+</code></pre>
+<p>Newest first, for viewers and release managers, from the website, a phone app or an API token; <code>status</code> is a
+deployment's execution status. <code>GET /api/devices/{thing}</code> has the board's newest as <code>lastUpdate</code>. The words are the same
+everywhere: &quot;over Bluetooth from Vihaan’s phone&quot;, &quot;deployment <id>&quot;, &quot;USB or another tool&quot;. The customer site lists no
+updates (a customer sees their board's current update and its events), so the customer API has no such route.</p>
+<p><strong>Backfill.</strong> The first read that needs a board's list, after 2.1.1 is deployed, makes its facts once from what the
+events table already holds of it: the shadow's firmware, update and Bluetooth events, kept 90 days, and its BT lines,
+which exist from firmware 1.12.0 and are kept as long. So it goes back 90 days before the deploy (2026-08-07 for a
+deploy on 2026-11-05), and in practice to a board's first events: for the board, the update to 1.11.4, the 1.12.0
+deployment, and 1.13.0 and 1.14.0 over Bluetooth on 2026-11-05. The API may put facts only in the <code>UPD#</code> partitions (<code>BackfillUpdateHistory</code>
+in ApiRole). If they cannot be put, the list is shown from them all the same and the backfill is tried again 10 minutes later.</p>
+<h2 id="the-fleet-board-types-groups-and-staged-rollouts">The fleet: board types, groups and staged rollouts</h2>
+<p>What <a href="fleet.html">fleet.md</a> agrees for the firmware and the console, as the console does it. The map, the commands
+and the alerts are in the same document and are described with them.</p>
+<p><strong>Compatibility: board type and flash layout.</strong> A release is for one board type, <code>nrf7002dk</code> (Wi-Fi, updated by
+AWS IoT Jobs or a phone; the nRF5340 DK is on ice, <a href="versions.html#on-ice">versions.md</a>), and for one flash layout,
+a positive whole number that goes up whenever the partitions change. The upload reads both from the image's
+protected TLVs, which the image's hash and signature cover: <code>0xA1</code>, the type in ASCII (1 to 16 lower-case letters
+and digits), and <code>0xA2</code>, the layout in ASCII (the build sets them from <code>CONFIG_APP_BOARD_TYPE</code> and
+<code>CONFIG_APP_IMAGE_LAYOUT</code>). The same tags in the unprotected area are never read: anyone can add one there without
+breaking the signature, and the console refuses such an image (<code>unexpected_tlv</code>). An image without them is a
+<code>nrf7002dk</code> image for layout 1, as every release up to 1.12.0 is; a value that is not a known type or a positive
+whole number is refused (<code>unknown_board</code>, <code>invalid_board_tlv</code>, <code>invalid_layout_tlv</code>). The release shows what it is
+built for (&quot;For nRF7002 DK · layout 1&quot;). A board's type and layout are what it says in its diagnostics from 1.13.0
+(<code>diag.board</code>, <code>diag.layout</code>), else its thing's attributes <code>board</code> and <code>layout</code> (read with <code>DescribeThing</code> at most
+once a minute per board, and only for a board that has not said both), else <code>nrf7002dk</code> and 1. A stored type the
+console no longer knows (for example <code>nrf5340dk</code>, on ice, in a thing's attribute, a board's report or a release) is kept
+and shown as &quot;nrf5340dk (unknown type)&quot;, and it matches no board, so no deployment, rollout or Bluetooth send offers
+it (<code>unknownType</code> in <code>lib/boards.mjs</code>, 2.31.2). The board's own word, even an unknown type, comes before its thing's
+(2.31.3). A board can only write its own shadow, so a board that lies about itself keeps
+releases from itself and from nothing else, and the board checks an image's TLVs again before it installs it.</p>
+<p><strong>One version is one image.</strong> Versions are one sequence across all board types and layouts: a new release of any
+type must be newer than every release ever registered, so <code>1.13.0</code> names exactly one file, and a build for another
+type takes the next number (<code>1.13.0+0</code> for one, <code>1.13.0+1</code> or <code>1.13.1</code> for the other).</p>
+<p><strong>The guard.</strong> A deployment, a staged rollout that names its boards, &quot;Update everything&quot; (for the
+boards their reviewed plan names), and the check before a Bluetooth send refuse a board of another type
+(<code>400 incompatible_board</code>) or another flash layout (<code>400 incompatible_layout</code>), on record. The check before a Bluetooth send takes the board's
+thing name (<code>thing</code>), or the type and layout the board told the phone (<code>type</code>, <code>layout</code>); without any of them it has
+nothing to check, as before types, so the phone apps send <code>thing</code>. A rollout to a group, a type or the fleet, and the
+plan of &quot;Update everything&quot; leaves such boards out instead, each with why (<code>other_type</code>,
+<code>other_layout</code>). &quot;Update everything&quot; takes the newest release of each type: a board of that type
+on another layout is left out until a release is built for its layout.</p>
+<p><strong>Groups</strong> are stored in the state table (pk <code>GRP</code>), not as AWS IoT thing groups: a rollout has to check every
+board's type and version anyway, so it names its boards one by one, and a thing group as a job's target (let alone
+a continuous job, which takes every board that joins later, unchecked) would hand a release to boards of another
+type. A group can be renamed, which a thing group cannot, and one conditional write changes its name and its boards
+together. A board that joins a group later is taken by the next rollout to it; one under way does not take it, and
+the Overview shows the board as behind until &quot;Update everything&quot; does. A deleted group is marked, never removed:
+the API role may not delete from that table.</p>
+<p><strong>Staged rollouts</strong> (pk <code>ROL</code>). A rollout starts with a canary (one board unless asked for up to 5; online boards
+first), as a job of its own. A board reports <code>SUCCEEDED</code> only from the new firmware, once that has started, reached
+AWS IoT and confirmed itself (<code>ota.c</code>, <code>send_final_report</code>), so a canary that has succeeded has confirmed. AWS IoT
+Jobs cannot make one job wait for another, so a function of its own, <code>RolloutTickFn</code>, runs every minute
+(EventBridge <code>rate(1 minute)</code>): for each open rollout it reads the canary's job, and once every canary board has
+succeeded it looks at the rest again (a board that got the release meanwhile, has another update open, or left the
+project is left out then) and starts the waves as one job that AWS IoT paces and stops itself:</p>
+<pre><code class="language-json">&quot;jobExecutionsRolloutConfig&quot;: { &quot;maximumPerMinute&quot;: 50,
+  &quot;exponentialRate&quot;: { &quot;baseRatePerMinute&quot;: 1, &quot;incrementFactor&quot;: 2, &quot;rateIncreaseCriteria&quot;: { &quot;numberOfSucceededThings&quot;: 1 } } },
+&quot;abortConfig&quot;: { &quot;criteriaList&quot;: [{ &quot;failureType&quot;: &quot;ALL&quot;, &quot;action&quot;: &quot;CANCEL&quot;, &quot;thresholdPercentage&quot;: 20, &quot;minNumberOfExecutedThings&quot;: 1 }] }
+</code></pre>
+<p>That is: one board a minute to start with (<code>wave</code>, up to 50), twice as many each time as many more have succeeded,
+and once failures, rejections and timeouts reach 20% of the boards that have finished (<code>abortPercent</code>, from the
+first board on), the job is cancelled: what has not started never does, and a board that has started finishes. A
+canary that fails, a release revoked, a job cancelled on its deployment's page, or a job stopped by AWS: the
+rollout is <code>stopped</code>, and says why; cancelled on its own page, <code>cancelled</code>. The change of stage is a conditional
+write on the rollout, so two runs at the same moment start the waves once; a cancellation that comes while the
+waves are being started is seen right after their job exists, which is then cancelled. The function's role can
+read the releases and the fleet's records, write rollouts only, add to the activity log, and start, read and
+cancel this console's jobs; it serves no request.</p>
+<p><strong>&quot;Update everything&quot;</strong> plans, for each board type, its newest active release to every board of that type that is
+not on it, leaving out those offline for more than a day, those already current, those
+on something newer and those busy with another update; it starts one staged rollout per type, after checking the
+reviewed plan against the plan as it is then (<code>409 plan_changed</code>). Rolling back is &quot;Roll back to last good&quot; (<a href="fleet.html"><code>fleet.md</code></a>): a board takes only firmware newer than what it runs
+(<code>ota_job.c</code>, <code>ota_job_check</code>: equal versions are refused too), so a real roll back is a rebuild of the old source under a
+newer version (<code>Rebuild of &lt;version&gt;</code>), released and rolled out like any other. The group &quot;Roll back&quot; that planned the
+release before the newest was removed in 2.19.1.</p>
+<p><strong>What a phone saw</strong> (<code>POST /api/devices/{thing}/seen</code>, pk <code>SEEN</code>): the version a phone read from a board over
+Bluetooth, when, and who; the last one per board is kept.
+Release managers only, with no fresh sign-in asked of a phone (it changes no board), at most 60 a minute per person.</p>
+<p><strong>Fleet health</strong> (<code>GET /api/fleet/health</code>, the Overview): versions by board type and how many run the newest;
+the last 7 days' update results: the ends of jobs as the boards reported them, and from console 2.1.1 the updates over
+Bluetooth and by USB or another tool from the <a href="#update-history">update history</a>; and the boards that need
+looking at: offline for more than an hour, restarted for being stuck, a last update that failed or rolled back,
+memory down below 15% free, and a Wi-Fi signal below −75 dBm. From console
+2.15.0 it also has the fleet health score, its daily snapshots and its change since last week, and takes <code>?days=</code>
+(1 to 31): <a href="fleet-health.html">fleet-health.md</a>.</p>
+<p><strong>Make golden</strong> (console 2.27.7; needs firmware 1.19.3 and its bootloader, which takes one flash through the debug port;
+not yet tried on a board). <code>POST /api/firmware/{version}/golden</code> keeps a release's golden promotion record only if its
+signature is good with the stack's golden public key and it names this release's image hash, size and version. <code>POST /api/golden/promotions</code> makes one AWS IoT job for the boards that are registered, of the release's type, free and running
+that release, and refuses by name any that are not (<code>golden_not_running</code>, <code>golden_unsupported</code>). <code>GET /api/golden/promotions</code>
+lists the latest, and <code>GET /api/firmware</code> says whether the stack has the key. Each board's report carries its golden image
+(<code>golden: {version, counter, state}</code>). How the board does it: <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/firmware/README.md#golden-image"><code>firmware/README.md</code></a>.</p>
+<p><strong>Raspberry Pi images</strong> (console 2.30.0; needs firmware built with <code>--pi</code>, which is on main with the Pi link (#58);
+the drafts #321, #322 and #323 that carried the board's side were closed and taken into it). The console carries Pi
+OS releases from 1.3.0 to 1.12.3, and boards update their Pi from them.
+<code>POST /api/pi-images</code> takes a package's 512-byte header, checks it as the board does with the firmware signing key,
+keeps the record (state table, <code>PIIMG</code>) and answers with a URL to PUT the package to under <code>firmware/</code>, presigned for its
+size and &quot;only if new&quot;; the bucket's CORS allows that PUT and the console's Content-Security-Policy its origin
+(<code>UPLOAD_ORIGIN</code>). <code>POST /api/pi-images/{version}/verify</code> checks what arrived (size, header, the block table's SHA-256).
+<code>POST /api/pi-images/{version}/deploy</code> makes one job, <code>pi-&lt;version&gt;-&lt;time&gt;-&lt;4 hex&gt;</code>, with
+<code>{&quot;op&quot;:&quot;pi_delta&quot;,&quot;v&quot;:1,&quot;pi&quot;:{version,sha256,url}}</code>, an hour's URL and a time limit of 6 hours to 7 days, for boards that
+report their card (<code>&quot;pi&quot;: {card, version, generation, step, done, total}</code> beside the heartbeat) on 1.20.0 or later.
+<code>GET /api/pi-images/{version}/estimate</code> gives each such board's download against the image it holds;
+<code>GET /api/pi-images</code> the images and each board's progress; <code>POST /api/pi-deployments/{id}/cancel</code> withdraws one. On the
+activity log as <code>firmware.pi_upload</code>, <code>firmware.pi_verify</code>, <code>deployment.pi_create</code> and <code>deployment.pi_cancel</code>.</p>
+<p><strong>A release's note</strong> (<code>PUT /api/firmware/{version}/notes</code>, body <code>{ &quot;notes&quot;: &quot;...&quot; }</code>): the whole note, one line of
+at most 500 characters, <code>&quot;&quot;</code> for none, for active and revoked releases alike, by release managers with a session
+or an API token. It is the one write of the API on <code>PUT</code>, through two gateway routes of its own (<code>PUT /api/{proxy+}</code>
+with the authorizer, <code>PUT /api/t/{proxy+}</code> for tokens) with the limits of <code>POST</code>.</p>
+<p><strong>Cost.</strong> The schedule is 43,200 invocations a month of a 256 MB function that makes one query when nothing is
+open: within Lambda's free tier, and of the order of a cent a month beyond it. A rollout adds a few calls a
+minute while it is open. <code>DescribeThing</code> is asked at most once a minute per board without <code>diag.board</code>.</p>
+<h2 id="the-fleet-the-map-commands-and-alerts">The fleet: the map, commands and alerts</h2>
+<p>The other half of <a href="fleet.html">fleet.md</a>: where each board is, by the Wi-Fi it hears; commands to a board, now; and
+e-mail alerts. The code is <code>cloud/api/src/locator.mjs</code> and <code>lib/position.mjs</code> (positions), <code>handlers/commands.mjs</code>,
+<code>alerts.mjs</code> and <code>lib/alerts.mjs</code>, and <code>aws-map.mjs</code> (its AWS calls, kept apart from <code>aws.mjs</code>), and on the website
+<code>map.js</code> and <code>account.js</code>.</p>
+<h3 id="commands">Commands</h3>
+<p><code>POST /api/devices/{thing}/commands</code> with <code>{&quot;cmd&quot;: &quot;identify&quot;, &quot;seconds&quot;: 15}</code> (1 to 60, 15 if left out) or
+<code>{&quot;cmd&quot;: &quot;report&quot;}</code> answers <code>202 {&quot;command&quot;: {id, cmd, seconds?, thing, sentAt, online}}</code>. The API publishes
+<code>{&quot;id&quot;, &quot;cmd&quot;, &quot;seconds&quot;?}</code> with the IoT data plane's <code>Publish</code>, QoS 1, to <code>cranium/&lt;thing&gt;/commands</code>; its role may
+publish on <code>topic/cranium/cranium-*/commands</code> and on no other topic. <code>id</code> is 16 hex digits from the server's CSPRNG.
+The board answers in its own log with tag <code>CMD</code>, which the recorder files as kind <code>setting</code>
+(<code>identify for 15 s (3f9c2a1b7d4e6f80)</code>); the website looks for that line every 3 s for 45 s after it sent the
+command and shows it on the board's page. A board that is offline misses the command, as the contract means:
+<code>online: false</code> in the answer says so, and an offline board's Identify button is greyed out.</p>
+<p>Release managers only, on record as <code>board.command</code> with the command, its length and its id. At most 10 a minute
+per person, counted from the activity log as the serial console's records are; one over that is refused with 429
+and leaves no entry. From a phone, <code>identify</code> needs no sign-in in the last 15 minutes, like the calls a person makes
+at a board: it blinks two LEDs for at most a minute, changes nothing and costs nothing, and its use is a person at
+a bench of boards finding which one is which; a fresh sign-in would add a password and a code to that and protect
+nothing. <code>report</code> does need one: it is sent from anywhere, and makes the board send a scan that costs a position
+estimate (the route is marked <code>atTheBoard</code> and the handler asks the fresh sign-in of <code>report</code>).</p>
+<h3 id="location-by-wi-fi">Location by Wi-Fi</h3>
+<p>A board on 1.13.0 publishes, QoS 0, on <code>cranium/&lt;thing&gt;/location</code>, and <code>LocationRule</code> hands it to <code>LocationFn</code>:</p>
+<pre><code class="language-sql">SELECT *, topic(2) AS thing, timestamp() AS received FROM 'cranium/+/location'
+WHERE startswith(topic(2), 'cranium-') AND isUndefined(thing) AND isUndefined(received)
+</code></pre>
+<p>As for the board log, a message that carries its own <code>thing</code> or <code>received</code> is not passed on. <code>LocationFn</code> is a
+function of its own and not a part of the recorder: it is the one piece that spends money for a message and that
+sends what a board heard out of AWS IoT, so its role alone may call <code>GetPositionEstimate</code>, and nothing that handles
+the boards' other messages can; it is not retried (a second try of a paid estimate is worth less than the next
+scan); and its log (<code>/aws/lambda/&lt;stack&gt;-location</code>) counts the estimates.</p>
+<p><strong>What a scan may hold</strong> is checked whole, and a scan that breaks any of it is not solved: exactly the fields <code>aps</code>,
+<code>boot</code>, <code>t</code> (and the rule's two); 2 to 10 access points, each exactly <code>{mac, rss}</code>; <code>mac</code> six pairs of hex digits
+with colons (either case, compared in lower case), unicast and globally administered (the two lowest bits of the
+first byte clear: a randomised or hotspot address is refused, and so is a group address and all zeros), no BSSID
+twice; <code>rss</code> a whole number from −120 to 0; <code>boot</code> and <code>t</code> whole numbers. Fewer than 2 is kept as &quot;too few&quot; (with
+the count), so that the map can say why the board has no position.</p>
+<p><strong>The estimate.</strong> <code>GetPositionEstimate</code> of AWS IoT Wireless (API version 2020-11-22: <code>POST /position-estimate</code>), as its
+API reference has it: the request is</p>
+<pre><code class="language-json">{ &quot;WiFiAccessPoints&quot;: [ { &quot;MacAddress&quot;: &quot;a4:2b:b0:12:34:56&quot;, &quot;Rss&quot;: -51 }, { &quot;MacAddress&quot;: &quot;f0:9f:c2:65:43:21&quot;, &quot;Rss&quot;: -70 } ] }
+</code></pre>
+<p><code>MacAddress</code> a string of 12 to 17 characters matching <code>([0-9A-Fa-f]{2}[:-]?){5}([0-9A-Fa-f]{2})</code>, <code>Rss</code> an integer
+from −128 to 0 (dBm), both required; <code>Timestamp</code>, cellular, IP and GNSS data are not sent. The answer is the
+<code>GeoJsonPayload</code>, a blob of GeoJSON:</p>
+<pre><code class="language-json">{ &quot;coordinates&quot;: [13.376077, 52.51823, 80.1], &quot;type&quot;: &quot;Point&quot;,
+  &quot;properties&quot;: { &quot;verticalAccuracy&quot;: 45, &quot;verticalConfidenceLevel&quot;: 0.68, &quot;horizontalAccuracy&quot;: 303,
+                  &quot;horizontalConfidenceLevel&quot;: 0.68, &quot;timestamp&quot;: &quot;2026-04-07T01:16:39.971767716Z&quot; } }
+</code></pre>
+<p>longitude first, then latitude (WGS84); <code>horizontalAccuracy</code> in metres, at a 68% confidence by default. A 404
+(<code>ResourceNotFoundException</code>) means AWS found no position for those access points (&quot;unsolved&quot;); 400 is a request it
+does not accept, 403 a permission, 429 its limit (10 requests a second by default, adjustable), 500 its own fault
+(&quot;failed&quot;, tried again with the next scan). The IAM action is <code>iotwireless:GetPositionEstimate</code>, which has no
+resource type: IAM can only allow it on <code>*</code>. The API is in us-east-1, us-west-2, eu-west-1, eu-central-1,
+ap-northeast-1, ap-southeast-2 and sa-east-1 (endpoints <code>api.iotwireless.&lt;region&gt;.amazonaws.com</code>); the function
+calls it in its own Region, so a stack in any other Region has no positions. AWS says it may send the request to
+the third-party provider of the solver it picks (HERE's Wi-Fi solver), which may be outside the Region (AWS Service
+Terms): that is what leaves the board, BSSIDs and signals, and nothing else.</p>
+<p><strong>Throttle.</strong> At most one estimate per board in 10 minutes, and any write at most once in that time, so a board
+that sends too often costs a read and nothing more; and none while the board hears the same set of access points as
+the last estimate was asked about, unless that one failed or never finished (then &quot;Still there&quot; is noted instead).
+The estimate is claimed first by a write conditional on the item as it was read, so two copies of a message solve
+once.</p>
+<p><strong>What is kept</strong> (events table, pk <code>LOC</code>, sk the thing name): the position (<code>lat</code>, <code>lon</code> to six places, <code>accuracy</code> in
+whole metres, <code>at</code> the time AWS IoT received the scan), the last 20, the status, the number of access points and a
+64-bit hash of the board's thing name and the sorted BSSIDs, to tell a new set from the same one; never a BSSID or a
+signal, in the table or the log. A board's first position is an event (<code>health</code>, <code>located</code>), and so is a move
+(<code>health</code>, <code>moved</code>, a warning) of more than 1 km that is also further than the two positions' uncertainties together,
+so that two fuzzy fixes do not make one; neither has a coordinate in its text. The API adds <code>position</code> and
+<code>location</code> (<code>status</code>: <code>none</code>, <code>ok</code>, <code>too_few</code>, <code>unsolved</code>, <code>failed</code>, <code>unknown</code>; <code>apCount</code>; <code>checkedAt</code>) to every
+board, and
+<code>GET /api/devices/{thing}/positions</code> gives the last 20.</p>
+<p><strong>The map.</strong> The website's Map page and the map on a board's page are drawn with Leaflet 1.9.4, the files of its npm
+package (integrity <code>sha512-nxS1ynzJ…FA74PA==</code>) as they are, served from the console's own assets with its licence
+(<code>leaflet-license.txt</code>), and fetched only when a map is shown. The content security policy allows images from
+<code>https://tile.openstreetmap.org</code> and nowhere else new. The tiles follow OpenStreetMap's tile usage policy: the exact
+tile URL, the attribution on the map, the browser's cache as the tile server sets it, nothing fetched beyond the
+view, and the console's origin as the tiles' Referer (<code>referrerPolicy: strict-origin-when-cross-origin</code> on the tiles;
+the page sends no Referer anywhere else). A person who opens a map asks OpenStreetMap for the tiles around the boards:
+OpenStreetMap learns that person's address and roughly where the boards are. Popups are built as elements by the
+console's renderer, never as markup. In the dark scheme the tiles are darkened by a CSS filter.</p>
+<h3 id="alerts">Alerts</h3>
+<p>An SNS topic (<code>AlertTopic</code>, output <code>AlertTopicArn</code>), whose policy refuses publishing and subscribing without TLS.
+On the Account page a release manager asks for the alerts at their own address (<code>POST /api/alerts/subscribe</code>, on
+record as <code>alert.subscribe</code>; at most 3 an hour, each sends an e-mail) and stops them (<code>POST /api/alerts/unsubscribe</code>,
+<code>alert.unsubscribe</code>); <code>GET /api/alerts</code> says whether the caller's address gets them, how many addresses do (never
+which), and the last 20 e-mails that went out. SNS sends the confirmation, and nothing goes to an address until its
+link is followed. A subscription that waits for its confirmation has no ARN, so the console cannot remove it; its
+link works for two days. The API's role may <code>sns:Subscribe</code> with <code>sns:Protocol</code> <code>email</code> only, <code>sns:ListSubscriptionsByTopic</code>
+and <code>sns:Unsubscribe</code>, on that topic, and never publishes.</p>
+<p>The recorder (EventsFn) and the location function make the alerts:</p>
+<table>
+<thead>
+<tr>
+<th>Alert</th>
+<th>From</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Offline for more than 15 minutes, and back</td>
+<td>AWS IoT's presence messages (the presence rule). Kept per board; a message counts only if it is newer than the one kept: by time when they are more than a minute apart, else by AWS's <code>versionNumber</code> (which a connection's connect and disconnect share), and within one connection the disconnect comes last. AWS says these messages may come out of order and twice. An EventBridge rule (<code>AlertCheckRule</code>, <code>rate(5 minutes)</code>) runs the recorder, which raises &quot;offline&quot; for a board disconnected for 15 minutes, and &quot;back&quot; when it connects after that</td>
+</tr>
+<tr>
+<td>An update that failed or rolled back</td>
+<td>A shadow report's update result <code>failed</code> or <code>rolled_back</code>, and a Bluetooth update record <code>rolled_back</code>, <code>trial_lost</code>, <code>not_installed</code>, <code>flash_error</code>, <code>incompatible_board</code> or <code>incompatible_layout</code></td>
+</tr>
+<tr>
+<td>A deployment that stopped by itself</td>
+<td>An event <code>{kind: &quot;update&quot;, what: &quot;stopped&quot;, job: &lt;deployment&gt;}</code>, keyed by the deployment. Nothing records one yet: see the note below</td>
+</tr>
+<tr>
+<td>A restart for being stuck</td>
+<td>The event <code>restart</code> / <code>stuck</code></td>
+</tr>
+<tr>
+<td>A move of more than 1 km</td>
+<td>The location function</td>
+</tr>
+</tbody>
+</table>
+<p>At most one e-mail per board (or deployment) and kind an hour; an alert within the hour is folded (at most 20 and a
+count of the rest) and goes with the next e-mail of its kind, or with the 5-minute check once the hour is up. Each
+change to the alerts' state is a write conditional on what was read, so two invocations never both send; the state is
+written before the e-mail is sent, and an e-mail that cannot be sent has its lines put back for the next. A failure of
+the alerts never fails the recording of an event. The e-mail is plain ASCII text: the board's name (its device ID, or
+its thing name), its thing name, the alerts with their times in UTC, a link to the board (or deployment) on the console
+(<code>CONSOLE_URL</code>) and to the Events page; no secret, no network name, no BSSID and no coordinate. The state lives in the
+events table, pk <code>ALERTS</code> (per board <code>B#&lt;thing&gt;</code>, per deployment <code>D#&lt;id&gt;</code>, and each e-mail sent <code>S#…</code>, kept 30 days).
+The recorder's role may also query that partition and nothing else of the table (<code>dynamodb:LeadingKeys</code>), and publish
+to the topic; the location function's may query <code>LOC</code> and <code>ALERTS</code>, put items under <code>LOC</code>, <code>ALERTS</code> and <code>cranium-*</code>,
+call <code>GetPositionEstimate</code>, and publish to the topic.</p>
+<p>A deployment that stops by itself is noticed by the staged rollouts' schedule (RolloutTickFn), not by the recorder:
+when a canary does not confirm, or AWS IoT aborts the waves, it raises the &quot;deployment&quot; alert through <code>alerts.mjs</code> for
+the job that failed (a revocation or a cancellation by a person is no alert). For that its role may also query and put
+items under <code>ALERTS</code> only, and publish to the topic.</p>
+<p><strong>Cost.</strong> A board that sends a scan after each boot and every 6 hours, and on &quot;Report now&quot;, makes about 4 to 6
+estimates a day, fewer when it hears the same access points (those are not asked again): of the order of 150 a month,
+US$0.15 a board at the published price of US$1.00 per 1,000 solved locations up to a million a month in us-east-1
+(US$0.80 per 1,000 to 5 million, US$0.70 beyond), with 1,000 free in an account's first 12 months. The 10-minute floor
+caps a board at 4,320 a month, US$4.32. The location function and the 5-minute check (8,640 runs of the recorder a
+month) are within Lambda's free tier; SNS bills e-mail deliveries by its own price list.</p>
+<h2 id="the-phone-apps-on-the-console">The phone apps on the console</h2>
+<p>The Apps page (<a href="mobile-apps.html#the-apps-page"><code>docs/mobile-apps.md</code></a>) hands out the Android app, and the iPhone app
+through each member's SideStore source or a build from a Mac. Five routes of the API (<code>cloud/api/src/handlers/apps.mjs</code>), all under the gateway's existing <code>GET</code> and
+<code>POST</code> routes, with a session or, as <code>/api/t/...</code>, an API token:</p>
+<table>
+<thead>
+<tr>
+<th>Route</th>
+<th>Who</th>
+<th>On record</th>
+<th>What</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET /api/apps</code></td>
+<td>every member</td>
+<td>no</td>
+<td>The Android releases, newest first (version, <code>versionCode</code>, size, SHA-256, note, who published it, when), and the iPhone app's version and note from the changelog this deployment was built with</td>
+</tr>
+<tr>
+<td><code>GET /api/apps/config</code></td>
+<td>every member</td>
+<td>no</td>
+<td>The phone apps' configuration, exactly <code>apps/config/cranium.json</code>, from the stack's own values: <code>CONSOLE_URL</code> and <code>LOGIN_DOMAIN</code> (new environment of the API function), the region, the pool and the phone apps' client</td>
+</tr>
+<tr>
+<td><code>POST /api/apps/android/uploads</code></td>
+<td>release managers</td>
+<td><code>app.upload</code></td>
+<td>Body <code>{ version, versionCode, sha256, size, notes }</code>. A presigned <code>PUT</code> for <code>apps/android/cranium-android-&lt;version&gt;.apk</code>, good for 15 minutes, that signs <code>content-length</code> and <code>x-amz-checksum-sha256</code>: S3 takes exactly that size and those bytes</td>
+</tr>
+<tr>
+<td><code>POST /api/apps/android/releases/{version}</code></td>
+<td>release managers</td>
+<td><code>app.publish</code></td>
+<td>The same body without the version. <code>HeadObject</code> with <code>ChecksumMode: ENABLED</code>: the size, the full-object SHA-256 and the S3 version of what arrived. Registered only if they match</td>
+</tr>
+<tr>
+<td><code>GET /api/apps/android/{version}/download</code></td>
+<td>every member, viewers too (with an API token, release managers, as for every request on record)</td>
+<td><code>app.download</code></td>
+<td>A presigned <code>GET</code> of the S3 version that was checked, good for 15 minutes, served as <code>application/vnd.android.package-archive</code> with <code>Content-Disposition: attachment; filename=&quot;cranium-android-&lt;version&gt;.apk&quot;</code>. <code>?via=qr</code> for the QR code</td>
+</tr>
+</tbody>
+</table>
+<p>An APK is about 12 MB, more than the 10 MB API Gateway takes, so it never passes through the API. A version is
+accepted once and only upward, by its version and by its <code>versionCode</code>, which Android needs to be higher for an
+update: both calls refuse a taken version (<code>409 version_exists</code>), a lower one (<code>422 version_not_newer</code>) and a
+<code>versionCode</code> that is not higher (<code>422 version_code_not_higher</code>), and the release and the pointer to the highest
+(state table, pk <code>APP</code> and <code>META</code>/<code>APP#android</code>) are written in one transaction. What arrived is refused if it is
+missing (<code>409 apk_missing</code>), of another size (<code>422 size_mismatch</code>), of another SHA-256 (<code>422 sha256_mismatch</code>) or
+without a SHA-256 of the whole file (<code>422 checksum_missing</code>, as after a multipart upload). From a phone, the download
+and the configuration are reads; the two calls of a publish are changes and need a sign-in in the last 15 minutes.</p>
+<p><strong>The bucket.</strong> The APKs are in the firmware bucket, under <code>apps/android/</code>, rather than in a bucket of their own: it is
+already private, TLS only, encrypted, versioned and kept when the stack is deleted, and a second bucket would need all
+of that again, and teardown with it. Nothing a board uses reaches them: a board takes download URLs under <code>firmware/</code>
+only, and AWS IoT presigns with a role that reads <code>firmware/*</code> alone. The bucket keeps every version of an object; a
+release records the S3 version it was checked against and a download names it, so whatever is put under the same key
+afterwards is never handed out for that release.</p>
+<p><strong>The role.</strong> Three statements, one action each, on <code>apps/android/cranium-android-*.apk</code> only: <code>s3:PutObject</code> (the
+upload URL, which the role signs), <code>s3:GetObject</code> (the <code>HeadObject</code> of the check) and <code>s3:GetObjectVersion</code> (the
+download link). No list, no delete, no tagging, nothing under <code>firmware/</code> this way. The URLs are signed in the
+function (<code>cloud/api/src/lib/presign.mjs</code>, Signature Version 4 in the query string, checked against AWS's published
+example) with the role's credentials from the environment; a URL is good until it expires or they do.</p>
+<p><strong>The iPhone app</strong> (<code>docs/mobile-apps.md</code>, <a href="mobile-apps.html#updates-on-every-phone">Updates on every phone</a>). The same
+three steps for an unsigned IPA, under <code>apps/ios/cranium-ios-&lt;version&gt;.ipa</code>, with three more statements of one action
+each on those objects alone (<code>SendIphoneIpas</code>, <code>CheckIphoneIpas</code>, <code>ServeIphoneIpas</code>): <code>POST /api/apps/ios/uploads</code>
+(<code>app.ios_upload</code>), <code>POST /api/apps/ios/releases/{version}</code> (<code>app.ios_publish</code>), which also reads the IPA's
+<code>Info.plist</code> and <code>cranium.json</code> out of the zip with ranged <code>GetObject</code>s of the version that was checked, and
+<code>GET /api/apps/ios/{version}/download</code> (<code>app.ios_download</code>). Releases are <code>APP</code>/<code>ios#MMM.mmm.ppppp</code>, the pointer
+<code>META</code>/<code>APP#ios</code>, the build in the place of the <code>versionCode</code>. Each member's SideStore source key is <code>SRC</code>/<code>key#&lt;SHA-256 of the key&gt;</code> with its owner, and <code>SRC</code>/<code>owner#&lt;sub&gt;</code> names the member's newest; <code>GET /api/sidestore/{proxy+}</code> is the one
+route that SideStore reads them through, with no authorizer, and counts each key's use with a conditional <code>UpdateItem</code>.</p>
+<p><strong>The console's own version.</strong> <code>GET /api/me</code> also says <code>console: { version, commit }</code>: the version in <code>cloud/VERSION</code>
+and the commit this deployment was built from, from the <code>versions.json</code> that <code>cloud/deploy.sh</code> writes beside the
+function's code (<a href="versions.html"><code>docs/versions.md</code></a>), <code>null</code> where it has none.</p>
+<h2 id="the-raspberry-pi">The Raspberry Pi</h2>
+<p>The Pi has no network of its own and no thing: from console 2.30.0 it is updated through the nRF7002 DK it is wired
+to. A Pi image deployment is a <code>pi_delta</code> job (<code>pi-*</code>) sent to that board's own thing, with no thing group, release
+list or thing registry of the Pi's own, and the package goes from the browser straight to S3, because a Pi image is
+hundreds of megabytes and the console's API takes at most 1.4 MB. The board fetches only the blocks that changed onto
+its SD card. What the console does is under &quot;Raspberry Pi images&quot; in
+<a href="#the-fleet-board-types-groups-and-staged-rollouts">The fleet</a>; the board's side is on main with the Pi link (#58),
+and is described in <a href="pi-delta-update.html">pi-delta-update.md</a> and <a href="pi-os-update.html">pi-os-update.md</a>; the study that
+chose the Pi's design is kept in <a href="archive/raspberry-pi-ota.html">archive/raspberry-pi-ota.md</a>.</p>
+<h2 id="operating-it">Operating it</h2>
+<pre><code class="language-sh">aws login --profile cranium                     # browser sign-in, up to 12 hours
+export AWS_PROFILE=cranium AWS_REGION=us-east-1
+
+scripts/console/open-console.sh                         # sign in, deploy if needed, open the console
+cloud/deploy.sh                                 # create or update the stacks, from a checkout of prod
+cloud/users.sh add &lt;email&gt; release-manager      # the person gets an invitation by e-mail
+cloud/smoke.sh                                  # checks that do not need a sign-in
+
+python3 tools/cranium_secrets.py wifi           # once per machine, see secrets/README.md
+python3 tools/provision_device.py               # once per board
+</code></pre>
+<p>Only a commit on <code>prod</code> (and <code>main</code>) is deployed, by the steps in <a href="release-flow.html#a-prod-deploy">docs/release-flow.md</a>:
+<code>cloud/deploy.sh</code> above, run from a checkout of <code>prod</code>, refuses any other commit, so a merge to <code>main</code> deploys nothing.
+It is the way while GitHub Actions is off, and the way to give it parameters or <code>--replace-signing-key</code>. A prod deploy
+happens only when the owner starts it, after approving its deploy package (<a href="release-flow.html">docs/release-flow.md</a>). The
+Deploy console workflow, which needs no AWS sign-in, stays off until it follows that rule
+(<a href="ci.html#deploying-the-console-from-github-actions">docs/ci.md</a>).</p>
+<p>A session can end sooner than that: one on 2026-11-01 ended after about 2 hours and 20 minutes. A long
+bench run that needs AWS stops when it does.</p>
+<p>Releasing an update:</p>
+<ol>
+<li>Raise the version in <code>firmware/app/VERSION</code> and build. The build signs the image with
+the key in <code>~/.cranium/</code> and stores it in <code>binaries/</code>.</li>
+<li>The build uploads the signed image to the console's Firmware page by itself, with your API token
+(<code>scripts/firmware/upload-to-console.sh</code>); <code>--no-upload</code> skips that, and then upload <code>binaries/latest.signed.bin</code>
+in the console. No board gets it until a person deploys it.</li>
+<li>Deploy it. A board on 1.7.2 or newer installs it as soon as it sees it. A board on older firmware, the golden image
+among it, waits until someone presses Button 1 on it.</li>
+</ol>
+<p><code>scripts/firmware/ota.sh</code> does steps 2 and 3 for one board and follows the update to the end. With an
+<a href="#api-tokens">API token</a> it goes through API Gateway to <code>/api/t/</code>, as the token's owner, and needs no
+AWS credentials. Without one, it invokes the API function directly, which bypasses API Gateway and
+sign-in (see <a href="#known-limits">Known limits</a>).</p>
+<p>After a new signing key, run <code>cloud/deploy.sh --replace-signing-key</code>, so that the console
+trusts its public half. <code>secrets/README.md</code> covers the rest.</p>
+<p><code>cloud/logs.sh api|web|events|live|location|memfault|memfault-errors|signin|access|iot</code> follows the logs. <code>cloud/teardown.sh</code> removes the console and
+what it stored. It leaves the budget stack, the <code>cranium-trail</code> stack with its log files, and the
+log group <code>AWSIotLogsV2</code>.</p>
+<h2 id="security-decisions">Security decisions</h2>
+<table>
+<thead>
+<tr>
+<th>Rule from the lectures</th>
+<th>How it is met</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Signed firmware; devices hold only the public key</td>
+<td>MCUboot verifies ECDSA P-256 over SHA-256 on every boot and before every swap. The console repeats the check on upload.</td>
+</tr>
+<tr>
+<td>Signing kept away from the online server</td>
+<td>The console is verify-only. A break-in there cannot produce firmware that a board accepts.</td>
+</tr>
+<tr>
+<td>Unique identity per device; keys generated on the device</td>
+<td>One certificate per thing; the private key is generated in the board and never leaves it.</td>
+</tr>
+<tr>
+<td>One key, one mission</td>
+<td>Separate keys for firmware signing, device identity and storage encryption. The download connection uses a credential slot without the device key.</td>
+</tr>
+<tr>
+<td>Keys isolated from application software</td>
+<td>Partly met. Device credentials are in TF-M Protected Storage, encrypted with a key derived from the hardware unique key, and never in the image. TLS and signing run through PSA Crypto in the secure world. That is encryption at rest, not isolation: the TLS stack reads the device key into non-secure memory at each connection (see <a href="#known-limits">Known limits</a>).</td>
+</tr>
+<tr>
+<td>TLS everywhere, forward secrecy, authenticated encryption</td>
+<td>MQTT with mutual TLS on port 8883 and HTTPS for the download. The firmware offers only ECDHE suites, so every session has forward secrecy. It sets no narrower list, so it also offers CCM and CBC suites next to AES-GCM, and the server chooses (see <a href="#known-limits">Known limits</a>). The bucket refuses plain HTTP.</td>
+</tr>
+<tr>
+<td>Least privilege</td>
+<td>Met for the boards and the console. The device policy is limited to the board's own topics. The console's roles have no delete, publish, signing or certificate rights. Not met for the operator: deployment and the bench run as the AWS root user (see <a href="#known-limits">Known limits</a>).</td>
+</tr>
+<tr>
+<td>Secure update: safe failure, no rollback to old firmware</td>
+<td>Partly met. Over the air: trial boot with automatic revert; version checks in the console and the application, and in MCUboot for a test or permanent swap; an update begins only when a release manager deploys it. A revert skips MCUboot's check, and code in the application can forge one. Serial recovery has no version check and no trial, and a golden image restore goes back to the frozen image on purpose (see <a href="#known-limits">Known limits</a>).</td>
+</tr>
+<tr>
+<td>No default or shared passwords, two-factor sign-in</td>
+<td>Administrator-created accounts with a temporary password and a required authenticator code.</td>
+</tr>
+<tr>
+<td>Log security-relevant actions, never secrets</td>
+<td>An audit entry for every attempted change that reaches the API function, for every sign-in, and for every change made to a board at its serial console from the console, by the command's name only. A board's own log never holds a passkey, a password or a key: the board leaves them out and the recorder checks again. A request that API Gateway's token check refuses appears only in the access log. An entry that cannot be stored is lost, and if the change itself succeeded the caller gets <code>audit_failed</code>. IAM lets the API's role only put and query entries, so it cannot delete or update one. A put could still replace an entry with the same key, and IAM cannot forbid that: the code sends a condition on every put that refuses it. To notice a rewrite, the function logs a digest of each entry, which the role cannot change, and <code>cloud/api/verify-audit.mjs</code> compares the two for the 90 days the log keeps its lines. Access log without query strings; no tokens, links or request bodies in any log. An API token is stored as its SHA-256 only, and logged by its ID only.</td>
+</tr>
+<tr>
+<td>Only the servers a device needs</td>
+<td>The board talks to its AWS IoT endpoint and downloads from one bucket prefix.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="known-limits">Known limits</h3>
+<p>Stated plainly. What has been measured, and on which firmware, is in the
+<a href="test-results.html">test results</a>, and so is
+<a href="test-results.html#over-the-air-on-the-final-firmware">whether the over-the-air regression on the final firmware has run</a>.</p>
+<ul>
+<li>The board speaks TLS 1.2; TLS 1.3 is not enabled in this build.</li>
+<li>MCUboot's image encryption is off, so images are stored in the clear in external flash. S3
+encrypts them at rest, but anyone with a download link gets the plain image. An image contains
+no secrets, but it can be copied by someone who holds the board.</li>
+<li>The signing key is a file on the release builder's machine, and every build uses it, including
+test images with a fault built in. The disk is encrypted (FileVault), which protects a machine
+that is off, not a running one. Moving the key into AWS KMS
+(sign with <code>imgtool --vector-to-sign</code>, <code>aws kms sign</code>, <code>imgtool --fix-sig</code>) would mean
+no person holds it at all.</li>
+<li>From firmware 1.7.2 on nobody at the board agrees to an update. Whoever can deploy, which is a signed-in release
+manager, can install any signed image that is newer than what a board runs, on a board with nobody at it, and so can
+anyone with AWS rights to create a job. That was given up on purpose. The signature check, the version check, the trial
+and the revert all still hold, so what gets installed is still something this project signed, and an image that cannot
+reach the cloud still goes back. The frozen golden image 1.5.0 is older and still asks for Button 1.</li>
+<li>Downgrade protection is by version comparison in MCUboot, not by a hardware counter.</li>
+<li>A compromised application can get round that comparison. MCUboot makes it before a test or permanent
+swap, and skips it for a revert (<code>check_downgrade_prevention()</code> in <code>loader.c</code>). The application can
+write the primary slot's trailer, so it can forge a revert and swap in any older signed image it has
+put in the secondary slot. On a board with a golden image it has one in external flash, with no
+network needed. It cannot run unsigned code this way. This was read from source and not run.</li>
+<li>MCUboot does not check the image number in a serial recovery upload, and uses it as an index,
+so an upload could erase and write other flash areas, the bootloader's own among them.
+<code>CONFIG_BOOT_FLASH_AREA_HOOKS</code> and <code>image_number_guard.c</code> refuse every number but 0. A board keeps the
+hole until its bootloader is flashed over the debug port, since MCUboot is not updated over the air.
+On the frozen bootloader, bench test G14 sent numbers 1 and 3 and both were refused. It does not send
+the numbers that reach those other areas, so the hole itself comes from reading the source.</li>
+<li>Serial recovery has no version check. It writes straight into the primary slot, and the next
+boot checks the signature only, so any image ever signed with this key can be installed over
+a newer one, with no trial and no revert. No button is needed, because the bootloader also takes
+a command in the half second after a reset. Today this adds no power, because the debug port is
+open. Entry with <code>--reset</code>, with <code>--console</code> and with no valid image was tested on the board. Entry
+with Button 1 is not tested on hardware yet.</li>
+<li>The development kit's debug port is open. A product build would have to lock it (APPROTECT) and
+leave out the serial console (<code>-Dapp_CONFIG_APP_CONSOLE=n</code>). This repository has no such build yet.</li>
+<li>A product build should also narrow serial recovery. Dropping <code>CONFIG_BOOT_SERIAL_WAIT_FOR_DFU</code> means
+a board with a valid image needs Button 1. Button 1 and the no-valid-image state still take any
+image signed with this key. Building MCUboot without <code>CONFIG_MCUBOOT_SERIAL</code> removes the path. A
+version check is an open design: <code>boot_serial_uploaded_hook</code> runs after the old image has been
+overwritten, so the old version would have to be stored elsewhere, and a refusal at that point
+leaves no image. <code>CONFIG_BOOT_IMAGE_ACCESS_HOOKS</code> is off in this build. None of this is tested.</li>
+<li>MCUboot does not check the network core's image. It is flashed over the debug port. It has
+no radio stack and no keys.</li>
+<li>The board's device key is not isolated from the application. It is generated on the board and
+never leaves it, and TF-M stores it encrypted. But it is created as exportable and stored as
+an ordinary Protected Storage item, each TLS setup reads it into the non-secure heap, and that
+buffer is freed without being wiped. Code running in the non-secure application could read it
+and act as that board until its certificate is retired. It could not reach other boards or get
+unsigned firmware accepted. A real fix needs a non-exportable PSA key used as an opaque key, and
+this SDK's socket TLS layer shows no way to pass one.</li>
+<li>The firmware sets no cipher list. It offers the 16 non-PSK suites compiled in, all ECDHE: 4
+with GCM, 4 with CCM (2 of them CCM-8) and 8 with CBC (4 of them with HMAC-SHA1). The server
+chooses, and TLS's Finished check stops a network attacker from forcing a weaker choice. The
+handshake was not captured, so this document does not say which suite AWS picks.</li>
+<li>The audit log shows what reached the API function. A rewrite of an entry can be detected only
+while the log keeps its digest (90 days). Entries stored before the digest code was deployed have
+no digest and cannot be checked. The role could still add false entries and false lines: this
+detects changes to what was recorded, not lies told by the function. An AWS administrator can do
+anything to the table, and the CloudTrail record does not cover items in it.</li>
+<li>The CloudTrail record starts when <code>cloud/trail.sh</code> first runs, so it shows nothing older. It holds
+management events only, so it does not show a function being invoked or an image being stored.</li>
+<li>Deployment, <code>cloud/users.sh</code>, provisioning and the hardware bench run as the AWS account's root
+user. Root has MFA on and no access keys (confirmed from AWS on 2026-10-31). But a signed-in session
+lasts up to 12 hours and has full rights. The least-privilege row above covers the boards and the
+console's roles, not the operator. These jobs should move to an IAM user or to IAM Identity Center
+(SSO), with root kept for account-level tasks.</li>
+<li>An API token is a bearer secret: whoever holds a copy acts as its owner, with the owner's role at
+that moment, from anywhere, until it expires (at most 90 days) or is revoked. Only its owner can
+revoke it on the console. An administrator who has to stop one at once disables or removes the
+owner's account (<code>cloud/users.sh</code>), which ends all of that person's tokens on their next request. The
+token routes have no authorizer, so a request with a made-up token runs the API function for one
+lookup; their own request limits keep that from reaching the console's routes. Expired and revoked
+tokens stay in the state table, marked, because the API role may not delete. None of this has run on
+the deployed stack yet: it is tested against the in-memory stand-in and the local preview.</li>
+<li>Without an API token, <code>scripts/firmware/ota.sh</code> and <code>firmware/tests/hil/ota_bench.py</code> invoke the API function
+directly, with <code>aws lambda invoke</code> and hand-written token claims. This bypasses API Gateway and sign-in: no token
+check, no password, no authenticator code, no request limit and no line in the access log. The
+function trusts the claims, because it expects API Gateway to have checked them. It still asks
+Cognito whether the named person is an active release manager, runs its upload checks and writes
+an audit entry in that person's name. So an audit entry does not prove that the person signed in.
+The bench's request IDs start with <code>bench-</code>, but a caller could change that. Doing this takes AWS
+rights to invoke the function, which only an AWS administrator has. The update to 1.2.0 went this
+way.</li>
+<li>The hardware bench works on the production stack. Its <code>cranium-bench-…</code> jobs and the images it
+stores directly leave no audit entry.</li>
+<li>Sign-in can be blocked from outside. Cognito locks an account for a while after repeated wrong
+passwords, and the attempts need no credential. Sign-in names are e-mail addresses, so anyone who
+knows an address can keep that person from signing in. This comes from AWS's documentation and was
+not tested here. Recovery: add an account at another address with <code>cloud/users.sh</code>, or use the AWS
+CLI stop in <code>cloud/README.md</code>. During such a lock the console's own sign-in page says that the
+address or password is wrong, also for the right password, because Cognito answers both the same way.</li>
+<li>The time in the console's proof of the password comes from the computer's clock, unless the browser
+may read the time in Cognito's answer, which depends on Cognito's CORS headers. A clock that is far off
+may make Cognito refuse the proof, which then reads as a wrong password. The AWS sign-in page does not
+depend on that clock. Not tried.</li>
+<li>API Gateway checks a token offline, so signing out does not end a copy of the token: it works
+for reading and writing until it expires, at most 60 minutes. A removed or disabled user cannot
+write, and reads for at most another minute. During a Cognito outage such a user may read
+until the token expires.</li>
+<li>The signature is ECDSA P-256, by the team's decision. Ed25519 is the possible later upgrade, and
+it needs a bootloader reflash over the debug port. Post-quantum signatures are not available in
+this MCUboot.</li>
+<li>Not every answer carries the site's security headers. A request to <code>/api/</code> with no valid token is
+refused by API Gateway's authorizer, and its 401 has no <code>strict-transport-security</code>, <code>nosniff</code> or
+content security policy. An HTTP API cannot change that. The same goes for a 429 and for the other
+answers listed under
+<a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/cloud/README.md#what-the-gateway-answers-itself">What the gateway answers itself</a>. These answers
+are not pages, and nothing renders them.</li>
+<li>The domain's DNS is at Cloudflare and every name is &quot;DNS only&quot;, so Cloudflare answers for the names and
+carries none of the traffic. CAA allows only Amazon to issue a certificate, and none for a wildcard.
+Cloudflare's Universal SSL is off, because while it is on Cloudflare adds its own five certificate
+authorities to the answer. A null MX, SPF <code>-all</code>, DMARC <code>p=reject</code> and an empty DKIM key say that the
+domain sends no mail. DNSSEC is on: the <code>.com</code> registry holds the record and public resolvers validate.
+All of this was confirmed from public DNS on 2026-11-01. As a result, turning on Cloudflare's proxy for
+a name would break HTTPS on it until Universal SSL is back on.</li>
+<li>Plain HTTP does not redirect. Nothing in the stack listens on port 80: API Gateway takes HTTPS only,
+and the names are &quot;DNS only&quot; at Cloudflare, so nothing sits in front of it. A plain <code>curl</code> to
+<code>http://console.craniumiot.com/</code> failed to connect when this was tried on 2026-10-31, and the home
+page's names, which work the same way, were not tried. So someone who types <code>http://</code> gets a browser
+error, unless the browser tries HTTPS by itself or has been here before and remembers
+<code>Strict-Transport-Security</code>. On a first visit on a hostile network, an attacker could answer on port
+80 instead. The invitation mail links to the <code>https://</code> address.</li>
+<li>The home page's names, when <code>HomeDomainName</code> is set (it is empty now), are not a separate site. The stack maps them to the same API and stage as the
+console's name, so <code>/api/me</code> on the home host is the console's API, behind the same token check. With
+no token it gets the same 401 from the gateway, and <code>/api/t/</code> on the home host gets the API function's
+401 for a missing API token. The web function's 404 for that path, which
+<code>cloud/web/test/home.test.mjs</code> checks, is not what a <code>GET</code> there meets, because the API's route claims
+it first. No page on those names calls the API, and a token is good for nothing there that it was not
+good for already. This is from <code>cloud/infra/template.yaml</code>, and was not tried while the home page was
+deployed. The customer site's names map to the same API too, on purpose (<code>/api/c/</code>, and the console at <code>/admin</code>).</li>
+<li>The event log is a view of what the boards reported, not a record anyone can rely on: a board writes
+its own shadow, a message that the rule or the recorder loses is a missing event with no error to say so
+(the rules have no error action), and AWS IoT can deliver a presence message twice or out of order. The
+Events page sorts by time and draws an online band from the connections, and from the heartbeat where no
+connection says. Who did what in the console is the activity log, whose guarantees are above. The board log
+is the board's word too, sent at QoS 0: a line lost on the way is gone, and only the next line's <code>dropped</code>
+says that lines were lost on the board itself.</li>
+<li>A <code>serial.command</code> entry is what a release manager's page said it did at a board's serial console, which the
+server cannot check. A failed sign-in is not in the activity log: only CloudTrail has it
+(<a href="#what-the-activity-log-records">What the activity log records</a>).</li>
+</ul>
+<h2 id="threat-model">Threat model</h2>
+<p>What is worth protecting: the signing key, each board's device key, the Wi-Fi credentials, the
+console accounts and the audit log. Firmware images hold no secrets.</p>
+<table>
+<thead>
+<tr>
+<th>Who</th>
+<th>What stops them</th>
+<th>What is accepted</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Someone on the network path</td>
+<td>TLS with verified certificates on every connection, and signed images.</td>
+<td>They can block traffic. An update then waits or fails, and nothing is installed.</td>
+</tr>
+<tr>
+<td>Someone on the internet, with no account</td>
+<td>Sign-in with a password and an authenticator code. Uploads need a valid signature.</td>
+<td>A flood can use up the API's shared request limit, because an HTTP API has no per-caller limit. Wrong passwords against a known address can keep that person from signing in. The AWS CLI stop still works in both cases, and an administrator can add an account at another address.</td>
+</tr>
+<tr>
+<td>A stolen release-manager session</td>
+<td>The console cannot sign. Boards verify with their own key and refuse older versions.</td>
+<td>Until the token expires they can deploy existing releases, cancel and revoke, and from firmware 1.7.2 on a board installs a newer release with nobody at it.</td>
+</tr>
+<tr>
+<td>A stolen session of a phone app</td>
+<td>The apps do all the website does, but every change from a phone needs a sign-in, with password and code, in the last 15 minutes (<a href="mobile-apps.html#signing-in">docs/mobile-apps.md</a>); an older one gets <code>403 phone_sign_in_again</code>, on record.</td>
+<td>For 15 minutes after the person's last sign-in, whoever holds the unlocked phone can do what that person could. After that, until the token expires, they can read, download active images and read the passkey of a board that is pairing, each of which is in the activity log.</td>
+</tr>
+<tr>
+<td>A stolen API token</td>
+<td>The same, and the owner's role is asked of Cognito on every request. It cannot make tokens or read a Bluetooth passkey. Every change it makes carries its ID in the activity log.</td>
+<td>What its owner may do, until it expires (at most 90 days) or the owner revokes it, or an administrator disables the owner. Unlike a session, it is not over within the hour.</td>
+</tr>
+<tr>
+<td>A break-in at the API function</td>
+<td>The same: the function cannot sign, and boards make the same checks.</td>
+<td>Until the code is replaced it holds the API role, with no token limit. It can create jobs, cancel, revoke and add false audit entries.</td>
+</tr>
+<tr>
+<td>Code running in the application on one board</td>
+<td>MCUboot refuses unsigned firmware. Other boards are out of reach. The pin in the bootloader keeps any other image from being restored as the golden one.</td>
+<td>That board's device key can be read. Retire its certificate. It can forge a revert to an older signed image, the golden image among them, and it can erase the golden copy (see <a href="#known-limits">Known limits</a>).</td>
+</tr>
+<tr>
+<td>Someone holding a development kit</td>
+<td>Nothing yet: the debug port is open.</td>
+<td>They can read or replace anything on that board, and Button 2 takes it back to the golden image and its known flaws. A product build would have to lock the port. This repository has no such build yet.</td>
+</tr>
+<tr>
+<td>Someone with the signing key</td>
+<td>Nothing on the boards, which would accept the image. Over the air it still takes a job, which takes a release manager or AWS rights, and the golden image 1.5.0 still waits for Button 1. With access to the UART, serial recovery takes the image with no button.</td>
+<td>The key is a file on the builder's machine. Replacing it means reflashing boards and freezing a new golden image. The pin keeps the golden copy itself from being replaced with the key alone.</td>
+</tr>
+<tr>
+<td>An AWS administrator</td>
+<td>Nothing in the cloud. The CloudTrail record (<code>cloud/trail.sh</code>) and the audit digests show many changes afterwards.</td>
+<td>They can change anything in the cloud, and can act in the console as any active release manager by invoking the API function. They cannot sign firmware without the key. Today this is the root user (see <a href="#known-limits">Known limits</a>).</td>
+</tr>
+</tbody>
+</table>
+<h2 id="cost">Cost</h2>
+<p>Everything is pay-per-use and, for four boards and four users, comes to well under one
+US dollar a month: a board's one-minute report is about 45,000 messages a month, and the
+console's functions and tables see a few thousand requests. The event log adds its own
+share, of the order of 10 to 20 US cents a month per board, and the board log a little more for a board that is
+well: see <a href="#the-event-log">The event log</a> and <a href="#the-board-log">The board log</a>. The <code>cranium-budget</code> stack
+sends an e-mail when the monthly cost passes its thresholds.</p>
+<p>That was written for a report a minute. A board on firmware 1.20.4 sends its uptime every 5 seconds
+(<a href="#the-light-heartbeat">the light heartbeat</a>), about 520,000 shadow updates a month, each of them a message, a
+shadow operation metered by the kilobyte of the document, and one pass through the event log. PR #466 estimates the
+shadow operations alone at roughly 2 US dollars a month per board, from AWS's list prices; nothing of it has been
+checked against a bill.</p>
+</div>
+      <p class="source-note">Source: <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/aws-iot.md">docs/aws-iot.md</a></p>
+    </article></main>
+  <footer><div class="footer-wrap"><span class="brand">CRANIUM</span>
+    <span>ESE 5180 · IoT Venture · Team 07</span><a href="https://github.com/ese5180/f26-t07-the-cranium">Project repository</a>
+  </div></footer>
+</body>
+</html>

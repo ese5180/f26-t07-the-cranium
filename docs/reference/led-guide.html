@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>What the board&#x27;s LEDs mean · CRANIUM</title>
+  <meta name="description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta name="theme-color" content="#0b0b0b">
+  <meta property="og:title" content="What the board&#x27;s LEDs mean · CRANIUM">
+  <meta property="og:description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta property="og:image" content="https://ese5180.github.io/f26-t07-the-cranium/assets/final-report/cranium-400x400.jpg">
+  <link rel="icon" href="../assets/final-report/cranium-400x400.jpg">
+  <link rel="stylesheet" href="../assets/final-report.css">
+</head>
+<body class="documentation">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar"><div class="nav-wrap">
+    <a class="brand" href="../index.html">CRANIUM</a>
+    <nav aria-label="Main navigation">
+      <a href="../index.html#retrospective">Final report</a>
+      <a href="../index.html#hardware">Hardware</a>
+      <a href="index.html">Documentation</a>
+      <a href="https://github.com/ese5180/f26-t07-the-cranium">Source code</a>
+    </nav>
+  </div></header>
+  <main id="main"><article class="doc-body"><p class="eyebrow">PROJECT DOCUMENTATION</p>
+      <a class="back-link" href="index.html">All documentation</a>
+      <div class="prose"><h1 id="what-the-boards-leds-mean">What the board's LEDs mean</h1>
+<p>A quick guide to reading a Cranium board from across the room: every LED pattern on the nRF7002 DK, what it
+means, and what to do about it. The code behind it is <code>firmware/app/src/ui.c</code> (LED1 and LED2).</p>
+<h2 id="how-to-read-the-patterns">How to read the patterns</h2>
+<p>Every pattern repeats every <strong>2 seconds</strong>, in 16 steps of 125 ms. In the strips below, each character is one
+step, left to right: <code>█</code> is on, <code>·</code> is off.</p>
+<pre><code>█···············   one short flash (125 ms) every 2 s
+████············   one long flash (half a second) every 2 s
+</code></pre>
+<h2 id="nrf7002-dk-wi-fi-and-bluetooth">nRF7002 DK (Wi-Fi and Bluetooth)</h2>
+<p>Only LED1 and LED2 are wired to the nRF5340 application core on this board; LED3 and LED4 are never lit by
+the firmware.</p>
+<table>
+<thead>
+<tr>
+<th>What you see</th>
+<th>LED1</th>
+<th>LED2</th>
+<th>Meaning</th>
+<th>What to do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Long flash</td>
+<td><code>████············</code></td>
+<td>dark</td>
+<td>Factory mode, waiting for <code>INIT</code></td>
+<td>Set the board up: console <strong>Board setup</strong>, or <code>INIT</code> on the serial console</td>
+</tr>
+<tr>
+<td>Short flash</td>
+<td><code>█···············</code></td>
+<td>dark</td>
+<td>Set up, but not provisioned yet (no certificate)</td>
+<td>Finish <strong>Board setup</strong> (provisioning)</td>
+</tr>
+<tr>
+<td>Slow blink</td>
+<td><code>████████········</code></td>
+<td>dark</td>
+<td>Joining Wi-Fi</td>
+<td>Wait; if it never stops, check the Wi-Fi settings and that the network is in range</td>
+</tr>
+<tr>
+<td>Medium blink</td>
+<td><code>████····████····</code></td>
+<td>dark</td>
+<td>On Wi-Fi, connecting to the cloud</td>
+<td>Wait; if it never stops, check the board's certificate and the time</td>
+</tr>
+<tr>
+<td>Taking turns</td>
+<td><code>██··██··██··██··</code></td>
+<td><code>··██··██··██··██</code></td>
+<td>Online, nothing to do</td>
+<td>Nothing: all is well</td>
+</tr>
+<tr>
+<td>Double flash</td>
+<td><code>█·█·····█·█·····</code></td>
+<td>dark</td>
+<td>Downloading or checking an update from the cloud; on a Bluetooth build with its window open, a phone or computer is paired</td>
+<td>Keep it powered; over Bluetooth, send the update</td>
+</tr>
+<tr>
+<td>Triple flash</td>
+<td><code>█·█·█···········</code></td>
+<td>dark</td>
+<td>New firmware running on trial</td>
+<td>Keep it powered; it confirms itself once it reaches the cloud</td>
+</tr>
+<tr>
+<td>Fast blink</td>
+<td><code>█·█·█·█·█·█·█·█·</code></td>
+<td>dark</td>
+<td>An update is waiting for a button press: an image that arrived over Bluetooth, or one from the cloud on firmware before 1.7.2, golden image 1.5.0 or a build with <code>CONFIG_APP_OTA_REQUIRE_USER_CONSENT</code></td>
+<td><strong>Button 1</strong> installs it, <strong>Button 2</strong> declines (or erases) it</td>
+</tr>
+<tr>
+<td>Four flashes</td>
+<td><code>█·█·█·█·········</code></td>
+<td>dark</td>
+<td>Bluetooth update window open for 180 s, nothing linked yet (Bluetooth builds; hold <strong>Button 1</strong> for 5 s to open it)</td>
+<td>Connect from the app's <strong>Bluetooth</strong> page</td>
+</tr>
+</tbody>
+</table>
+<h2 id="patterns-that-override-the-state">Patterns that override the state</h2>
+<table>
+<thead>
+<tr>
+<th>What you see</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>LED1 and LED2 blinking <strong>together</strong>, 5 times a second</td>
+<td><strong>Identify</strong> from the console (Devices → a board → Identify), 15 s unless asked otherwise. Then the state shows again</td>
+</tr>
+<tr>
+<td>Every LED dark for about a minute and a half</td>
+<td>The bootloader is swapping in a new image after an update. Don't unplug it</td>
+</tr>
+</tbody>
+</table>
+<h2 id="buttons-for-reference">Buttons, for reference</h2>
+<ul>
+<li><strong>Button 1</strong>: accepts a waiting update where a press is needed (see the fast blink). Held for 5 seconds and
+released, it opens the Bluetooth window on Bluetooth builds (nothing from the cloud or the console can).</li>
+<li><strong>Button 2</strong>: declines a waiting update, closes a Bluetooth window or erases an image that has arrived; held
+for 5 seconds and released, it erases everything provisioned (factory reset), the passkey too.</li>
+<li>Held through a reset, <strong>Button 2</strong> starts the golden image restore (see <code>firmware/README.md</code>).</li>
+</ul>
+<p>The full detail, with each version's changes, is in <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/firmware/README.md#what-the-leds-show">firmware/README.md</a>.</p>
+</div>
+      <p class="source-note">Source: <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/led-guide.md">docs/led-guide.md</a></p>
+    </article></main>
+  <footer><div class="footer-wrap"><span class="brand">CRANIUM</span>
+    <span>ESE 5180 · IoT Venture · Team 07</span><a href="https://github.com/ese5180/f26-t07-the-cranium">Project repository</a>
+  </div></footer>
+</body>
+</html>

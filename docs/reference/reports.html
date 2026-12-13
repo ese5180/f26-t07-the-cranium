@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The weekly fleet report · CRANIUM</title>
+  <meta name="description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta name="theme-color" content="#0b0b0b">
+  <meta property="og:title" content="The weekly fleet report · CRANIUM">
+  <meta property="og:description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta property="og:image" content="https://ese5180.github.io/f26-t07-the-cranium/assets/final-report/cranium-400x400.jpg">
+  <link rel="icon" href="../assets/final-report/cranium-400x400.jpg">
+  <link rel="stylesheet" href="../assets/final-report.css">
+</head>
+<body class="documentation">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar"><div class="nav-wrap">
+    <a class="brand" href="../index.html">CRANIUM</a>
+    <nav aria-label="Main navigation">
+      <a href="../index.html#retrospective">Final report</a>
+      <a href="../index.html#hardware">Hardware</a>
+      <a href="index.html">Documentation</a>
+      <a href="https://github.com/ese5180/f26-t07-the-cranium">Source code</a>
+    </nav>
+  </div></header>
+  <main id="main"><article class="doc-body"><p class="eyebrow">PROJECT DOCUMENTATION</p>
+      <a class="back-link" href="index.html">All documentation</a>
+      <div class="prose"><h1 id="the-weekly-fleet-report">The weekly fleet report</h1>
+<p>From console 2.19.0. One page per week: how the fleet did, what was sent to it, and what changed. It is made when
+someone asks for it, from records the console already keeps.</p>
+<h2 id="the-week">The week</h2>
+<p>A week runs from <strong>Monday 00:00 to the next Monday 00:00 in America/New_York</strong>, the team's time zone, whatever the
+reader's clock says. A week with a change of the clocks is 167 or 169 hours long. A week is named by its Monday:
+<code>2026-11-02</code>. The daily health snapshots are named by their UTC day (<code>docs/fleet-health.md</code>), and a week holds the
+snapshots of its seven days by those names.</p>
+<p>The API serves this week and the 52 weeks before it. The Reports page lists the last twelve.</p>
+<h2 id="what-a-report-holds">What a report holds</h2>
+<table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Made from</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Fleet health score: each day's score, the last, the lowest, and the change since the week before</td>
+<td>the daily <code>HEALTH</code> snapshots (<code>lib/fleet-score.mjs</code>)</td>
+</tr>
+<tr>
+<td>Boards: in all, online, offline, new</td>
+<td>the week's last snapshot; for the week under way, the boards now. New boards were registered through the console that week (<code>device.register</code>), or appear in the week's last snapshot and not in the one before the week</td>
+</tr>
+<tr>
+<td>Firmware versions and how many boards ran each</td>
+<td>the same snapshot</td>
+</tr>
+<tr>
+<td>Deployments started that week, with their outcome (succeeded, some failed, failed, cancelled, under way)</td>
+<td>AWS IoT Jobs (<code>handlers/deployments.mjs between</code>)</td>
+</tr>
+<tr>
+<td>Staged rollouts started or ended that week: done, stopped, cancelled, under way. Health-gate stops and rollbacks (<code>rollback</code>, <code>last_good</code>) are counted separately</td>
+<td>the <code>ROL</code> records</td>
+</tr>
+<tr>
+<td>Updates over the air as the boards reported them: kept, failed, rolled back</td>
+<td>the boards' update events</td>
+</tr>
+<tr>
+<td>Memfault: issues first seen that week, unexpected reboots by reason</td>
+<td>Memfault's REST API (<code>handlers/memfault.mjs week</code>)</td>
+</tr>
+<tr>
+<td>The boards' own unexpected restarts, by reset cause or &quot;stuck&quot;</td>
+<td>the boards' restart events at warning level</td>
+</tr>
+<tr>
+<td>Alerts sent, by kind</td>
+<td>the alerts' records, which are kept 30 days: an older week says &quot;not known&quot;</td>
+</tr>
+<tr>
+<td>Changes: how many of each action, by how many people, and the newest</td>
+<td>the activity log, without the reads it also records (sign-ins, downloads, exports, sightings, the schedule's steps)</td>
+</tr>
+</tbody>
+</table>
+<p><strong>The one new piece of data.</strong> Before 2.19.0 no record said how many boards there were on a past day, or which
+firmware they ran. The daily snapshot now also stores <code>fleet</code>: the counts, the versions and the board names
+(<code>lib/fleet-score.mjs fleetCounts</code>). Weeks from before that show &quot;not counted&quot; for the boards and versions.</p>
+<h2 id="on-the-console">On the console</h2>
+<ul>
+<li><strong>Reports</strong> (<code>#/reports</code>, in the nav for every member): the weeks, newest first, each with its last health score.
+The week under way says &quot;so far&quot;.</li>
+<li><strong>A week</strong> (<code>#/reports/2026-11-02</code>): the sections above, in the grouped style. It works on a phone and in dark
+mode, and the apps show it as the console's own page (<code>apps/shared/pages.json</code>).
+<ul>
+<li><strong>Print or save as PDF</strong> opens the print dialog. The print stylesheet (<code>app.css</code>, <code>@media print</code>) prints the
+report alone, on white, without the bars and buttons, keeping each section on one page where it fits.</li>
+<li><strong>Download CSV</strong> saves the main tables in one file, <code>cranium-report-&lt;week&gt;.csv</code>. Each row is
+<code>section,item,value,detail,at</code>. A cell that would start a spreadsheet formula is quoted. In an app the file goes
+to its share sheet. Each download goes on record as <code>report.export</code>.</li>
+</ul>
+</li>
+</ul>
+<h2 id="the-monday-e-mail">The Monday e-mail</h2>
+<p>A release manager switches it on or off on the Reports page. It is off by default. While it is on, the schedule
+(<code>RolloutTickFn</code>, <code>tick.mjs</code>) sends the summary of the week that just ended once, on Monday from 08:00 New York time,
+to the existing alert topic. Everybody who gets the alerts receives it, with a link to the week's page. The send is
+claimed by a conditional put (<code>RPT</code> / <code>mail#&lt;week&gt;</code>), so two runs never both send it. A send that fails is logged
+and does not hold up the rollouts. The setting is like the alert rules: one item (<code>RPT</code> / <code>settings</code>), changed only
+if nobody changed it meanwhile (<code>409 report_settings_changed</code>), and on record as <code>report.settings</code> with its value
+before and after.</p>
+<h2 id="api">API</h2>
+<table>
+<thead>
+<tr>
+<th>Route</th>
+<th>Who</th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET /api/reports</code></td>
+<td>members</td>
+<td>the weeks, the setting, whether the caller may change it</td>
+</tr>
+<tr>
+<td><code>GET /api/reports/{week}</code></td>
+<td>members</td>
+<td><code>{ report }</code>; <code>400 invalid_week</code>, <code>404 unknown_week</code></td>
+</tr>
+<tr>
+<td><code>GET /api/reports/{week}/export?format=csv</code></td>
+<td>members</td>
+<td><code>{ name, type, content, rows }</code>, on record as <code>report.export</code>; <code>400 invalid_report_format</code></td>
+</tr>
+<tr>
+<td><code>POST /api/reports/settings</code> <code>{ &quot;email&quot;: true }</code></td>
+<td>release managers</td>
+<td><code>{ settings }</code>, on record as <code>report.settings</code>; <code>400 invalid_report_settings</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="kept">Kept</h2>
+<p>A report is kept in memory for 5 minutes while its week is under way, and for an hour once the week has ended. Six
+hours after its week ends it is stored in the state table (<code>RPT</code> / <code>week#&lt;monday&gt;</code>), on the condition that keeps
+the first. After that it is read from the table, so a past week reads the same for every reader and on every day.</p>
+<h2 id="permissions">Permissions</h2>
+<p>The API function already reads and writes the state table and reads the activity log. The schedule's role,
+<code>RolloutTickRole</code>, gains two statements:</p>
+<ul>
+<li><code>WeeklyReports</code>: <code>GetItem</code>, <code>Query</code> and <code>PutItem</code> on the state table, for <code>RPT</code> only.</li>
+<li><code>ReadAuditForReports</code>: <code>Query</code> on the activity log.</li>
+</ul>
+<p>The schedule also lists the alerts sent (<code>ALERTS</code>), which it could already read.</p>
+</div>
+      <p class="source-note">Source: <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/reports.md">docs/reports.md</a></p>
+    </article></main>
+  <footer><div class="footer-wrap"><span class="brand">CRANIUM</span>
+    <span>ESE 5180 · IoT Venture · Team 07</span><a href="https://github.com/ese5180/f26-t07-the-cranium">Project repository</a>
+  </div></footer>
+</body>
+</html>

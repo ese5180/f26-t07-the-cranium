@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Final demo, and a study guide for it · CRANIUM</title>
+  <meta name="description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta name="theme-color" content="#0b0b0b">
+  <meta property="og:title" content="Final demo, and a study guide for it · CRANIUM">
+  <meta property="og:description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta property="og:image" content="https://ese5180.github.io/f26-t07-the-cranium/assets/final-report/cranium-400x400.jpg">
+  <link rel="icon" href="../assets/final-report/cranium-400x400.jpg">
+  <link rel="stylesheet" href="../assets/final-report.css">
+</head>
+<body class="documentation">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar"><div class="nav-wrap">
+    <a class="brand" href="../index.html">CRANIUM</a>
+    <nav aria-label="Main navigation">
+      <a href="../index.html#retrospective">Final report</a>
+      <a href="../index.html#hardware">Hardware</a>
+      <a href="index.html">Documentation</a>
+      <a href="https://github.com/ese5180/f26-t07-the-cranium">Source code</a>
+    </nav>
+  </div></header>
+  <main id="main"><article class="doc-body"><p class="eyebrow">PROJECT DOCUMENTATION</p>
+      <a class="back-link" href="index.html">All documentation</a>
+      <div class="prose"><h1 id="final-demo-and-a-study-guide-for-it">Final demo, and a study guide for it</h1>
+<p>The run sheet for the final demo of Cranium on 2026-12-01, then a study guide: the facts, numbers and answers to
+have ready for questions. It describes the system as it is live on that day: console 2.31.31, firmware 1.22.x on the
+nRF7002 DK, and CRANIUM Mix on the Raspberry Pi 5 with its Pi OS updates through the board. Setting up a demo Pi
+from a blank card is in <a href="demo-pi-setup.html">demo-pi-setup.md</a>.</p>
+<h2 id="at-a-glance">At a glance</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>What we show</th>
+<th>About</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>The system in one picture: board, Pi, cloud, console, customer site, apps</td>
+<td>1 min</td>
+</tr>
+<tr>
+<td>2</td>
+<td>The fleet on the console: who is online, the health score, the alerts</td>
+<td>1 min</td>
+</tr>
+<tr>
+<td>3</td>
+<td>A track played in CRANIUM Mix reaches the console through the board</td>
+<td>1 min</td>
+</tr>
+<tr>
+<td>4</td>
+<td>An over-the-air firmware update of the board, from the console, with nobody at the board</td>
+<td>4 min</td>
+</tr>
+<tr>
+<td>5</td>
+<td>A Pi OS update through the board, while the music keeps playing</td>
+<td>2 min</td>
+</tr>
+<tr>
+<td>6</td>
+<td>The customer's side: the customer site and the iPhone app, a board paired by its printed label</td>
+<td>2 min</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Online and offline within about 15 s (unplug the board)</td>
+<td>1 min, if there is time</td>
+</tr>
+</tbody>
+</table>
+<h2 id="before-you-start">Before you start</h2>
+<ol>
+<li><strong>Boards:</strong> CRVIHAAN01 online on the console (Devices), on firmware 1.22.5. The Pi demo board, CRDEMI0001, online
+with its Pi 5 wired to it, and CRANIUM Mix open on the Pi with the DJ controller plugged in.</li>
+<li><strong>Releases on the console's Firmware page, not yet deployed:</strong> firmware <strong>1.22.6</strong> and <strong>1.22.7</strong> for the board
+update (1.22.6 first: a board refuses a version older than the one it runs, so each one is used once, lowest
+first). Pi OS updates staged by Demetrius: 1.12.1 → 1.12.2 → 1.12.3 for golden-carded Pis, and 1.11.2 → 1.11.3 →
+1.11.4 for CRDEMI0001's Pi.</li>
+<li><strong>Signed in:</strong> the console in one browser tab (release manager), the customer site in another, the iPhone app
+open.</li>
+<li><strong>A printed board label</strong> (the console's board page → Show QR / Print label) for the pairing.</li>
+<li><strong>Close</strong> anything that holds a board's serial port; the demo needs none.</li>
+</ol>
+<h2 id="the-run">The run</h2>
+<h3 id="1-the-system-say-this-while-the-consoles-overview-is-on-screen">1. The system (say this while the console's Overview is on screen)</h3>
+<blockquote>
+<p>The board is an nRF7002 DK: a Nordic nRF5340 with the nRF7002 Wi-Fi chip. It talks to AWS IoT Core over MQTT with
+mutual TLS. Our console is a web app on AWS: API Gateway and Lambda in front of DynamoDB, S3 for the firmware
+images, Cognito for sign-in. The same pages run in our iPhone, Android, desktop and Mac apps. A Raspberry Pi 5
+runs CRANIUM Mix, our DJ application; it has no network of its own, and everything it sends or receives goes
+through the board over SPI.</p>
+</blockquote>
+<h3 id="2-the-fleet">2. The fleet</h3>
+<ul>
+<li><strong>Overview:</strong> boards online, the newest release, the fleet health score (online, crash-free, update success, Wi-Fi
+signal), what needs attention.</li>
+<li><strong>Devices → CRVIHAAN01:</strong> its firmware and the bootloader's two slots (the one that runs and the one an update
+lands in), signal, uptime, its location from the Wi-Fi access points it hears.</li>
+</ul>
+<h3 id="3-a-play-reaches-the-console">3. A play reaches the console</h3>
+<p>Play a track in CRANIUM Mix on the Pi. The Pi tells the board over SPI, the board sends it to AWS IoT, and it shows
+under <strong>Plays</strong> on the console and in the customer's Mixes on the customer site.</p>
+<h3 id="4-over-the-air-firmware-update-the-main-event">4. Over-the-air firmware update (the main event)</h3>
+<ol>
+<li><strong>Firmware</strong> page → release <strong>1.22.6</strong> → <strong>Deploy</strong> → choose <strong>CRVIHAAN01</strong> → Next → <strong>Deploy to 1 board</strong>.</li>
+<li>Open the board's page and let the audience watch, touching nothing: <em>Downloading 1.22.6 … %</em>, then <em>Restarting
+into 1.22.6</em>, then <em>Online, 1.22.6, Confirmed, Last update succeeded</em>. It takes about 3 to 4 minutes.</li>
+<li>Say while it runs:</li>
+</ol>
+<blockquote>
+<p>The console checked the image's ECDSA P-256 signature when it was uploaded. Deploying made an AWS IoT job. The
+board heard about it over MQTT, checked that the version is newer and that it fits, and downloads it over HTTPS
+from a short-lived S3 link into the second slot on external flash. It checks the SHA-256 and restarts. MCUboot
+checks the signature again before it swaps the slots. The new firmware runs on trial and confirms itself only when
+it reaches AWS IoT again; if it can't, the next restart swaps the old one back.</p>
+</blockquote>
+<h3 id="5-a-pi-os-update-through-the-board">5. A Pi OS update through the board</h3>
+<p>From the Firmware page's Raspberry Pi OS part, deploy the next Pi OS update to the Pi demo board (the next unused of
+1.11.2 to 1.11.4, or of 1.12.1 to 1.12.3 on a golden-carded Pi). The update is a signed delta of about 10 KB; the
+board fetches it in 1 KiB pieces and hands it to the Pi over SPI, about a minute in all. The Pi writes it to its other
+A/B partition and boots it on trial (tryboot), keeping the old one until the new one comes up. If music is playing,
+the Pi waits (&quot;not now: audio is playing&quot;) and takes it when the music stops; the plays keep flowing meanwhile.</p>
+<h3 id="6-the-customers-side">6. The customer's side</h3>
+<ul>
+<li><strong>Customer site:</strong> sign in as a customer; Devices shows only that account's boards; Mixes shows the plays.</li>
+<li><strong>Pairing a board:</strong> on Devices, Pair; hold Button 1 on the board for 5 s to open Bluetooth; scan the board's
+printed label with the iPhone app (or the laptop's camera on the customer site); the app finds the board over
+Bluetooth, checks that the board answering is the one on the label, and links it to the account.</li>
+</ul>
+<h3 id="7-online-and-offline-in-about-15-seconds-if-there-is-time">7. Online and offline in about 15 seconds (if there is time)</h3>
+<p>Unplug the board: within about 15 s its page and Overview say <strong>Offline</strong>. Plug it back in: it is <strong>Online</strong> again
+within about a minute, once it has joined Wi-Fi and AWS IoT.</p>
+<h2 id="if-something-goes-wrong">If something goes wrong</h2>
+<table>
+<thead>
+<tr>
+<th>What you see</th>
+<th>What to do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A board shows Offline before the demo</td>
+<td>Unplug it and plug it back in; it joins in about a minute. Use the other board if it doesn't.</td>
+</tr>
+<tr>
+<td>The update sits at <em>Restarting</em> for more than 4 minutes</td>
+<td>Wait: if the new firmware can't reach AWS IoT, the bootloader swaps the old one back and the page says so. Then deploy 1.22.7 to try again.</td>
+</tr>
+<tr>
+<td>A deployment never starts</td>
+<td>Open the deployment's page; cancel it, and deploy again. A board takes one deployment at a time.</td>
+</tr>
+<tr>
+<td>The Pi OS update waits</td>
+<td>Music is playing: stop it, and the Pi takes the update.</td>
+</tr>
+<tr>
+<td>A page looks old after the deploy</td>
+<td>Reload the browser tab.</td>
+</tr>
+<tr>
+<td>A label won't scan</td>
+<td>Print it again from the board's page (Show QR / Print label); hold it flat and in good light.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="study-guide">Study guide</h2>
+<h3 id="the-whole-thing-in-one-breath">The whole thing in one breath</h3>
+<blockquote>
+<p>MCUboot checks the signature of the image before it runs. To update, we deploy a signed image from our console on
+AWS. The board gets an IoT job over MQTT, downloads the image over HTTPS into the second slot on external flash,
+checks its hash and restarts. MCUboot checks the signature again and swaps the slots. The new image runs on trial
+and confirms itself only once it reaches AWS IoT; if it doesn't, the next restart swaps the old one back. The Pi's
+updates take the same road one step further: the board fetches them and hands them to the Pi over SPI.</p>
+</blockquote>
+<h3 id="numbers-to-know">Numbers to know</h3>
+<table>
+<thead>
+<tr>
+<th>What</th>
+<th>Number</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Signed firmware image (1.22.x)</td>
+<td>about 883 KB, in a 912 KiB update slot (95 % of it)</td>
+</tr>
+<tr>
+<td>Application, Pi build</td>
+<td>752,120 of 794,474 bytes of flash; 403,056 of 405,504 bytes of RAM</td>
+</tr>
+<tr>
+<td>TF-M (the secure side)</td>
+<td>130,008 of 130,560 bytes of flash</td>
+</tr>
+<tr>
+<td>MCUboot</td>
+<td>53,052 of 65,536 bytes of flash</td>
+</tr>
+<tr>
+<td>A whole update</td>
+<td>about 3 to 4 minutes, with nobody at the board</td>
+</tr>
+<tr>
+<td>Download link</td>
+<td>an S3 link signed for 10 minutes</td>
+</tr>
+<tr>
+<td>Trial</td>
+<td>the new image has 5 minutes to reach AWS IoT and confirm itself</td>
+</tr>
+<tr>
+<td>Heartbeat</td>
+<td>the board's uptime every 5 s, a full report every 30 s and at once on a change</td>
+</tr>
+<tr>
+<td>Offline shown after</td>
+<td>about 13 s of silence (2 × 5 s + 3 s); 90 s while updating; 240 s while restarting</td>
+</tr>
+<tr>
+<td>Pi OS update</td>
+<td>a signed delta of about 10 KB, about a minute through the board</td>
+</tr>
+<tr>
+<td>Image signature</td>
+<td>ECDSA P-256; the console and MCUboot both check it</td>
+</tr>
+</tbody>
+</table>
+<h3 id="where-the-firmware-lives">Where the firmware lives</h3>
+<pre><code>INTERNAL FLASH (nRF5340, 1 MB)
++---------+----------------------------------------------+---------+
+| MCUboot | primary slot, 912 KiB: TF-M + application     | TF-M    |
+| 64 KiB  | the image that runs                           | storage |
++---------+----------------------------------------------+---------+
+                 ^  swap  |
+                 |        v
+EXTERNAL FLASH (8 MB)
++----------------------------------------------+-------+------------------+
+| secondary slot, 912 KiB                      |       | golden image,    |
+| the downloaded image, then the old one       |       | for recovery     |
++----------------------------------------------+-------+------------------+
+        ^ download over Wi-Fi (HTTPS)
+</code></pre>
+<h3 id="the-update-step-by-step">The update, step by step</h3>
+<ol>
+<li><strong>Upload.</strong> A release manager uploads a signed image. The console checks its signature against our public key
+and refuses a changed or badly signed image; a version can be uploaded only once, and only above every earlier one.</li>
+<li><strong>Deploy.</strong> That makes an AWS IoT job for the chosen boards.</li>
+<li><strong>Job.</strong> The board hears about it over MQTT and checks that the version is newer than its own and that it fits.</li>
+<li><strong>Download.</strong> Over HTTPS, from a signed S3 link, into the secondary slot.</li>
+<li><strong>Check.</strong> The board compares the image's SHA-256 with the job's and checks the version in its header.</li>
+<li><strong>Restart.</strong> It asks MCUboot for a <em>test</em> swap and restarts.</li>
+<li><strong>Swap.</strong> MCUboot checks the signature, then swaps the slots.</li>
+<li><strong>Trial.</strong> The new image runs; once it reaches AWS IoT it confirms itself and reports success to the job.</li>
+<li><strong>Rollback.</strong> If it never confirms, the next restart swaps the old image back, and the job reports the failure.</li>
+</ol>
+<h3 id="questions-you-may-be-asked">Questions you may be asked</h3>
+<p><strong>Why can't someone push their own firmware to a board?</strong> The board runs only images signed with our private key:
+MCUboot checks the ECDSA P-256 signature at every boot and refuses anything else. The private key is never on the
+board or in the cloud; the console holds only the public key, and checks uploads with it too.</p>
+<p><strong>What stops an old, vulnerable version from being installed again?</strong> Each upload must be newer than every earlier
+one, and the board refuses a job for a version that isn't newer than its own.</p>
+<p><strong>What if the power goes during an update?</strong> The download goes to the secondary slot, so the running image is
+untouched. The swap is resumable: MCUboot picks it up at the next boot.</p>
+<p><strong>What if the new firmware is broken?</strong> It runs on trial. If it can't reach AWS IoT and confirm itself, the next
+restart swaps the old image back; the job and the console show the failure.</p>
+<p><strong>How does a board prove who it is?</strong> Each board has its own X.509 certificate and key; it connects to AWS IoT
+Core with mutual TLS, and its IoT policy lets it use only its own topics, shadow and jobs.</p>
+<p><strong>Who may deploy?</strong> People sign in to the console with e-mail, password and an authenticator code (Cognito).
+Release managers may upload and deploy; viewers may only look. Every action goes to the activity log.</p>
+<p><strong>How does the console know a board is online?</strong> The board sends its uptime every 5 s and a full report every 30 s.
+The console counts a board as online for two beats and three seconds after its last word (about 13 s), longer while
+it updates or restarts, so it shows Offline about 15 s after a board stops.</p>
+<p><strong>What does TF-M do?</strong> It is the secure side of the nRF5340 (Arm TrustZone): it holds the keys and the crypto, and
+the application, on the non-secure side, can't read them.</p>
+<p><strong>How does the Pi reach the cloud with no network of its own?</strong> Through the board, over SPI: the board is the Pi's
+only link. Plays go up through it, and Pi OS updates come down through it in small signed pieces.</p>
+<p><strong>How is the Pi kept safe while it updates?</strong> Its OS has two partitions (A/B). An update is written to the one not
+running and booted on trial (tryboot); if it doesn't come up, the Pi boots the old one again. Updates are signed,
+and the Pi checks the signature before it writes anything.</p>
+<p><strong>What happens to a new Pi?</strong> It starts from the golden card image, which the console keeps, and takes updates from
+there.</p>
+<p><strong>How do customers get their board?</strong> They pair it: hold Button 1 for 5 s, scan the printed label, and the app links
+the board to their account over Bluetooth after checking that the board answering is the one on the label. A board
+already in another account can't be claimed.</p>
+<p><strong>How did you test without breaking the boards?</strong> Host tests of the firmware's logic on the computer, the console's
+and API's own tests, a local CI that runs the jobs a change calls for before anything merges, and every firmware
+build checked against flash and RAM floors. Releases go live only from the <code>prod</code> branch, after review.</p>
+<p><strong>What would you do with more time?</strong> Faster Pi OS updates (the board's 1 KiB pieces make large updates slow), and
+our own crash records and hourly health lines in place of the course's Memfault integration: they were built, but
+never tried with a real crash on a board, so they are kept aside as the tag <code>archive/own-crash-record</code>.</p>
+</div>
+      <p class="source-note">Source: <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/final-demo.md">docs/final-demo.md</a></p>
+    </article></main>
+  <footer><div class="footer-wrap"><span class="brand">CRANIUM</span>
+    <span>ESE 5180 · IoT Venture · Team 07</span><a href="https://github.com/ese5180/f26-t07-the-cranium">Project repository</a>
+  </div></footer>
+</body>
+</html>

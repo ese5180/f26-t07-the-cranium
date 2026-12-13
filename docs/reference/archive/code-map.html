@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Code map for the 3.11 demo (what to point at) · CRANIUM</title>
+  <meta name="description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta name="theme-color" content="#0b0b0b">
+  <meta property="og:title" content="Code map for the 3.11 demo (what to point at) · CRANIUM">
+  <meta property="og:description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta property="og:image" content="https://ese5180.github.io/f26-t07-the-cranium/assets/final-report/cranium-400x400.jpg">
+  <link rel="icon" href="../../assets/final-report/cranium-400x400.jpg">
+  <link rel="stylesheet" href="../../assets/final-report.css">
+</head>
+<body class="documentation">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar"><div class="nav-wrap">
+    <a class="brand" href="../../index.html">CRANIUM</a>
+    <nav aria-label="Main navigation">
+      <a href="../../index.html#retrospective">Final report</a>
+      <a href="../../index.html#hardware">Hardware</a>
+      <a href="../index.html">Documentation</a>
+      <a href="https://github.com/ese5180/f26-t07-the-cranium">Source code</a>
+    </nav>
+  </div></header>
+  <main id="main"><article class="doc-body"><p class="eyebrow">PROJECT DOCUMENTATION</p>
+      <a class="back-link" href="../index.html">All documentation</a>
+      <div class="prose"><h1 id="code-map-for-the-311-demo-what-to-point-at">Code map for the 3.11 demo (what to point at)</h1>
+<p><strong>History.</strong> This map was written for the 3.11 fleet-management checkoff, which has passed, and is kept here as a
+record; it is not kept up to date. Its paths and function names were checked against <code>main</code> only in part when the
+project ended on 2026-12-01: search a file for the name if a line has moved.</p>
+<p>Places are given by file and function name, which stay put as the code changes; search the file for the name. All paths are from the repository root.</p>
+<h2 id="memfault-from-the-board-to-memfaults-website">Memfault: from the board to Memfault's website</h2>
+<ol>
+<li><strong>Turned on:</strong> <code>firmware/app/prj.conf</code>, the Memfault block (CONFIG_MEMFAULT=y, Memfault's own HTTP turned off, a RAM-backed coredump of 3968 B, and a custom reboot reason).</li>
+<li><strong>Hooks on the board:</strong> <code>firmware/app/src/mflt/mflt.c</code>
+<ul>
+<li><code>memfault_reboot_reason_get()</code> gives the reboot reason, from <code>reset_cause.c</code> (<code>reset_cause_capture()</code>).</li>
+<li><code>memfault_metrics_heartbeat_collect_data()</code> sets the metrics: power_usb_present, supply_mv, stuck restarts, and <code>read_wifi_metrics()</code> (RSSI, channel).</li>
+<li>Trace events in <code>mflt_note_update_end()</code>: update_succeeded, refused, rolled_back, digest_mismatch, incompatible, failed.</li>
+<li><code>send()</code> runs <code>mflt_link_poll()</code>, and <code>next_chunk()</code> pulls a chunk with <code>memfault_packetizer_get_chunk()</code>.</li>
+<li><code>publish_frame()</code> hands the chunk to the cloud.</li>
+<li>Called from <code>main.c</code>: <code>mflt_on_tick()</code>, <code>mflt_on_net_up/down</code>, <code>mflt_on_cloud_up</code>.</li>
+</ul>
+</li>
+<li><strong>Flow control:</strong> <code>firmware/app/src/mflt/mflt_link.c</code>: one chunk at a time; the next goes only after AWS acks (<code>mflt_link_answer()</code>).</li>
+<li><strong>Over MQTT to AWS:</strong> <code>firmware/app/src/cloud/cloud.c</code>, <code>cloud_memfault_publish()</code> publishes to the topic <code>cranium/&lt;thing&gt;/memfault</code> on the board's existing TLS connection to AWS IoT. There is no second connection.</li>
+<li><strong>AWS IoT rule:</strong> <code>cloud/infra/template.yaml</code> <code>MemfaultRule</code>: <code>SELECT encode(*,'base64') ... FROM 'cranium/+/memfault'</code> invokes the forwarder Lambda.</li>
+<li><strong>Forwarder Lambda:</strong> <code>cloud/api/src/forwarder.mjs</code> <code>createForwarder()</code> posts the chunk to Memfault's <code>/api/v0/chunks/&lt;thing&gt;</code> with the project key from Secrets Manager (it never reaches the board), then acks the board (<code>memfault_ack</code> command, <code>ackPayload()</code>).</li>
+<li><strong>Memfault</strong> decodes the chunks with the build's symbols, uploaded by <code>tools/memfault_upload.py</code> / <code>scripts/firmware/build.sh</code>.</li>
+</ol>
+<h2 id="coredump">Coredump</h2>
+<ul>
+<li>The fault handler (Memfault + Zephyr) saves the registers and stacks into the <code>MFLT_COREDUMP</code> no-init RAM region (set in prj.conf's Memfault block), which survives the reset; after the reboot it goes out as chunks as above.</li>
+<li>Fault demo in <code>mflt.c</code>: <code>fault_demo_assert</code>, <code>fault_demo_bad_write</code> (MPU), <code>fault_demo_undefined_instruction</code>, <code>fault_demo_recurse</code> (stack overflow), <code>fault_demo_hang</code> (watchdog), and the picker <code>fault_demo_make()</code>. One per boot, recorded in storage first.</li>
+</ul>
+<h2 id="ota-with-version-info-board-side-firmwareappsrcotaotac">OTA with version info (board side): <code>firmware/app/src/ota/ota.c</code></h2>
+<ol>
+<li>The job arrives over AWS IoT Jobs (<code>cloud.c</code> <code>on_message()</code>, which queues job messages with <code>queue_job_message()</code>).</li>
+<li><code>on_job()</code> parses it (<code>ota_job.c</code> <code>ota_job_parse()</code>: the URL, SHA-256, size) and checks it with <code>ota_job_check()</code>. Only a <strong>newer version</strong> is taken (<code>version.c</code> <code>fw_version_compare()</code>), and only if it fits the slot.</li>
+<li><code>start_download()</code> runs <code>fota_download_start()</code> over HTTPS (a presigned S3 URL) into the secondary slot; <code>image_compat.c</code> checks the board type and flash layout in the header.</li>
+<li><code>install_download()</code>: the digest is checked, then <code>boot_request_upgrade_multi(.., BOOT_UPGRADE_TEST)</code> marks it <strong>on trial</strong>, then <code>sys_reboot()</code>.</li>
+<li>MCUboot swaps the slots (A/B). In <code>ota_init()</code>, once the new image reaches AWS again, <code>boot_write_img_confirmed()</code> confirms it. If it never confirms, MCUboot puts the old image back on the next reset (rollback). <code>ota_outcome.c</code> decides which, and the result goes to the job and to Memfault.</li>
+</ol>
+<h2 id="ota-cloud-side-cloudapisrc">OTA (cloud side): <code>cloud/api/src</code></h2>
+<ul>
+<li>Upload: <code>lib/mcuboot.mjs</code> <code>validateImage()</code> checks the signature with our key, the version and the size; <code>parseVersion</code> / <code>compareVersions</code>.</li>
+<li>Deploy: <code>lib/jobs.mjs</code> creates the AWS IoT job (presigned URL lasting 600 s, <code>MAX_IN_FLIGHT</code> 5); <code>lib/fleet.mjs</code> decides which boards can take it (board type, layout, older version).</li>
+<li>Staged rollout (extra credit): <code>rollouts-tick.mjs</code> runs on a schedule: canary first, then the stages, and it stops itself if the canary fails or does not confirm within its time limit.</li>
+</ul>
+<h2 id="fleet-features-added-in-console-218-to-221-all-paths-from-the-repository-root">Fleet features added in console 2.18 to 2.21 (all paths from the repository root)</h2>
+<ul>
+<li><strong>Weekly report</strong> (<a href="../reports.html"><code>reports.md</code></a>): <code>cloud/api/src/handlers/reports.mjs</code> (the routes) and <code>cloud/api/src/lib/reports.mjs</code> (the week's tables); the Monday e-mail is sent by <code>cloud/api/src/tick.mjs</code>; the page is <code>cloud/web/src/site/assets/reports.js</code>; test <code>cloud/web/test/reports.test.mjs</code>.</li>
+<li><strong>Scheduled deployments and maintenance windows</strong> (<a href="../mass-updates.html"><code>mass-updates.md</code></a>): <code>cloud/api/src/lib/schedule.mjs</code> (time zones and windows), <code>cloud/api/src/handlers/schedules.mjs</code> (the routes), due schedules started by <code>cloud/api/src/tick.mjs</code>; the Deployments page is in <code>cloud/web/src/site/assets/</code>; test <code>cloud/web/test/schedules.test.mjs</code>.</li>
+<li><strong>Roll back to last good</strong>: <code>cloud/api/src/lib/last-good.mjs</code>; the group &quot;Roll back&quot; route was removed in 2.20.1.</li>
+<li><strong>Bulk board setup</strong> (<a href="../new-board-setup.html"><code>new-board-setup.md</code></a>): <code>createBulkQueue</code>, <code>checkPattern</code>, <code>nextFreeName</code> and <code>addThingToGroup</code> in <code>cloud/web/src/site/assets/setup.js</code>; the group write is <code>POST /api/groups/{id}</code> in <code>cloud/api/src/handlers/groups.mjs</code>; test <code>cloud/web/test/bulk.test.mjs</code>.</li>
+<li><strong>Customer actions</strong> (<a href="../customer-site.html"><code>customer-site.md</code></a>): <code>cloud/api/src/customer/app.mjs</code> (the label and preferences routes), <code>cloud/api/src/customer/boards.mjs</code> (<code>customerLabel</code>), <code>cloud/api/src/customer/notify.mjs</code> (which e-mails are wanted; none sent yet); the admin's view is <code>cloud/web/src/site/assets/customers.js</code>.</li>
+<li><strong>Offline mode</strong> (<a href="../mobile-apps.html#offline-mode"><code>mobile-apps.md</code></a>): the console's page is <code>cloud/web/src/site/assets/offline.js</code> (<code>parseOfflineStatus</code>); the board's service is <code>firmware/app/src/bt/bt_offline.c</code>; the bridge's <code>ble.offline.*</code> methods are in <code>apps/shared/bridge.json</code>.</li>
+<li><strong>Golden image promotion</strong> (<a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/firmware/README.md#golden-image"><code>firmware/README.md</code></a>): the bootloader checks and seals the record in <code>firmware/app/sysbuild/mcuboot/golden/src/golden.c</code> and <code>golden_record.c</code>; the application takes the job in <code>firmware/app/src/ota/golden_promote.c</code> and <code>firmware/app/src/policy/golden_job_policy.c</code>, and from 1.19.5 looks at it once more before it writes anything (host test <code>firmware/tests/host/test_golden_promote.c</code>, with <code>ota.c</code>); the console's Make golden and its checks are tested in <code>cloud/api/test/golden.test.mjs</code> and <code>cloud/web/test/golden.test.mjs</code>; the rollout tick cancels open promotions of revoked releases in <code>cloud/api/src/handlers/golden-sweep.mjs</code> (test <code>cloud/api/test/golden-sweep.test.mjs</code>). Not yet tried on a board.</li>
+<li><strong>Console navigation</strong> (<a href="../console-design.html"><code>console-design.md</code></a>): the groups and tabs are <code>NAV_GROUPS</code> and <code>TAB_LABELS</code> in <code>cloud/web/src/site/assets/views.js</code>; old addresses such as <code>#/fleet</code> are redirected by <code>MOVED</code> in <code>core.js</code>.</li>
+</ul>
+</div>
+      <p class="source-note">Source: <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/archive/code-map.md">docs/archive/code-map.md</a></p>
+    </article></main>
+  <footer><div class="footer-wrap"><span class="brand">CRANIUM</span>
+    <span>ESE 5180 · IoT Venture · Team 07</span><a href="https://github.com/ese5180/f26-t07-the-cranium">Project repository</a>
+  </div></footer>
+</body>
+</html>

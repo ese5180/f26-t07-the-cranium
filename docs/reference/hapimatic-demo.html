@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hapimatic demo: the closed-loop bench · CRANIUM</title>
+  <meta name="description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta name="theme-color" content="#0b0b0b">
+  <meta property="og:title" content="Hapimatic demo: the closed-loop bench · CRANIUM">
+  <meta property="og:description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta property="og:image" content="https://ese5180.github.io/f26-t07-the-cranium/assets/final-report/cranium-400x400.jpg">
+  <link rel="icon" href="../assets/final-report/cranium-400x400.jpg">
+  <link rel="stylesheet" href="../assets/final-report.css">
+</head>
+<body class="documentation">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar"><div class="nav-wrap">
+    <a class="brand" href="../index.html">CRANIUM</a>
+    <nav aria-label="Main navigation">
+      <a href="../index.html#retrospective">Final report</a>
+      <a href="../index.html#hardware">Hardware</a>
+      <a href="index.html">Documentation</a>
+      <a href="https://github.com/ese5180/f26-t07-the-cranium">Source code</a>
+    </nav>
+  </div></header>
+  <main id="main"><article class="doc-body"><p class="eyebrow">PROJECT DOCUMENTATION</p>
+      <a class="back-link" href="index.html">All documentation</a>
+      <div class="prose"><h1 id="hapimatic-demo-the-closed-loop-bench">Hapimatic demo: the closed-loop bench</h1>
+<p>The one document for setting up, running and showing the closed-loop bench (<a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/closed-loop/README.md"><code>closed-loop/</code></a>)
+for manual section 3.7. It covers setup, wiring, the run, results and fixes. The firmware, the UART protocol and the
+design are explained in <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/closed-loop/README.md"><code>closed-loop/README.md</code></a>.</p>
+<h2 id="what-the-demo-shows">What the demo shows</h2>
+<p>An AI coding agent, driven through Hapimatic, works on the nRF5340 firmware of an nRF7002 DK against fixed numbers in
+<a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/closed-loop/requirements.json"><code>requirements.json</code></a>, set before any change. It builds two profiles of the bench's
+own Zephyr app, a <strong>baseline</strong> (100 ms advertising, status LED and a 50 ms heartbeat) and an <strong>optimized</strong> candidate
+(1000 ms advertising, LED off, waiting on UART events). It flashes them in turn, checks UART timing on a Saleae
+(100 frames acknowledged, a duplicate and a bad CRC rejected, every ACK starting within 50 ms) and measures current on
+a PPK2 (three alternating 15-second pairs: the optimized median must be at least 25% lower, every pair must improve,
+and at least 90% of the samples must arrive). It reads the saved evidence. If good measurements show the candidate
+falls short, it makes one bounded change and measures again, up to three experiments or 40 minutes. The loop is closed
+when measurements decide the next change or show that the candidate passes.</p>
+<p><strong>Where it stands</strong> (<a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/closed-loop/VALIDATION.md"><code>VALIDATION.md</code></a>): software only so far. The 29 host tests pass
+(CI job &quot;Closed-loop bench&quot;), both profiles build for both cores (hashes in
+<a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/closed-loop/evidence/software-validation.json"><code>evidence/software-validation.json</code></a>), and the bench refuses
+missing or unverified hardware before it powers or flashes anything. No flash, UART timing, Bluetooth delivery or
+before/after current has been measured, nor has a whole agent-driven run on hardware: the demo is the
+first physical run. A build, a host test or a simulated capture
+never counts as a physical pass.</p>
+<h2 id="before-you-start">Before you start</h2>
+<p><strong>The Mac</strong></p>
+<ul>
+<li>[ ] The owner's Mac is already set up: setup done, both profiles built in <code>closed-loop/build/</code>, and
+<code>bench.local.json</code> set for the DK with J-Link serial 1050797470. Configure Bench (step 1) still has to pick the
+Saleae and the PPK2 and record the wiring check.</li>
+<li>[ ] On another Mac (Apple Silicon): clone this repository, then <code>cd closed-loop &amp;&amp; ./setup.sh &amp;&amp; ./bench test</code>
+(29 tests pass). Details: <a href="#another-mac">Another Mac</a>.</li>
+<li>[ ] Mac on power, awake, lid open, for the whole run.</li>
+</ul>
+<p><strong>The coding agent</strong></p>
+<ul>
+<li>[ ] Its CLI is installed and signed in, and <code>bench.local.json</code> names it: <code>agent</code> (Hapimatic's name for it), plus
+<code>agent_cli</code> (its path) if it is not on PATH.</li>
+<li>[ ] It has the bench's MCP server <code>cranium-bench</code> (<code>closed-loop/mcp-server</code>). <code>setup.sh</code> adds it when <code>agent_config</code>
+names the agent's TOML file of MCP servers; otherwise add it in the agent's own settings. Without it the agent has
+no <code>cranium_*</code> tools.</li>
+</ul>
+<p><strong>The DK (nRF7002 DK)</strong></p>
+<ul>
+<li>[ ] Debug (J-Link) USB into the Mac with a data cable. Other Nordic boards unplugged.</li>
+<li>[ ] <strong>The run overwrites Cranium on this DK.</strong> It flashes the bench app over Cranium's firmware and its bootloader
+(both cores; no erase-all). Use a spare DK if there is one. To get Cranium back, re-flash it over USB
+(<a href="#after-the-demo">After the demo</a>).</li>
+<li>[ ] Nothing connected to it over Bluetooth (phone apps, laptops): idle current is measured with no client.</li>
+<li>[ ] Nothing else holding its serial port: close the Cranium app's Serial console and any serial terminal.</li>
+</ul>
+<p><strong>The Saleae (logic levels only)</strong></p>
+<ul>
+<li>[ ] USB into the Mac.</li>
+<li>[ ] <strong>Channel 0 to P0.22</strong> (UART RX), <strong>channel 1 to P0.20</strong> (UART TX), a ground lead to <strong>DK GND</strong>. These are UART0's
+pins in NCS 3.4.0, not Arduino D0/D1: find them on the silkscreen or the board drawing.</li>
+<li>[ ] Signals are at the DK's own rail, which may be 1.8 V: use a threshold that reads it. <strong>Never 5 V</strong>: no 5 V serial
+adapter, nothing from the Pi. The Mac sends the test frames through the DK's debug VCOM, so the Pi is not needed.</li>
+</ul>
+<p><strong>The PPK2 (ampere mode, on P22 VDD_MEAS)</strong></p>
+<ul>
+<li>[ ] The one-time board change, made with the board unpowered as
+<a href="https://docs.nordicsemi.com/r/bundle/ug_nrf7002_dk/page/ug/nrf7002_dk/nrf5340_nrf7002_measure_current.html">Nordic's nRF5340 + IOVDD guide</a>
+shows: <strong>SB16 open, SB17 closed</strong>, P22 jumper removed. Check the board revision against the guide first, and ask
+the teaching team if unsure. This measures the nRF5340 plus IOVDD, not the Wi-Fi chip's P23/VBAT rail.</li>
+<li>[ ] <strong>VIN to the supply side</strong> of P22, <strong>VOUT to the load (nRF5340) side</strong> (the guide gives P22 pin 1 as the load
+side), PPK2 GND to DK GND. No jumper or other supply bypasses the meter, and the debugger's supply stays
+outside it.</li>
+<li>[ ] Data USB into the Mac. nRF Connect Power Profiler closed: only one program can use the PPK2 at a time.</li>
+<li>[ ] Rail voltage measured (often 1.8 V, not 3.3 V): Configure Bench asks for it.</li>
+<li>[ ] Before relying on absolute figures, qualify the PPK2 with a known load (your lab's procedure). Note the rail
+voltage and any debug connections attached, for the run notes.</li>
+<li>[ ] With the jumper out, the nRF5340 has power only while the bench holds the PPK2 path open, so the board looks
+dead between runs.</li>
+</ul>
+<h2 id="run-it">Run it</h2>
+<p>Everything runs from <code>closed-loop/</code>, by double-clicking in Finder or from Terminal.</p>
+<ol>
+<li>
+<p><strong>Configure Bench.command.</strong> It asks, in order (starting Logic 2 along the way):</p>
+<ul>
+<li>the DK's VCOM (UART0) port. If it lists several, pick UART0's (on the owner's Mac, the <code>uart_port</code> already in
+<code>bench.local.json</code>). It reads the J-Link serial from the port, or asks for the number printed on the board.</li>
+<li>the physical Saleae. With none plugged in, it says the full run stays blocked.</li>
+<li>the PPK2 data port.</li>
+<li>the measured rail voltage in mV (1700 to 3600; for 1.8 V type <code>1800</code>).</li>
+<li>whether the rail, polarity, voltage and common ground are checked: type <code>READY</code> exactly. That sets
+<code>power_wiring_verified</code>; any other answer saves it as false.</li>
+</ul>
+<p>It saves <code>bench.local.json</code> (Git-ignored) and prints two checks, <code>power_only</code> and <code>full_hil</code>. Leave Logic 2 open.</p>
+</li>
+<li>
+<p><strong><code>./bench doctor</code></strong> must print <code>&quot;ready&quot;: true</code> and <code>&quot;blocking&quot;: []</code>. Otherwise, fix each <code>blocking</code> line using
+<a href="#if-something-goes-wrong">If something goes wrong</a> and run it again. It only reads; it never powers or flashes.</p>
+</li>
+<li>
+<p><strong>Start AI Loop.command.</strong> It checks that the agent is set and found, starts Hapimatic and Logic 2, and runs the same
+readiness check. If that fails, it prints &quot;The AI loop is waiting for physical setup:&quot; and the list. Otherwise it
+starts the agent with <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/closed-loop/prompts/AUTOPILOT.md"><code>prompts/AUTOPILOT.md</code></a> as its first message and opens
+the run in the browser. Terminal prints <code>Hapimatic: http://127.0.0.1:3006</code>. If the browser asks for an access token,
+paste it: the launcher put it on the clipboard. Clicking again does not start a second run while one is active.</p>
+</li>
+<li>
+<p><strong>Watch.</strong> The agent calls <code>cranium_doctor</code>, runs the host tests (<code>cranium_test</code>), starts a real experiment
+(<code>cranium_start_run</code>), checks the job no more than once every 10 seconds, and reads the report. Then it either
+stops on a pass or makes one change and runs again.</p>
+</li>
+</ol>
+<p><strong>Point at on screen</strong></p>
+<ul>
+<li><strong>Hapimatic</strong> (browser): the agent's steps and tool calls, and the requirement and pass test it writes down before
+any change. Its edits are limited to <code>app/src/</code> and <code>app/profiles/optimized.json</code>
+(<a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/closed-loop/AGENTS.md"><code>AGENTS.md</code></a>), and it keeps notes in <code>DEVELOPMENT-LOG.md</code>.</li>
+<li><strong>Logic 2</strong>: a 12-second capture for each image. Channel 0 carries the <code>C1:…</code> frames in and channel 1 the
+<code>ACK:&lt;seq&gt;:OK:…</code> replies; the last two frames get <code>DUP</code> and <code>CRC</code>. Timing is judged from these physical edges, not
+from the serial port.</li>
+<li><strong>The DK</strong>: LED0 is active in baseline rounds and off in optimized rounds.</li>
+<li><strong>Progress</strong>: <code>tail -f &quot;$(ls -t .state/jobs/*.log | head -1)&quot;</code> prints <code>Round 1: flash and measure baseline</code> and so on,
+up to round 3, optimized.</li>
+<li><strong><code>requirements.json</code></strong>: the fixed numbers. The agent may not change them, the baseline or the test code.</li>
+</ul>
+<p><strong>Where results land</strong></p>
+<ul>
+<li><code>captures/&lt;UTC run id&gt;/report.json</code>: the whole run (private, Git-ignored). Each image has a folder
+<code>&lt;round&gt;-&lt;profile&gt;/</code> holding <code>flash.log</code>, <code>stimulus.json</code>, <code>capture.sal</code> and <code>digital.csv</code> (Saleae),
+<code>functional.json</code> (UART verdict), <code>ppk2-raw.bin</code>, <code>ppk2-calibration.json</code>, <code>current.csv</code> and <code>power.json</code>.</li>
+<li><code>./bench latest</code> prints the last run's report.</li>
+<li><code>closed-loop/README.md</code>: its status line and &quot;Results and checkoff&quot; section update from each report automatically.</li>
+<li><code>evidence/</code>: the publishable record (so far the software validation). A passing candidate is committed with its
+measured numbers and report path.</li>
+</ul>
+<p><strong>What a pass looks like</strong></p>
+<ul>
+<li><code>report.json</code>: <code>&quot;status&quot;: &quot;passed&quot;</code> and <code>&quot;hardware_passed&quot;: true</code>.</li>
+<li>In all six rounds, <code>functional</code> has <code>&quot;passed&quot;: true</code>, <code>&quot;frames&quot;: 102</code> (100 valid, a duplicate, a bad CRC) and
+<code>ack_latency_ms_max</code> of at most 50. Each <code>power</code> has <code>coverage</code> of at least 0.90.</li>
+<li><code>power_comparison</code>: <code>reduction_percent</code> at least 25, <code>every_pair_improved: true</code>, and <code>baseline_median_uA</code> and
+<code>optimized_median_uA</code> are the before/after figures.</li>
+<li>The README status reads &quot;Latest physical peripheral and idle-power checks passed.&quot;</li>
+<li><code>blocked</code> (nothing was powered or flashed), <code>failed</code> (see <code>error</code>; <code>baseline_restored: true</code> means it put the
+baseline back) and <code>interrupted</code> are not hardware passes. The raw captures and <code>artifacts_sha256</code> stay either way.</li>
+</ul>
+<p><strong>How long:</strong> the docs give no total. For each of the six flashes in one experiment, <code>requirements.json</code> sets a 5 s
+settle, the 12 s Saleae capture, another 5 s settle and the 15 s PPK2 capture. Both profiles are built first. The
+agent stops after a pass, a physical block, three experiments or 40 minutes.</p>
+<h2 id="if-something-goes-wrong">If something goes wrong</h2>
+<p>The agent stops on instrument or wiring faults instead of changing the firmware. Fix the cause, then run Configure Bench
+(if a device changed), <code>./bench doctor</code>, and Start AI Loop again.</p>
+<table>
+<thead>
+<tr>
+<th>Message</th>
+<th>Fix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Open Saleae Logic 2 and enable Automation API on port 10430: …</code></td>
+<td>Logic 2 isn't running with its automation server on port 10430. Quit Logic 2 if you opened it yourself, then run Configure Bench or Start AI Loop: both start it with automation on 10430.</td>
+</tr>
+<tr>
+<td><code>Set the nRF7002 DK J-Link serial in bench.local.json</code></td>
+<td>Run Configure Bench. <code>board_serial</code> must be the number (1050797470 on the owner's DK).</td>
+</tr>
+<tr>
+<td><code>Connect the DK debug USB and select its VCOM uart_port</code></td>
+<td>Plug in the DK's debug USB (data cable). The port name can change after replugging, so run Configure Bench again.</td>
+</tr>
+<tr>
+<td><code>Selected VCOM must belong to the configured J-Link serial</code></td>
+<td>The saved port belongs to another board. Unplug other Nordic boards and run Configure Bench again.</td>
+</tr>
+<tr>
+<td><code>Connect and select a real Saleae; simulated devices cannot pass HIL</code></td>
+<td>Plug in the Saleae and run Configure Bench again so it saves the device.</td>
+</tr>
+<tr>
+<td><code>Connect and select the Nordic PPK2</code></td>
+<td>Plug in its data USB, close Power Profiler, run Configure Bench again and pick the data port.</td>
+</tr>
+<tr>
+<td><code>Verify power-rail wiring and voltage, then set power_wiring_verified=true</code></td>
+<td>Check the PPK2 wiring, then run Configure Bench and type <code>READY</code>. Don't set the flag by hand without checking.</td>
+</tr>
+<tr>
+<td><code>Disconnect BLE receivers for the matched advertising-idle power test</code></td>
+<td>Disconnect every phone or laptop from <code>CRANIUM-Link</code>. <code>radio_disconnected_for_power</code> must be <code>true</code> in <code>bench.local.json</code> (the default).</td>
+</tr>
+<tr>
+<td><code>Saleae RX and TX must use separate channels</code></td>
+<td>Set <code>rx_channel</code> to 0 and <code>tx_channel</code> to 1 in <code>bench.local.json</code>.</td>
+</tr>
+<tr>
+<td><code>Set agent (…) in bench.local.json</code> or <code>The coding agent set in bench.local.json was not found…</code></td>
+<td>Set <code>agent</code>. Install and sign in to its CLI, or set <code>agent_cli</code> to its full path.</td>
+</tr>
+<tr>
+<td>The agent has no <code>cranium_doctor</code> tool</td>
+<td>Register <code>cranium-bench</code> (see <a href="#before-you-start">Before you start</a>) and start the loop again.</td>
+</tr>
+<tr>
+<td><code>Run setup.sh to install Hapimatic</code> (or <code>Saleae Logic 2</code>)</td>
+<td>Run <code>./setup.sh</code>.</td>
+</tr>
+<tr>
+<td><code>Hapimatic startup timed out; see .state/hapi-server.log</code></td>
+<td>Read that log. Something else may be using port 3006.</td>
+</tr>
+<tr>
+<td>A serial-port error on the DK's port (for example <code>Could not exclusively lock port …</code>), or <code>Unexpected serial reply …</code></td>
+<td>Another app holds the port, usually the Cranium app's Serial console. Close it and any serial terminal; the bench needs the port to itself.</td>
+</tr>
+<tr>
+<td><code>Another bench run owns the instruments</code> or <code>Another workbench job is already running</code></td>
+<td>An earlier run, or a <code>./bench hold</code>, still has the rig. Wait for it to end; never run <code>hold</code> alongside a run.</td>
+</tr>
+<tr>
+<td><code>Three-attempt budget used; stop and report to the user</code></td>
+<td>The loop used its three experiments. A new Start AI Loop after that run has ended starts a fresh budget.</td>
+</tr>
+<tr>
+<td><code>logic capture frame count: RX=… ACK=…, expected 102</code></td>
+<td>Check the Saleae leads (ch0 P0.22, ch1 P0.20, GND) and that the threshold suits the DK's rail.</td>
+</tr>
+<tr>
+<td><code>invalid PPK2 sample coverage …</code>, <code>current outside credible measurement range; check rail and wiring</code> or <code>PPK2 stream failed to become quiet before calibration</code></td>
+<td>Check VIN and VOUT, that the P22 jumper is out, the voltage, and the USB data port. Close Power Profiler.</td>
+</tr>
+<tr>
+<td><code>PPK2 overcurrent limit; output will be switched off</code></td>
+<td>Stop. Look for a short or a reversed path before trying again.</td>
+</tr>
+</tbody>
+</table>
+<p>If the agent itself won't start, <code>./bench run</code> runs the same measured experiment by hand.</p>
+<h2 id="after-the-demo">After the demo</h2>
+<ol>
+<li>Let the agent finish (pass, block or budget). The bench switches the PPK2 output off itself.</li>
+<li>Unplug the PPK2 and the Saleae leads.</li>
+<li>Refit the P22 jumper: without it, or the PPK2 in the path, the nRF5340 has no power and the next flash fails. If the
+DK goes back to normal use, return SB16/SB17 to their normal arrangement as Nordic's guide shows.</li>
+<li>Put Cranium back: re-flash it over USB as for a new board (<a href="new-board-setup.html">new-board-setup.md</a>, the quick way).
+From the repository root, run <code>scripts/board/new-board.sh --serial-number 1050797470</code>. The bench app replaced the
+bootloader, so an over-the-air update can't do it. The script erases the chip, then puts the bootloader, golden
+image, newest release and provisioning back (about 20 minutes per that guide; provisioning needs a release manager's
+console token).</li>
+<li>Check the clone. The agent works on a new local branch and may commit a passing candidate there; it never pushes.
+The run also rewrites <code>closed-loop/README.md</code>'s results sections and <code>DEVELOPMENT-LOG.md</code>. Keep anything worth
+keeping through a normal PR, then return the clone to <code>main</code>.</li>
+</ol>
+<h2 id="other-bench-commands">Other bench commands</h2>
+<pre><code class="language-sh">./bench test                       # 29 host tests; no hardware
+./bench build --profile baseline   # both cores of one profile, into build/baseline/
+./bench build --profile optimized
+./bench doctor                     # readiness; read-only
+./bench measure --seconds 20       # PPK2 only (1 to 60 s): no Saleae, no flash, not a pass
+./bench hold --seconds 120         # keep the PPK2 path powered (at most 15 minutes); Ctrl+C releases it
+./bench run                        # one full experiment by hand, without the agent
+./bench latest                     # the last run's report
+</code></pre>
+<p><strong>Open Workbench.command</strong> opens Hapimatic without starting the agent. Optional radio proof:
+<code>.venv/bin/python tools/radio-smoke.py</code> flashes the candidate and confirms two ordered events over real Bluetooth.
+Disconnect its receiver before any idle measurement.</p>
+<h2 id="another-mac">Another Mac</h2>
+<ul>
+<li>Apple Silicon macOS; NCS 3.4.0 and its Nordic toolchain (installed with Nordic's usual tools); Python 3.11+; the
+coding agent's CLI, signed in.</li>
+<li><code>git clone https://github.com/ese5180/f26-t07-the-cranium.git</code>, then <code>cd f26-t07-the-cranium/closed-loop &amp;&amp; ./setup.sh</code>.
+Setup installs the pinned Python packages, downloads Hapimatic and Logic 2 (each checked against its SHA-256 in
+<code>upstream.lock.json</code>) and creates <code>bench.local.json</code> from <code>bench.example.json</code>. It ends with &quot;CRANIUM software setup
+ready. No board flashed and no PPK2 output enabled.&quot; Use <code>CRANIUM_SDK</code> and <code>CRANIUM_TOOLCHAIN</code> for an SDK outside the
+standard locations.</li>
+<li>Set <code>agent</code>, <code>agent_cli</code> and <code>agent_config</code> in <code>bench.local.json</code>, then run <code>./setup.sh</code> again so it registers
+<code>cranium-bench</code> with the agent.</li>
+<li><code>./bench test</code> (29 pass), then build both profiles. Then follow <a href="#before-you-start">Before you start</a> and
+<a href="#run-it">Run it</a>.</li>
+</ul>
+<h2 id="manual-37-checklist">Manual 3.7 checklist</h2>
+<table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Where it stands</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Peripheral feature from a requirements prompt, validated with the Saleae</td>
+<td>Prompt and pass test ready (<code>closed-loop/prompts/PERIPHERAL.md</code>, <code>requirements.json</code>); needs the run on the board</td>
+</tr>
+<tr>
+<td>Low-power feature from a prompt, PPK2 before and after</td>
+<td>Prompt and pass test ready (<code>closed-loop/prompts/LOW-POWER.md</code>); needs the PPK2 run on the prepared board</td>
+</tr>
+<tr>
+<td>3.7.1 Code in the GitHub repository</td>
+<td>Done: <code>closed-loop/</code> on main</td>
+</tr>
+<tr>
+<td>3.7.2 PDF of the current README to Gradescope</td>
+<td>After the run, put the measured results into the README's 3.7 table (&quot;Shown on a board&quot;), then print the README from GitHub to PDF</td>
+</tr>
+<tr>
+<td>3.7.3 Teaching Team checkoff</td>
+<td>Submit 3.7.1 and 3.7.2 first; then demonstrate both features and explain them without AI tools (talking points at the end of the README's 3.7 section). Up to 3 attempts, before Nov 25, 2026</td>
+</tr>
+</tbody>
+</table>
+</div>
+      <p class="source-note">Source: <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/hapimatic-demo.md">docs/hapimatic-demo.md</a></p>
+    </article></main>
+  <footer><div class="footer-wrap"><span class="brand">CRANIUM</span>
+    <span>ESE 5180 · IoT Venture · Team 07</span><a href="https://github.com/ese5180/f26-t07-the-cranium">Project repository</a>
+  </div></footer>
+</body>
+</html>

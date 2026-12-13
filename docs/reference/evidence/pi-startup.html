@@ -1,0 +1,631 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>HW 02 and SRS 01: the unit on its own, and its startup · CRANIUM</title>
+  <meta name="description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta name="theme-color" content="#0b0b0b">
+  <meta property="og:title" content="HW 02 and SRS 01: the unit on its own, and its startup · CRANIUM">
+  <meta property="og:description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta property="og:image" content="https://ese5180.github.io/f26-t07-the-cranium/assets/final-report/cranium-400x400.jpg">
+  <link rel="icon" href="../../assets/final-report/cranium-400x400.jpg">
+  <link rel="stylesheet" href="../../assets/final-report.css">
+</head>
+<body class="documentation">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar"><div class="nav-wrap">
+    <a class="brand" href="../../index.html">CRANIUM</a>
+    <nav aria-label="Main navigation">
+      <a href="../../index.html#retrospective">Final report</a>
+      <a href="../../index.html#hardware">Hardware</a>
+      <a href="../index.html">Documentation</a>
+      <a href="https://github.com/ese5180/f26-t07-the-cranium">Source code</a>
+    </nav>
+  </div></header>
+  <main id="main"><article class="doc-body"><p class="eyebrow">PROJECT DOCUMENTATION</p>
+      <a class="back-link" href="../index.html">All documentation</a>
+      <div class="prose"><h1 id="hw-02-and-srs-01-the-unit-on-its-own-and-its-startup">HW 02 and SRS 01: the unit on its own, and its startup</h1>
+<p>Evidence for two requirements of the root <a href="../course-notebook.html">README</a>: HW 02 (section 3.2.7) and SRS 01 (section 3.2.8).
+Gathered on 2026-12-01 at commit <code>83ba90ce</code> (the commit PR #475 added to main). Times are UTC unless a line says
+otherwise. Line numbers are as on main at <code>257d4a06</code>; the files under <code>docs/</code> that they cite were edited between the two
+commits, the others were not.</p>
+<p>Three pieces of hardware appear below:</p>
+<table>
+<thead>
+<tr>
+<th>Name here</th>
+<th>What it is</th>
+<th>Where its records come from</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The appliance</td>
+<td>The unit the CRANIUM Mix docs call &quot;the existing CRANIUM setup: Pi 4, ARM64 Debian 12 Bookworm, 800 x 480 DSI display&quot; (<a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/pi/cranium-mix/docs/PI-DEPLOYMENT.md">PI-DEPLOYMENT.md</a> lines 3-4), with the DDJ-FLX4, running CRANIUM Mix in appliance mode</td>
+<td>The <code>pi/cranium-mix</code> docs and the user's reports recorded in them</td>
+</tr>
+<tr>
+<td>The demo Pi</td>
+<td>CRDEMI0001's Raspberry Pi 5, running CRANIUM Mix on the team's Pi OS; its setup guide uses an HDMI screen, a keyboard and a mouse</td>
+<td><a href="https://github.com/ese5180/f26-t07-the-cranium/pull/471">PR #471</a></td>
+</tr>
+<tr>
+<td>CRVIHAAN01</td>
+<td>An nRF7002 DK, on firmware 1.22.4 (the test build of PR #469, closed unmerged) and then 1.22.5 (1.20.4's code under a newer number; <a href="../versions.html">versions.md</a> line 10)</td>
+<td>The live console's records of the board, read on 2026-12-01</td>
+</tr>
+</tbody>
+</table>
+<h2 id="summary">Summary</h2>
+<table>
+<thead>
+<tr>
+<th>Requirement</th>
+<th>Result</th>
+<th>Strongest number</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>HW 02 Operable without laptop</td>
+<td>Partly met</td>
+<td>The demo Pi restarted straight into CRANIUM Mix, &quot;up 11 s after boot&quot; (#471). The board's Wi-Fi still needs its serial console, and a card or an app update needs a computer</td>
+</tr>
+<tr>
+<td>SRS 01 (a) boot within 30 s of power-on</td>
+<td>Partly met</td>
+<td>5 power-on boots of CRVIHAAN01: 11.099 to 11.109 s from its first log line to AWS IoT (median 11.107 s). No power-on to usable time on the Pi</td>
+</tr>
+<tr>
+<td>SRS 01 (b) controller recognised within 5 s of connection</td>
+<td>Not shown</td>
+<td>Not timed on hardware. By design: a 1 s discovery tick, and a 3 s answer from CHECK CONNECTION</td>
+</tr>
+<tr>
+<td>SRS 01 (c) resumes after a reconnect, with no restart</td>
+<td>Partly met</td>
+<td>One user observation: &quot;Reconnecting the controller still restored inputs.&quot;</td>
+</tr>
+</tbody>
+</table>
+<h2 id="hw-02-operable-without-laptop">HW 02 Operable without laptop</h2>
+<h3 id="readme">README</h3>
+<p>Section 3.2.7, <a href="../course-notebook.html">README.md</a> line 120:</p>
+<blockquote>
+<p>All playback functions, mixing, library browsing, and setup shall be fully operable using only the controller and
+built in screen. No external computer is required at any point.</p>
+</blockquote>
+<p>MVP Changes, line 90: the same text, with no revision. Status: &quot;Complete - Adam’s Demo&quot;.</p>
+<h3 id="how-it-was-verified">How it was verified</h3>
+<ol>
+<li>What the appliance offers on its touchscreen and on the FLX4 was read from the CRANIUM Mix docs.</li>
+<li>The host tests of the appliance's startup helpers were run on 2026-12-01 (software only: no Pi was attached).</li>
+<li>The hardware records were collected: PR #471's run on the demo Pi, and the user's reports from the appliance that the
+<code>pi/cranium-mix</code> docs record.</li>
+<li>Every routine step of the setup guides that still needs a computer or a keyboard was listed.</li>
+</ol>
+<p>No written record of &quot;Adam’s Demo&quot; (its date, its steps or a video) was found in the repository, so it is not used
+below.</p>
+<h3 id="data">Data</h3>
+<table>
+<thead>
+<tr>
+<th>What</th>
+<th>Value</th>
+<th>Where and when</th>
+<th>How it was measured</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Start into the DJ app</td>
+<td>&quot;Restart with autostart: CRANIUM Mix up 11 s after boot; link and collector active; metrics live in 10 s&quot;</td>
+<td>The demo Pi (Pi 5), run dated 2026-11-30 / 12-01</td>
+<td>One run. How the 11 s and the 10 s were timed is not stated</td>
+<td><a href="https://github.com/ese5180/f26-t07-the-cranium/pull/471">#471</a>, &quot;Tested on hardware&quot;</td>
+</tr>
+<tr>
+<td>Plays from the Pi</td>
+<td>Two plays reached the console, at 06:22:41Z and 06:38:35Z</td>
+<td>The demo Pi, same run</td>
+<td>The console's Plays. The FLX4 was not connected (#471 gap 1), and what started the plays is not stated</td>
+<td>#471, &quot;Tested on hardware&quot;</td>
+</tr>
+<tr>
+<td>Startup on the appliance</td>
+<td>&quot;the user reported on December 1 that the fix worked on the physical setup&quot;</td>
+<td>The appliance, December 1 (date as written)</td>
+<td>A user report: &quot;the number of repeated cold starts and the full audio/USB round-trip acceptance sequence were not reported&quot;</td>
+<td><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/pi/cranium-mix/docs/FLX4-BOOT-READINESS.md">FLX4-BOOT-READINESS.md</a> lines 9-12, <a href="https://github.com/ese5180/f26-t07-the-cranium/pull/475">#475</a></td>
+</tr>
+<tr>
+<td>Played and mixed on the appliance</td>
+<td>&quot;The physical report was one or two decks, Pi 3.5 mm output, centered trim and bass boosted above center&quot;; &quot;a physical report of a severe two-deck slowdown&quot;; &quot;The user reported early red indications on the FLX4 channel LEDs&quot;</td>
+<td>The appliance. Recorded by 2026-11-30; the dates of use are not stated</td>
+<td>Problem reports from real use, not acceptance tests. Whether a computer was attached is not stated</td>
+<td><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/pi/cranium-mix/docs/AUDIO-HEADROOM.md">AUDIO-HEADROOM.md</a> lines 17-18, <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/pi/cranium-mix/docs/USB-SAFETY-AND-AUDIO-LOAD.md">USB-SAFETY-AND-AUDIO-LOAD.md</a> lines 8-9, <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/pi/cranium-mix/docs/DECK-METER.md">DECK-METER.md</a> lines 3-4, all from <a href="https://github.com/ese5180/f26-t07-the-cranium/pull/440">#440</a></td>
+</tr>
+<tr>
+<td>Startup with no desktop</td>
+<td>&quot;Normal startup shows the CRANIUM background and application without a desktop bar. MENU opens embedded Controller, Audio and System settings.&quot; tty1's text login is skipped</td>
+<td>The appliance's design</td>
+<td>Read from the docs</td>
+<td><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/pi/cranium-mix/cranium-nauticmixxx/cranium/PI-TRIAL.md">PI-TRIAL.md</a> lines 28-29, <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/pi/cranium-mix/docs/APPLIANCE-STARTUP.md">APPLIANCE-STARTUP.md</a> lines 11-17</td>
+</tr>
+<tr>
+<td>The touchscreen</td>
+<td>SOURCE, BROWSE, TAG LIST, PLAYLIST, SEARCH (with its own keyboard), MENU and INFO along the top; MENU → CONTROLLER SETUP; MENU → AUDIO OUTPUT SETUP, with Play/Pause for both decks; SOURCE → EJECT USB; SHUT DOWN beneath INFO, and MENU → SYSTEM → SHUT DOWN</td>
+<td>The appliance's design</td>
+<td>Read from the docs</td>
+<td>PI-TRIAL.md lines 7-10, 125-140, 151-162 and 191-194; <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/pi/cranium-mix/docs/PERFORMANCE-SHUTDOWN.md">PERFORMANCE-SHUTDOWN.md</a> lines 3-11</td>
+</tr>
+<tr>
+<td>The FLX4 in the browser</td>
+<td>&quot;BROWSE press opens/enters, encoder turn selects, SHIFT+BROWSE goes BACK, SHIFT+LOAD1 opens SOURCE, and LOAD1/LOAD2 load the selected track into each deck&quot;</td>
+<td>The appliance's design</td>
+<td>Read from the docs</td>
+<td>PI-TRIAL.md lines 41-43</td>
+</tr>
+<tr>
+<td>Host tests</td>
+<td><code>test_appliance.py</code> 19 of 19 pass, among them <code>test_tty1_suppression_requires_independent_graphical_login</code>; <code>test_kiosk.py</code> 6 of 6 pass, among them <code>test_config_preserves_hardware_but_removes_desktop_startup</code></td>
+<td>A macOS laptop, 2026-12-01 at 20:11:46Z and 20:11:49Z, commit <code>83ba90ce</code></td>
+<td><code>python3 -m unittest discover -s cranium -p 'test_appliance.py' -v</code> (and <code>test_kiosk.py</code>) in <code>pi/cranium-mix/cranium-nauticmixxx</code>. Software only</td>
+<td><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence/data/pi-startup/pi-helper-tests.txt">pi-helper-tests.txt</a></td>
+</tr>
+</tbody>
+</table>
+<p>Steps that still need a computer or a keyboard:</p>
+<table>
+<thead>
+<tr>
+<th>Step</th>
+<th>What it needs</th>
+<th>When</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Set the board's Wi-Fi network</td>
+<td>The DK's serial console at 115200 baud, from a terminal on the Pi or on a Mac, typed on a keyboard. &quot;The board remembers one network only, so redo this after it has been used elsewhere.&quot;</td>
+<td>Each new place</td>
+<td><a href="../demo-pi-setup.html">demo-pi-setup.md</a> lines 74-77; #471 gap 5</td>
+</tr>
+<tr>
+<td>Write the card of a new Pi</td>
+<td>A helper Pi with internet (&quot;Write the card (25 min, on the helper Pi)&quot;), or Raspberry Pi Imager on any computer</td>
+<td>Once per Pi</td>
+<td>demo-pi-setup.md lines 20-53</td>
+</tr>
+<tr>
+<td>Set up the demo Pi</td>
+<td>The guide asks for &quot;an HDMI screen (micro-HDMI on both), a USB keyboard and mouse&quot;</td>
+<td>Demo set-up</td>
+<td>demo-pi-setup.md lines 11-12 and 72</td>
+</tr>
+<tr>
+<td>Install a CRANIUM Mix update on the appliance</td>
+<td>The SD card staged on a Mac with the staging helper, or the installer run from a terminal on the Pi; the update &quot;needs the next authorized SD-card transfer&quot;. (The demo Pi's Pi OS takes its updates over the air through the board instead, deployed from the console: #471)</td>
+<td>Each app update</td>
+<td>PI-DEPLOYMENT.md lines 27-38; <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/pi/cranium-mix/docs/FLX4-STARTUP.md">FLX4-STARTUP.md</a> lines 45-46</td>
+</tr>
+<tr>
+<td>Recover when graphics won't start</td>
+<td>&quot;power down and return the SD to the Mac&quot;</td>
+<td>When it fails</td>
+<td>APPLIANCE-STARTUP.md lines 108-113</td>
+</tr>
+<tr>
+<td>Set up a new board</td>
+<td>A computer or a phone: the setup script on macOS or Linux, or the console's Board setup &quot;in Chrome or Edge on a computer, the Windows or Linux desktop app, the Mac app (from 0.3.0) or the Android app&quot;, with the board plugged in by USB</td>
+<td>Once per board</td>
+<td><a href="../new-board-setup.html">new-board-setup.md</a> lines 12-20 and 57-60</td>
+</tr>
+</tbody>
+</table>
+<p>Two setup steps are on the touchscreen: choosing the FLX4 as the audio output (&quot;First time only: in CRANIUM Mix, open
+MENU → audio settings and pick the DDJ-FLX4 as the output&quot;, demo-pi-setup.md line 78), and Developer Mode on the
+appliance (&quot;MENU → SYSTEM / DEVELOPER → hold DEVELOPER TOOLS for two seconds&quot;, APPLIANCE-STARTUP.md line 90).</p>
+<p>Checked in software only, or not at all, on hardware:</p>
+<ul>
+<li>Touch, USB and shutdown: &quot;Physical Pi/touch/USB acceptance follows installation&quot; (PERFORMANCE-SHUTDOWN.md line 37),
+and &quot;USB browsing still needs a physical hot-plug test&quot; (APPLIANCE-STARTUP.md line 20).</li>
+<li>The five hardware acceptance checks of APPLIANCE-STARTUP.md (lines 115-127: start-up time, touch and menus, music
+USBs, FLX4 controls and audio, reports) have no recorded result.</li>
+<li>&quot;Track-loading freezes/heat, sustained two-deck audio, final controller effect sound and Color FX UX still need
+hardware validation.&quot; (<a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/pi/cranium-mix/docs/VALIDATION.md">VALIDATION.md</a> lines 157-158)</li>
+</ul>
+<h3 id="result">Result</h3>
+<p><strong>Partly met.</strong> A recorded hardware run shows the demo Pi starting by itself into CRANIUM Mix (#471), and the user's
+reports describe playing the appliance with one or two decks, the FLX4 attached. Missing:</p>
+<ol>
+<li>A recorded run in which a set is played, browsed, mixed and set up with only the touchscreen and the FLX4 attached.</li>
+<li>The board's Wi-Fi is changed at its serial console, with a keyboard (#471 gap 5).</li>
+<li>Writing a card, and installing an app update on the appliance, need a computer.</li>
+<li>The demo Pi's guide uses an HDMI screen, a keyboard and a mouse, and #471's run had no FLX4 (gap 1).</li>
+<li>Touch, USB browsing and shutdown on the appliance are checked in software only.</li>
+</ol>
+<h3 id="raw-data">Raw data</h3>
+<ul>
+<li><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence/data/pi-startup/pr471-hardware-excerpt.txt">pr471-hardware-excerpt.txt</a>: #471's hardware table and gaps 1 to 5</li>
+<li><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence/data/pi-startup/pi-helper-tests.txt">pi-helper-tests.txt</a>: the host test runs of 2026-12-01</li>
+</ul>
+<h2 id="srs-01-boot-and-device-detection">SRS 01 Boot and Device Detection</h2>
+<h3 id="readme-1">README</h3>
+<p>Section 3.2.8, <a href="../course-notebook.html">README.md</a> line 129:</p>
+<blockquote>
+<p>The system shall boot within 30 seconds of power-on and shall recognize the controller within 5 seconds of connection.
+If the controller is disconnected, the system shall resume operation upon reconnection without requiring a restart.</p>
+</blockquote>
+<p>MVP Changes, line 97: the same text, with no revision. Status: &quot;Complete - statistically significant testing pending&quot;.</p>
+<p>It has three checks: (a) boot within 30 s of power-on; (b) the controller recognised within 5 s of connection; (c)
+operation resumes after the controller is reconnected, with no restart.</p>
+<h3 id="how-it-was-verified-1">How it was verified</h3>
+<ul>
+<li>(a) For each boot of CRVIHAAN01 during today's two over-the-air updates (to 1.22.4 and 1.22.5), the seconds from its
+first log line to its &quot;Connected to AWS IoT&quot; line, from the live console's records, read-only. Each boot's start cause
+from the board's own boot diary. The Pi's recorded start time from #471, and the board's earlier records from
+<a href="../test-results.html">test-results.md</a>.</li>
+<li>(b) The controller-detection timings, read in the source and the docs; the boot USB-recovery host tests run; the
+user's hardware reports collected.</li>
+<li>(c) The user's reconnect observation, and the design, collected.</li>
+</ul>
+<h3 id="data-a-boot-within-30-s-of-power-on">Data: (a) boot within 30 s of power-on</h3>
+<p><strong>The board, CRVIHAAN01, 2026-12-01.</strong> Read with two read-only GET requests to the console's API, with an API token (as
+the scripts in <code>scripts/console/</code> call it): <code>/events/log?thing=&lt;the board&gt;&amp;from=2026-12-01T18:02:00Z&amp;to=2026-12-01T18:22:00Z&amp;limit=500</code> (the board's log lines) and <code>/events?thing=&lt;the board&gt;&amp;from=2026-12-01T18:00:00Z&amp;to=2026-12-01T18:22:00Z&amp;limit=500</code> (its boot diary and AWS IoT's connection events): 63
+lines and 42 events, each in one page. A log line is dated &quot;when AWS IoT got the message, less (up - t), the
+milliseconds the line waited on the board&quot; (<a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/cloud/api/src/lib/lines.mjs">lines.mjs</a> lines 37 and 219), so a
+difference within one boot is the board's own uptime difference, plus any difference in the two messages' trips to AWS
+IoT. A boot diary cause with no reset bit set is a power-on (<a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/cloud/api/src/lib/shadow.mjs">shadow.mjs</a> lines
+143-146).</p>
+<table>
+<thead>
+<tr>
+<th>Boot</th>
+<th>Started by</th>
+<th>Firmware</th>
+<th>First line</th>
+<th>&quot;Network is up&quot;</th>
+<th>&quot;Connected to AWS IoT&quot;</th>
+<th>Seconds, first line to connected</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>95</td>
+<td>software restart (into the update)</td>
+<td>1.22.4+0</td>
+<td>18:02:13.405</td>
+<td>18:02:21.373</td>
+<td>18:02:24.516</td>
+<td>11.111</td>
+</tr>
+<tr>
+<td>96</td>
+<td>power-on reset</td>
+<td>1.22.4+0</td>
+<td>18:03:19.682</td>
+<td>18:03:27.735</td>
+<td>18:03:30.781</td>
+<td>11.099</td>
+</tr>
+<tr>
+<td>97</td>
+<td>power-on reset</td>
+<td>1.22.4+0</td>
+<td>18:06:23.456</td>
+<td>18:06:31.401</td>
+<td>18:06:34.560</td>
+<td>11.104</td>
+</tr>
+<tr>
+<td>101</td>
+<td>power-on reset</td>
+<td>1.22.4+0</td>
+<td>18:08:25.340</td>
+<td>18:08:33.278</td>
+<td>18:08:36.449</td>
+<td>11.109</td>
+</tr>
+<tr>
+<td>102</td>
+<td>power-on reset</td>
+<td>1.22.4+0</td>
+<td>18:14:19.698</td>
+<td>18:14:27.642</td>
+<td>18:14:30.805</td>
+<td>11.107</td>
+</tr>
+<tr>
+<td>104</td>
+<td>power-on reset</td>
+<td>1.22.4+0</td>
+<td>18:15:41.257</td>
+<td>18:15:49.222</td>
+<td>18:15:52.366</td>
+<td>11.109</td>
+</tr>
+<tr>
+<td>105</td>
+<td>software restart (into the update)</td>
+<td>1.22.5+0</td>
+<td>18:20:58.427</td>
+<td>18:21:06.433</td>
+<td>18:21:09.577</td>
+<td>11.150</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>All 7 boots: 11.099 to 11.150 s from the first line to AWS IoT, median 11.109 s. The 5 power-on boots: 11.099 to
+11.109 s, median 11.107 s. From the first line to &quot;Network is up&quot;: 7.938 to 8.053 s, median 7.965 s.</li>
+<li>AWS IoT's own connection events came 0.442 to 0.651 s (median 0.595 s) before the board's &quot;Connected to AWS IoT&quot; line,
+so AWS IoT confirms each connection.</li>
+<li>Left out: boots 98 and 99 reached AWS IoT (its connection events at 18:07:08.714 and 18:08:05.032), but the log holds
+only the first line of boot 98 and nothing of boot 99. Boots 100 and 103 lost power after starting the update manager,
+before reaching the cloud (the boot diary at boots 101 and 104).</li>
+<li>Why the power was lost before boots 96 to 104 is not in these records.</li>
+<li><strong>Not included:</strong> the time from reset to the first line, which is MCUboot's check, TF-M and the start of the
+application. It is not in the console's records.</li>
+</ul>
+<p>Two earlier records cover a whole restart by software, at one-second resolution, as test-results.md writes them:</p>
+<table>
+<thead>
+<tr>
+<th>Date</th>
+<th>Firmware</th>
+<th>Record</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2026-11-04 (UTC)</td>
+<td>1.12.0 (installed at 17:59 that day)</td>
+<td>&quot;restarted itself (18:45:01, reason <code>no_cloud</code>, the first time), joined Wi-Fi on channel 64 instead of 132 at 18:45:06, and was connected at 18:45:09&quot;</td>
+<td>test-results.md lines 128-132</td>
+</tr>
+<tr>
+<td>2026-11-01 (zone not stated)</td>
+<td>1.7.0</td>
+<td><code>[STUCK] restarting reason=wifi_silent count=1</code> at 12:30:30, booted at 12:30:35</td>
+<td>test-results.md lines 371-377</td>
+</tr>
+</tbody>
+</table>
+<p><strong>The Pi.</strong></p>
+<table>
+<thead>
+<tr>
+<th>What</th>
+<th>Value</th>
+<th>Where and when</th>
+<th>How it was measured</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Restart with autostart</td>
+<td>&quot;CRANIUM Mix up 11 s after boot&quot;</td>
+<td>The demo Pi (Pi 5), run dated 2026-11-30 / 12-01</td>
+<td>One run, after a restart, not a power-on. The PR does not say how the 11 s was timed, or which moment it counts from (power, kernel or login)</td>
+<td>#471</td>
+</tr>
+<tr>
+<td>Power-on to usable on the appliance (Pi 4)</td>
+<td>not recorded</td>
+<td>The appliance</td>
+<td>&quot;There is no measured boot-time, RAM or audio improvement yet.&quot; The acceptance check &quot;Time power-on → first usable performance screen on two normal boots&quot; has no recorded result. The Pi's own startup report, which holds systemd's boot timing, stays on the Pi (&quot;Keep device reports private&quot;) and is not available here</td>
+<td>APPLIANCE-STARTUP.md lines 29-30, 55-71 and 117-118</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Result (a): partly met.</strong> Each measured part is well under 30 s: the Pi 5's 11 s, and the board's 11.099 to 11.109 s
+from its first log line to AWS IoT on 5 power-on boots. Not shown: power-on to a usable DJ screen on the README's unit
+(Pi 4, touchscreen, FLX4); the board's time from reset to its first line; the Pi's time before &quot;boot&quot;. The Pi figure is
+one run, on a Pi 5.</p>
+<h3 id="data-b-the-controller-recognised-within-5-s-of-connection">Data: (b) the controller recognised within 5 s of connection</h3>
+<table>
+<thead>
+<tr>
+<th>What</th>
+<th>Value</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Time from plugging in the FLX4 to its recognition, on hardware</td>
+<td>not recorded</td>
+<td></td>
+</tr>
+<tr>
+<td>Discovery tick</td>
+<td>1000 ms (&quot;the next one-second discovery tick then opens the controller&quot;)</td>
+<td><code>controllermanager.cpp</code> line 163; FLX4-STARTUP.md lines 12-13</td>
+</tr>
+<tr>
+<td>A new USB or MIDI layout</td>
+<td>waits one more tick before it is scanned</td>
+<td><code>portmidienumerator.cpp</code> line 180</td>
+</tr>
+<tr>
+<td>A found FLX4 that fails to open</td>
+<td>retried after 1 s, doubling, at most 30 s</td>
+<td><code>controllermanager.cpp</code> lines 315-316; FLX4-STARTUP.md line 15</td>
+</tr>
+<tr>
+<td>A scan that finds nothing</td>
+<td>retried after 1 s, doubling, at most 30 s</td>
+<td><code>portmidienumerator.cpp</code> line 196; <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/pi/cranium-mix/docs/FLX4-BOOT-USB.md">FLX4-BOOT-USB.md</a> lines 49-50</td>
+</tr>
+<tr>
+<td>CHECK CONNECTION</td>
+<td>answers after 3000 ms (&quot;Controller checking finishes after 3 seconds with a connected, disabled, or not-detected result.&quot;)</td>
+<td><code>wcraniumsettings.h</code> line 88; <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/pi/cranium-mix/cranium-nauticmixxx/cranium/REFINEMENTS-VALIDATION.md">REFINEMENTS-VALIDATION.md</a> lines 12-13</td>
+</tr>
+<tr>
+<td>Cold-boot recovery (the appliance's Pi 4; at boot, before login, only when the FLX4 is missing)</td>
+<td>8 checks 0.25 s apart; USB power off for 3 s; <code>udevadm settle</code> for at most 3 s; then up to 32 checks 0.25 s apart. &quot;Power-off lasts three seconds instead of one, followed by up to eight seconds for FLX4 enumeration.&quot;</td>
+<td><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/pi/cranium-mix/cranium-nauticmixxx/cranium/pi/usb.py">usb.py</a> lines 181-182, 209, 217 and 218-222; FLX4-BOOT-READINESS.md lines 29-30</td>
+</tr>
+<tr>
+<td>Host tests of that recovery</td>
+<td><code>test_usb.py</code> 26 of 26 pass (a macOS laptop, 2026-12-01T20:11:42Z, commit <code>83ba90ce</code>; synthetic filesystems and mocked commands)</td>
+<td><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence/data/pi-startup/pi-helper-tests.txt">pi-helper-tests.txt</a></td>
+</tr>
+</tbody>
+</table>
+<p>The C++ files are under <code>pi/cranium-mix/cranium-nauticmixxx-engine/src/</code> (<code>controllers/</code>, <code>controllers/midi/</code> and
+<code>widget/</code>). These are design values, not measurements.</p>
+<p>Hardware records:</p>
+<table>
+<thead>
+<tr>
+<th>When</th>
+<th>What happened</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A failed cold start, before the cold-boot update (date not stated)</td>
+<td>&quot;The returned SD diagnostics show no FLX4 in USB sysfs, ALSA or raw MIDI during the failed startup. The previous kernel journal first enumerates the FLX4 after the user's later cable reconnect.&quot;</td>
+<td>FLX4-BOOT-USB.md lines 7-9, from #440</td>
+</tr>
+<tr>
+<td>November 29, 2026</td>
+<td>&quot;The user reported the cold-boot update worked on November 29, 2026. This is a user hardware report, not a direct automated hardware measurement.&quot;</td>
+<td>FLX4-BOOT-USB.md lines 84-85</td>
+</tr>
+<tr>
+<td>December 1, on the card returned before fix <code>03f081b</code></td>
+<td>&quot;Both saved boot reports say <code>USB storage is attached; shared power recovery skipped</code>. The music drive is present, but the FLX4 is absent from USB enumeration.&quot;</td>
+<td>FLX4-BOOT-READINESS.md lines 3-5</td>
+</tr>
+<tr>
+<td>December 1, after fix <code>03f081b</code></td>
+<td>The fix &quot;worked on the physical setup&quot;; the number of repeated cold starts was not reported</td>
+<td>FLX4-BOOT-READINESS.md lines 9-12, #475</td>
+</tr>
+<tr>
+<td>The demo Pi run (#471)</td>
+<td>&quot;The FLX4 has not been connected to any of this.&quot;</td>
+<td>#471 gap 1</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Result (b): not shown.</strong> No hardware record times how long the controller takes to be recognised. By design a
+connected controller is looked for every second and CHECK CONNECTION answers in 3 s. At a cold start the FLX4 at first
+did not appear on USB at all; the fix was reported working on December 1, with the number of starts not reported.</p>
+<h3 id="data-c-operation-resumes-after-a-reconnect-with-no-restart">Data: (c) operation resumes after a reconnect, with no restart</h3>
+<table>
+<thead>
+<tr>
+<th>What</th>
+<th>Value</th>
+<th>Where and when</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The user's observation</td>
+<td>&quot;Reconnecting the controller still restored inputs.&quot;</td>
+<td>The appliance, after the first retry update (<code>f6a0eda</code>), during a cold-boot input failure. Recorded in #440 (merged 2026-11-30T05:29:23Z); the date of the test is not stated</td>
+<td>FLX4-STARTUP.md lines 51-52</td>
+</tr>
+<tr>
+<td>The kernel's record</td>
+<td>The FLX4 was enumerated after the user's cable reconnect</td>
+<td>The returned SD card</td>
+<td>FLX4-BOOT-USB.md lines 8-9</td>
+</tr>
+<tr>
+<td>The design</td>
+<td>&quot;Linux discovery checks hardware ALSA sequencer ports as well as raw MIDI nodes, so ports that become available later during boot cause a refresh.&quot; &quot;Hot-plug discovery refreshes only MIDI, explaining why a reconnect follows a different setup path.&quot;</td>
+<td>Design</td>
+<td>FLX4-STARTUP.md lines 17-19 and 55-56</td>
+</tr>
+<tr>
+<td>The planned check</td>
+<td>&quot;Disconnect/reconnect once, then use MENU's controller disable/enable controls.&quot; No result is recorded</td>
+<td></td>
+<td>FLX4-STARTUP.md lines 36-42</td>
+</tr>
+<tr>
+<td>The demo guide's fix</td>
+<td>Its table of problems gives &quot;Unplug and replug it&quot; for &quot;FLX4 does nothing&quot;</td>
+<td></td>
+<td>demo-pi-setup.md line 111</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Result (c): partly met.</strong> One user observation on the appliance shows the inputs coming back after a reconnect, with
+no restart mentioned. It was a cold-boot failure, not a disconnect during play; how many times it was done, and whether
+playback carried on, are not recorded; and the planned disconnect and reconnect check has no recorded result.</p>
+<h3 id="result-1">Result</h3>
+<p><strong>Partly met:</strong> (a) partly met, (b) not shown, (c) partly met. The README's status, &quot;statistically significant testing
+pending&quot;, still holds: the board's 5 power-on boots are the only repeated measurement, and they cover the board, not the
+DJ app.</p>
+<h3 id="raw-data-1">Raw data</h3>
+<ul>
+<li><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence/data/pi-startup/board-boot-to-cloud.csv">board-boot-to-cloud.csv</a>: each boot measured, with its start cause and AWS
+IoT's own connection time</li>
+<li><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence/data/pi-startup/board-boot-to-cloud-summary.json">board-boot-to-cloud-summary.json</a>: ranges, medians, the boots left
+out and why</li>
+<li><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence/data/pi-startup/board-log-excerpt.json">board-log-excerpt.json</a>: the board's log lines of that window (Wi-Fi and
+location lines, and the lines that name its AWS IoT thing, left out)</li>
+<li><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence/data/pi-startup/board-events-excerpt.json">board-events-excerpt.json</a>: the board's events of that window (boot diary,
+connections, updates)</li>
+<li><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence/data/pi-startup/controller-timing-source.txt">controller-timing-source.txt</a>: the source lines behind (b)</li>
+<li><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence/data/pi-startup/pi-helper-tests.txt">pi-helper-tests.txt</a>: the host test runs of 2026-12-01</li>
+<li><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence/data/pi-startup/pr471-hardware-excerpt.txt">pr471-hardware-excerpt.txt</a>: #471's hardware table and gaps 1 to 5</li>
+</ul>
+<h2 id="not-shown-and-what-would-show-it">Not shown, and what would show it</h2>
+<table>
+<thead>
+<tr>
+<th>Not shown</th>
+<th>A check that would show it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Power-on to a usable DJ screen on the appliance</td>
+<td>Time it from the power switch on repeated cold starts, with the FLX4 and a music USB connected</td>
+</tr>
+<tr>
+<td>The controller recognised within 5 s</td>
+<td>Plug the FLX4 in repeatedly and time until Controller Setup reports input</td>
+</tr>
+<tr>
+<td>Resuming after a disconnect during play</td>
+<td>Unplug and replug the FLX4 while a deck plays, repeatedly, and note whether the decks respond with no restart</td>
+</tr>
+<tr>
+<td>A whole set with no computer</td>
+<td>Load, play, mix, browse, set up audio and shut down with only the touchscreen and the FLX4 attached, on video</td>
+</tr>
+<tr>
+<td>The board's time from reset to its first line</td>
+<td>Time a power-on to the first serial console line of the board</td>
+</tr>
+<tr>
+<td>Changing the board's Wi-Fi without a computer or keyboard</td>
+<td>No such way is documented: the demo guide sets it at the board's serial console</td>
+</tr>
+</tbody>
+</table>
+</div>
+      <p class="source-note">Source: <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence/pi-startup.md">docs/evidence/pi-startup.md</a></p>
+    </article></main>
+  <footer><div class="footer-wrap"><span class="brand">CRANIUM</span>
+    <span>ESE 5180 · IoT Venture · Team 07</span><a href="https://github.com/ese5180/f26-t07-the-cranium">Project repository</a>
+  </div></footer>
+</body>
+</html>

@@ -1,0 +1,635 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Versions · CRANIUM</title>
+  <meta name="description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta name="theme-color" content="#0b0b0b">
+  <meta property="og:title" content="Versions · CRANIUM">
+  <meta property="og:description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta property="og:image" content="https://ese5180.github.io/f26-t07-the-cranium/assets/final-report/cranium-400x400.jpg">
+  <link rel="icon" href="../assets/final-report/cranium-400x400.jpg">
+  <link rel="stylesheet" href="../assets/final-report.css">
+</head>
+<body class="documentation">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar"><div class="nav-wrap">
+    <a class="brand" href="../index.html">CRANIUM</a>
+    <nav aria-label="Main navigation">
+      <a href="../index.html#retrospective">Final report</a>
+      <a href="../index.html#hardware">Hardware</a>
+      <a href="index.html">Documentation</a>
+      <a href="https://github.com/ese5180/f26-t07-the-cranium">Source code</a>
+    </nav>
+  </div></header>
+  <main id="main"><article class="doc-body"><p class="eyebrow">PROJECT DOCUMENTATION</p>
+      <a class="back-link" href="index.html">All documentation</a>
+      <div class="prose"><h1 id="versions">Versions</h1>
+<p>These things have their own version number, and all but the Raspberry Pi OS have a changelog and git tags. The rule
+is the same for all of them: the last number for almost everything (1.11.0 to 1.11.1), the middle one only for
+something big (1.11.x to 1.12.0), and never the first; see <a href="#which-number-goes-up">Which number goes up</a>. Each version
+is a git tag on the commit it was built from, so <code>git checkout &lt;tag&gt;</code> gives exactly that source.</p>
+<table>
+<thead>
+<tr>
+<th>What</th>
+<th>Version lives in</th>
+<th>Changelog</th>
+<th>In the files (2026-12-05)</th>
+<th>Shown</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Firmware</td>
+<td><code>firmware/app/VERSION</code> (<code>scripts/firmware/build.sh</code> sets the next one)</td>
+<td><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/firmware/CHANGELOG.md"><code>firmware/CHANGELOG.md</code></a></td>
+<td>1.22.3 on main: 1.22.1 to 1.22.3 are the code of 1.20.4 under newer numbers, builds for the over-the-air demo (#474). 1.20.4 is the light heartbeat, the uptime alone every 5 s, so that the console (#460) can tell online from offline in about 15 s (#466). The console also holds 1.22.4, the test build of the archived #469, and 1.22.5 to 1.22.7, 1.20.4's code again, demo builds whose records are not in git. CR0CHRIS01, CRAdam0001 and CRVIHAAN01 run 1.22.5; CRDEMI0001 runs 1.20.3.</td>
+<td>On the console's Firmware page, each release with its note from the changelog</td>
+</tr>
+<tr>
+<td>Console (website, API, AWS stack)</td>
+<td><code>cloud/VERSION</code></td>
+<td><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/cloud/CHANGELOG.md"><code>cloud/CHANGELOG.md</code></a></td>
+<td>2.31.34 on main (the project page, images first, #483); 2.31.32 is live: prod is <code>d5cd8e9d</code>, tagged <code>console-v2.31.32</code>, deployed 2026-12-03.</td>
+<td>At the foot of every page, What's new on its History page, and <code>GET /api/me</code></td>
+</tr>
+<tr>
+<td>iPhone app</td>
+<td><code>MARKETING_VERSION</code> in <code>apps/ios/project.yml</code> (and <code>CURRENT_PROJECT_VERSION</code>, the build, counts the versions)</td>
+<td><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/apps/ios/CHANGELOG.md"><code>apps/ios/CHANGELOG.md</code></a></td>
+<td>0.9.20 (build 59); the newest tag is <code>ios-v0.9.1</code>.</td>
+<td>More, Help, About in the app; the console's Apps page and every member's SideStore source, each version as it was published (before the first, from the changelog as deployed)</td>
+</tr>
+<tr>
+<td>Android app</td>
+<td><code>craniumVersionName</code> in <code>apps/android/gradle.properties</code></td>
+<td><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/apps/android/CHANGELOG.md"><code>apps/android/CHANGELOG.md</code></a></td>
+<td>0.9.19 (versionCode 56); the newest tag is <code>android-v0.9.1</code>.</td>
+<td>More, Help, About in the app; the console's Apps page, each version as it was published</td>
+</tr>
+<tr>
+<td>Desktop app, Windows and Linux (one each)</td>
+<td><code>extraMetadata.version</code> in <code>apps/desktop/electron-builder.&lt;platform&gt;.yml</code>, <code>windows</code> or <code>linux</code>; a checkout of <code>apps/desktop/</code> alone runs as 0.0.0</td>
+<td><code>apps/desktop/CHANGELOG.&lt;platform&gt;.md</code></td>
+<td>0.1.21 for each; the newest tags are <code>desktop-windows-v0.1.0</code> and <code>desktop-linux-v0.1.0</code> (the installers kept in <code>apps/dist/</code> are 0.1.0)</td>
+<td>The app's Settings and About; the pages' foot names the app's version (<a href="desktop-app.html">docs/desktop-app.md</a>)</td>
+</tr>
+<tr>
+<td>Mac app</td>
+<td><code>MARKETING_VERSION</code> in <code>apps/macos/project.yml</code></td>
+<td><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/apps/macos/CHANGELOG.md"><code>apps/macos/CHANGELOG.md</code></a></td>
+<td>0.4.2; no tag</td>
+<td>The app's Settings and About (<a href="mac-app.html">docs/mac-app.md</a>)</td>
+</tr>
+<tr>
+<td>Raspberry Pi OS</td>
+<td>The release's own version, given when it is made on a Pi (<code>pi/bin/cranium-make-release</code>) and written to its <code>/etc/cranium-os</code></td>
+<td>None in git; the console keeps each release</td>
+<td>On the console: 1.3.0, 1.4.0, 1.5.0, 1.6.0, 1.7.0, 1.8.0, 1.9.0, 1.9.1, 1.11.0 to 1.11.4, 1.12.0 (the golden release) and 1.12.1 to 1.12.3. 1.12.x is for Pis whose card was made from the golden image (<a href="demo-pi-setup.html">demo-pi-setup.md</a>), 1.11.x for CRDEMI0001's Pi. Git records none of these versions.</td>
+<td>The Firmware page's Raspberry Pi OS part, each release and its deployments</td>
+</tr>
+</tbody>
+</table>
+<h2 id="which-number-goes-up">Which number goes up</h2>
+<p><strong>The last number by default.</strong> Almost every change is a patch: 2.25.1 to 2.25.2, 1.18.0 to 1.18.1, 0.8.22 to 0.8.23.
+There is no upper limit; 2.25.17 is fine.</p>
+<table>
+<thead>
+<tr>
+<th>Change</th>
+<th>Number</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A fix, wording, docs, a test, a refactor nobody sees</td>
+<td>last</td>
+</tr>
+<tr>
+<td>A new control, card, column, chart or setting on a page that already exists</td>
+<td>last</td>
+</tr>
+<tr>
+<td>One step of a larger series (each page of a redesign, each part of a feature built over several PRs)</td>
+<td>last</td>
+</tr>
+<tr>
+<td>A look or layout change, however large on one page</td>
+<td>last</td>
+</tr>
+<tr>
+<td><strong>Something big</strong>: a new kind of thing the product does, which someone would announce (a new way to update boards, a new board type, a new product area or set of pages, a customer-facing site)</td>
+<td>middle</td>
+</tr>
+<tr>
+<td>A change to a contract that other parts must follow together: the API in a way old apps break, the app bridge, a job document the firmware reads, the flash layout or the bootloader</td>
+<td>middle</td>
+</tr>
+<tr>
+<td>The last PR of a series that, all together, is big (for example the redesign once every page is done)</td>
+<td>middle, once, at the end</td>
+</tr>
+<tr>
+<td>The first number</td>
+<td>never, unless the owner says so</td>
+</tr>
+</tbody>
+</table>
+<p>When in doubt, it is the last number. A middle bump resets the last to 0 (2.25.7 to 2.26.0). Firmware numbers that were
+uploaded to the console are used up even if never released, so a later build takes the next free number. When two
+branches claim the same number, the one that merges second renumbers.</p>
+<p>The two phone apps keep the same number for the same features. From 0.8.0 their screens are the console's own pages,
+kept on the phone and updated from the console (docs/mobile-apps.md, &quot;The app shell&quot;): a new console version changes
+what the apps show without a new app version, and the app's settings say which console the pages are from.</p>
+<h2 id="recent-versions">Recent versions</h2>
+<table>
+<thead>
+<tr>
+<th>Date of this list</th>
+<th>Console</th>
+<th>Apps</th>
+<th>Desktop app</th>
+<th>What</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2026-11-10</td>
+<td>2.18.0</td>
+<td>0.8.17</td>
+<td>0.1.12</td>
+<td>Customer actions on the customer site</td>
+</tr>
+<tr>
+<td>2026-11-10</td>
+<td>2.18.1</td>
+<td></td>
+<td></td>
+<td>Adam Shalabi's photo on the About page</td>
+</tr>
+<tr>
+<td>2026-11-10</td>
+<td>2.19.0</td>
+<td>0.8.18</td>
+<td>0.1.13</td>
+<td>A weekly fleet report</td>
+</tr>
+<tr>
+<td>2026-11-10</td>
+<td>2.20.0</td>
+<td>0.8.19</td>
+<td>0.1.14</td>
+<td>Scheduled deployments and maintenance windows</td>
+</tr>
+<tr>
+<td>2026-11-10</td>
+<td>2.20.1</td>
+<td></td>
+<td></td>
+<td>&quot;Roll back to last good&quot; as the one way back</td>
+</tr>
+<tr>
+<td>2026-11-10</td>
+<td>2.21.0</td>
+<td></td>
+<td></td>
+<td>Bulk board setup</td>
+</tr>
+<tr>
+<td>2026-11-10</td>
+<td>2.22.0</td>
+<td>0.8.20</td>
+<td></td>
+<td>Your listening on the customer site</td>
+</tr>
+<tr>
+<td>2026-11-11</td>
+<td>2.27.0</td>
+<td>0.9.0</td>
+<td></td>
+<td>Offline Bluetooth mode (firmware 1.19.1; Mac app 0.4.0)</td>
+</tr>
+<tr>
+<td>2026-11-11</td>
+<td>2.27.5</td>
+<td>0.9.1</td>
+<td></td>
+<td>Hand-over health, Look for boards in reach, passkey commands on record (firmware 1.19.2)</td>
+</tr>
+<tr>
+<td>2026-11-11</td>
+<td>2.27.6</td>
+<td></td>
+<td></td>
+<td>Board log location lines, refused Bluetooth updates on record, whole local days</td>
+</tr>
+<tr>
+<td>2026-11-15</td>
+<td>2.27.7</td>
+<td></td>
+<td></td>
+<td>Make golden (firmware 1.19.3), readable timeline counts</td>
+</tr>
+<tr>
+<td>2026-11-15</td>
+<td>2.28.0</td>
+<td></td>
+<td></td>
+<td>Navigation in groups, a floating tab bar, Fleet folded into Devices and Deployments</td>
+</tr>
+<tr>
+<td>2026-11-16</td>
+<td></td>
+<td></td>
+<td>0.1.15</td>
+<td>The desktop app's Bluetooth reader refuses malformed answers</td>
+</tr>
+<tr>
+<td>2026-11-24</td>
+<td>2.29.0</td>
+<td></td>
+<td></td>
+<td>Plays: what each board played from its Pi (#283; firmware 1.20.1, still draft #322)</td>
+</tr>
+<tr>
+<td>2026-11-24</td>
+<td>2.30.0</td>
+<td>0.9.2</td>
+<td>0.1.16</td>
+<td>Raspberry Pi images on the Firmware page (boards need firmware 1.20.0 built with <code>--pi</code>, now draft #321, which replaced #279)</td>
+</tr>
+<tr>
+<td>2026-11-25</td>
+<td>2.30.1</td>
+<td>0.9.3</td>
+<td>0.1.17</td>
+<td>A canary's time limit; a deployment to several boards goes to a canary first</td>
+</tr>
+<tr>
+<td>2026-11-25</td>
+<td></td>
+<td></td>
+<td></td>
+<td>Mac app 0.4.1: Disconnect frees the board's serial port for other programs and the app (#289)</td>
+</tr>
+<tr>
+<td>2026-11-25</td>
+<td>2.30.3</td>
+<td>0.9.4</td>
+<td>0.1.18</td>
+<td>Our own Issues under Crashes, stage 1 of our own Memfault (#236); Connect device says the Pi's tracks need firmware 1.20.1</td>
+</tr>
+<tr>
+<td>2026-11-25</td>
+<td>2.30.4</td>
+<td></td>
+<td></td>
+<td>AWS lets the console make Pi image deployments and golden promotions (their jobs were refused; Make golden on the live console since 2.27.7)</td>
+</tr>
+<tr>
+<td>2026-11-26</td>
+<td>2.31.0</td>
+<td>0.9.5</td>
+<td>0.1.19</td>
+<td>Vitals under Monitoring, stage 2 of our own Memfault (#236): crash-free boards, connected time, the newest release, by day, board and version</td>
+</tr>
+<tr>
+<td>2026-11-26</td>
+<td>2.31.1</td>
+<td></td>
+<td></td>
+<td>The customer site redesigned: boards before mixes, health in plain words, a floating tab bar for the iPhone 17 Pro (#122)</td>
+</tr>
+<tr>
+<td>2026-11-27</td>
+<td>2.31.2</td>
+<td>0.9.6</td>
+<td>0.1.20</td>
+<td>The nRF5340 DK on ice: the console and the apps know the nRF7002 DK alone, and the &quot;Bluetooth only&quot; board is gone from the pages (#314)</td>
+</tr>
+<tr>
+<td>2026-11-28</td>
+<td></td>
+<td>0.9.7</td>
+<td></td>
+<td>A page of the console or the customer site always comes with its security policy: the iPhone app no longer serves one by its file's own address (<code>/admin/index.html</code>, <code>/index.html</code>), as Android already did (#333)</td>
+</tr>
+<tr>
+<td>2026-11-28</td>
+<td>2.31.3</td>
+<td></td>
+<td></td>
+<td>Revoking a release also cancels its golden promotions not yet taken (#328); a board's own word on its type comes before its thing's (#326)</td>
+</tr>
+<tr>
+<td>2026-11-28</td>
+<td></td>
+<td>0.9.10</td>
+<td></td>
+<td>Android: with two DKs on the phone's USB cable, every connect asks which board, Board setup's second port included, and another board is busy while one is open (#348); the iPhone app only takes the number. 0.9.8 and 0.9.9 were skipped: the relay (#353) and #342 held them, and both took numbers after 0.9.10; #351's first two commits, on <code>main</code>, still say 0.9.8</td>
+</tr>
+<tr>
+<td>2026-11-28</td>
+<td>2.31.5</td>
+<td></td>
+<td></td>
+<td>The rollout tick cancels, within a minute, any open golden promotion of a revoked release (#347, #344); revoking again answers 200 when it still cancelled something (#346)</td>
+</tr>
+<tr>
+<td>2026-11-28</td>
+<td></td>
+<td></td>
+<td>0.1.21</td>
+<td>Fixes from the bug hunt of the apps (Mac app 0.4.2): with two DKs on a Mac, every connect asks which board, so Board setup reaches only the board the person chose (#332; not yet tried with two DKs plugged in); no page is served without its security policy, as in apps 0.9.7 (#333); the desktop app keeps the pages on screen through console updates (#331)</td>
+</tr>
+<tr>
+<td>2026-11-28</td>
+<td>2.31.7</td>
+<td></td>
+<td></td>
+<td>A golden promotion a board has taken never reads as stopped: the revocation answers <code>revoke_incomplete</code>, the tick logs it as unconfirmed and Make golden names the boards (#376, part of #345)</td>
+</tr>
+<tr>
+<td>2026-11-28</td>
+<td></td>
+<td>0.9.13</td>
+<td></td>
+<td>Android: the classic Serial console's STATUS form offers the Bluetooth section, between certs and update, as firmware 1.19.4 lists the sections (#385); the iPhone app only takes the number. 0.9.11 and 0.9.12 were skipped: the pull requests that had them took numbers after 0.9.13</td>
+</tr>
+<tr>
+<td>2026-11-28</td>
+<td>2.31.8</td>
+<td></td>
+<td></td>
+<td>The Serial page's STATUS offers the bluetooth section, all six of the nRF7002 DK's (#387); the tick warns about a board that had finished a promotion it cancels (#388)</td>
+</tr>
+<tr>
+<td>2026-11-29</td>
+<td>2.31.10</td>
+<td></td>
+<td></td>
+<td>The tick's log names a board that sealed a promotion it cancels as an error, one that only took it as a warning; the repeated-revoke test pinned (#399)</td>
+</tr>
+<tr>
+<td>2026-11-29</td>
+<td>2.31.11</td>
+<td>0.9.14</td>
+<td></td>
+<td>Pi image package upload is available in apps, restricted to the configured firmware bucket (#421); the desktop app took the same change with no new number</td>
+</tr>
+<tr>
+<td>2026-11-29</td>
+<td>2.31.12</td>
+<td></td>
+<td></td>
+<td>Raspberry Pi OS updates on the Firmware page: signed full packages and deltas, built on demand from uploaded boot and root images (#419)</td>
+</tr>
+<tr>
+<td>2026-11-29</td>
+<td>2.31.15</td>
+<td>0.9.17</td>
+<td></td>
+<td>Customers claim a board with a one-time code from a release manager, and unclaim it (#433)</td>
+</tr>
+<tr>
+<td>2026-11-29</td>
+<td>2.31.16</td>
+<td></td>
+<td></td>
+<td>A play carries the Mixxx key and its original age, so the customer's mixes keep the order and time played (#427)</td>
+</tr>
+<tr>
+<td>2026-11-29</td>
+<td>2.31.17</td>
+<td>0.9.18</td>
+<td></td>
+<td>Pair on Devices: the customer scans the board's printed label, and the board's identity is checked over Bluetooth (#439)</td>
+</tr>
+<tr>
+<td>2026-11-30</td>
+<td>2.31.20</td>
+<td></td>
+<td></td>
+<td>The customer site shows only real board and journal data, History holds sessions and transitions, and the laptop camera scans board labels (#443)</td>
+</tr>
+<tr>
+<td>2026-11-30</td>
+<td>2.31.21</td>
+<td></td>
+<td></td>
+<td>Staff use their own sign-in on the customer site; a release manager can claim a registered board while its pairing window is open (#443)</td>
+</tr>
+<tr>
+<td>2026-11-30</td>
+<td>2.31.22</td>
+<td></td>
+<td></td>
+<td>Pi OS releases made on the Pi and sent in parts, with deltas made on demand, and updates with no SSH (#445)</td>
+</tr>
+<tr>
+<td>2026-11-30</td>
+<td>2.31.23</td>
+<td>0.9.20 (Android 0.9.19)</td>
+<td></td>
+<td>The customer site has no demo: the made-up sessions, the Explore demo switch and the sample file are gone, and the mixes show only what a board sent or the customer imported</td>
+</tr>
+<tr>
+<td>2026-11-30</td>
+<td>2.31.24</td>
+<td></td>
+<td></td>
+<td>A journal that still held an import of the earlier versions' sample or demo no longer shows it (#451)</td>
+</tr>
+<tr>
+<td>2026-11-30</td>
+<td>2.31.25</td>
+<td></td>
+<td></td>
+<td>Board firmware and Pi OS look and work alike on the Firmware and Deployments pages: two titled parts, the same upload panel, open list with its search bar, rows, deploy dialog and deployment pages (#449)</td>
+</tr>
+<tr>
+<td>2026-11-30</td>
+<td>2.31.26</td>
+<td></td>
+<td></td>
+<td>A board shows as offline sooner: each board says its time and how long it has been silent, the pages read again when the first board's time runs out, and a board on firmware 1.20.4 counts as offline 13 s after its last light heartbeat (#460)</td>
+</tr>
+<tr>
+<td>2026-12-01</td>
+<td>2.31.29</td>
+<td></td>
+<td></td>
+<td>The customer site's laptop camera reads a board label printed from the console too (#473)</td>
+</tr>
+<tr>
+<td>2026-12-01</td>
+<td>2.31.30</td>
+<td></td>
+<td></td>
+<td>Lists fold open and shut under a heading with their count, and stay as the reader left them (#464, which held 2.31.28)</td>
+</tr>
+<tr>
+<td>2026-12-01</td>
+<td>2.31.31</td>
+<td></td>
+<td></td>
+<td>An open console or customer site takes a new version by itself, once nothing would be lost; in the phone and desktop apps the newer pages the app has show at once, and in the Mac app at its Reload (Command-R) (#462, which held 2.31.27). Live since 2026-12-01</td>
+</tr>
+<tr>
+<td>2026-12-03</td>
+<td>2.31.32</td>
+<td></td>
+<td></td>
+<td>A public page about Cranium, the pitch deck's story and the engineering report, comes before the sign-in at <code>/about</code> on the console and the customer site; Log in leads to the sign-in (#477). Live since 2026-12-03</td>
+</tr>
+<tr>
+<td>2026-12-03</td>
+<td>2.31.33</td>
+<td></td>
+<td></td>
+<td>The project page is visual first: one idea, one headline and one moving picture a screen, in CSS only, with the engineering as measured numbers and the full documents a link away (#478)</td>
+</tr>
+<tr>
+<td>2026-12-05</td>
+<td>2.31.34</td>
+<td></td>
+<td></td>
+<td>The project page leads with pictures: screenshots of the console, the customer site and the apps, drawings of the hardware and an over-the-air update, in under 600 words (#483)</td>
+</tr>
+</tbody>
+</table>
+<p>The console's 2.18.0 to 2.28.0 and 2.31.0 to 2.31.3 are tagged <code>console-v&lt;version&gt;</code>, except 2.25.7 and 2.27.4, which
+have no tag (2.26.x, 2.27.1 to 2.27.3, 2.30.2, 2.31.4, 2.31.6 and 2.31.9 have no entry, nor have 2.31.27 and 2.31.28,
+which #462 and #464 held and which were never released; 2.29.x and 2.30.x have no tags). From 2.31.3 a tag marks each
+prod deploy: <code>console-v2.31.11</code>, <code>.14</code>, <code>.18</code>, <code>.21</code>, <code>.22</code>, <code>.25</code>, <code>.26</code>, <code>.31</code> and <code>.32</code>, the last on 2026-12-03; the
+versions between them went live inside the next deploy and have no tag of their own. The apps' 0.8.17 to 0.8.20, 0.8.22
+and 0.9.2 to 0.9.20, and the desktop app's 0.1.1 to 0.1.21 have no tags (the app tags are <code>ios-v0.8.21</code>, <code>ios-v0.9.0</code>,
+<code>ios-v0.9.1</code> and the same for Android).</p>
+<h2 id="on-ice">On ice</h2>
+<p>A board type put aside leaves <code>main</code>, and a branch keeps it ready to come back.</p>
+<table>
+<thead>
+<tr>
+<th>What</th>
+<th>Since</th>
+<th>Its way back</th>
+<th>The last <code>main</code> with it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The nRF5340 DK (<code>nrf5340dk</code>, Bluetooth only): its board files, <code>CONFIG_APP_BT_ONLY</code> and <code>src/bt_only/</code>, <code>build.sh --board nrf5340dk</code>, the tools' and the console's board type and words, Board setup's path, its tests and the local CI job <code>firmware-nrf5340dk</code></td>
+<td>2026-11-27 (#314)</td>
+<td>None open: the pull request that reverted the removal (#319) was closed unmerged on 2026-11-29</td>
+<td>Tag <code>archive/nrf5340dk</code></td>
+</tr>
+</tbody>
+</table>
+<p>What the nRF7002 DK uses stays on <code>main</code>: Bluetooth update (SMP), offline Bluetooth mode and the board's own passkey
+(<code>CONFIG_APP_BT_STATIC_PASSKEY</code>, <code>BT_PASSKEY</code>), and the image's board-type and layout TLVs (<code>0xA1</code>, <code>0xA2</code>) with every
+check of them. <code>.github/workflows/ci.yml</code> keeps its &quot;nRF5340 DK&quot; configuration and its <code>test_bt_only_check.py</code> line,
+since <code>.github/</code> is never edited; local CI skips both.</p>
+<p>The project ended with the board still on ice. To bring it back, revert #314's commits on a branch from <code>main</code>; the
+tag holds the last <code>main</code> that had it.</p>
+<h2 id="making-a-version">Making a version</h2>
+<ol>
+<li>Change the code, and bump the version in its file. Firmware: <code>scripts/firmware/build.sh</code> takes the next unused one by itself.</li>
+<li>Add the entry at the top of its changelog. The first paragraph is what people see, at most 440 characters.</li>
+<li>Commit both with the change, in a pull request to <code>main</code>. Merging does not deploy: the console goes live at the next
+prod deploy, when <code>prod</code> moves to that commit (<a href="release-flow.html"><code>docs/release-flow.md</code></a>). Only the owner starts a
+prod deploy, after approving its deploy package. The tag then goes on the deployed <code>prod</code> commit, with the package's
+summary as its message: <code>git tag -a console-v2.1.1 -F &lt;a file with the deploy package's summary&gt;</code>, then
+<code>git push origin console-v2.1.1</code>. Tags are only ever added, never moved or deleted, and a tag deploys nothing.</li>
+<li>For a GitHub Release, <code>scripts/release/notes.sh &lt;from&gt; &lt;to&gt; &lt;area&gt;</code> writes the notes from the commits between two tags.</li>
+</ol>
+<p>Every version listed in a changelog with a commit should have its tag; most of the apps' 0.8.9 to 0.8.22 and their 0.9.2
+to 0.9.20, and the desktop app's 0.1.1 to 0.1.21 have none, and nor has the Mac app. The firmware's 1.14.1, 1.14.2,
+1.14.6, 1.15.0, 1.18.0, 1.19.2 and 1.19.3 are tagged; no firmware after 1.19.3 is.</p>
+<p><strong>Console tags mark deploys.</strong> A <code>console-v&lt;version&gt;</code> tag goes on the <code>prod</code> commit that was deployed, with the deploy
+package's summary as its message (<a href="release-flow.html"><code>release-flow.md</code></a>); it deploys nothing. The Deploy console workflow,
+off now, would still start on one as it stands, which is why it has to lose that start before it is turned on again
+(<a href="ci.html#deploying-the-console-from-github-actions"><code>docs/ci.md</code></a>). The console's tags are <code>console-v2.4.3</code> and before,
+<code>console-v2.11.0</code>, and <code>console-v2.12.0</code> onward made by Actions (2.13.1 has none). The versions in between, 2.4.4 to
+2.10.x, have no tag and get none afterwards: with the workflow's tag start back, pushing one would redeploy that old version
+over the current console.
+Their commits are in the changelog.</p>
+<p>A few early firmware numbers (1.0.1, 1.0.2, 1.1.6, 1.7.3,
+1.7.5, 1.7.6) were earlier code built under a newer number and have no commit of their own, so no tag.</p>
+<p>The console's versions before 1.9.1, and the apps' before 0.4.0, were given afterwards from the history.</p>
+<p>The console's 2.0.0 (the customer site) broke the rule: it should have been 1.11.0. Its tag stays, because tags are
+never moved, so the console goes on from 2.x (2.0.1, 2.1.0, ...) under the same rule.</p>
+<h2 id="how-the-console-shows-them">How the console shows them</h2>
+<p><code>cloud/deploy.sh</code> writes <code>versions.json</code> while it packages the stack (<code>cloud/web/build-versions.mjs</code>), beside
+<code>history.json</code>, in two places that git ignores: the site's assets and the API's code. It holds the console's version
+from <code>cloud/VERSION</code>, the commit and whether the files matched it, and every entry of the four changelogs, newest
+first, each its version and first paragraph (and its commit and date where the entry names them). So:</p>
+<ul>
+<li><strong>The console's version</strong> is at the foot of every page, &quot;Console 2.31.3 · <commit>&quot;, from <code>GET /api/me</code>, which says
+<code>console: { version, commit }</code>. The phone apps read it there too.</li>
+<li><strong>What's new</strong>, on the History page, lists the console's versions with their notes, the deployed one marked.</li>
+<li><strong>Release notes</strong> (Developer, <code>#/release-notes</code>, and <code>#/release-notes/&lt;product&gt;</code> for one tab: <code>console</code>, <code>firmware</code>,
+<code>iphone</code>, <code>android</code>, <code>desktop</code> or <code>mac</code>) has every version of every product in full, newest first: its date, its
+first paragraph with the rest under More, its release tag and commit, and for the firmware the boards and the flash
+and RAM its entry names. The current version is the console in use, or the newest with a tag; an untagged version
+newer than that is &quot;Not released yet&quot;. It reads <code>release-notes.json</code>, which the same script writes beside
+<code>versions.json</code> (<code>--notes</code>) from the seven changelogs (the desktop app's two and the Mac app's too) and the
+repository's tags. Only that page fetches it, and the API does not get it. The foot's version number and its
+Release notes link lead there; in an app, the link opens that app's tab.</li>
+<li><strong>The iPhone app</strong> on the Apps page is the newest version published as an IPA, with its note (below). Before any is
+published, the page has the version and note of the newest entry in <code>apps/ios/CHANGELOG.md</code>, as deployed.</li>
+</ul>
+<p>A checkout that was never deployed has no <code>versions.json</code>: the foot says the version is not known, and What's new
+points to <code>cloud/CHANGELOG.md</code>. The local preview (<code>cloud/dev/preview.mjs</code>) makes it from the checkout.</p>
+<p>So a new console version shows once it is deployed: bump <code>cloud/VERSION</code>, add its entry, commit, merge to <code>main</code>, then do a prod deploy (<a href="release-flow.html"><code>docs/release-flow.md</code></a>) and push the tag <code>console-v&lt;version&gt;</code> on that <code>prod</code> commit. While Actions is off, the prod deploy is <code>cloud/deploy.sh</code> on a laptop.</p>
+<h2 id="publishing-an-android-version">Publishing an Android version</h2>
+<p><code>apps/android/build-release.sh</code> builds the signed APK, <code>apps/dist/cranium-android-&lt;version&gt;.apk</code>, and publishes it on
+the console's Apps page with your API token (<code>apps/android/publish.sh</code>; <code>--no-publish</code> to skip). The note is the first
+paragraph of the version's entry in <code>apps/android/CHANGELOG.md</code>, so write the entry before the build. The console takes
+a version once and only upward, by <code>craniumVersionName</code> and by <code>craniumVersionCode</code>; publishing the same APK again is
+fine, other bytes under a published version are refused. To publish an APK built earlier, give its <code>versionCode</code>:
+<code>apps/android/publish.sh apps/dist/cranium-android-0.4.0.apk --version-code 4</code>. How it goes, step by step:
+<a href="mobile-apps.html#the-apps-page"><code>docs/mobile-apps.md</code></a>.</p>
+<h2 id="publishing-an-iphone-version">Publishing an iPhone version</h2>
+<p><code>apps/ios/scripts/build-ipa.sh</code> builds the unsigned IPA, <code>apps/dist/cranium-ios-&lt;version&gt;.ipa</code>, and
+<code>apps/ios/scripts/publish.sh</code> publishes it on the console with your API token (<code>build-ipa.sh --publish</code> does both),
+where every member's SideStore source lists it. The note is the first paragraph of the version's entry in
+<code>apps/ios/CHANGELOG.md</code>; the build is <code>CURRENT_PROJECT_VERSION</code>, read from the IPA's own Info.plist. The console takes
+a version once and only upward, by <code>MARKETING_VERSION</code> and by <code>CURRENT_PROJECT_VERSION</code>, so raise both. How it goes:
+<a href="mobile-apps.html#updates-on-every-phone"><code>docs/mobile-apps.md</code></a>.</p>
+<h2 id="releasing-from-anywhere">Releasing from anywhere</h2>
+<p>While GitHub Actions is off nothing here runs, and before Release the apps is turned on again its tag start has to go
+(<a href="release-flow.html#open-for-the-owner-to-decide"><code>release-flow.md</code></a>). As it stands, a tag does it all:
+<code>.github/workflows/release-apps.yml</code> builds and publishes the app the tag names, on GitHub Actions,
+once the commit has the new version and its changelog entry. Release builds come from <code>prod</code>, so the tag goes on a
+<code>prod</code> commit whose console is deployed (<a href="release-flow.html#the-apps"><code>release-flow.md</code></a>). Push the tag from any clone,
+or make it on GitHub's website (Releases &gt; Draft a new release &gt; Choose a tag &gt; Create new tag on publish), or run the
+workflow again from Actions &gt; Release the apps &gt; Run workflow. With <code>notes</code> set to a file that holds the entry's first
+paragraph (<code>-F</code> takes it as it is, where backticks inside <code>-m &quot;...&quot;</code> would run as commands):</p>
+<pre><code class="language-sh">git tag -a android-v0.7.3 -F &quot;${notes:?}&quot; refs/remotes/origin/prod &amp;&amp; git push origin android-v0.7.3
+git tag -a ios-v0.7.3 -F &quot;${notes:?}&quot; refs/remotes/origin/prod &amp;&amp; git push origin ios-v0.7.3
+</code></pre>
+<p><code>apps/release.sh &lt;version&gt;</code> does the same for both apps, the version numbers and the commit included
+(<a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/apps/README.md#release-a-new-version-team"><code>apps/README.md</code></a>), but on <code>main</code>: it commits the version numbers there
+and tags that commit, so until it follows the release flow, bump the versions in a pull request and tag the <code>prod</code>
+commit by hand. The workflow released both apps' 0.7.1 and 0.7.2, and
+the iPhone app's 0.7.0, this way (<a href="ci.html#releasing-the-apps"><code>docs/ci.md</code></a>), and it refuses a tag that is not the version in the app's files. It needs
+four repository secrets, all set now. The owner sets them from a clone (each read from standard input, none echoed;
+<a href="ci.html#releasing-the-apps"><code>docs/ci.md</code></a> has what each holds and what they risk):</p>
+<pre><code class="language-sh">REPO=ese5180/f26-t07-the-cranium
+base64 -i ~/.cranium/android/cranium-release.jks | gh secret set ANDROID_KEYSTORE_BASE64 --repo &quot;$REPO&quot;
+gh secret set ANDROID_KEYSTORE_PROPERTIES --repo &quot;$REPO&quot; &lt; ~/.cranium/android/keystore.properties
+gh secret set CRANIUM_CONFIG_JSON --repo &quot;$REPO&quot; &lt; apps/config/cranium.json
+gh secret set CRANIUM_CONSOLE_TOKEN --repo &quot;$REPO&quot; &lt; ~/.cranium/console-token
+</code></pre>
+<p>The token is a release manager's and lasts at most 90 days: set <code>CRANIUM_CONSOLE_TOKEN</code> again with a new one before it
+runs out.</p>
+</div>
+      <p class="source-note">Source: <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/versions.md">docs/versions.md</a></p>
+    </article></main>
+  <footer><div class="footer-wrap"><span class="brand">CRANIUM</span>
+    <span>ESE 5180 · IoT Venture · Team 07</span><a href="https://github.com/ese5180/f26-t07-the-cranium">Project repository</a>
+  </div></footer>
+</body>
+</html>

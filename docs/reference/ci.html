@@ -1,0 +1,1123 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Continuous integration · CRANIUM</title>
+  <meta name="description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta name="theme-color" content="#0b0b0b">
+  <meta property="og:title" content="Continuous integration · CRANIUM">
+  <meta property="og:description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta property="og:image" content="https://ese5180.github.io/f26-t07-the-cranium/assets/final-report/cranium-400x400.jpg">
+  <link rel="icon" href="../assets/final-report/cranium-400x400.jpg">
+  <link rel="stylesheet" href="../assets/final-report.css">
+</head>
+<body class="documentation">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar"><div class="nav-wrap">
+    <a class="brand" href="../index.html">CRANIUM</a>
+    <nav aria-label="Main navigation">
+      <a href="../index.html#retrospective">Final report</a>
+      <a href="../index.html#hardware">Hardware</a>
+      <a href="index.html">Documentation</a>
+      <a href="https://github.com/ese5180/f26-t07-the-cranium">Source code</a>
+    </nav>
+  </div></header>
+  <main id="main"><article class="doc-body"><p class="eyebrow">PROJECT DOCUMENTATION</p>
+      <a class="back-link" href="index.html">All documentation</a>
+      <div class="prose"><h1 id="continuous-integration">Continuous integration</h1>
+<p><strong>GitHub Actions is off for this repository.</strong> Its runs were billed (about $360 for November 2026), so from
+2026-11-24 the same checks run on a person's own computer with <code>scripts/ci/local-ci.sh</code>, which reports the result
+to a pull request as the commit status <code>local-ci</code>: see <a href="#local-ci-github-actions-is-off">Local CI</a>. The workflows
+stay in <code>.github/workflows/</code>, disabled, as the definition of the checks; the script reads them and never changes
+them. Do not add or edit a file there: Actions is still on at the repository level, so a new or changed workflow
+could run, and bill.</p>
+<p>The rest of this page describes the jobs as they ran on Actions until 2026-11-21: what each one does and
+what a pass means, which holds for a local run as well, apart from the differences listed below.
+<a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/.github/workflows/ci.yml"><code>.github/workflows/ci.yml</code></a> ran on every push to <code>main</code> and <code>feature/**</code> and on
+every pull request.</p>
+<p><strong>It has run.</strong> The first run with every job passing was on commit be91c50, on 2026-11-01, for the push and
+the pull request: the scan, the host tests, the Python tests, the cloud tests, and both firmware builds, on
+Linux, in about six minutes. The run before it failed only the Python job, on 24 tests that skipped because
+<code>console_sim_fault</code> was not built, which this job refuses. The job that checks a published release has run too:
+firmware 1.19.2+0 (<code>v1.19.2</code>) and 1.19.3+0 (<code>v1.19.3</code>) were published as GitHub Releases on 2026-11-16, and the check
+passed for both. The phone apps' release workflow has run: <a href="#releasing-the-apps">Releasing the apps</a>.</p>
+<p><strong>A cancelled run is usually not a failure.</strong> Two things cancel jobs. A newer push to the same branch cancels the run
+before it (<code>concurrency</code> in <code>ci.yml</code>), which is meant: the newer run checks the newer commit. And GitHub's macOS
+runners are often short of capacity, so the iPhone app's job, the only one on macOS, can be cancelled with &quot;The job was
+not acquired by Runner of type hosted even after multiple attempts&quot; while every other job passed, and the run then
+shows as failed (6147aea's first attempt, on 2026-11-05). Re-run it from the run's page (Re-run jobs) or with
+<code>gh run rerun &lt;run id&gt;</code>; nothing in the commit needs changing. The same can happen to the iPhone job of
+<code>release-apps.yml</code>.</p>
+<h2 id="local-ci-github-actions-is-off">Local CI (GitHub Actions is off)</h2>
+<p><code>scripts/ci/local-ci.sh</code> runs the jobs of <code>ci.yml</code>, <code>lint.yml</code>, <code>codeql.yml</code>, <code>cranium-mix.yml</code>,
+<code>firmware-image.yml</code>, <code>desktop-linux.yml</code> and <code>desktop-windows.yml</code> on your computer, prints a table of each
+job's result and time, keeps the logs, and can set the <code>local-ci</code> status on the commit.</p>
+<pre><code class="language-sh">scripts/ci/local-ci.sh --doctor      # what this computer can run, and what to install for the rest
+scripts/ci/local-ci.sh --list        # which jobs the changes call for, and why; runs nothing
+scripts/ci/local-ci.sh               # those jobs (reusing a pass on the same inputs: see Reuse)
+scripts/ci/local-ci.sh --whole       # those jobs, each whole: every cloud test, Prettier on every file, nothing reused
+scripts/ci/local-ci.sh --all         # every job, each whole
+scripts/ci/local-ci.sh --job lint    # one job (repeat --job for more; --job firmware is all three builds)
+scripts/ci/local-ci.sh --post        # run, then set the commit status local-ci on HEAD
+</code></pre>
+<p><strong>Which jobs.</strong> It compares HEAD with <code>origin/main</code> (<code>--base</code> for another branch), takes the changed files,
+with what is not committed yet, and runs each job whose paths they touch. <code>ci.yml</code> had no path filters, so its
+jobs are called for by the folders they build and the files their tests read; the other workflows' filters are
+copied as they are. A change to a workflow file calls for all of that workflow's jobs.</p>
+<table>
+<thead>
+<tr>
+<th>Job (<code>--job</code>)</th>
+<th>Workflow</th>
+<th>Called for by</th>
+<th>What runs</th>
+<th>Where it can run</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>scan</code></td>
+<td><code>ci.yml</code>, No private key in git</td>
+<td>Every change</td>
+<td><code>scripts/ci/scan-tracked-files.sh</code></td>
+<td>Anywhere</td>
+</tr>
+<tr>
+<td><code>lint</code></td>
+<td><code>lint.yml</code></td>
+<td>Every change</td>
+<td>actionlint, shellcheck on the tracked scripts, <code>scripts/tests/notes-test.sh</code>, <code>scripts/tests/prod-note-test.sh</code>, <code>scripts/tests/local-ci-reuse-test.sh</code>, gitleaks on the history of HEAD</td>
+<td>With shellcheck, actionlint and gitleaks</td>
+</tr>
+<tr>
+<td><code>codeql</code></td>
+<td><code>codeql.yml</code></td>
+<td>Every change</td>
+<td><code>codeql database create</code> and <code>analyze</code> for JavaScript/TypeScript, Python and the workflows, with the security-extended queries; fails on any result</td>
+<td>Only with the CodeQL CLI; skipped otherwise</td>
+</tr>
+<tr>
+<td><code>host-tests</code></td>
+<td><code>ci.yml</code></td>
+<td><code>firmware/</code></td>
+<td><code>make -C firmware/tests/host</code></td>
+<td>macOS, Linux</td>
+</tr>
+<tr>
+<td><code>python-tests</code></td>
+<td><code>ci.yml</code></td>
+<td><code>firmware/</code>, <code>tools/</code>, <code>scripts/board/</code>, <code>scripts/firmware/</code>, <code>pi/</code></td>
+<td>The console simulator, <code>test_new_board.py</code>, then the tests the branch's own <code>ci.yml</code> lists (each <code>run_test</code>, and <code>python3 pi/tests/...</code> where it has one), failing on a skip ci.yml does not list; then <code>scripts/tests/build-without-key-test.sh</code> (local only)</td>
+<td>macOS, Linux</td>
+</tr>
+<tr>
+<td><code>closed-loop</code></td>
+<td><code>ci.yml</code></td>
+<td><code>closed-loop/</code></td>
+<td><code>./bench test</code> in <code>closed-loop/.venv</code></td>
+<td>macOS, Linux</td>
+</tr>
+<tr>
+<td><code>cloud-tests</code></td>
+<td><code>ci.yml</code></td>
+<td><code>cloud/</code>, <code>apps/</code>, <code>firmware/</code>, <code>tools/</code>, <code>scripts/</code>, <code>docs/</code>, the golden image, Prettier's files, <code>ci.yml</code> and <code>deploy-console.yml</code></td>
+<td><code>scripts/ci/cloud-tests.sh</code>: Prettier 3.3.3 on the changed files, then <code>node --test</code> in <code>cloud/api</code>, <code>cloud/web</code> and <code>cloud/dev</code> on the test files the changes reach (see Which cloud tests run), then <code>scripts/tests/cloud-test-select-test.sh</code>; all of it under <code>--whole</code> and <code>--all</code></td>
+<td>With Node.js</td>
+</tr>
+<tr>
+<td><code>desktop-core</code></td>
+<td><code>ci.yml</code></td>
+<td><code>apps/desktop/</code>, the pages*</td>
+<td><code>npm ci</code>, <code>npm test</code>, the app started once offscreen until it draws the sign-in</td>
+<td>macOS, Linux, Windows</td>
+</tr>
+<tr>
+<td><code>android</code></td>
+<td><code>ci.yml</code></td>
+<td><code>apps/android/</code>, the pages*</td>
+<td><code>./gradlew testDebugUnitTest assembleDebug</code>, then <code>./gradlew --stop</code></td>
+<td>With JDK 17 and the Android SDK</td>
+</tr>
+<tr>
+<td><code>ios</code></td>
+<td><code>ci.yml</code></td>
+<td><code>apps/ios/</code>, the pages*</td>
+<td><code>swift test</code>, then the XcodeGen project built for iPhone without signing; then <code>xcrun simctl shutdown all</code></td>
+<td>macOS</td>
+</tr>
+<tr>
+<td><code>macos</code></td>
+<td><code>ci.yml</code> (allowed to fail)</td>
+<td><code>apps/macos/</code>, the pages*</td>
+<td>The project made <code>--ad-hoc</code>, and <code>xcodebuild test</code></td>
+<td>macOS</td>
+</tr>
+<tr>
+<td><code>firmware-default</code>, <code>firmware-no-bt</code>, <code>firmware-pi</code></td>
+<td><code>ci.yml</code>, the firmware matrix (<code>firmware-pi</code> only on a branch whose ci.yml or build.sh has the Pi delta updates configuration)</td>
+<td><code>firmware/app/</code>, <code>firmware/netcore/</code>, the keys, <code>tools/</code>, <code>scripts/firmware/build.sh</code></td>
+<td><code>scripts/firmware/build.sh --keep --no-upload --without-key --build-dir .local-ci/build/&lt;job&gt;</code> (with <code>--cmake-arg -DSB_EXTRA_CONF_FILE=no_bt_sysbuild.conf</code>, or <code>--pi</code>; always <code>--board nrf7002dk</code>) and a throwaway golden key, then <code>tools/memory_budget.py</code> and the configuration's checks from ci.yml</td>
+<td>macOS, Linux, with nrfutil and the SDK</td>
+</tr>
+<tr>
+<td><code>cranium-mix</code></td>
+<td><code>cranium-mix.yml</code> (comes with <code>pi/cranium-mix/</code>)</td>
+<td><code>pi/cranium-mix/</code></td>
+<td><code>bash tools/test.sh</code></td>
+<td>Where <code>pi/cranium-mix/</code> exists</td>
+</tr>
+<tr>
+<td><code>firmware-image</code></td>
+<td><code>firmware-image.yml</code></td>
+<td><code>tools/firmware-image/</code></td>
+<td>Nothing: skipped</td>
+<td>Never locally</td>
+</tr>
+<tr>
+<td><code>desktop-linux</code></td>
+<td><code>desktop-linux.yml</code></td>
+<td>Its own paths</td>
+<td>The AppImage, .deb and .rpm built and looked into; with <code>--install-packages</code>, the .deb installed, started and removed</td>
+<td>Linux</td>
+</tr>
+<tr>
+<td><code>desktop-windows</code></td>
+<td><code>desktop-windows.yml</code></td>
+<td>Its own paths</td>
+<td>The installers built and checked; with <code>--install-packages</code>, installed silently and uninstalled</td>
+<td>Windows (Git Bash)</td>
+</tr>
+</tbody>
+</table>
+<p>* The pages the apps carry: <code>apps/shared/</code>, <code>apps/config/</code>, <code>cloud/web/</code> and <code>cloud/VERSION</code>.</p>
+<p><strong>Results.</strong> Each job ends <code>passed</code>, <code>reused</code> (it passed before on the same inputs and was not run again; it
+counts as a pass, and its note names the commit and time of that pass), <code>failed</code>, <code>allowed-failure</code> (the Mac
+app, as on Actions), <code>skipped</code> (with its reason: a job never run locally, one for another system, or one not in
+this tree) or <code>not-run</code> (a job the changes call for that this computer cannot run, with what to install). A
+skip is never counted as a pass. The exit status is 0 when nothing failed, 1 when a job failed, 2 when a job
+could not run here, and 3 when <code>--post</code> could not post. Logs are in <code>.local-ci/runs/&lt;time&gt;-&lt;commit&gt;/</code> (a second
+run in the same second adds <code>-2</code>; the newest also at <code>.local-ci/latest</code>): each job's log, <code>summary.txt</code>, which
+ends with the state and description <code>--post</code> posts (or would), and the firmware memory tables. Builds and
+caches are in <code>.local-ci/</code> too, which git ignores. The newest twenty runs are kept. A kept pass (below) keeps its
+job's log and memory tables beside it, in <code>.local-ci/cache/passes/&lt;job&gt;/&lt;key&gt;.d/</code>, so they outlive its run: a
+reused job's log names that kept log, and a reused firmware build's memory tables are copied into the new run.</p>
+<p><strong>Reuse.</strong> A job that passed before on exactly the same inputs is not run again: its pass is reused, without a turn
+of the memory gate. A job's inputs are the files of the paths that call for it, as committed, and the files it
+reads beyond them: <code>scripts/ci/local-ci.sh</code> for every job; for <code>python-tests</code>, all of <code>firmware/</code>, <code>tools/</code>,
+<code>scripts/</code> and <code>binaries/</code>, and <code>cloud/api/src/lib/shadow.mjs</code>; for <code>cloud-tests</code>, <code>pi/</code>,
+<code>binaries/cranium-1.14.5-0.signed.bin</code> (<code>setup.test.mjs</code> reads it), <code>.editorconfig</code> and <code>prettier.config.*</code>
+(Prettier reads them), and Node's configuration at the root (<code>package.json</code>, <code>package-lock.json</code>, <code>.npmrc</code>,
+<code>.nvmrc</code>, <code>.node-version</code>, <code>node.config.json</code>); for <code>desktop-core</code>, <code>desktop-linux</code> and <code>desktop-windows</code>, the
+pages* and <code>apps/write-dist-index.py</code>; for <code>macos</code>, <code>apps/ios/</code>; for the three firmware builds, the default
+build's paths (the Pi build is of the whole firmware too), <code>scripts/firmware/</code>, <code>cloud/api/verify-image.mjs</code>,
+<code>firmware/tests/requirements.txt</code>, and <code>binaries/</code> and <code>ota-demo/</code>, whose images set the build's version. The key
+is a hash (<code>git hash-object</code>) of the job's name, the system, the tools' versions where they are cheap to ask
+(Node.js, the Python, OpenSSL, the C compiler, Xcode and XcodeGen, shellcheck, actionlint and gitleaks, CodeQL;
+the SDK by its version and folder; nrfutil, the JDK and the Android SDK by their folders only, so an update in
+place keeps the key), for <code>ios</code> the iPhone project's team and bundle ID (hashed, never shown), for <code>cloud-tests</code>
+<code>CRANIUM_FIRMWARE_SRC</code> if set, the inputs' blob ids (<code>git ls-files -s</code>), HEAD for <code>lint</code> (gitleaks reads the
+history), what the ignored files a job reads hold (the last build's device trees and an old image for
+<code>python-tests</code>; the generated versions, history and release notes under <code>cloud/</code> for <code>cloud-tests</code>;
+<code>apps/config/cranium.json</code> for the phone and Mac apps), and which of the inputs the branch changes (they choose
+the cloud tests that run). A pass is kept in
+<code>.local-ci/cache/passes/&lt;job&gt;/&lt;key&gt;</code>, with its commit, time, run folder and note (the newest fifty for each job),
+and only when the tree was clean and still at the run's commit when the job ended. A run with anything uncommitted
+or untracked reuses nothing and keeps nothing (its header says <code>Reuse: off (uncommitted changes: ...)</code>), and a
+failure, an allowed failure, a skip or a job that could not run is never kept. <code>--whole</code> runs the jobs the changes
+call for (or the <code>--job</code> ones) each whole, with nothing reused; <code>--all</code> is every job, whole, with nothing reused.
+<code>--list</code> shows <code>reuse</code> for a job it would reuse, with the commit. Each checkout keeps its own passes, in its own
+<code>.local-ci/</code>.</p>
+<p><strong>What is skipped, and why.</strong></p>
+<ul>
+<li><code>codeql</code>, without the CodeQL CLI (about a gigabyte with its query packs): install it to run it.</li>
+<li><code>firmware-image</code>, always: it builds Nordic's multi-gigabyte toolchain image and publishes it to GitHub
+Packages. Build it by hand with <code>docker build tools/firmware-image</code> when the Dockerfile changes.</li>
+<li><code>desktop-linux</code> off Linux, <code>desktop-windows</code> off Windows, and <code>ios</code> and <code>macos</code> off macOS: their tools exist
+only there. The desktop app's tests and its start run in <code>desktop-core</code> on every system.</li>
+<li><code>cranium-mix</code>, where <code>pi/cranium-mix/</code> is not in the tree, and <code>firmware-pi</code> on a branch without the Pi delta
+updates configuration.</li>
+<li>Never run: <code>ci.yml</code>'s check of a published release (run <code>scripts/release/verify-github-release.sh</code> by hand),
+and <code>deploy-console.yml</code> and <code>release-apps.yml</code>, which deploy and release rather than check.</li>
+</ul>
+<p>The status is <code>success</code> when nothing failed and every job the changes call for ran or is one of the optional
+skips above (CodeQL, the image, the packages, the Mac app); <code>failure</code> when a job failed; <code>error</code> when a required
+job could not run here (an iPhone change checked on Linux, say), or when <code>ci.yml</code> builds a firmware configuration
+this script does not (it says which: add it to the script in the branch that adds it).</p>
+<p><strong>Merging.</strong> A pull request merges only when its head commit has a green <code>local-ci</code> status and the standing
+review has passed it. A status belongs to one commit: run <code>--post</code> again after every push.</p>
+<p><strong>Posting the status.</strong> <code>--post</code> runs only on a clean tree whose HEAD is on GitHub (pushed), so that the status
+describes exactly that commit; not with <code>--job</code>, because a status describes a whole run; and only against
+<code>origin/main</code> (no <code>--base</code>, unless with <code>--all</code>), so that it covers everything the branch changes from main. A
+stacked pull request's changes against main include its base branch's, so it is covered too. It checks the API's
+rate limit first, then sets the status with <code>gh api repos/ese5180/f26-t07-the-cranium/statuses/&lt;commit&gt;</code>: the
+context <code>local-ci</code>, the state and a one-line description, with no link. That uses no Actions minutes. It needs
+the GitHub CLI signed in (<code>gh auth login</code>) as an account with write access to the repository. A worktree of the
+pull request's branch is a clean place to run it: <code>git worktree add ../pr-check &lt;branch&gt;</code>. A <code>--post</code> run may
+reuse passes like any other: a reused job counts as passed, and the description names the reused jobs with the
+commit of their pass, as in:</p>
+<pre><code class="language-text">9 passed (3 reused from 1a2b3c4d: host-tests firmware-default firmware-no-bt) (changed, 4:10, macos)
+</code></pre>
+<p>A <code>--whole</code> run says so after the mode, as <code>(changed, whole, 4:10, macos)</code>; an <code>--all</code> run reads <code>(all, ...)</code>. A
+description longer than the 140 characters a status holds loses the mode, time and system first.</p>
+<p><strong>Memory.</strong> Every job except <code>scan</code> and <code>lint</code> runs through a memory gate, one at a time, once at least 3 GB is
+free: <code>CRANIUM_HEAVY</code> names the gate (<code>off</code> for none), else <code>~/cranium-work/heavy.sh</code> if you have one, else
+<code>scripts/ci/heavy.sh</code>, which takes a lock in your temporary folder and reads <code>vm_stat</code> on macOS or
+<code>/proc/meminfo</code> on Linux (<code>CRANIUM_HEAVY_NEED_GB</code> changes the 3). Started inside a gate already, under
+<code>scripts/ci/heavy.sh</code> (which sets <code>CRANIUM_HEAVY_HELD</code>) or under any heavy.sh among its parent processes, it takes
+no second turn, which would wait for ever for the one it is inside.</p>
+<h3 id="setting-up-a-computer">Setting up a computer</h3>
+<p><code>--doctor</code> lists what it found and what each job lacks. What the jobs need:</p>
+<table>
+<thead>
+<tr>
+<th>For</th>
+<th>Install</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Every job</td>
+<td>git and bash (macOS's own bash 3.2 is enough); on Windows, Git Bash</td>
+</tr>
+<tr>
+<td><code>--post</code></td>
+<td>The GitHub CLI, signed in with <code>gh auth login</code></td>
+</tr>
+<tr>
+<td><code>lint</code></td>
+<td><code>brew install shellcheck actionlint gitleaks</code>; on Linux shellcheck from the package manager, and actionlint and gitleaks as their release binaries, at the versions <code>lint.yml</code> names</td>
+</tr>
+<tr>
+<td><code>host-tests</code>, <code>python-tests</code></td>
+<td>make, a C compiler (Xcode's command line tools, or build-essential) and Python 3.10 or newer. A Python that has <code>firmware/tests/requirements.txt</code> is used if there is one (<code>CRANIUM_PYTHON</code>, the SDK toolchain's, or <code>python3</code>); otherwise the job makes <code>.local-ci/cache/venv</code> with them. Without the SDK, the jobs fetch the few files of it the tests read (<code>firmware/tests/fetch-sdk-files.sh</code>)</td>
+</tr>
+<tr>
+<td><code>closed-loop</code></td>
+<td>Python 3.12</td>
+</tr>
+<tr>
+<td><code>cloud-tests</code>, <code>desktop-core</code></td>
+<td>Node.js 22 (another version works, and the log says so); npx fetches Prettier 3.3.3 the first time. On Linux without a display, xvfb (<code>xvfb-run</code>)</td>
+</tr>
+<tr>
+<td><code>android</code></td>
+<td>JDK 17 (<code>brew install openjdk@17</code>, or <code>JAVA_HOME</code>) and the Android SDK (Android Studio, <code>ANDROID_HOME</code>, or <code>sdk.dir</code> in <code>apps/android/local.properties</code>)</td>
+</tr>
+<tr>
+<td><code>ios</code>, <code>macos</code></td>
+<td>Xcode, and <code>brew install xcodegen</code></td>
+</tr>
+<tr>
+<td>Firmware</td>
+<td>nrfutil with the nRF Connect SDK <code>v3.4.0</code> and its toolchain (<a href="new-board-setup.html">new-board-setup.md</a>). The SDK is found from <code>ZEPHYR_BASE</code>, <code>NCS_DIR</code>, nrfutil's install folder, <code>/opt/nordic/ncs/v3.4.0</code> or <code>~/ncs</code></td>
+</tr>
+<tr>
+<td><code>desktop-linux</code></td>
+<td>dpkg-deb and rpm (<code>apps/desktop/scripts/ci-setup-linux.sh</code> installs rpm)</td>
+</tr>
+<tr>
+<td><code>codeql</code></td>
+<td>The CodeQL CLI on the PATH (optional)</td>
+</tr>
+</tbody>
+</table>
+<h3 id="how-a-local-run-differs-from-actions">How a local run differs from Actions</h3>
+<ul>
+<li><strong>Your system, not Ubuntu.</strong> The compilers, the C library, Node.js and Python are yours (Actions used
+Ubuntu 24.04, Node.js 22 and Python 3.12), so a pass here and a pass there are not quite the same promise;
+see <a href="#running-the-tests-by-hand">Running the tests by hand</a>.</li>
+<li><strong>The firmware is built by <code>scripts/firmware/build.sh --without-key</code></strong>, with the SDK installed here rather
+than Nordic's container. The bootloader takes the team's public key and the application a throwaway key that
+no board takes, and the build goes to <code>.local-ci/build/&lt;job&gt;/</code>, so a checkout's own <code>build/</code> is never touched.
+<code>binaries/</code> is changed during each build and put back as it was on every exit, a failed check or Ctrl-C
+included (<code>scripts/tests/build-without-key-test.sh</code> checks that).
+<code>tools/build_report.py</code> is not run: it needs <code>binaries/</code> to hold the build, which <code>--without-key</code> puts back
+as it was. The memory floors, the key check and each configuration's checks are run. Nothing is uploaded,
+flashed or deployed, and no artifact is kept beyond the logs.</li>
+<li><strong>gitleaks scans the history of HEAD.</strong> Actions scanned every branch it fetched; a clone holds whatever
+branches its owner fetched, someone else's pull request among them, so the local scan is the commit's own
+history.</li>
+<li><strong>A test ci.yml lets skip may run instead, and pass</strong>: <code>test_golden.py</code> when <code>binaries/</code> has the 1.3.0 image,
+and <code>test_flash_layout.py</code> when <code>build/</code> has a build. Both results are accepted.</li>
+<li><strong>CodeQL fails on any result.</strong> Actions compared the results with main's; a local run has no baseline.</li>
+<li><strong>Green does not include CodeQL</strong> while nobody's computer has its CLI: <code>codeql.yml</code> ran on every pull request,
+and here a missing CLI is an optional skip, named in the status's description. Once a teammate installs it,
+it should become a required job.</li>
+</ul>
+<h2 id="what-runs">What runs</h2>
+<table>
+<thead>
+<tr>
+<th>Job</th>
+<th>Runs on</th>
+<th>What it does</th>
+<th>What a pass means</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>No private key in git</td>
+<td>Each push to <code>main</code> or <code>feature/**</code>, each pull request, and by hand</td>
+<td><code>scripts/ci/scan-tracked-files.sh</code></td>
+<td>No tracked file of this commit holds a PEM private key, and no <code>wifi_secrets.h</code> is tracked, in any case of its name. It looks at this commit, not at older ones</td>
+</tr>
+<tr>
+<td>Host tests</td>
+<td>The same</td>
+<td><code>make -C firmware/tests/host</code> with gcc, with the address and undefined-behaviour sanitizers on</td>
+<td>The parsers, the console, the update code and the golden policy do what their tests say, on a fake of the hardware</td>
+</tr>
+<tr>
+<td>Python tests</td>
+<td>The same</td>
+<td><code>test_board.py</code>, <code>test_recover.py</code>, <code>test_golden.py</code>, <code>test_golden_promote.py</code>, <code>test_build_report.py</code>, <code>test_memory_budget.py</code>, <code>test_check_image.py</code>, <code>test_flash_layout.py</code>, <code>test_memfault_upload.py</code>, <code>test_provision.py</code>, and <code>test_new_board.py</code> for <code>scripts/board/new-board.sh</code></td>
+<td>The tools do what their tests say, against stand-ins for a board and against the console's real code on a pseudo-terminal. <code>scripts/board/new-board.sh</code> runs against stand-ins for nrfutil, west, AWS and the tools, and has not run on a board</td>
+</tr>
+<tr>
+<td>Closed-loop bench</td>
+<td>The same</td>
+<td><code>./bench test</code> in <code>closed-loop/</code>, in its own Python 3.12 environment from <code>closed-loop/requirements.txt</code></td>
+<td>The bench's 29 host tests pass: its C protocol code compiled and loaded, its Saleae and PPK2 analysis on made-up data, its MCP adapter over stdio, and its refusal to flash or power anything without a verified rig. The job fails on any skip. No board, logic analyzer or PPK2 is used (<a href="README.html#closed-loop-bench">docs/README.md</a>)</td>
+</tr>
+<tr>
+<td>Cloud tests</td>
+<td>The same</td>
+<td><code>node --test</code> in <code>cloud/api</code>, <code>cloud/web</code> and <code>cloud/dev</code>, with Node 22</td>
+<td>The console's API and pages do what their tests say, with an in-memory stand-in for AWS</td>
+</tr>
+<tr>
+<td>Desktop app (core)</td>
+<td>Ubuntu, Node 22</td>
+<td><code>npm ci</code> and <code>npm test</code> in <code>apps/desktop</code>, then the app started once under a virtual display with the example configuration</td>
+<td>The desktop app's core does what its tests say, with no Electron, and the app opens on Linux and draws the customer site's sign-in from its built-in pages (<a href="desktop-app.html">docs/desktop-app.md</a>). It cannot sign in, and nothing is packaged</td>
+</tr>
+<tr>
+<td>Firmware (default)</td>
+<td>The same</td>
+<td><code>west build</code> of the default configuration, in Nordic's toolchain image for the SDK</td>
+<td>The commit compiles, links and fits, with a job summary of its sizes and an artifact, and every image keeps its <a href="#memory-headroom">memory headroom</a>. See <a href="#the-firmware-jobs">The firmware jobs</a></td>
+</tr>
+<tr>
+<td>Firmware (no Bluetooth)</td>
+<td>The same</td>
+<td>The same build with <code>-DSB_EXTRA_CONF_FILE=no_bt_sysbuild.conf</code></td>
+<td>A build without Bluetooth, which every build has from 1.9.0, still compiles and links, and keeps its <a href="#memory-headroom">memory headroom</a></td>
+</tr>
+<tr>
+<td>Android app</td>
+<td>Ubuntu, JDK 17</td>
+<td><code>./gradlew testDebugUnitTest assembleDebug</code> in <code>apps/android</code>, with the example configuration</td>
+<td>The app's unit tests pass (with the parity test of <code>apps/shared/pages.json</code> against the console's pages) and it builds. It cannot sign in: the real configuration is never in git</td>
+</tr>
+<tr>
+<td>iPhone app</td>
+<td>macOS, the runner's newest Xcode</td>
+<td><code>swift test</code> in <code>apps/ios/CraniumKit</code>, then the XcodeGen project built for iPhone without signing</td>
+<td>The logic package's tests pass (with the same parity test) and the app compiles for iPhone. Nothing is signed or installed</td>
+</tr>
+<tr>
+<td>Check the release's files</td>
+<td>A release is published</td>
+<td><code>scripts/release/verify-github-release.sh</code></td>
+<td>See <a href="#the-check-on-a-release">The check on a release</a></td>
+</tr>
+</tbody>
+</table>
+<p>The nRF5340 DK is on ice (<a href="versions.html#on-ice">docs/versions.md</a>): <code>ci.yml</code> still has its firmware configuration and
+<code>test_bt_only_check.py</code>, since <code>.github/</code> is never edited, but neither is on <code>main</code> any more, and local CI skips both.
+The pull request that was to bring the board back (#319) was closed unmerged on 2026-11-29; the work is kept as the tag
+<code>archive/nrf5340dk</code>.</p>
+<p>The last job is the only one that runs for a release, and it runs for nothing else: not for a release made for a phone
+app's tag (<code>android-v…</code>, <code>ios-v…</code>), which has no files. The phone apps are released by a workflow of their own,
+<a href="#releasing-the-apps"><code>release-apps.yml</code></a>, which holds secrets; this one holds none.</p>
+<p>The host tests and the Python tests need neither the SDK nor its toolchain. They need cJSON, Zephyr's
+base64 code, imgtool and a few of the SDK's headers and sources, and
+<code>firmware/tests/fetch-sdk-files.sh</code> fetches those files, at the commits that the manifest of SDK v3.4.0
+names. So a test that holds the bench against MCUboot's source reads the same source as in a full SDK.</p>
+<p>Tests that skip themselves:</p>
+<table>
+<thead>
+<tr>
+<th>Test</th>
+<th>Why</th>
+<th>On Actions</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>test_golden.py</code>: <code>test_the_frozen_key_verifies_the_kept_image_if_there_is_one</code></td>
+<td>It needs <code>binaries/cranium-1.3.0-0.signed.bin</code>, which is not in git</td>
+<td>Skipped. The Python job fails if any other test skips</td>
+</tr>
+<tr>
+<td><code>test_flash_layout.py</code>: <code>test_the_last_build_is_layout_1</code></td>
+<td>It needs a build in <code>build/</code>, and the Python job builds nothing (the firmware jobs check their own build's partitions)</td>
+<td>Skipped</td>
+</tr>
+<tr>
+<td><code>cloud/web</code>: <code>the file on disk, where this checkout has one, holds what it may</code></td>
+<td>It needs <code>history.json</code>, which only a deployment writes</td>
+<td>Skipped</td>
+</tr>
+</tbody>
+</table>
+<p>Without <code>firmware/tests/host/build/console_sim</code> and <code>console_sim_fault</code>, <code>test_board.py</code> skips most of
+its tests. The Python job builds both first, so on Actions it does not.</p>
+<h2 id="formatting">Formatting</h2>
+<p>The Cloud tests job first checks that <code>cloud/</code>'s JavaScript (<code>.js</code>, <code>.mjs</code>), CSS and JSON are as Prettier formats
+them, from the repository's root: the changed files, with <code>npx --yes prettier@3.3.3 --check --ignore-unknown -- &lt;files&gt;</code>
+(which passes over a file <code>.prettierignore</code> leaves out or Prettier has no parser for), or every file, with
+<code>npx --yes prettier@3.3.3 --check .</code> as <code>ci.yml</code> has it, under <code>--whole</code> and <code>--all</code>, without a list of changed files,
+and when Prettier's configuration (<code>.prettierrc*</code>, <code>.prettierignore</code>, <code>.editorconfig</code>) or the runner changed. The
+version is pinned there and nowhere else: there is no <code>package.json</code> in the repository, on purpose, because Node then
+takes the site's plain <code>.js</code> files as ES modules only by looking at them, which the website's tests rely on. The
+options are in <code>.prettierrc.json</code> (single quotes, semicolons, 120 columns, trailing commas where ES5 allows them).</p>
+<p>Left out, in <code>.prettierignore</code>: everything outside <code>cloud/</code> for now (the firmware's C, the apps' Swift and Kotlin, the
+workflows, and all Markdown, whose line breaks are written by hand); the vendored Leaflet and
+QR code files, kept as their authors ship them; generated files (<code>history.json</code>, <code>versions.json</code>, <code>cloud/.deploy/</code>);
+and the HTML pages, which the web function fills in by matching their exact text.</p>
+<p>To format before a commit: <code>npx --yes prettier@3.3.3 --write .</code> The one commit that first formatted everything is in
+<code>.git-blame-ignore-revs</code>, so <code>git blame</code> (with <code>git config blame.ignoreRevsFile .git-blame-ignore-revs</code>, which GitHub
+does by itself) shows who wrote a line rather than the reformat.</p>
+<h2 id="which-cloud-tests-run">Which cloud tests run</h2>
+<p>Given the changed files (<code>local-ci.sh</code> hands the job the ones among its inputs, a moved file under its old name as
+well as its new), each suite runs only the test files the changes reach, as <code>scripts/ci/cloud-test-select.mjs</code> works
+it out, and the summary's note says how many, as in <code>23 of 149 test files, Prettier given 1 changed file</code>.
+<code>LOCALCI_CHANGED=&lt;a file that lists them&gt; scripts/ci/cloud-tests.sh --plan</code> prints the plan, with the first changed
+file behind each line, and runs nothing.</p>
+<p>The test files of a suite are what <code>node --test</code> finds there with no arguments, the helpers in <code>test/</code> among them. One
+runs when:</p>
+<ul>
+<li>it changed;</li>
+<li>what it imports, step by step, holds a changed file: <code>import</code> and <code>export ... from</code>, <code>import '...'</code>, <code>import('...')</code>
+and <code>new URL('...', import.meta.url)</code>, relative ones, without <code>?query</code> or <code>#hash</code>; a deleted file counts by its path;</li>
+<li>the text of those files names a changed file: its name, anywhere (<code>test/page.mjs</code> names every site script, so a site
+script's change runs the tests that use it); its name without the extension in quotes, where they also put that
+extension after a name (<code>${name}.json</code>); the name of a file other than Markdown whose code, outside its comment
+lines, names the changed file (one step: <code>apps/shared/pages.json</code>, a page template, a site script that imports it);
+or the name of a file that is neither code nor Markdown whose text, outside its comment lines, holds the changed
+file's name without the extension as a whole word, where they also put that extension after a name (one step:
+<code>cloud/infra/template.yaml</code> holds <code>Handler: live.handler</code>, which <code>config-env-infra.test.mjs</code> makes
+<code>${handler}.mjs</code>, so a change to a Lambda handler runs that test);</li>
+<li>those files list or copy folders or start programs (<code>readdir</code>, <code>opendir</code>, <code>glob</code>, <code>cp</code>, <code>child_process</code>,
+<code>worker_threads</code>), or import a file that is not there: these run whenever the job runs in part.</li>
+</ul>
+<p>More runs where a change can reach tests in a way none of that shows:</p>
+<ul>
+<li>the runner (<code>local-ci.sh</code>, <code>cloud-tests.sh</code>, <code>cloud-test-select.mjs</code>, <code>ci.yml</code>) or Node's configuration (a
+<code>package.json</code>, <code>package-lock.json</code>, <code>.npmrc</code>, <code>.nvmrc</code>, <code>.node-version</code> or <code>node.config.json</code>, at the root or under
+<code>cloud/</code>): the whole job;</li>
+<li>a helper or fixture in a suite's <code>test/</code> (a file there not named like a test file): that whole suite;</li>
+<li>a changed file that none of the above ties to a test file: in a suite, that whole suite; elsewhere, the test files
+whose text holds its top folder between quotes or slashes (<code>'docs'</code>, <code>/docs/</code>; for <code>cloud/&lt;x&gt;/...</code>, <code>&lt;x&gt;</code>), or every
+whole suite when none does or the file is at the root.</li>
+</ul>
+<p>So a change to <code>cloud/api/src/locator.mjs</code> runs 83 of the 149 test files (most of the API's tests go through
+<code>src/app.mjs</code>, which imports it), one to <code>cloud/web/src/site/assets/fleet.js</code> 60, and one to <code>docs/feature-catalog.md</code>
+23: the 22 that always run, and one that names <code>docs</code>. <code>--whole</code> and <code>--all</code> run every test file and Prettier on every
+file; so does <code>cloud-tests.sh</code> without a list of changed files, or when the selection itself fails. The job ends with
+<code>scripts/tests/cloud-test-select-test.sh</code>, which checks these rules on a small repository.</p>
+<h2 id="repository-tools">Repository tools</h2>
+<p>Free tools that keep the repository itself in order, beside the builds and tests above:</p>
+<table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>Where</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Prettier 3.3.3</td>
+<td><code>ci.yml</code>, the pre-commit hook</td>
+<td>Formats <code>cloud/</code>'s JavaScript, CSS and JSON (<a href="#formatting">Formatting</a>)</td>
+</tr>
+<tr>
+<td>actionlint</td>
+<td><code>lint.yml</code>, the hook</td>
+<td>Checks the workflows, and the shell of each <code>run:</code> step with shellcheck</td>
+</tr>
+<tr>
+<td>shellcheck</td>
+<td><code>lint.yml</code>, the hook</td>
+<td>Checks the shell scripts, warnings and errors (<code>build_image.sh</code> is zsh, so not it)</td>
+</tr>
+<tr>
+<td>gitleaks</td>
+<td><code>lint.yml</code> (the whole history), the hook (the staged changes)</td>
+<td>Refuses secrets. <code>.gitleaks.toml</code> leaves out the tests' made-up tokens and SRP vectors, the public key's hash and storage key names: a scan of the whole history on 2026-11-06 found nothing else</td>
+</tr>
+<tr>
+<td>CodeQL</td>
+<td><code>codeql.yml</code></td>
+<td>GitHub's security analysis of the JavaScript, the Python and the workflows, on pushes to main, pull requests and every Monday, until Actions was turned off (its last run was on 2026-11-20); findings on the Security tab. Now it runs only as local CI's optional <code>codeql</code> job, on a computer with the CodeQL CLI (above). Kotlin and Swift need full builds and are left out</td>
+</tr>
+<tr>
+<td>Dependabot</td>
+<td><code>.github/dependabot.yml</code></td>
+<td>A weekly pull request, grouped, when an action, a Gradle or Swift package or a Python tool has a newer version</td>
+</tr>
+<tr>
+<td>EditorConfig</td>
+<td><code>.editorconfig</code></td>
+<td>UTF-8, LF, a final newline, two-space indents (four in C, Swift, Kotlin, Python; tabs in Kconfig and Makefiles)</td>
+</tr>
+</tbody>
+</table>
+<p><code>lint.yml</code> fetches actionlint and gitleaks as their release binaries and checks each against the release's
+own SHA-256 sums before it runs them. The pre-commit hook (<code>.githooks/pre-commit</code>) runs the same checks on what
+is staged, with whichever tools are installed (<code>brew install shellcheck actionlint gitleaks</code>); turn it on once
+per checkout with <code>git config core.hooksPath .githooks</code>, and skip it once with <code>git commit --no-verify</code>.</p>
+<p>GitHub's own secret scanning, push protection and Dependabot alerts are free for a public repository, and are
+switched on in the repository's settings (Settings → Code security), by an admin.</p>
+<h2 id="what-this-does-not-show">What this does not show</h2>
+<ul>
+<li><strong>No hardware.</strong> No job touches a board. A green run says nothing about whether an image boots,
+whether Wi-Fi joins, or whether an update and a revert work. <code>firmware/tests/hil/</code> and
+<a href="test-results.html"><code>docs/test-results.md</code></a> are where that is shown, and those are run by a person
+with a board.</li>
+<li><strong>No real key.</strong> The images built on Actions are signed with a throwaway key, so no job shows
+anything about the image a board would get.</li>
+<li><strong>No AWS.</strong> The cloud tests run against a stand-in, so what the deployed console does is not shown.</li>
+<li><strong>Not the same bytes.</strong> A build on Actions and a build on a person's computer come from the same
+commit, but the paths and the key differ, so the images differ.</li>
+<li><strong>Not every key that gets pushed.</strong> The scan runs only when the workflow does, and only on the commit
+at the tip. A key pushed to any other branch, with no pull request, starts no run, so nobody is told
+while it can be read. A key added in one commit and removed in the next passes, though it stays
+reachable by its commit id. An admin of the repository can turn on GitHub's secret scanning and push
+protection, which look at pushes to every branch. What those recognize is GitHub's list, not this
+script's.</li>
+<li><strong>Not every build.</strong> Only the two configurations in the table are compiled, and local CI adds the Pi one
+(<code>firmware-pi</code>) only on a branch that has it; <code>ci.yml</code> still holds the nRF5340 DK's, which is on ice and which
+local CI skips. The build with the serial
+console off, <code>-Dapp_CONFIG_APP_CONSOLE=n</code>, is not, so a commit that breaks it still shows green.</li>
+<li><strong>The checks are advice for now.</strong> Nothing stops a merge when one fails. See
+<a href="#requiring-these-checks-on-main">Requiring these checks</a>.</li>
+</ul>
+<h2 id="why-the-signing-key-stays-out">Why the signing key stays out</h2>
+<p>The key in <code>~/.cranium/mcuboot_signing_key.pem</code> is trusted by every board. Whoever has it can make
+firmware they will run. A repository secret would put it in reach of anyone with push access: a
+secret can be read by any workflow in the repository, and a workflow is one more file in a commit,
+which could print the key or send it anywhere. There is no way to take a key back once it has left,
+and boards in the field hold its public half in a bootloader that an update does not change. See
+<a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/secrets/README.md"><code>secrets/README.md</code></a>.</p>
+<p>So the workflow names no secret. Each firmware job makes its own key with <code>imgtool keygen</code>, in
+<code>$HOME/.cranium</code>, where <code>firmware/app/sysbuild.cmake</code> looks for one. It removes the key at the end of
+the job, and it never puts it in the cache or the artifact. The bootloader in that build trusts the
+throwaway key too, but only that bootloader, which nothing installs.</p>
+<p>So the images from Actions <strong>cannot be installed</strong>. MCUboot refuses them because the signature is not
+the project's, and so does the console when one is uploaded. They exist to show that the commit
+builds and what size it is. The job fails if its image verifies against
+<code>firmware/keys/fw_signing_pub.pem</code>, because then something would be badly wrong.</p>
+<h2 id="the-firmware-jobs">The firmware jobs</h2>
+<p>They run in <code>ghcr.io/nrfconnect/sdk-nrf-toolchain:v3.4.0</code>, pinned by its digest.</p>
+<ul>
+<li><strong>User and home.</strong> The image sets no user, so the job runs as root. The image sets <code>HOME=/opt</code>,
+and the runner sets <code>HOME=/github/home</code> over it, which is where the throwaway key and the SDK go.</li>
+<li><strong>The toolchain.</strong> The runner replaces the image's entry point, so the toolchain is not on the <code>PATH</code>
+by itself. The image sets <code>BASH_ENV</code> to a script that puts it there, so it is there in a step that
+runs in bash and nowhere else. An action such as <code>actions/checkout</code> runs in Node and uses the
+image's own git, which is enough for it.</li>
+<li><strong>Git.</strong> The runner creates the workspace as another user, so git would refuse it. Nordic's
+documentation for this image gives the answer: <code>git config --global --add safe.directory '*'</code>.
+Without it <code>tools/store_binary.py</code> could not read the commit.</li>
+</ul>
+<p>The SDK's west workspace is restored from a cache whose key holds the SDK's version and the commit of
+<code>sdk-nrf</code>. A stale cache cannot make the job pass falsely, for these reasons:</p>
+<ul>
+<li>There are no <code>restore-keys</code>, so only a cache for exactly this SDK is ever restored.</li>
+<li><code>west update</code> runs every time, cached or not.</li>
+<li><code>scripts/ci/check-west-workspace.sh</code> then fails the job if <code>nrf</code> is not on the pinned commit, if a
+project is not on what its manifest says, if a tracked file in any of them has changed, or if git has
+been told not to look at one.</li>
+<li>The cache is saved before the build, and it holds only the SDK. The build goes to <code>build/</code> in a
+fresh checkout, with <code>--pristine=always</code>.</li>
+<li>After the build, the image has to verify against the key made in this job, and
+<code>tools/build_report.py</code> fails if what <code>binaries/</code> holds is not what this build made from this commit.</li>
+</ul>
+<p>That covers a stale or damaged cache, and not a hostile one. Someone with write access can push to
+<code>main</code> a workflow that saves anything under this key, when <code>main</code> has no such cache yet or after
+deleting it. Every branch and pull request then restores <code>main</code>'s cache, and reverting the commit does
+not clear it. The check cannot see all of that: it ignores files that git does not track, and
+<code>west update</code> has already run git in those repositories, with their configuration and hooks, before the
+check starts. These jobs hold no secret and a read-only token, so what this can cost is a false green
+firmware job and a made-up artifact, and not the signing key. Raising <code>NCS_CACHE_GENERATION</code> is the way
+back. A fork or a feature branch cannot do this, because what it saves is restored only for itself.</p>
+<p>To start from an empty cache, raise <code>NCS_CACHE_GENERATION</code> in the workflow. To move to another SDK,
+change <code>NCS_VERSION</code>, <code>NCS_COMMIT</code> and the image in the workflow, and the commits in
+<code>firmware/tests/fetch-sdk-files.sh</code>. A test in <code>cloud/api/test/release.test.mjs</code> fails if they disagree
+about the commit of <code>sdk-nrf</code>.</p>
+<p>The default build writes a table to the job summary, from
+<code>tools/build_report.py</code>: the version and commit, flash and RAM of MCUboot, the application and TF-M,
+and the length of the signed image. Each
+size is shown against its limit. The limits come from the build itself: the region table in the
+linker's map file, and <code>slot0_partition</code> in the devicetree. The used sizes are what the linker reports,
+from the start of a region to the end of what is in it, so TF-M's flash looks nearly full, because its
+veneers sit at a fixed place near the end. The job fails if anything is over its limit.</p>
+<h3 id="memory-headroom">Memory headroom</h3>
+<p>Every firmware job, whatever its configuration, runs <code>tools/memory_budget.py</code> right after the build. For
+each image of the build (the application <code>app</code>, <code>mcuboot</code>, <code>tfm</code>, and the network core's image under the
+name of its build folder, such as <code>hci_ipc</code> or <code>netcore_blinky</code>) it writes flash and RAM used, total and
+free to the job summary, and the same numbers as <code>memory.json</code> in an artifact named
+<code>firmware-memory-&lt;configuration&gt;-&lt;commit&gt;</code> (30 days). Used and total are read as <code>tools/build_report.py</code>
+reads them.</p>
+<p><code>tools/memory_budgets.json</code> holds, for each configuration of the job, the least flash and RAM each image
+must keep free (<code>flash_free_min</code>, <code>ram_free_min</code>, in bytes). The job fails, with a GitHub error line that
+names the configuration, the image, what is left and the floor, when an image keeps less, when it uses
+more than its region holds, when a floor names an image the build does not have, or when the
+configuration has no floors at all (a new build job gets its floors when it is added; a test checks that
+every configuration of the matrix has them). An image with no floor is reported all the same.</p>
+<p>The floors start just below what the builds had when they were set (the <code>_measured</code> note of each
+configuration says what): for the nRF7002 DK's default build, the application keeps 900 bytes of RAM
+and 37,888 bytes of flash, MCUboot 12,288 bytes of flash, and TF-M 500 bytes of flash and 12,288 bytes of RAM
+(the floors as 1.19.3 lowered them, #216). A change that needs less
+headroom lowers the floor in the same pull request and says why there; one that frees memory may raise
+it. The <code>Pi delta updates</code> floors (from 1.20.0, the build for a board wired to a Raspberry Pi,
+<code>scripts/firmware/build.sh --pi</code>: <code>docs/pi-delta-update.md</code>, on PR #58) are for a configuration that is not
+in the matrix: the Actions workflows are off, and this branch adds no job to them. It is built locally and
+checked with <code>python3 -I tools/memory_budget.py --build build --configuration &quot;Pi delta updates&quot;</code>, and
+<code>test_memory_budget.py</code> lists it as coming. A key is the configuration's name exactly as the matrix writes it;
+a job on an open pull request lists its name as coming there, so that it has its floors before it lands. A key
+that is neither in the matrix nor listed as coming fails that test, so that a renamed job cannot leave its
+floors behind.</p>
+<p>Locally, after a build: <code>python3 -I tools/memory_budget.py --build build --configuration default</code>.</p>
+<h2 id="the-firmware-build-image">The firmware build image</h2>
+<p><code>tools/firmware-image/Dockerfile</code> builds a copy of Nordic's toolchain image (the same digest <code>ci.yml</code> builds in)
+with the nRF Connect SDK v3.4.0 already fetched, at the commit <code>ci.yml</code> names, in <code>/opt/ncs</code>. It holds no
+repository files and no secrets. <code>.github/workflows/firmware-image.yml</code> builds it and pushes it to
+<code>ghcr.io/ese5180/f26-t07-the-cranium/firmware-build</code>, tagged <code>v3.4.0</code> and <code>v3.4.0-&lt;short sha&gt;</code>, when the
+Dockerfile or that workflow changes on <code>main</code>, or when started by hand from the Actions tab. It uses
+<code>GITHUB_TOKEN</code> with <code>packages: write</code>.</p>
+<p><strong>Not used by <code>ci.yml</code> yet.</strong> The firmware jobs still run in Nordic's image and fetch the SDK from the cache,
+so a missing or unpublished image cannot break a build. Once the image is published, check it (a new package
+may be private: make it public under the package's settings, or pulls need a login), then change the job's
+<code>image:</code> to the new tag and drop the SDK fetch steps. That is a separate change. The workflow has not been
+run and the Dockerfile has not been built as of this writing.</p>
+<p><strong>Rebuilding.</strong> Change <code>NCS_VERSION</code> and <code>NCS_COMMIT</code> in the Dockerfile together with <code>ci.yml</code>, and the base
+digest if it moves. Merge to <code>main</code>, or start &quot;Firmware build image&quot; from the Actions tab.</p>
+<p><strong>Using it locally.</strong></p>
+<pre><code class="language-sh">docker pull ghcr.io/ese5180/f26-t07-the-cranium/firmware-build:v3.4.0
+docker run --rm -it -v &quot;$PWD&quot;:/workdir/repo ghcr.io/ese5180/f26-t07-the-cranium/firmware-build:v3.4.0 bash
+# inside: cd /workdir/repo/firmware/app &amp;&amp; west build -b nrf7002dk/nrf5340/cpuapp/ns
+</code></pre>
+<h2 id="getting-an-image-from-actions">Getting an image from Actions</h2>
+<p>Each default build uploads an artifact named
+<code>firmware-&lt;version&gt;-&lt;commit&gt;-ci-key-not-installable</code>, which is kept for 30 days. It holds the image,
+named so that nobody takes it for a release, with <code>latest.json</code>, the size table, and
+<code>NOT-INSTALLABLE.txt</code>, which says what this section says. On a pull request the commit is the merge
+commit that GitHub made to test it.</p>
+<p>Open a run in the Actions tab and go to Artifacts at the bottom of its summary, or:</p>
+<pre><code class="language-sh">gh run list --workflow CI --branch main --event push
+gh run download &lt;run id&gt;
+</code></pre>
+<p><code>--event push</code> matters. <code>--branch</code> goes by the name of the branch, so without it the list also has runs
+for pull requests from forks whose own branch is called <code>main</code>, and a fork's run can upload anything
+under a convincing name. Downloading an artifact from the Actions tab needs a GitHub account. Do not
+try to install one: it is refused.</p>
+<h2 id="how-a-real-release-is-made">How a real release is made</h2>
+<p>An image that a board will install is built and published by the person who holds the key, on their
+own computer.</p>
+<p>A GitHub Release today is the default build, with the serial console in it. <code>firmware/README.md</code>
+describes a build with the console off (<code>-Dapp_CONFIG_APP_CONSOLE=n</code>), and the script below refuses
+that build, because it refuses every <code>-D</code> setting. No job compiles it either. The product build that
+would leave the console out does not exist yet: see
+<a href="aws-iot.html#known-limits"><code>docs/aws-iot.md</code></a>. A release without the console would need the script to
+allow that one setting by name, and the workflow to build it.</p>
+<ol>
+<li>
+<p>Set the new version in <code>firmware/app/VERSION</code>, commit, and push. A release must be newer than every
+release uploaded before it.</p>
+</li>
+<li>
+<p>Build it, with no changes and no <code>-D</code> settings. <code>--pristine=always</code> clears any that an earlier build
+left in this build folder, because CMake keeps them. It has to be written with the <code>=</code> here: west
+would take the next word for its value.</p>
+<pre><code class="language-sh">west build -b nrf7002dk/nrf5340/cpuapp/ns --sysbuild --pristine=always firmware/app
+</code></pre>
+</li>
+<li>
+<p>Try the release first, which checks everything and writes nothing:</p>
+<pre><code class="language-sh">scripts/release/github-release.sh 1.7.0 --dry-run
+</code></pre>
+</li>
+<li>
+<p>Publish it:</p>
+<pre><code class="language-sh">scripts/release/github-release.sh 1.7.0
+</code></pre>
+</li>
+</ol>
+<p>To put the firmware commits since the newest earlier <code>v*</code> tag into the release's notes, add <code>--notes</code> to
+either command. The list comes from <code>scripts/release/notes.sh</code>, which also writes notes by hand for any two
+refs and any area (<code>scripts/release/notes.sh console-v2.10.0 console-v2.11.0 console</code>); the console's History
+page is unchanged. The tagging and publishing are the same with or without it.</p>
+<p>It takes the image from <code>binaries/</code>, and it refuses unless all of these hold:</p>
+<ul>
+<li>No tracked file has changed, and git has not been told to look away from one with <code>--skip-worktree</code>
+or <code>--assume-unchanged</code>. An untracked file does not matter.</li>
+<li>HEAD is on a branch of origin, as origin says now, and not as this checkout remembers. Origin has to
+be on github.com, and <code>gh</code> is told to use that repository, so <code>GH_REPO</code> or another remote cannot send
+the release somewhere else.</li>
+<li>The version is the one in <code>firmware/app/VERSION</code> and in the image's header.</li>
+<li>The signature verifies against <code>firmware/keys/fw_signing_pub.pem</code>, by the check the console makes on
+an upload (<code>cloud/api/verify-image.mjs</code> runs <code>cloud/api/src/lib/mcuboot.mjs</code>).</li>
+<li><code>binaries/latest.json</code> describes this file and names this commit.</li>
+<li>The image is not a test image. <code>latest.json</code> records the <code>-D</code> settings of the build, with or without
+a type, and any setting is refused, which also refuses a build without Bluetooth: from 1.9.0 every
+release has it. The image is also searched for the log lines of a fault. <code>CONFIG_APP_TEST_FAULT_NO_CONFIRM</code>
+writes no log line of its own, so an image with that fault is only told apart by <code>latest.json</code>.</li>
+<li>It is not the golden image: neither its file's digest nor the digest MCUboot verifies is one that
+<code>firmware/golden.json</code> pins or that a file in <code>binaries/golden/</code> has. If <code>firmware/golden.json</code> is
+missing or does not hold those digests, that is a refusal too. The script takes nothing from that
+folder.</li>
+<li>No tag or release of this version exists.</li>
+</ul>
+<p>It then uses <code>gh</code> to create the tag <code>v&lt;version&gt;</code> on this commit and a GitHub Release with the signed
+image, <code>latest.json</code> and <code>SHA256SUMS</code>, and it prints the address. <code>gh</code> publishes after the last upload,
+so a failed upload leaves no tag. A version with a build number has it in the tag: <code>v1.7.0+2</code>.</p>
+<p>The record of <code>-D</code> settings is a record and not a lock. <code>tools/store_binary.py</code> reads it from the
+entries that CMake marks as coming from the command line, so a setting that reached the build in another
+way, such as an environment variable that the build reads, is not in it. Neither is a <code>-D</code> that the
+build's own CMake code sets again, as it does with <code>BOARD</code>. The person who holds the key still has to
+build what the commit says.</p>
+<p>A release on GitHub installs nothing by itself. To install it, follow
+<a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/binaries/README.md"><code>binaries/README.md</code></a>.</p>
+<h2 id="releasing-the-apps">Releasing the apps</h2>
+<p><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/.github/workflows/release-apps.yml"><code>.github/workflows/release-apps.yml</code></a> releases the phone apps from anywhere: a
+tag pushed from any clone, or <strong>Run workflow</strong> on GitHub's website, from any device. Both jobs end on the console,
+and every phone takes the new version from there (<a href="mobile-apps.html#updates-on-every-phone"><code>docs/mobile-apps.md</code></a>).
+Release builds come from <code>prod</code>: the tag goes on a <code>prod</code> commit whose console is deployed
+(<a href="release-flow.html#the-apps"><code>release-flow.md</code></a>).</p>
+<table>
+<thead>
+<tr>
+<th>Job</th>
+<th>Runs for</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Android app</td>
+<td>A tag <code>android-v&lt;version&gt;</code>, or Run workflow with app <code>android</code></td>
+<td>Ubuntu, JDK 17: <code>apps/android/build-release.sh --no-publish</code> with the release key restored from the secrets, then <code>apps/android/publish.sh</code> with the API token</td>
+</tr>
+<tr>
+<td>iPhone app</td>
+<td>A tag <code>ios-v&lt;version&gt;</code>, or Run workflow with app <code>ios</code></td>
+<td>macOS, the runner's newest Xcode: <code>apps/ios/scripts/build-ipa.sh</code>, an unsigned IPA, then <code>apps/ios/scripts/publish.sh</code></td>
+</tr>
+<tr>
+<td>Desktop app</td>
+<td>A tag <code>desktop-windows-v&lt;version&gt;</code> or <code>desktop-linux-v&lt;version&gt;</code>, or Run workflow with app <code>desktop-windows</code> or <code>desktop-linux</code></td>
+<td>That system, Node 22: <code>npm ci</code>, <code>npm test</code> and <code>npm run dist -- &lt;system&gt;</code> in <code>apps/desktop</code> with the configuration from <code>CRANIUM_CONFIG_JSON</code>, then the installers as the run's artifact for 7 days, for <code>apps/fetch-desktop-builds.sh</code> to put into <code>apps/dist/</code> (<a href="desktop-app.html#releases">docs/desktop-app.md</a>). Unlike the phone apps' jobs, it uploads an artifact: the console has no place for desktop builds yet</td>
+</tr>
+</tbody>
+</table>
+<p>Before anything is built, a job checks that the version in the app's files (<code>craniumVersionName</code>, <code>MARKETING_VERSION</code>)
+is the one in the tag, that the tag names the commit being built (for Run workflow, whose <code>ref</code> may be the tag or a
+branch whose newest commit it names), that the changelog has the version's entry, and that every secret it needs is
+set; then that the keystore opens with its password. It runs only in this repository, never in a fork; one release of
+each app at a time, and one under way is never cancelled; with a read-only token (<code>contents: read</code>), and its actions
+pinned by commit as in <code>ci.yml</code>. The jobs run with <code>environment: release</code>, so the owner can put the secrets behind
+that environment's rules (below). Nothing of the phone apps is uploaded as an artifact: an APK or an IPA holds the
+stack's console address and client IDs, and anybody can read this repository's artifacts. The desktop app's job does
+upload its installers, for 7 days, because the owner asked for them in <code>apps/dist/</code> and the console has no place for
+them yet; they hold the same values as the phone builds that <code>apps/dist/</code> already has. The job summary says the version, size and
+SHA-256 that were published. A last step, run whatever happened, removes the key, the passwords, the configuration
+and the build from the runner.</p>
+<p><strong>The secrets.</strong> Four repository secrets, each a file the owner already has. Every value is masked in the log before
+anything could print it: the keystore's passwords, and the configuration's console address, login domain, client ID
+and pool ID, which name the AWS account. A job fails at once, naming the missing secret, when one is not set.</p>
+<table>
+<thead>
+<tr>
+<th>Secret</th>
+<th>Holds</th>
+<th>From</th>
+<th>Used by</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ANDROID_KEYSTORE_BASE64</code></td>
+<td>The Android release keystore, in base64</td>
+<td><code>~/.cranium/android/cranium-release.jks</code></td>
+<td>Android: restored to a temporary <code>$HOME/.cranium/android/</code></td>
+</tr>
+<tr>
+<td><code>ANDROID_KEYSTORE_PROPERTIES</code></td>
+<td>Its passwords and alias; the job points <code>storeFile</code> at the restored keystore</td>
+<td><code>~/.cranium/android/keystore.properties</code></td>
+<td>Android</td>
+</tr>
+<tr>
+<td><code>CRANIUM_CONFIG_JSON</code></td>
+<td><code>apps/config/cranium.json</code>: what the apps are built with, and the console the job publishes to (its <code>consoleUrl</code>)</td>
+<td><code>apps/config/cranium.json</code> (from <code>apps/configure.sh</code>, or <strong>Download the configuration</strong> on the Apps page)</td>
+<td>Both</td>
+</tr>
+<tr>
+<td><code>CRANIUM_CONSOLE_TOKEN</code></td>
+<td>A release manager's API token (<code>crn_…</code>), for <code>publish.sh</code></td>
+<td><code>~/.cranium/console-token</code></td>
+<td>Both</td>
+</tr>
+</tbody>
+</table>
+<p>The owner sets them once, from a clone, with the GitHub CLI signed in as an admin of the repository. <code>gh secret set</code>
+reads the value from standard input, so none of them is echoed or left in the shell's history:</p>
+<pre><code class="language-sh">REPO=ese5180/f26-t07-the-cranium
+base64 -i ~/.cranium/android/cranium-release.jks | gh secret set ANDROID_KEYSTORE_BASE64 --repo &quot;$REPO&quot;
+gh secret set ANDROID_KEYSTORE_PROPERTIES --repo &quot;$REPO&quot; &lt; ~/.cranium/android/keystore.properties
+gh secret set CRANIUM_CONFIG_JSON --repo &quot;$REPO&quot; &lt; apps/config/cranium.json
+gh secret set CRANIUM_CONSOLE_TOKEN --repo &quot;$REPO&quot; &lt; ~/.cranium/console-token
+gh secret list --repo &quot;$REPO&quot;
+</code></pre>
+<p>(<code>base64 -i</code> is macOS's; on Linux, <code>base64 -w 0 ~/.cranium/android/cranium-release.jks</code>.) An API token lasts at most
+90 days: make one for the workflow alone on the console (Developer &gt; API tokens, named &quot;release workflow&quot;, 90 days),
+keep it in a file of its own rather than reusing <code>~/.cranium/console-token</code> if you like, and set the secret again before
+it runs out; a job with a dead token fails with the console's 401. After a new deployment of the stack under another
+address, set <code>CRANIUM_CONFIG_JSON</code> again.</p>
+<p><strong>Making a release.</strong> As in <a href="versions.html"><code>docs/versions.md</code></a>: bump the version and add the changelog entry in a pull
+request to <code>main</code>. Once a prod deploy has moved <code>prod</code> to it (<a href="release-flow.html#the-apps"><code>release-flow.md</code></a>), tag that
+<code>prod</code> commit and push the tag. As the workflow stands, the tag push starts the job; while Actions is off nothing
+starts, and before the workflow is turned on again its tag start has to go
+(<a href="release-flow.html#open-for-the-owner-to-decide"><code>release-flow.md</code></a>). With <code>notes</code> set to a file that holds the entry's
+first paragraph, which <code>-F</code> takes as it is:</p>
+<pre><code class="language-sh">git tag -a ios-v0.7.3 -F &quot;${notes:?}&quot; refs/remotes/origin/prod
+git push origin ios-v0.7.3
+</code></pre>
+<p><code>apps/release.sh &lt;version&gt;</code> does all of it for both apps (<a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/apps/README.md#release-a-new-version-team"><code>apps/README.md</code></a>),
+but on <code>main</code>: it commits there and tags that commit, so until it follows the release flow, tag the <code>prod</code> commit by hand.
+From a phone or any browser: on GitHub, Releases &gt; Draft a new release &gt; Choose a tag, type <code>ios-v0.7.3</code>, <strong>Create new
+tag on publish</strong>, target <code>prod</code>, then Publish release. As it stands, the tag starts the job; the release itself has no files and
+needs none. To run a release again (after setting a secret, say): Actions &gt; Release the apps &gt; Run workflow, with the
+app and the tag as <code>ref</code>. Publishing the same build twice is refused as other bytes under a published version, which
+is harmless: the first one stands.</p>
+<p><strong>What this risks, and how to narrow it.</strong> Unlike the firmware key (<a href="#why-the-signing-key-stays-out">above</a>), these
+secrets are in Actions. Anyone with push access could write a workflow that reads them. The Android key can sign an APK
+that installs over the team's app, though only someone who can publish on the console gets it onto the team's phones;
+the token can do, for up to 90 days, whatever a release manager can with an API token, which includes deploying
+firmware. The configuration names the AWS account and is no credential. To narrow it, the owner can make the
+<code>release</code> environment (Settings &gt; Environments) with <strong>Deployment branches and tags</strong> set to the tags <code>android-v*</code> and
+<code>ios-v*</code> and the branch <code>main</code>, and a required reviewer if wanted, and set the four secrets there instead
+(<code>gh secret set NAME --env release --repo &quot;$REPO&quot;</code>, then <code>gh secret delete NAME --repo &quot;$REPO&quot;</code>): a workflow on any
+other branch then cannot read them. Revoke the token on the console whenever in doubt, and set a new one.</p>
+<p><strong>It has run.</strong> The owner set the four secrets, and on 2026-11-05 the tags released the apps from GitHub:</p>
+<table>
+<thead>
+<tr>
+<th>Tag</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ios-v0.7.0</code></td>
+<td>Passed</td>
+</tr>
+<tr>
+<td><code>android-v0.7.0</code></td>
+<td>Failed at &quot;Build the signed APK&quot;, exit code 2 and no message. <code>build-release.sh</code> read the SDK's path from <code>apps/android/local.properties</code>, which exists only on a developer's machine; under <code>set -o pipefail</code> the failed read ended the script before it looked at <code>ANDROID_HOME</code>, which the runner sets. <code>publish.sh</code> had the same lookup for <code>aapt2</code>. Both now fall back when the file is missing (0e3545e)</td>
+</tr>
+<tr>
+<td><code>ios-v0.7.1</code>, <code>android-v0.7.1</code></td>
+<td>Passed</td>
+</tr>
+<tr>
+<td><code>ios-v0.7.2</code>, <code>android-v0.7.2</code></td>
+<td>Passed</td>
+</tr>
+</tbody>
+</table>
+<p>A tag made this way is only a tag: no GitHub Release is made, and none is needed.</p>
+<h2 id="the-check-on-a-release">The check on a release</h2>
+<p>When a release is published, <code>release-assets</code> downloads its files with the workflow's own read-only
+token and runs <code>scripts/release/verify-github-release.sh</code> in a checkout of the tag. It fails, with an error
+annotation, if any of these is wrong:</p>
+<ul>
+<li>The release holds exactly the image, <code>latest.json</code> and <code>SHA256SUMS</code>.</li>
+<li><code>SHA256SUMS</code> is right for both files.</li>
+<li>The signature verifies against <code>firmware/keys/fw_signing_pub.pem</code>, by the console's check.</li>
+<li>The version in the header, in <code>latest.json</code> and in <code>firmware/app/VERSION</code> is the one in the tag.</li>
+<li><code>latest.json</code> names the commit that the tag is on, and its <code>command_line</code> is an empty list.</li>
+<li>It is not a test image or the golden image, by the same checks as above.</li>
+</ul>
+<p>The signature shows who signed the image, and the job can show nothing more about how it was made. An
+image carries no commit, and <code>latest.json</code> is not signed, so only <code>latest.json</code> says which commit the
+image is of, and that no setting was given. Whoever can publish a release and holds a really signed
+image of that version, a fault image for example, could pass this job with a <code>latest.json</code> written by
+hand, unless the image has a fault's log lines in it.</p>
+<p>The job can read the release and cannot change it, so a failure does not take the release down: a
+person has to do that. It uses the public key of the tagged commit, so a tag on a commit that also
+changed that key would pass. It runs once, when the release is published, so a file swapped later is
+not noticed. It runs the workflow of the tagged commit, so a tag on a commit before this workflow has
+no check at all.</p>
+<h2 id="deploying-the-console-from-github-actions">Deploying the console from GitHub Actions</h2>
+<p>This is how the console was deployed until GitHub Actions was turned off (see the top of this page); since then the
+owner deploys from a laptop, from a checkout of <code>prod</code> (<a href="release-flow.html#a-prod-deploy"><code>release-flow.md</code></a>).
+<a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/.github/workflows/deploy-console.yml"><code>.github/workflows/deploy-console.yml</code></a> runs <code>cloud/deploy.sh</code> on a GitHub
+runner, so a teammate can deploy without any access to the AWS account or its console. The script is the same one the
+owner runs on a laptop: it runs the <code>api</code> and <code>web</code> tests first and deploys nothing if one fails. <strong>It has run:</strong> the
+console went out this way from 2.12.0 on, by pushing a tag, until Actions was turned off.</p>
+<p><strong>If it is turned on again: only from <code>prod</code>, and only when the owner starts it.</strong> Since 2026-11-28 <code>main</code> holds
+reviewed work and <code>prod</code> what is live, and <code>cloud/deploy.sh</code> deploys only a commit that is on <code>prod</code> and on <code>main</code>, on
+the runner as on a laptop. A prod deploy happens only when the owner starts it, after approving its deploy package;
+nothing deploys on a merge, a tag, a schedule or overnight (<a href="release-flow.html#who-starts-a-prod-deploy"><code>release-flow.md</code></a>).
+As it stands, the workflow starts on a <code>console-v*</code> tag push, so that start has to go before it is turned on again,
+leaving a run on <code>prod</code> that the owner starts. That <code>.github/</code> change, <code>refs/heads/prod</code> in the role's trust (below) and
+turning it on all need the owner's approval (<a href="release-flow.html#open-for-the-owner-to-decide"><code>release-flow.md</code></a>).</p>
+<p><strong>Until Actions was turned off, a tag was the deploy.</strong> After a console change was merged, pushing <code>console-v&lt;version&gt;</code>
+on it (<code>git tag -a console-v2.13.4 -m &quot;&lt;first paragraph&gt;&quot;</code>, then <code>git push origin console-v2.13.4</code>) made Actions deploy
+it. That is what may no longer happen: a tag now only marks the <code>prod</code> commit that was deployed, with the deploy
+package's summary as its message. A tag on a commit that is not on <code>prod</code> stops at the prod check only when that commit
+has the check: the run uses the commit's own <code>cloud/deploy.sh</code>, and a commit made before it (an older branch) has none. Tags
+of older versions are not pushed, because with the tag start still in the workflow that would redeploy them
+(<a href="versions.html"><code>versions.md</code></a>).</p>
+<p><strong>As it stands, anyone with write access to the repository could push a <code>console-v*</code> tag or run Deploy console, and
+there is no approval step.</strong> That is the other reason it stays off until it follows the rule. Run on <code>main</code>, it stops at
+the prod check unless <code>main</code> and <code>prod</code> are the same commit.</p>
+<p><strong>How it gets into AWS.</strong> The job asks GitHub for an OIDC token and trades it for credentials of the role
+<code>cranium-github-deploy</code>, which lasts an hour at most. No AWS key is stored in GitHub. The role comes from
+<a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/cloud/infra/github-deploy.yaml"><code>cloud/infra/github-deploy.yaml</code></a>, and its trust policy accepts only a job of this
+repository on <code>main</code> or a <code>console-v*</code> tag (subjects <code>repo:ese5180/f26-t07-the-cranium:ref:refs/heads/main</code> and
+<code>repo:ese5180/f26-t07-the-cranium:ref:refs/tags/console-v*</code>, audience <code>sts.amazonaws.com</code>). GitHub now names the repository by its immutable subject in the tokens
+(<code>repo:&lt;owner&gt;@&lt;id&gt;/&lt;name&gt;@&lt;id&gt;</code>), which the role first refused: the template's <code>GitHubSubjectPrefix</code> parameter holds that
+form, and the role trusts both names, for <code>main</code> and <code>console-v*</code> tags only. Started on any other
+branch, or from a pull request or a fork, the run gets no credentials and stops at &quot;Configure AWS credentials&quot;. That
+includes <code>prod</code>: Run workflow on <code>prod</code> needs <code>refs/heads/prod</code> in this trust and the stack updated, which is the
+owner's to decide (<a href="release-flow.html#open-for-the-owner-to-decide"><code>release-flow.md</code></a>). Its permissions are what <code>cloud/deploy.sh</code> does: CloudFormation on <code>cranium-ota</code> and
+<code>cranium-ota-bootstrap</code>, the package bucket, IAM only on roles named <code>cranium-ota-*</code> and passing them only to Lambda
+and AWS IoT, and the Lambda, API Gateway, Cognito, DynamoDB, AWS IoT, EventBridge, SNS, Secrets Manager and CloudWatch
+Logs actions that the stack needs. The template says, statement by statement, where AWS allows no narrower limit. It
+has no billing, organizations, CloudTrail or account-wide IAM, no Cognito user actions, and it can store the Memfault
+project key but not read it. <code>cloud/api/test/deploy-role-infra.test.mjs</code> checks the trust policy and that no
+statement allows <code>*</code>.</p>
+<p>What it can still do, plainly: CloudFormation makes the console's roles with the policies that <code>template.yaml</code> writes,
+so a changed template could make a <code>cranium-ota-*</code> role with wider rights. That is why only <code>main</code> and <code>console-v*</code>
+tags get the role: a change to <code>cloud/infra/</code> deploys only once it is merged and <code>prod</code> has moved to it, so review it in
+its pull request. While the workflow has its tag start, whoever can push a <code>console-v*</code> tag can deploy that tag's commit: the run
+uses the tagged commit's own <code>cloud/deploy.sh</code>, so its prod check stops a mistake, not someone who changed the script in
+that commit.</p>
+<h3 id="the-owners-one-time-steps">The owner's one-time steps</h3>
+<ol>
+<li>
+<p><strong>Make the role</strong>, signed in to the AWS account on the laptop:</p>
+<pre><code class="language-sh">AWS_PROFILE=cranium aws cloudformation deploy --region us-east-1 \
+  --stack-name cranium-github-deploy \
+  --template-file cloud/infra/github-deploy.yaml \
+  --capabilities CAPABILITY_NAMED_IAM
+AWS_PROFILE=cranium aws cloudformation describe-stacks --region us-east-1 \
+  --stack-name cranium-github-deploy \
+  --query &quot;Stacks[0].Outputs[?OutputKey=='DeployRoleArn'].OutputValue&quot; --output text
+</code></pre>
+<p>An account holds one GitHub OIDC provider at most, and as of 2026-11-09 this one had none, so the stack makes it. If
+one exists by then (<code>aws iam list-open-id-connect-providers</code>), add
+<code>--parameter-overrides ExistingOidcProviderArn=&lt;its ARN&gt;</code> to the first command. Run the command again whenever the
+template changes.</p>
+</li>
+<li>
+<p><strong>Set the repository variables.</strong> Settings → Secrets and variables → Actions → Variables → New repository
+variable, or with <code>gh</code>:</p>
+<pre><code class="language-sh">gh variable set AWS_DEPLOY_ROLE_ARN --repo ese5180/f26-t07-the-cranium --body '&lt;DeployRoleArn from step 1&gt;'
+gh variable set AWS_REGION --repo ese5180/f26-t07-the-cranium --body us-east-1
+</code></pre>
+<p>They are variables, not secrets: neither is secret, and the role is useless outside <code>main</code> and <code>console-v*</code> tags.</p>
+</li>
+<li>
+<p><strong>The Memfault values, optional</strong> (see the table below):</p>
+<pre><code class="language-sh">gh secret set MEMFAULT_PROJECT_KEY --repo ese5180/f26-t07-the-cranium &lt; ~/.cranium/memfault_project_key
+gh variable set MEMFAULT_ORG_SLUG --repo ese5180/f26-t07-the-cranium --body '&lt;org&gt;'
+gh variable set MEMFAULT_PROJECT_SLUG --repo ese5180/f26-t07-the-cranium --body '&lt;project&gt;'
+</code></pre>
+</li>
+</ol>
+<h3 id="what-the-laptops-cranium-gave-and-what-the-workflow-does-instead">What the laptop's <code>~/.cranium</code> gave, and what the workflow does instead</h3>
+<table>
+<thead>
+<tr>
+<th>On the laptop</th>
+<th>Used by <code>cloud/deploy.sh</code> for</th>
+<th>In the workflow</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>firmware/keys/fw_signing_pub.pem</code> (in git, not <code>~/.cranium</code>)</td>
+<td>The signing public key the console trusts</td>
+<td>Read from the checkout, as on the laptop. A changed key stops the run; <code>--replace-signing-key</code> stays on the laptop</td>
+</tr>
+<tr>
+<td><code>~/.cranium/memfault_project_key</code></td>
+<td>Stored in the stack's secret</td>
+<td>Optional. The repository secret <code>MEMFAULT_PROJECT_KEY</code>, written to a mode-600 file for the run and removed after it, never echoed. Without it the key already stored stays as it is</td>
+</tr>
+<tr>
+<td><code>~/.cranium/memfault.json</code></td>
+<td>The Memfault slugs for the link to a board</td>
+<td>Optional. The repository variables <code>MEMFAULT_ORG_SLUG</code> and <code>MEMFAULT_PROJECT_SLUG</code>. Without them the stack keeps the slugs it has</td>
+</tr>
+<tr>
+<td><code>~/.cranium/memfault_org_token</code>, the private signing key, console API tokens</td>
+<td>Not by <code>cloud/deploy.sh</code> (they are for <code>scripts/firmware/build.sh</code> and <code>scripts/firmware/ota.sh</code>)</td>
+<td>Not needed, and not given</td>
+</tr>
+</tbody>
+</table>
+<p><code>cloud/.deploy/outputs.json</code> is written on the runner and thrown away with it; nothing is uploaded. Whoever needs it
+(the board provisioning tool) still gets it from the owner, or from a laptop deployment. The account ID is masked in
+the log, which is public.</p>
+<h3 id="deploying-for-a-teammate">Deploying, for a teammate</h3>
+<ol>
+<li>Only once the workflow is on again in the form above, and for a prod deploy the owner started and whose package
+the owner approved (<a href="release-flow.html"><code>release-flow.md</code></a>): Actions → <strong>Deploy console</strong> → <strong>Run workflow</strong>, with
+&quot;Use workflow from&quot; set to <code>prod</code>. It starts at once: GitHub asks for no approval of its own. On <code>main</code> it stops at
+the prod check unless <code>main</code> and <code>prod</code> are the same commit, and on any other branch, or on <code>prod</code> until
+<code>refs/heads/prod</code> is in the role's trust, it fails at &quot;Configure AWS credentials&quot;; either way it changes nothing.</li>
+<li>Read the log. The last step prints the console's address and the commit it was built from.</li>
+</ol>
+<p>Template parameters (<code>ConsoleDomainName=…</code>, <code>IotLogLevel=…</code> and the rest of <code>cloud/deploy.sh --help</code>) cannot be given
+to the workflow. A parameter keeps its current value when it is not given, so a run of the workflow leaves them as
+they are; changing one is for the owner's laptop.</p>
+<h3 id="the-laptop-the-way-while-actions-is-off">The laptop, the way while Actions is off</h3>
+<p><code>cloud/deploy.sh</code>, signed in with <code>AWS_PROFILE=cranium</code>, from a checkout of <code>prod</code>
+(<a href="release-flow.html#a-prod-deploy"><code>release-flow.md</code></a>, <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/cloud/README.md#deploy">cloud/README.md</a>). It is the way while
+GitHub Actions is off, for a new signing key (<code>--replace-signing-key</code>), a template parameter, and for when GitHub
+Actions is down.</p>
+<h2 id="requiring-these-checks-on-main">Requiring these checks on main</h2>
+<p>As it is, the rule is the team's: no merge without a green <code>local-ci</code> status and the standing review. The
+owner of the repository could make GitHub enforce it, with branch protection on <code>main</code>, or a ruleset, that
+requires the status <code>local-ci</code>. That setting needs admin rights on the repository, and whoever is only a
+writer cannot set it.</p>
+<h2 id="running-the-tests-by-hand">Running the tests by hand</h2>
+<p><code>scripts/ci/local-ci.sh</code> runs all of this (<a href="#local-ci-github-actions-is-off">Local CI</a>). The commands of the
+test jobs also work by hand, from a clean clone:</p>
+<pre><code class="language-sh">firmware/tests/fetch-sdk-files.sh /tmp/sdk
+python3 -m venv /tmp/venv
+/tmp/venv/bin/pip install -r firmware/tests/requirements.txt
+export ZEPHYR_BASE=/tmp/sdk/zephyr PATH=/tmp/venv/bin:$PATH
+make -C firmware/tests/host
+python3 firmware/tests/hil/test_board.py
+python3 firmware/tests/hil/test_recover.py
+python3 firmware/tests/hil/test_golden.py
+python3 firmware/tests/hil/test_build_report.py
+python3 firmware/tests/hil/test_memory_budget.py
+python3 firmware/tests/hil/test_check_image.py
+python3 firmware/tests/hil/test_flash_layout.py
+python3 firmware/tests/hil/test_memfault_upload.py
+python3 firmware/tests/hil/test_provision.py
+(cd cloud/api &amp;&amp; node --test); (cd cloud/web &amp;&amp; node --test); (cd cloud/dev &amp;&amp; node --test)
+</code></pre>
+<p>On a Mac the sanitizers come from clang, and the compiler and the C library are not the ones Actions
+has. <code>int64_t</code> is <code>long long</code> on a Mac and on the board and <code>long</code> on 64-bit Linux, for example. So a
+pass on a Mac does not promise a pass on Linux.</p>
+</div>
+      <p class="source-note">Source: <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/ci.md">docs/ci.md</a></p>
+    </article></main>
+  <footer><div class="footer-wrap"><span class="brand">CRANIUM</span>
+    <span>ESE 5180 · IoT Venture · Team 07</span><a href="https://github.com/ese5180/f26-t07-the-cranium">Project repository</a>
+  </div></footer>
+</body>
+</html>

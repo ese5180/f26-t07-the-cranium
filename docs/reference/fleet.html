@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fleet: board types, groups, rollouts, the map, commands and alerts · CRANIUM</title>
+  <meta name="description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta name="theme-color" content="#0b0b0b">
+  <meta property="og:title" content="Fleet: board types, groups, rollouts, the map, commands and alerts · CRANIUM">
+  <meta property="og:description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta property="og:image" content="https://ese5180.github.io/f26-t07-the-cranium/assets/final-report/cranium-400x400.jpg">
+  <link rel="icon" href="../assets/final-report/cranium-400x400.jpg">
+  <link rel="stylesheet" href="../assets/final-report.css">
+</head>
+<body class="documentation">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar"><div class="nav-wrap">
+    <a class="brand" href="../index.html">CRANIUM</a>
+    <nav aria-label="Main navigation">
+      <a href="../index.html#retrospective">Final report</a>
+      <a href="../index.html#hardware">Hardware</a>
+      <a href="index.html">Documentation</a>
+      <a href="https://github.com/ese5180/f26-t07-the-cranium">Source code</a>
+    </nav>
+  </div></header>
+  <main id="main"><article class="doc-body"><p class="eyebrow">PROJECT DOCUMENTATION</p>
+      <a class="back-link" href="index.html">All documentation</a>
+      <div class="prose"><h1 id="fleet-board-types-groups-rollouts-the-map-commands-and-alerts">Fleet: board types, groups, rollouts, the map, commands and alerts</h1>
+<p>What the firmware (from 1.13.0) and the console agree on, so that a fleet of boards of more than one kind can be
+updated, found and watched together. Each part says who does what. The board's side is built in firmware 1.13.0
+(Memfault in 1.14.0), and the console's in console 1.10.0 (Memfault in 2.1.0); what the phone apps do not have yet
+is said where it comes up. <a href="test-results.html"><code>test-results.md</code></a> says what has run on a board.</p>
+<h2 id="board-types">Board types</h2>
+<table>
+<thead>
+<tr>
+<th>Type</th>
+<th>Board</th>
+<th>Network</th>
+<th>How it updates</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>nrf7002dk</code></td>
+<td>nRF7002 DK (nRF5340 with the nRF7002 Wi-Fi companion)</td>
+<td>Wi-Fi to AWS IoT, Bluetooth LE</td>
+<td>Over the internet (AWS IoT Jobs), or over Bluetooth from a phone</td>
+</tr>
+</tbody>
+</table>
+<p>The nRF5340 DK (<code>nrf5340dk</code>, Bluetooth only) is on ice: see <a href="versions.html#on-ice">versions.md</a>. The mechanism below stays
+for any board type added later.</p>
+<ul>
+<li><strong>The image says what it is for.</strong> Every signed image carries a protected TLV (inside the signed area, so it cannot be
+changed without the key), tag <code>0xA1</code>, whose value is the board type in ASCII, for example <code>nrf7002dk</code>. An image
+without it is a <code>nrf7002dk</code> image: every release up to 1.12.0.</li>
+<li><strong>The board says what it is.</strong> From 1.13.0 the diagnostics report carries <code>&quot;board&quot;: &quot;nrf7002dk&quot;</code>. Otherwise its type
+comes from its thing's attribute <code>board</code>, where one is set. Without either, a board is <code>nrf7002dk</code>. The board's own
+report wins over its thing's attribute, also when it names a type the console does not know (2.31.3). Such a type,
+for example <code>nrf5340dk</code> (on ice), in a report, a thing's attribute or a release, shows as &quot;nrf5340dk (unknown type)&quot;
+and is offered no release (2.31.2).</li>
+<li><strong>The console refuses a mismatch.</strong> A release is for one type. A deployment, a Bluetooth send or a group rollout never
+offers a release to a board of another type, and the API refuses it (<code>400 incompatible_board</code>).</li>
+</ul>
+<h2 id="board-names">Board names</h2>
+<p>A board has up to three names, and the console shows the first it has, with the ID after it, short (&quot;…5da0b9e5&quot;):</p>
+<ol>
+<li><strong>The name given in the console</strong> (console 2.25.14). A release manager names a board on its page: Rename, then
+up to 40 printable characters on one line, or empty to take the name away. It leads everywhere the console and the
+apps show the board: Devices, a board's page, Deployments, Events, Activity. Viewers see it, and cannot
+change it.</li>
+<li><strong>The board's own name</strong>, the device ID set at its serial console, which firmware from 1.11.4 reports.</li>
+<li><strong>Its thing name</strong>, <code>cranium-</code> and 16 hex digits: its identity in AWS IoT, in every address and record. It never
+changes, and renaming a board does not touch it.</li>
+</ol>
+<p><code>POST /api/devices/{thing}/label</code> with <code>{&quot;label&quot;: &quot;Demo deck 1&quot;}</code>, or <code>{&quot;label&quot;: null}</code> (or <code>&quot;&quot;</code>) to take it away,
+answers <code>{ thing, label }</code>. Release managers only, and from a phone with a sign-in in the last 15 minutes, as every
+change is. A name is trimmed; anything longer than 40 characters, with a line break, a tab or another control or
+format character is refused with <code>400 invalid_label</code>. Each change is in the activity log as <code>device.rename</code>, with
+the name before and after. Every Device that <code>GET /api/devices</code> and <code>GET /api/devices/{thing}</code> return carries its
+<code>label</code>, or null.</p>
+<p>The names are kept in the state table, one item per board (pk <code>NAME</code>, sk the thing name: <code>{ thing, label, at, by }</code>,
+<code>cloud/api/src/lib/names.mjs</code>), which the API role already reads and writes: no new permission. Not in the board's
+shadow, whose desired state the board would be sent, and not as a thing attribute, which would take <code>iot:UpdateThing</code>.
+The role may not delete there, so a name taken away is stored as <code>label: null</code>.</p>
+<p>The customer site's name for a board is the customer's own (they rename their board on the customer site) and is
+kept apart: one never changes the other.</p>
+<h2 id="compatibility-the-right-image-on-the-right-board">Compatibility: the right image on the right board</h2>
+<p>Every image carries what it is compatible with, in its protected (signed) TLV area, and each step that can put an
+image on a board checks it. The board's own check is the last word.</p>
+<table>
+<thead>
+<tr>
+<th>Protected TLV</th>
+<th>Value (ASCII)</th>
+<th>Meaning</th>
+<th>A legacy image without it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0xA1</code></td>
+<td><code>nrf7002dk</code> (1–16 lowercase letters and digits)</td>
+<td>The board type it is built for</td>
+<td><code>nrf7002dk</code></td>
+</tr>
+<tr>
+<td><code>0xA2</code></td>
+<td><code>1</code>, <code>2</code>, … (a positive integer)</td>
+<td>The flash layout it is built for: partitions, slot sizes, the golden area. It goes up whenever the partitions change, so an image never lands on a board whose flash is divided differently</td>
+<td><code>1</code></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>The build</strong> sets both: <code>CONFIG_APP_BOARD_TYPE</code> and <code>CONFIG_APP_IMAGE_LAYOUT</code>, per-board defaults in
+<code>firmware/app/Kconfig</code> with no prompt, so no <code>.conf</code> can set them. The
+build stops if the image does not carry the values the board's configuration says.</li>
+<li><strong>The board</strong> reports both in its diagnostics (<code>&quot;board&quot;</code>, <code>&quot;layout&quot;</code>) and, before it installs anything, reads the
+new image's protected TLVs: over the internet after the download is verified, and over Bluetooth after an upload,
+before it marks the image to test. A different board type or layout is refused: the image is never marked, MCUboot
+never swaps, the update ends <code>failed</code> with reason <code>incompatible_board</code> or <code>incompatible_layout</code>, and a <code>CMD</code>/<code>ota</code>
+line says why. A Bluetooth upload of such an image is refused the same way, whatever tool sent it.</li>
+<li><strong>The console</strong> reads both on upload, shows them on the release, and never offers a release to a board of another
+type or layout (<code>400 incompatible_board</code>, <code>400 incompatible_layout</code>), whether the board is named, in a group, or
+part of Update everything.</li>
+<li><strong>The phone apps</strong> check the same before a Bluetooth send, from the image they hold and the board's reported type and
+layout, and send <code>thing</code> with the console's pre-send check so that the console checks too.</li>
+<li><strong>One version is one image.</strong> Versions are one sequence across all board types, so <code>1.13.0</code> names exactly one file;
+a build for another type takes the next number.</li>
+</ul>
+<h2 id="groups-and-rollouts">Groups and rollouts</h2>
+<ul>
+<li><strong>Groups</strong> are names a release manager gives to sets of boards (&quot;lab bench&quot;, &quot;demo&quot;). A board can be in several. Every
+board is also in the group of its type.</li>
+<li><strong>A deployment targets</strong> some boards, a group, a type, or the whole fleet. It only ever takes the boards of the
+release's type, and leaves out those already on that version.</li>
+<li><strong>Staged rollout.</strong> A deployment of more than one board starts with a canary: the first board (or the number asked
+for), online and with a clean update history first. That holds for every way of starting one, <code>POST /api/deployments</code>
+with two or more boards included (from console 2.30.1: one canary, then the rest in one stage, no soak time, no health
+gate; boards that already run that release or a newer one are left out, as a rollout leaves them out, and
+<code>422 nothing_to_deploy</code> answers when none is left; the answer is the canary's deployment with its rollout). A
+deployment to one board is one job, which a board already on that release or a newer one turns down (<code>not_newer</code>). The rest follow only once the canary has confirmed the update,
+in 1 to 10 <strong>stages</strong> (from console 2.8.0). Each stage is one AWS IoT job on all its boards at once, offered as fast as
+AWS IoT allows (1000 boards a minute), so its boards update side by side rather than one after another.
+<ul>
+<li><strong>Gating.</strong> The next stage starts only once the job of the one before has completed with its failures under the
+limit, and after the <strong>soak time</strong> (0 to 60 minutes, default 0), which also follows the canary. The schedule that
+moves rollouts on looks every minute.</li>
+<li><strong>The health gate</strong> (from console 2.13.0). After the canary and after each stage has ended, the next stage also
+waits the gate's minutes (0 to 120, default 10), then asks Memfault, through the console's cached reads of its REST
+API, whether any board the rollout has updated so far shows, on the new version and since its own part started,
+a trace of a Memfault issue or an unexpected reboot (an Assert, a fault, a watchdog, a stuck restart: Memfault's
+reboot reasons from 0x8000). None: the gate passes, on record as <code>rollout.advance</code> with <code>gate passed</code>, and the
+stage starts once the soak time is over too. One: the rollout stops, code <code>health_failed</code>, naming the board, and
+the issue's number and title with a link to it on the Crashes page (<code>#/memfault</code>), or the reboot's reason. If Memfault cannot
+be read (no token, refused, limited, unreachable), the gate waits, never passes, and after 30 minutes stops the
+rollout with <code>health_unknown</code> and says why. Both stops raise the &quot;rollout stopped by itself&quot; alert
+(<a href="alerts.html">alerts.md</a>). The create form has <strong>Health gate</strong> on, 10 minutes, by default; a request that gives no
+<code>healthGate</code> (a script, or a client from before 2.13.0) has none. The gate holds back the next stage: after the
+last stage there is none, and the rollout is done when its job is.</li>
+<li><strong>Stops.</strong> A canary that does not confirm, or not within its time limit, a stage whose failed, rejected or timed-out boards reach the failure
+limit (default 20%, from the first finished board; AWS IoT's abort configuration stops what has not started), the
+health gate, a release revoked, or a cancellation: the rollout stops and says why. Each change of stage is a conditional write on
+the rollout, so two runs of the schedule never start a stage twice.</li>
+<li><strong>The canary's time limit</strong> (from console 2.30.1). A canary that has not confirmed within <code>canaryMinutes</code> of its job
+(3 to 30, default 6) halts the rest: the rollout stops with code <code>canary_timeout</code>, says per board what it was doing
+(not started, waiting for its button, stopped downloading at some percent, not back from its restart), withdraws what
+of the canary's job has not started (without force) and raises the &quot;rollout stopped by itself&quot; alert. <strong>6 minutes</strong>
+because ten updates over the air took 181 to 227 s from the start to the confirmation (median 192.5 s: about 70 s of
+download and 81 s of swap; <a href="test-results.html"><code>test-results.md</code></a>) and the schedule looks once a minute: the slowest
+with two minutes to spare. <strong>A slow canary is not a hung one.</strong> Past the limit, a canary board that is visibly at
+work gets longer: while its download, which the board reports in its shadow at every 10%, has gone up within the
+last 3 minutes (a retried download starts again from 0%, and a fall in the percent starts the 3 minutes afresh), and
+for 9 minutes after it announced its restart (the 81 s swap and first boot, the firmware's 300 s trial, and for an
+image that does not confirm the swap back and reconnect before it reports rolled_back). A download that stops is
+halted 3 to 4 minutes after the limit. If the schedule's stop is lost after the canary's job was cancelled, the
+next run still stops the rollout with <code>canary_timeout</code>. A FAILED canary stops the rollout as before. A board at work is never stopped by force; its job's
+30-minute timeout still applies. Rollouts from before 2.30.1 have no limit, nor has a rollout whose canary is all of
+it, which holds nothing back.</li>
+<li><strong>Choices.</strong> The create form (Roll out to a group; New deployment for boards picked by hand; Update everything)
+takes the canary size, the canary's time limit, the number of stages, the batch size of each stage but the last (a
+percent or a count of the boards after the canary; the last stage takes the rest; empty stages are left out), the
+soak time, the failure limit and the health gate. The server checks every one (<code>lib/stages.mjs</code>).</li>
+<li><strong>Suggestions.</strong> <code>GET /api/rollouts/suggest?release=&lt;version&gt;&amp;group=&lt;id&gt;</code> (viewers and release managers; the fleet
+without <code>group</code>) says what the console would do, each choice with a one-line reason: one online board per board
+type as the canary, preferring a clean update history; stages that grow (about 10%, then three times as many, then
+the rest), one stage for a group of three boards or fewer; boards that are offline in the last stage; a soak time
+for larger groups; the health gate on, 10 minutes; and a warning when most of the group is offline or a stage is
+too small to tell anything. The
+Roll out dialog fills itself in from it, and the person can change anything.</li>
+<li><strong>Progress.</strong> A rollout's page shows each stage: its boards and each board's state, how many are done, in progress,
+failed and waiting, when it started and ended, or when it is due. A rollout started before 2.8.0 still goes on in
+waves, paced by AWS IoT, to its end.</li>
+</ul>
+</li>
+<li><strong>Every update.</strong> The console's update history (<code>GET /api/updates</code>, from console 2.1.1;
+<a href="aws-iot.html#update-history">aws-iot.md</a>) has each board's updates however they came: a deployment board by board, an
+update over Bluetooth from a phone with whose phone it was, and one by USB or another tool, each kept, rolled back,
+not installed or pending. A board that never reaches AWS IoT has no reports to make one from.</li>
+<li><strong>Update everything.</strong> One action: for each board type, its newest active release goes to every board of that type
+that is not on it, each type as its own staged deployment. The review step lists, by type, the release and the
+boards, and what is left out (offline long, already current).</li>
+<li><strong>Roll back</strong> (a group's, before 2.14.0; removed in 2.19.1). The release before the newest of each type in the
+group. It reached only boards behind both releases, so Roll back to last good (below) replaced it. Rollouts it
+started stay in the history as <code>rollback</code> (<code>group.rollback</code>).</li>
+<li><strong>Roll back to last good</strong> (from console 2.14.0). One button on each group (Devices, Groups) and one on the Deployments
+page (the Fleet page's until console 2.28.0) for every board: each board goes back to its own last good version.
+<ul>
+<li><strong>Last good.</strong> The newest version, other than the one it runs, that the board ran confirmed, from its update history
+(<code>GET /api/updates</code>): a version an update brought and the board kept (it started, reached AWS IoT and confirmed
+itself), or a version an update started from (a board starts an update only from firmware it has confirmed). An
+update that rolled back, was not installed or is still pending says nothing good of its version. Memfault is not
+asked per board and per version, which would be many reads; the roll back itself runs with the health gate on,
+which asks Memfault of every board it updates.</li>
+<li><strong>How a board takes an older version.</strong> It does not, and this changes no firmware. The console registers only
+versions newer than every earlier one, the application refuses a job that is not newer than what it runs
+(<code>ota_job.c</code>, <code>ota_job_check</code>, equal refused too), and MCUboot refuses a lower version on a test swap
+(<code>CONFIG_MCUBOOT_DOWNGRADE_PREVENTION</code>). So a real roll back is a rebuild of
+the old source under a newer version. A release says it is one when its note begins <code>Rebuild of &lt;version&gt;</code>
+(<code>Rebuild of 1.13.0</code>; set at upload or with Edit note). A board whose last good version is older than what it runs
+goes to the newest active rebuild of that version that is newer than what it runs, of its type and layout; one
+whose last good version is newer (taken back by hand) goes to that release itself.</li>
+<li><strong>The preview</strong> (<code>GET /api/fleet/last-good</code>, <code>GET /api/groups/{id}/last-good</code>) lists, by target release, each
+board from → to and the canary, and the boards left out with why: no known good version (<code>no_good</code>), its last good
+version revoked (<code>good_revoked</code>), no rebuild of it yet (<code>no_rebuild</code>), its history unreadable (<code>unreadable</code>),
+offline for more than a day, never reported, another board type or layout, or busy.</li>
+<li><strong>The start</strong> (<code>POST</code> to the same address, <code>{ targets: [{ version, things }], ... }</code>, release managers) is checked
+against the plan as it is then (<code>409 plan_changed</code>) and starts one staged rollout per target release (<code>purpose</code>
+<code>last_good</code>), each with a canary, the stages chosen and the <strong>health gate always on</strong> (10 minutes unless asked for
+longer; asked off it is <code>400 gate_required</code>). On record as <code>fleet.rollback_last_good</code>, with the group or the fleet,
+the versions and the rollouts started.</li>
+</ul>
+</li>
+<li><strong>Maintenance windows</strong> (from console 2.20.0). A group may have one, in its Edit dialog: the days it opens on, from
+and to (<code>HH:MM</code>; a &quot;to&quot; at or before &quot;from&quot; is the next morning) and a time zone (IANA, such as
+<code>America/New_York</code>; the browser's by default). <code>POST /api/groups/{id}</code> with <code>window: { days, start, end, timeZone }</code>
+sets it, <code>window: null</code> takes it away; <code>400 invalid_window</code> for anything else, and <code>group.update</code> records it before
+and after in words (&quot;weekdays 01:00–05:00 America/New_York&quot;). The window is read on the wall clock of its own zone,
+so it keeps its local hours across the change to and from summer time; the hour a change skips is simply not in it
+that day, and the hour that happens twice is in it twice. A staged rollout to the group starts <strong>no stage</strong> outside
+the window: the stage that is due waits, the rollout says &quot;Waiting for the window&quot; (<code>waiting: &quot;window&quot;</code> in
+<code>GET /api/rollouts</code>), and it starts on the first run of the schedule inside the window. The canary of a rollout
+started by hand is not held back: whoever pressed the button chose the moment.</li>
+<li><strong>Scheduled starts</strong> (from console 2.20.0). A deployment, a staged rollout or a roll back to last good can be started
+later: &quot;Schedule for later&quot; in the New deployment, Roll out and Roll back to last good dialogs asks for a date and
+time and a time zone (the browser's by default). The start is stored in the state table (pk <code>SCH</code>) and started by
+the schedule that moves the rollouts on (<code>RolloutTickFn</code>, every minute), with the <strong>same handlers and checks</strong> as a
+start by hand: the release still active, the version rules, the board types and layouts, busy boards, and the
+health gate. A schedule for a group with a window waits for the window (&quot;Waiting for the window&quot;). Of two runs at the
+same moment only one starts it: the schedule is claimed from <code>scheduled</code> to <code>starting</code> by a conditional write first.
+It then runs as the person who scheduled it, and is <code>started</code> with what it started, or <code>failed</code> with why (a busy
+board, a revoked release, nothing left to update). A start cut off between its claim and its end is never started
+again: after 10 minutes it is <code>failed</code> with <code>start_lost</code>, for a person to look at.
+<ul>
+<li><code>GET /api/schedules</code> (every member), <code>POST /api/schedules</code> <code>{ kind, at, timeZone, request }</code> (<code>kind</code> <code>deployment</code>,
+<code>rollout</code> or <code>last_good</code>; <code>at</code> a local <code>YYYY-MM-DDTHH:MM</code>, at least a minute and at most 30 days ahead),
+<code>POST /api/schedules/{id}</code> <code>{ at?, timeZone?, request? }</code> to change it and <code>POST /api/schedules/{id}/cancel</code>,
+both only while it is <code>scheduled</code> (<code>409 schedule_over</code> after). A local time a change to summer time skips is taken
+as the same time after the change; one that happens twice as the first. A roll back to last good is planned again
+when it starts, for the boards that were ticked.</li>
+<li>On record: <code>schedule.create</code>, <code>schedule.edit</code> and <code>schedule.cancel</code> with what changed before and after (when,
+release, target, boards, note, status), and <code>schedule.start</code> as the console's, with who scheduled it, what the start
+noted and the outcome.</li>
+<li>The Deployments page lists them under <strong>Scheduled</strong>: what, when, by whom, waiting for the window, and what it started
+or why not; a release manager can change the time or cancel one that has not started.</li>
+<li><strong>Who may start it.</strong> Right before a scheduled start begins, the console asks Cognito, as it does for every change
+made by hand, whether the person who scheduled it is still an enabled, confirmed release manager. If their account
+is gone, disabled or no longer in the release managers' group, it is <strong>not started</strong>: the schedule is
+<code>cancelled</code> with code <code>creator_not_allowed</code>, on record as <code>schedule.cancel</code> by the console, and an e-mail alert
+goes out like the other stops. If Cognito cannot be asked, it waits and asks again on the next run; it never
+starts without an answer.</li>
+<li><strong>What is under way carries on.</strong> The check is only made of a scheduled start that has not begun. A deployment or
+staged rollout that is already in progress is <strong>never</strong> paused, stopped or cancelled because its creator loses
+their role: it carries on to the end as normal, with its later stages, its health gate and its waves.</li>
+</ul>
+</li>
+</ul>
+<p>What was planned for the fleet: <a href="roadmap.html"><code>roadmap.md</code></a>. Updating a whole fleet at once, and how Memfault could
+choose the boards while AWS still delivers (a design that was not built): <a href="mass-updates.html"><code>mass-updates.md</code></a>.</p>
+<h2 id="commands-craniumthingcommands">Commands: <code>cranium/&lt;thing&gt;/commands</code></h2>
+<p>The console publishes, QoS 1; the board subscribes. The device policy allows the board to subscribe to and receive its
+own topic only. A board that is offline misses the command: that is meant, these are for now.</p>
+<pre><code class="language-json">{&quot;id&quot;: &quot;3f9c2a1b7d4e6f80&quot;, &quot;cmd&quot;: &quot;identify&quot;, &quot;seconds&quot;: 15}
+{&quot;id&quot;: &quot;a01b2c3d4e5f6789&quot;, &quot;cmd&quot;: &quot;report&quot;}
+</code></pre>
+<table>
+<thead>
+<tr>
+<th><code>cmd</code></th>
+<th>What the board does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>identify</code></td>
+<td>Blinks LED1 and LED2 together, fast (about 5 Hz), for <code>seconds</code> (1 to 60, else 15), then goes back to what it showed</td>
+</tr>
+<tr>
+<td><code>report</code></td>
+<td>Sends the heartbeat, the diagnostics report and a location scan at once (the location's own 10-minute floor still holds), and from 1.14.0 what Memfault data waits</td>
+</tr>
+<tr>
+<td><code>memfault</code></td>
+<td>From 1.14.0: takes a heartbeat of Memfault's metrics now and sends it, with whatever else waits (<a href="memfault.html"><code>memfault.md</code></a>)</td>
+</tr>
+</tbody>
+</table>
+<p><code>id</code> is 16 hexadecimal characters. The board answers on its events topic with tag <code>CMD</code>, for example
+<code>identify for 15 s (3f9c2a1b7d4e6f80)</code>, which the console files as kind <code>setting</code>. Anything else is ignored with a
+<code>CMD</code> line saying so. Only release managers can send a command; each one is in the activity log (<code>board.command</code>).</p>
+<p>The cloud also publishes <code>{&quot;id&quot;: ..., &quot;cmd&quot;: &quot;memfault_ack&quot;, &quot;seq&quot;: &lt;n&gt;}</code> there, from 1.14.0: the answer for one
+Memfault chunk, which the board never answers.</p>
+<h2 id="memfault-craniumthingmemfault">Memfault: <code>cranium/&lt;thing&gt;/memfault</code></h2>
+<p>From firmware 1.14.0 the board publishes, QoS 0, binary, the Memfault SDK's chunks: its reboot reasons, a coredump
+of a crash, an hourly heartbeat of metrics and an event per update. A function in AWS posts each one to Memfault with
+the project key, which only it can read, and answers on the commands topic. The device policy allows the board to
+publish on its own topic only. What leaves the board: no network name, no access point's address and no OUI;
+the coredump holds the registers and the tops of the stacks, not the application's data. <a href="memfault.html"><code>memfault.md</code></a>
+has the rest.</p>
+<h2 id="location-by-wi-fi-craniumthinglocation">Location by Wi-Fi: <code>cranium/&lt;thing&gt;/location</code></h2>
+<p>The board publishes, QoS 0, what it hears of the Wi-Fi around it; AWS IoT Core Device Location turns that into a
+position. Only <code>nrf7002dk</code> boards can do this.</p>
+<pre><code class="language-json">{&quot;aps&quot;: [{&quot;mac&quot;: &quot;a4:2b:b0:12:34:56&quot;, &quot;rss&quot;: -51}, {&quot;mac&quot;: &quot;f0:9f:c2:65:43:21&quot;, &quot;rss&quot;: -70}], &quot;boot&quot;: 42, &quot;t&quot;: 61234}
+</code></pre>
+<ul>
+<li><strong>What is sent:</strong> 2 to 10 access points, strongest first, as BSSID and signal. Never a network name. Only globally
+administered BSSIDs (the second-lowest bit of the first byte clear): a phone's hotspot and other randomised addresses
+move, and say nothing about where the board is. Fewer than 2 left: nothing is sent.</li>
+<li><strong>When:</strong> once after the first connection of a boot (after 60 s), every 6 hours, and on the <code>report</code> command; never
+more often than every 10 minutes.</li>
+<li><strong>The console</strong> asks AWS IoT Core Device Location (<code>iotwireless:GetPositionEstimate</code>) for a position, at most once per
+board per 10 minutes, and not again while the set of access points has not changed. It keeps the position (latitude,
+longitude, accuracy in metres, when) and the last 20 of them, and not the access points.</li>
+<li><strong>The map</strong> (the console's Map page, which the iPhone, Android and desktop apps host as well) shows each board at its position, with its name, state and
+how sure the position is. The tiles are OpenStreetMap's, with its attribution.</li>
+<li>What leaves the board: the BSSIDs of nearby access points and their signal, to AWS, and from AWS to the location
+solver it uses. That is the price of a position from Wi-Fi.</li>
+</ul>
+<h2 id="alerts">Alerts</h2>
+<p>E-mail through Amazon SNS, to the release managers who ask for it on the console (each address confirms by e-mail
+first), and from console 2.13.0 a toast on every open page of the console and of the apps. An alert for:</p>
+<ul>
+<li>a board offline for more than 15 minutes (a rule), and back again</li>
+<li>a new Memfault issue, a crash loop, and low supply voltage (rules, from Memfault's data)</li>
+<li>a staged rollout or deployment that stopped by itself, its health gate too (a rule)</li>
+<li>an update that failed or rolled back</li>
+<li>a restart for being stuck</li>
+<li>a board whose position moved by more than 1 km</li>
+</ul>
+<p>Release managers turn each rule on or off and set its threshold on the Alerts page. At most one e-mail per board and
+kind per hour; the rest go into the next one. The rules, how each is checked, and what a phone notification would
+need: <a href="alerts.html"><code>alerts.md</code></a>.</p>
+<h2 id="the-phones-sightings">The phone's sightings</h2>
+<p>A phone that connects to a board over Bluetooth tells the console what it saw: the board, its version, and when
+(<code>POST /api/devices/{thing}/seen</code>). Planned for the apps, and
+not in them yet: sending that sighting, and &quot;Update all nearby&quot;, every board in Bluetooth range that is behind its
+type's newest release, one after another.</p>
+</div>
+      <p class="source-note">Source: <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/fleet.md">docs/fleet.md</a></p>
+    </article></main>
+  <footer><div class="footer-wrap"><span class="brand">CRANIUM</span>
+    <span>ESE 5180 · IoT Venture · Team 07</span><a href="https://github.com/ese5180/f26-t07-the-cranium">Project repository</a>
+  </div></footer>
+</body>
+</html>

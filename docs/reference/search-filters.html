@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Search and filters · CRANIUM</title>
+  <meta name="description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta name="theme-color" content="#0b0b0b">
+  <meta property="og:title" content="Search and filters · CRANIUM">
+  <meta property="og:description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta property="og:image" content="https://ese5180.github.io/f26-t07-the-cranium/assets/final-report/cranium-400x400.jpg">
+  <link rel="icon" href="../assets/final-report/cranium-400x400.jpg">
+  <link rel="stylesheet" href="../assets/final-report.css">
+</head>
+<body class="documentation">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar"><div class="nav-wrap">
+    <a class="brand" href="../index.html">CRANIUM</a>
+    <nav aria-label="Main navigation">
+      <a href="../index.html#retrospective">Final report</a>
+      <a href="../index.html#hardware">Hardware</a>
+      <a href="index.html">Documentation</a>
+      <a href="https://github.com/ese5180/f26-t07-the-cranium">Source code</a>
+    </nav>
+  </div></header>
+  <main id="main"><article class="doc-body"><p class="eyebrow">PROJECT DOCUMENTATION</p>
+      <a class="back-link" href="index.html">All documentation</a>
+      <div class="prose"><h1 id="search-and-filters">Search and filters</h1>
+<p>From console 2.12.0 every list of the console that can grow long has the same bar above it: a search box, the
+filters that suit that list, how many rows are shown of how many, and Clear. The website, the phone apps and the
+desktop app show the same pages, so they all have it.</p>
+<h2 id="where-and-how">Where, and how</h2>
+<table>
+<thead>
+<tr>
+<th>Page</th>
+<th>Searches</th>
+<th>Filters</th>
+<th>Where it filters</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Activity (<code>#/activity</code>)</td>
+<td>person, target (version, board, file, token), request id</td>
+<td>kind (firmware, deployments and rollouts, boards, sign-ins and tokens, phone apps, customers, database exports), outcome, from and to (days)</td>
+<td>the server: <code>GET /api/audit</code></td>
+</tr>
+<tr>
+<td>Events (<code>#/events</code>)</td>
+<td>what happened, and every line of the board log (its text and source)</td>
+<td>board, warnings only; the kind chips, the source of the board log and the range presets are in the address too</td>
+<td>the server: <code>GET /api/events</code>, <code>GET /api/events/log</code>, and the Console lane through <code>GET /api/audit</code></td>
+</tr>
+<tr>
+<td>A board's page</td>
+<td></td>
+<td>&quot;Events and log&quot; opens <code>#/events?board=&lt;thing&gt;</code></td>
+<td></td>
+</tr>
+<tr>
+<td>Devices (<code>#/devices</code>)</td>
+<td>name, thing name, version, type, groups</td>
+<td>state (online, offline, updating), firmware version</td>
+<td>the page</td>
+</tr>
+<tr>
+<td>Firmware (<code>#/firmware</code>), board firmware</td>
+<td>version, note, file, who uploaded it, why it was revoked, board type</td>
+<td>active or revoked</td>
+<td>the page</td>
+</tr>
+<tr>
+<td>Firmware (<code>#/firmware</code>), Raspberry Pi OS</td>
+<td>version, note, who uploaded it, what the release holds (a delta, a full image), why it was refused or its build failed</td>
+<td>active, uploading or building, failed or refused</td>
+<td>the page</td>
+</tr>
+<tr>
+<td>Deployments (<code>#/deployments</code>), board firmware</td>
+<td>version, id, note, who made it, its boards by name or thing</td>
+<td>under way or ended</td>
+<td>the page</td>
+</tr>
+<tr>
+<td>Deployments (<code>#/deployments</code>), Raspberry Pi OS</td>
+<td>the same</td>
+<td>under way or ended</td>
+<td>the page</td>
+</tr>
+<tr>
+<td>API tokens (<code>#/tokens</code>)</td>
+<td>name, id</td>
+<td>active, expired, revoked</td>
+<td>the page</td>
+</tr>
+<tr>
+<td>Customers (<code>#/customers</code>)</td>
+<td>e-mail, name, their boards and labels</td>
+<td>invited, active, disabled, gone</td>
+<td>the page</td>
+</tr>
+<tr>
+<td>Memfault (<code>#/memfault</code>)</td>
+<td>issue title, number, version</td>
+<td>the version it was last seen on</td>
+<td>the page</td>
+</tr>
+</tbody>
+</table>
+<p>Left as they are, because they stay short or already have their own: the groups on Devices and the staged rollouts on Deployments (a few
+of each), the Apps page (a handful of releases), the update history (its own board filter and pages), and the Database
+page, whose filters came first (<a href="database.html">database.md</a>).</p>
+<p>A short list is filtered as it is drawn, every word of the search in any field, in any case
+(<code>core.js matchesSearch</code>). The activity log and the events can hold far more than a page, so the server filters them,
+a page at a time.</p>
+<h2 id="the-address">The address</h2>
+<p>The filters are in the page's address after a <code>?</code>, so a filtered list can be bookmarked, shared or sent:
+<code>#/events?q=wifi&amp;board=cranium-0123456789abcdef&amp;level=warn</code>, <code>#/activity?kind=people&amp;outcome=denied</code>,
+<code>#/devices?status=offline</code>. <code>core.js FILTERS</code> lists each page's names and how each value is checked; a value that is
+not one of them is dropped, as if absent (<code>readFilters</code>). A change replaces the address (<code>history.replaceState</code>), so
+Back leaves the page rather than undoing a filter. Opening the page without a <code>?</code> shows it unfiltered. On the Events
+page a range chosen by zooming or with Custom… is the page's own and is not written into the address.</p>
+<h3 id="a-page-with-two-lists">A page with two lists</h3>
+<p>A page that shows a second list gives it a bar of its own, with its own filters: a <strong>named set</strong>. The Firmware page
+has one, <code>pi</code>, for the Raspberry Pi OS releases under the board firmware's, and so has the Deployments page, for the
+Raspberry Pi OS deployments under the board firmware's. The address holds both, the page's own fields as they
+always were and the set's with its name and a dot before each:
+<code>#/firmware?status=revoked&amp;pi.q=1.3&amp;pi.status=active</code>, <code>#/deployments?status=ended&amp;pi.status=underway</code>.</p>
+<ul>
+<li><code>core.js FILTER_SETS</code> lists each page's named sets and how their values are checked; <code>readFilterSet</code> takes a set
+out of an address, and <code>filtersHash(route, filters, sets)</code> writes the page's own filters and then each set's.</li>
+<li>In the console's state a set is <code>state.filters['firmware.pi']</code> (<code>filtersKey</code>), beside <code>state.filters.firmware</code>.</li>
+<li><code>filterBar</code>, <code>filterSelect</code>, <code>filterDay</code>, <code>filtered</code> and <code>noneMatch</code> take the set's name as <code>set</code>; the actions
+<code>setFilter</code>, <code>clearFilters</code> and <code>toggleFilters</code> take it last. Without it they do what they always did, so the
+first bar of a page and every other page are unchanged.</li>
+<li>Each bar counts its own rows, has its own Clear, and on a phone unfolds its own filters.</li>
+<li>A name in the address is a word, or a set's name, a dot and a word. Anything else is dropped, and a value a set
+does not take is as if absent: <code>#/firmware?pi.status=revoked</code> shows every Pi OS release.</li>
+</ul>
+<h2 id="the-bar">The bar</h2>
+<p><code>views.js filterBar</code> with <code>filterSelect</code> and <code>filterDay</code>, in the grouped style (<a href="console-design.html">console-design.md</a>):
+the search box, rounded, first; the filters beside it from 700 px wide, and under a <strong>Filters</strong> button on a phone, with
+the number that are set; then &quot;N of M shown&quot; (for the activity log, &quot;N of M entries read match&quot;), and Clear while
+anything narrows the list. Colours are tokens, so it follows the dark theme. The search on the server's lists is sent
+400 ms after the typing stops.</p>
+<h2 id="the-api">The API</h2>
+<p>All of these are part of a DynamoDB Query on the list's key, a page at a time: never a Scan.</p>
+<ul>
+<li><code>GET /api/audit</code> takes <code>q</code> (1 to 100 characters, one line), <code>actions</code> (a comma list of the log's actions),
+<code>outcomes</code> (ok, rejected, denied, error), and <code>from</code>, <code>to</code> (ISO times). With any of them the handler Queries the
+log's partition between the two times (both kept) with a FilterExpression, and reads at most 1,000 entries a page
+(<code>SEARCH_BUDGET</code>): it answers <code>{ entries, next, read }</code>, <code>read</code> being how many it read. When it stops for the budget
+with less than a page found, <code>next</code> goes on from where it stopped. Without any, the answer is what it always was.
+Each entry that recorded what it changed carries <code>changes</code>, shown as a diff on any page of the log, searched or
+not (docs/audit-diff.md).</li>
+<li><code>GET /api/events</code> and <code>GET /api/events/log</code> take <code>q</code> and <code>level</code> (<code>warn</code> or <code>info</code>) beside their board, kinds,
+sources and range, in the same Query of each board's range of keys, with the same pages and cursors.</li>
+<li><code>q</code> is found in the target, the e-mail and the request id of an entry, and in the text, what and source of an event
+or a line. DynamoDB's <code>contains</code> tells capitals from small letters, so the search looks for the text as written,
+all small, all capitals and with a capital first letter (<code>validate.mjs searchSpellings</code>).</li>
+<li>A bad value is refused with 400: <code>invalid_search</code>, <code>invalid_level</code>, <code>invalid_actions</code>, <code>invalid_outcomes</code>,
+<code>invalid_time</code>, <code>invalid_range</code>. Each has its words in core.js <code>REFUSAL_WORDS</code> and in the phone apps' lists.</li>
+</ul>
+<p>Tests: <code>cloud/api/test/search-filters.test.mjs</code> and the <code>searchAudit</code> and <code>queryEvents</code> cases of <code>aws.test.mjs</code>;
+<code>cloud/web/test/search-filters.test.mjs</code>, and the filter cases of <code>app.test.mjs</code>, <code>telemetry.test.mjs</code> and
+<code>pi-os.test.mjs</code> (the two bars of the Firmware page).</p>
+</div>
+      <p class="source-note">Source: <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/search-filters.md">docs/search-filters.md</a></p>
+    </article></main>
+  <footer><div class="footer-wrap"><span class="brand">CRANIUM</span>
+    <span>ESE 5180 · IoT Venture · Team 07</span><a href="https://github.com/ese5180/f26-t07-the-cranium">Project repository</a>
+  </div></footer>
+</body>
+</html>

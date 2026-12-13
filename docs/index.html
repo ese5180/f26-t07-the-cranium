@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Final report · CRANIUM</title>
+  <meta name="description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta name="theme-color" content="#0b0b0b">
+  <meta property="og:title" content="Final report · CRANIUM">
+  <meta property="og:description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta property="og:image" content="https://ese5180.github.io/f26-t07-the-cranium/assets/final-report/cranium-400x400.jpg">
+  <link rel="icon" href="assets/final-report/cranium-400x400.jpg">
+  <link rel="stylesheet" href="assets/final-report.css">
+</head>
+<body class="report">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar"><div class="nav-wrap">
+    <a class="brand" href="index.html">CRANIUM</a>
+    <nav aria-label="Main navigation">
+      <a href="index.html#retrospective">Final report</a>
+      <a href="index.html#hardware">Hardware</a>
+      <a href="reference/index.html">Documentation</a>
+      <a href="https://github.com/ese5180/f26-t07-the-cranium">Source code</a>
+    </nav>
+  </div></header>
+  <main id="main"><section class="hero"><div class="hero-wrap"><div class="hero-copy">
+      <p class="eyebrow">FINAL REPORT · DECEMBER 2026</p><h1>Your controller.<br>No laptop.</h1>
+      <p>A touchscreen attachment that brings standalone DJ performance to the controller you already own.</p><div class="actions"><a class="button light" href="#retrospective">Read the report</a>
+      <a class="text-link" href="https://github.com/ese5180/f26-t07-the-cranium">Explore the source</a></div><p class="course">ESE 5180 · IoT Venture · Team 07</p>
+    </div><figure class="hero-image"><img src="assets/final-report/cranium-400x400.jpg" width="400" height="400" fetchpriority="high" alt="CRANIUM's touchscreen attached to a Pioneer DDJ-FLX4 controller during use."><figcaption>Our working prototype, in use.</figcaption></figure></div></section>
+    <section class="section report-intro"><p class="eyebrow">THE IDEA</p><h2>Keep the controller.<br>Leave the laptop at home.</h2>
+      <p class="intro">CRANIUM combines a touchscreen, local DJ software and the controller’s existing controls in a compact enclosure. Our goal: a familiar standalone experience without replacing the controller you already own.</p></section>
+    <section class="section" id="retrospective"><p class="eyebrow">3.14 · OUR RETROSPECTIVE</p><h2>What building it taught us.</h2><article class="answer"><div><p class="eyebrow">3.14.2</p><h3>What worked</h3></div>
+      <div><h4>What parts of your project would you consider a success? Why?</h4><p>We built a working prototype that lets DJs use an existing FLX4 controller without a laptop. The touchscreen interface, Rekordbox USB browsing and custom enclosure brought our core concept to life. Stakeholder testing helped us improve navigation and audio behavior around how DJs actually use the product.</p></div></article><article class="answer"><div><p class="eyebrow">3.14.3</p><h3>What challenged us</h3></div>
+      <div><h4>What parts of your project didn’t go well? Why?</h4><p>Achieving consistent performance took more work than expected. Slow startup, overheating, track-loading delays, audio distortion, USB reliability and controller detection required repeated troubleshooting. Splitting updates and connectivity between the Raspberry Pi and Nordic board also introduced additional firmware, communication and integration complexity.</p></div></article><article class="answer"><div><p class="eyebrow">3.14.4</p><h3>How we would develop it again</h3></div>
+      <div><h4>If you had to do it again, how might you change your development approach given the finite time and money resources?</h4><p>We would establish reliable two-deck playback, controller startup and safe USB handling before expanding the feature set. We would measure boot time, processing load and temperature earlier, and test with stakeholders sooner. Keeping everyone on one shared software baseline with small, tested releases would also reduce integration work.</p></div></article><article class="answer"><div><p class="eyebrow">3.14.5</p><h3>What we would change</h3></div>
+      <div><h4>Would you change your system design after this development cycle?</h4><p>Yes. Our biggest change would be moving updates, usage logging and cloud communication directly onto the Raspberry Pi, eliminating the Nordic board and simplifying the hardware and software. We would retain Wi-Fi for connectivity and wired connections for control and audio. A lean Linux image, faster startup and validated cooling would be priorities. Customer feedback reinforced that dependable audio, intuitive touchscreen controls and affordability matter more than battery power or wireless audio.</p></div></article></section>
+    <section class="section hardware-section" id="hardware"><p class="eyebrow">3.14.6 · FINAL HARDWARE</p><h2>From concept to something you can play.</h2>
+      <p class="intro">The finished prototype’s touchscreen, angled housing, accessible USB connections and internal assembly.</p><div class="photo-grid"><figure><a href="assets/final-report/hardware-front.jpg"><img src="assets/final-report/hardware-front.jpg" alt="Front view of the CRANIUM touchscreen in its white enclosure with a USB music drive beside it." width="1600" height="1200" loading="lazy"></a><figcaption>The finished enclosure</figcaption></figure><figure><a href="assets/final-report/hardware-side.jpg"><img src="assets/final-report/hardware-side.jpg" alt="Side view of the angled CRANIUM housing, its stand, USB connections and touchscreen." width="1600" height="1200" loading="lazy"></a><figcaption>Built for the DJ table</figcaption></figure><figure><a href="assets/final-report/hardware-inside.jpg"><img src="assets/final-report/hardware-inside.jpg" alt="Rear view showing the Raspberry Pi, display ribbon cable and wiring inside the enclosure." width="1600" height="1200" loading="lazy"></a><figcaption>Inside CRANIUM</figcaption></figure></div>
+      <p class="download">3.14.7 · <a href="assets/final-report/cranium-400x400.jpg" download>Download the exact 400 × 400 JPEG for the course website</a></p></section>
+    <section class="section" id="evidence"><p class="eyebrow">3.14.8 · DEMONSTRATION & EVIDENCE</p><h2>See what runs.</h2><div class="video-wrap"><iframe src="https://drive.google.com/file/d/1P-9inhgi1kRKphCtzfgfX41orVSubypx/preview" title="CRANIUM final product demonstration" loading="lazy" allow="fullscreen" allowfullscreen></iframe></div><a class="button dark" href="https://drive.google.com/file/d/1P-9inhgi1kRKphCtzfgfX41orVSubypx/view">Watch the final demo</a>
+      <div class="evidence-links"><a href="reference/demonstrations.html"><strong>Secure updates & device management</strong><span>Documented AWS IoT and Memfault integration, secure boot and update behavior.</span></a>
+      <a href="reference/requirements-evidence.html"><strong>Requirements & evidence</strong><span>What was demonstrated, what was software-tested and what still needs validation.</span></a>
+      <a href="reference/final-demo.html"><strong>The system demonstration</strong><span>The controller, DJ software, usage data and cloud update workflow.</span></a></div></section>
+    <section class="section closing"><p class="eyebrow">3.14.9 · OPEN SOURCE</p><h2>The work behind the product.</h2><p class="intro">Explore the firmware, DJ software, cloud integration, CAD and development records in the IoT Venture repository.</p>
+      <div class="actions"><a class="button dark" href="reference/index.html">All documentation</a><a class="text-link" href="https://github.com/ese5180/f26-t07-the-cranium">GitHub repository</a></div></section></main>
+  <footer><div class="footer-wrap"><span class="brand">CRANIUM</span>
+    <span>ESE 5180 · IoT Venture · Team 07</span><a href="https://github.com/ese5180/f26-t07-the-cranium">Project repository</a>
+  </div></footer>
+</body>
+</html>

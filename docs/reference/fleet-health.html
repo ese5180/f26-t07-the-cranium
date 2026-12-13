@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fleet health score · CRANIUM</title>
+  <meta name="description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta name="theme-color" content="#0b0b0b">
+  <meta property="og:title" content="Fleet health score · CRANIUM">
+  <meta property="og:description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta property="og:image" content="https://ese5180.github.io/f26-t07-the-cranium/assets/final-report/cranium-400x400.jpg">
+  <link rel="icon" href="../assets/final-report/cranium-400x400.jpg">
+  <link rel="stylesheet" href="../assets/final-report.css">
+</head>
+<body class="documentation">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar"><div class="nav-wrap">
+    <a class="brand" href="../index.html">CRANIUM</a>
+    <nav aria-label="Main navigation">
+      <a href="../index.html#retrospective">Final report</a>
+      <a href="../index.html#hardware">Hardware</a>
+      <a href="index.html">Documentation</a>
+      <a href="https://github.com/ese5180/f26-t07-the-cranium">Source code</a>
+    </nav>
+  </div></header>
+  <main id="main"><article class="doc-body"><p class="eyebrow">PROJECT DOCUMENTATION</p>
+      <a class="back-link" href="index.html">All documentation</a>
+      <div class="prose"><h1 id="fleet-health-score">Fleet health score</h1>
+<p>One number from 0 to 100 on the console's Overview that says how the fleet is doing, with its trend over the last
+30 days and the four parts it is made of. Each part leads to the page that explains it. From console 2.15.0.</p>
+<p>Code: <code>cloud/api/src/lib/fleet-score.mjs</code> (the sums), <code>cloud/api/src/handlers/fleet.mjs</code> (<code>health</code>, <code>snapshot</code>),
+<code>cloud/api/src/handlers/memfault.mjs</code> (<code>crashes</code>), <code>cloud/api/src/tick.mjs</code> (the daily snapshot) and
+<code>cloud/web/src/site/assets/fleet.js</code> (<code>healthScoreCard</code>).</p>
+<h2 id="the-parts">The parts</h2>
+<table>
+<thead>
+<tr>
+<th>Part</th>
+<th>Weight</th>
+<th>What it counts</th>
+<th>Links to</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Online</td>
+<td>0.35</td>
+<td>Boards with Wi-Fi that are connected now, of the registered boards with Wi-Fi.</td>
+<td>Devices, filtered to offline</td>
+</tr>
+<tr>
+<td>Crash-free</td>
+<td>0.30</td>
+<td>Boards with no unexpected restart and no new Memfault issue in the last 7 days, of the registered boards with Wi-Fi.</td>
+<td>Memfault</td>
+</tr>
+<tr>
+<td>Update success</td>
+<td>0.20</td>
+<td>Updates over the air that ended confirmed, of those that ended in the last 7 days.</td>
+<td>Deployments</td>
+</tr>
+<tr>
+<td>Wi-Fi signal</td>
+<td>0.15</td>
+<td>Boards online whose signal is -75 dBm or better, of the boards online that report one.</td>
+<td>Diagnostics</td>
+</tr>
+</tbody>
+</table>
+<p>The weights are constants (<code>SCORE_WEIGHTS</code>) and add up to 1. Being reachable matters most, then not crashing, then
+updates landing; a weak signal is more a warning than a failure.</p>
+<ul>
+<li><strong>Unexpected restart</strong>, from the events table: a <code>restart</code> event at warning level, that is a restart whose boot
+diary gives a bad cause (brownout, watchdog, lockup and the rest of <code>BAD_CAUSES</code> in <code>lib/events.mjs</code>) or a restart
+for being stuck.</li>
+<li><strong>From Memfault</strong>, read with the console's token as the Memfault pages read it: a reboot whose reason is not one
+of the expected ones (below 0x8000), and a trace of an issue that Memfault first saw in the window (the traces of
+at most 10 such issues are read). When Memfault cannot be read, or the console has no token, the part counts the
+events table alone and the card says so.</li>
+<li><strong>An update</strong> is counted from the ends of the boards' jobs as they reported them (<code>succeeded</code> against <code>failed</code>,
+<code>refused</code> and <code>rolled_back</code>). Updates over Bluetooth or by USB are on the health card beside it, not in the score.</li>
+<li><strong>The signal</strong> is the RSSI in each board's shadow now; a board that is offline is not counted.</li>
+</ul>
+<h2 id="the-score">The score</h2>
+<p>The weighted mean of the parts that have something to count, times 100, rounded:</p>
+<pre><code>score = round(100 × Σ wᵢ·vᵢ / Σ wᵢ)   over the parts i whose value vᵢ is known
+</code></pre>
+<p>A part with nothing to count (no boards with Wi-Fi, no update that ended in the window, no board online that reports
+a signal) is left out, and the others keep their weights among themselves. With no part to count the score is none,
+shown as a dash. For example, three boards with Wi-Fi of which two are online, one restarted on a watchdog, three of
+four updates confirmed and one of the two online boards on a weak signal:
+round(100 × (0.35·⅔ + 0.30·⅔ + 0.20·¾ + 0.15·½)) = 66.</p>
+<p>On the card the number is green from 80, amber from 50, red below.</p>
+<h2 id="the-trend">The trend</h2>
+<p>The rollouts schedule (<code>RolloutTickFn</code>, every minute) stores one snapshot a day: on its first run of each UTC day it
+works the score out and puts it in the state table as <code>pk HEALTH</code>, <code>sk &lt;YYYY-MM-DD&gt;</code>, with <code>{ day, at, score, parts }</code>. The put has the condition that keeps the first item, so a second run that day, or two at once, changes
+nothing; a run that has already stored the day's snapshot remembers it and does not ask again. A snapshot that
+cannot be made is logged (<code>health_snapshot_failed</code>) and tried on the next run, and never holds up the rollouts.</p>
+<p>What the schedule's role may do for it, and no more (<code>cloud/infra/template.yaml</code>, <code>RolloutTickRole</code>): <code>GetItem</code> and
+<code>Query</code> of the <code>HEALTH</code> partition (with the others it already read), <code>PutItem</code> of the <code>HEALTH</code> partition only
+(<code>WriteHealthSnapshots</code>), and <code>Query</code> of the boards' own partitions of the events table, <code>cranium-*</code>
+(<code>ReadBoardEvents</code>).</p>
+<p>The card draws the snapshots of the last 30 days with the console's chart (<code>lineChart</code> in telemetry.js, as on the
+Diagnostics page), with the score now as the last point, and a table of the days under it. &quot;↑ 5 since last week&quot; is
+the score now less the snapshot of 7 days ago (or the nearest before it, up to 10 days back); with none, the card
+says so.</p>
+<h2 id="the-api">The API</h2>
+<p><code>GET /api/fleet/health?days=30</code>, for every member, viewers too. <code>days</code> is 1 to 31 (30 when not given); anything
+else is <code>400 invalid_range</code>. The answer is what it was before (versions by type, the week's updates, the boards that
+need attention) and <code>score</code>:</p>
+<pre><code class="language-json">{
+  &quot;value&quot;: 72,
+  &quot;days&quot;: 7,
+  &quot;parts&quot;: [
+    { &quot;id&quot;: &quot;online&quot;, &quot;label&quot;: &quot;Online&quot;, &quot;meaning&quot;: &quot;...&quot;, &quot;href&quot;: &quot;#/devices?status=offline&quot;,
+      &quot;weight&quot;: 0.35, &quot;counted&quot;: 2, &quot;of&quot;: 3, &quot;value&quot;: 0.6667 }
+  ],
+  &quot;memfault&quot;: { &quot;state&quot;: &quot;ok&quot;, &quot;message&quot;: &quot;&quot; },
+  &quot;historyDays&quot;: 30,
+  &quot;history&quot;: [{ &quot;day&quot;: &quot;2026-11-02&quot;, &quot;score&quot;: 67, &quot;parts&quot;: { &quot;online&quot;: 1, &quot;crashFree&quot;: 1, &quot;updates&quot;: null, &quot;signal&quot;: 1 } }],
+  &quot;change&quot;: 5
+}
+</code></pre>
+<p>The live parts are worked out on read and kept 30 seconds with the rest of the answer, as are the stored snapshots;
+<code>days</code> only chooses how many of them are given. The page draws its links from its own list, never from the answer.</p>
+<h2 id="tests">Tests</h2>
+<p><code>cloud/api/test/fleet-health.test.mjs</code>: each part's maths (an empty fleet, all offline, mixed), the weights, the
+history and the week's change, the score through the API with the boards' events and a fake Memfault, the snapshot
+(once a day, idempotent, a failure that leaves the rollouts alone) and who may read it. <code>cloud/api/test/infra.test.mjs</code>
+checks the role. <code>cloud/web/test/fleet.test.mjs</code>: the Overview card.</p>
+</div>
+      <p class="source-note">Source: <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/fleet-health.md">docs/fleet-health.md</a></p>
+    </article></main>
+  <footer><div class="footer-wrap"><span class="brand">CRANIUM</span>
+    <span>ESE 5180 · IoT Venture · Team 07</span><a href="https://github.com/ese5180/f26-t07-the-cranium">Project repository</a>
+  </div></footer>
+</body>
+</html>

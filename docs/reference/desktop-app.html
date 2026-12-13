@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The desktop app: Windows and Linux · CRANIUM</title>
+  <meta name="description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta name="theme-color" content="#0b0b0b">
+  <meta property="og:title" content="The desktop app: Windows and Linux · CRANIUM">
+  <meta property="og:description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta property="og:image" content="https://ese5180.github.io/f26-t07-the-cranium/assets/final-report/cranium-400x400.jpg">
+  <link rel="icon" href="../assets/final-report/cranium-400x400.jpg">
+  <link rel="stylesheet" href="../assets/final-report.css">
+</head>
+<body class="documentation">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar"><div class="nav-wrap">
+    <a class="brand" href="../index.html">CRANIUM</a>
+    <nav aria-label="Main navigation">
+      <a href="../index.html#retrospective">Final report</a>
+      <a href="../index.html#hardware">Hardware</a>
+      <a href="index.html">Documentation</a>
+      <a href="https://github.com/ese5180/f26-t07-the-cranium">Source code</a>
+    </nav>
+  </div></header>
+  <main id="main"><article class="doc-body"><p class="eyebrow">PROJECT DOCUMENTATION</p>
+      <a class="back-link" href="index.html">All documentation</a>
+      <div class="prose"><h1 id="the-desktop-app-windows-and-linux">The desktop app: Windows and Linux</h1>
+<p>The Cranium desktop app shows the console and the customer site in a window of its own, on a Windows PC or a Linux
+computer. It is the phone apps' model (<a href="mobile-apps.html#the-app-shell">docs/mobile-apps.md, &quot;The app shell&quot;</a>) on
+Chromium, through Electron:</p>
+<ul>
+<li><strong>The pages.</strong> They are the console's and the customer site's own, from a copy kept on the computer and brought up
+to date from the console by the app itself.</li>
+<li><strong>The bridge.</strong> It gives the pages the sign-in, the clipboard, saving a file, the system browser and Bluetooth.</li>
+<li><strong>The USB console.</strong> It works as it does in Chrome, through Web Serial.</li>
+</ul>
+<p>The Mac has a native app of its own, which is not this one.</p>
+<p>The code is in <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/apps/desktop/README.md"><code>apps/desktop/</code></a>. The part in this page is the same on both systems; each
+system's installer and its notes are their own: <a href="desktop-windows.html">Windows</a> and <a href="desktop-linux.html">Linux</a>.</p>
+<h2 id="the-bundle">The bundle</h2>
+<p>The app serves the bundle that the web function builds (<a href="mobile-apps.html#bundle-delivery">Bundle delivery</a>): the same
+manifest, the same rules, and the same files the phones get.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Where</td>
+<td><code>&lt;userData&gt;/bundle/</code>: <code>objects/&lt;sha256&gt;</code>, <code>current.json</code>, <code>previous.json</code>, <code>state.json</code>. <code>&lt;userData&gt;</code> is <code>%APPDATA%\Cranium</code> on Windows and <code>~/.config/Cranium</code> on Linux</td>
+</tr>
+<tr>
+<td>At start</td>
+<td>The current bundle, if every file it names is there with its size and SHA-256 and it is not marked bad. Else the previous one, checked the same way. Else the copy built into the app (<code>resources/bundle/</code>, made by <code>cloud/web/build-bundle.mjs</code> when the app is built)</td>
+</tr>
+<tr>
+<td>Good or bad</td>
+<td>A bundle is good once its pages say <code>app.ready</code>. One that has not said it after two starts is marked bad, never shown or fetched again</td>
+</tr>
+<tr>
+<td>Updates</td>
+<td>At start, and when the window comes back to the front at most every 10 minutes. The app fetches <code>&lt;console&gt;/app/manifest.json</code> (15 s), reads it as <code>bundle.mjs</code> does, and fetches each file it does not have, four at a time. It keeps a file only with its manifest's size and SHA-256, then makes the manifest current in one rename; the old one becomes the previous. It deletes the files that neither manifest names, except those of the bundle on screen, which the window still serves until Reload; a Reload still choosing its bundle and the deletion take turns, so the bundle it shows is the one kept (from 0.1.21, #331). The pages are told (<code>app.bundleReady</code>), and <strong>Reload the pages</strong> (File menu, or Settings) shows them; from console 2.31.31 the page shows them itself once nothing would be lost (<a href="mobile-apps.html">mobile-apps.md</a>)</td>
+</tr>
+<tr>
+<td>Too new</td>
+<td>A manifest that needs a newer bridge is not taken. Settings says the app needs an update</td>
+</tr>
+</tbody>
+</table>
+<p><code>src/lib/manifest.mjs</code> is a copy of <code>bundle.mjs</code>'s reader, because the app is packaged from <code>apps/desktop/</code> alone.
+Its tests read <code>apps/shared/bundle-sample.json</code>, as the phone apps' tests do, and compare it with <code>bundle.mjs</code> on
+every broken manifest.</p>
+<h2 id="the-window">The window</h2>
+<p>The window shows <code>cranium-app://bundle</code>, the iPhone app's origin, served from the bundle by a privileged scheme of the
+app's own. A path is only a key into the manifest: no path from a server ever becomes a file name.</p>
+<ul>
+<li><strong>One origin.</strong> The window shows the bundle's origin and nothing else. A link, a redirect, a form or a script that
+would take the main frame anywhere else is cancelled. An <code>https:</code> or <code>otpauth:</code> address goes to the system browser or
+an authenticator app instead. A new window is never opened, and a frame of another origin never loads (<code>src/lib/policy.mjs</code>).</li>
+<li><strong>A policy on every page.</strong> Each page gets the policy of its route, <code>bridge.json</code>'s <code>policies</code>, with this build's
+console, customer API and Cognito in it, and the live API's where a template has <code>{live}</code>.</li>
+<li><strong>Only those origins.</strong> The app's own filter lets the pages' requests reach only the console, the customer API,
+Cognito, the live API and the map's tiles.</li>
+<li><strong>Sandboxed.</strong> Every renderer is sandboxed, with context isolation and no Node.js, and no webview may attach.</li>
+<li><strong>No developer tools</strong> in a built app.</li>
+<li><strong>Permissions.</strong> The bundle's pages get the clipboard, notifications and serial ports, and nothing else.</li>
+<li><strong>Kept between runs.</strong> The window's storage lasts, in a partition of its own. The customer site keeps the person's
+journal of mixes in it.</li>
+</ul>
+<h2 id="the-bridge">The bridge</h2>
+<p>The contract is <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/apps/shared/bridge.json"><code>apps/shared/bridge.json</code></a>, read by the app itself. Every request is
+checked against it before anything runs, as both phone apps check it.</p>
+<p>The transport is the iPhone app's:</p>
+<ul>
+<li><strong>Page to app.</strong> The page sends with <code>window.webkit.messageHandlers.cranium.postMessage(text)</code>.</li>
+<li><strong>App to page.</strong> Answers and events come as <code>cranium-native</code> events.</li>
+</ul>
+<p>So the console's pages (<a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/cloud/web/src/site/assets/bridge.js"><code>bridge.js</code></a>) work in this app as they are. The
+preload offers only that, and only on the bundle's origin. The app hears only the window's main frame, on that origin.</p>
+<p><code>app.hello</code> says <code>platform: &quot;windows&quot;</code> or <code>&quot;linux&quot;</code>; the pages call it &quot;The app&quot; in their foot.</p>
+<table>
+<thead>
+<tr>
+<th>Feature</th>
+<th>Here</th>
+<th>How</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>auth</code></td>
+<td>Yes</td>
+<td>Below</td>
+</tr>
+<tr>
+<td><code>clipboard</code></td>
+<td>Yes</td>
+<td>With <code>expiresIn</code>, cleared after that time if it still holds the text</td>
+</tr>
+<tr>
+<td><code>share</code></td>
+<td>Yes</td>
+<td><code>file.share</code> asks where to save the file</td>
+</tr>
+<tr>
+<td><code>open</code></td>
+<td>Yes</td>
+<td><code>https:</code> and <code>otpauth:</code> only; <code>sidestore:</code> is <code>not_allowed</code> on a computer</td>
+</tr>
+<tr>
+<td><code>keepAwake</code></td>
+<td>Yes</td>
+<td>The display stays on, as during an update over Bluetooth</td>
+</tr>
+<tr>
+<td><code>settings</code></td>
+<td>Yes</td>
+<td>Versions; Look for newer pages; Reload the pages; and, when one is out, Download the new app</td>
+</tr>
+<tr>
+<td><code>ble</code></td>
+<td>Yes</td>
+<td>Below</td>
+</tr>
+<tr>
+<td><code>biometric</code></td>
+<td>No</td>
+<td>Electron reaches neither Windows Hello nor a Linux fingerprint reader</td>
+</tr>
+<tr>
+<td><code>haptics</code>, <code>appUpdate</code></td>
+<td>No</td>
+<td>No motor, and the app does not replace itself (Updates, below)</td>
+</tr>
+<tr>
+<td><code>camera</code>, <code>bleOffline</code>, <code>storage</code>, <code>usb</code></td>
+<td>No</td>
+<td>A computer scans no board label here (the customer site's laptop camera does it in a browser), and the Offline page is not offered (docs/mobile-apps.md, &quot;Offline mode&quot;)</td>
+</tr>
+</tbody>
+</table>
+<p><code>src/lib/features.mjs</code> lists the methods; a test holds them to the contract.</p>
+<h2 id="signing-in">Signing in</h2>
+<p>The page signs in with its own sign-in code and the phone apps' clients, so the API knows the session as a phone's
+(<a href="mobile-apps.html#signing-in">Signing in</a>). It hands the refresh token to the app (<code>auth.store</code>) and keeps only an
+access token in memory.</p>
+<p><code>src/lib/vault.mjs</code> keeps the sign-in by the phone apps' rules for a sign-in without a biometric:</p>
+<ul>
+<li><strong>Checked first.</strong> The token must be of that pool's client.</li>
+<li><strong>Encrypted by the system.</strong> The refresh token is encrypted with DPAPI on Windows, or the Secret Service or KWallet
+on Linux, through Electron's <code>safeStorage</code>. It is stored in <code>&lt;userData&gt;/sign-in-&lt;pool&gt;.bin</code>. Where Linux has no
+keyring the token is kept in memory only, and a restart signs out.</li>
+<li><strong>Forgotten after an hour.</strong> The refresh token is dropped an hour after the sign-in.</li>
+<li><strong>Refreshed.</strong> With Cognito, when the access token has less than 2 minutes left.</li>
+<li><strong>Signing out</strong> revokes the refresh token.</li>
+</ul>
+<h2 id="bluetooth">Bluetooth</h2>
+<p>The console's Bluetooth page shows in this app as in the phone apps: the bridge offers <code>ble</code>. Web Bluetooth has no scan
+of its own, so <code>src/lib/ble.mjs</code> makes one out of its chooser:</p>
+<ul>
+<li><strong>Scanning.</strong> <code>ble.scan</code> asks for a device with the SMP service, from the window's preload. It needs a person's
+gesture there, which the app gives it, as a click would.</li>
+<li><strong>The list.</strong> Electron hands the app the devices it finds (<code>select-bluetooth-device</code>), and the app passes them to the
+page as <code>ble.boards</code>, with no signal strength.</li>
+<li><strong>Connecting.</strong> <code>ble.connect</code> picks one. The page stops its scan just before it connects, so a stopped scan keeps its
+chooser for 8 seconds.</li>
+<li><strong>Pairing.</strong> Asking for the SMP characteristic's notifications makes the computer pair: the board's SMP needs an
+authenticated link. Windows and Linux ask the app, which shows a box for the passkey the console shows. Electron
+calls that box only on those two systems.</li>
+<li><strong>The protocol.</strong> MCUmgr's SMP is the app's own (<code>src/lib/smp.mjs</code>, with <code>src/lib/cbor.mjs</code>). It does the image list
+and the upload only: never a test, a confirm or a reset, as the phone apps.</li>
+<li><strong>Packet size.</strong> The app finds the largest packet the link carries once per link: it asks for the image list with
+padding the board ignores, at 495, 244, 182 and 100 bytes. Then it sends each chunk once the board has the one
+before.</li>
+<li><strong>The image.</strong> It is checked again before it goes: its SHA-256, its size, and MCUboot's magic.</li>
+<li><strong>After the restart.</strong> <code>ble.watch</code> asks again, for boards with the status service. It reads each one's status without
+pairing and follows the one whose last update over Bluetooth is the version sent, by the pages' own rule
+(<code>isAboutThisSend</code>, held to <code>updatewatch.js</code> by a test).</li>
+</ul>
+<h2 id="the-usb-console">The USB console</h2>
+<p>The console's USB page uses Web Serial, as in Chrome. When the page asks for a port, the app picks the only port
+there is, or asks which one when there are several. A J-Link's two ports are named: the higher-numbered is the console
+port, offered first, and the other the log port (<code>src/lib/serial-ports.mjs</code>). Only the bundle's origin may use a serial port. Each system's
+notes say what it needs: on Linux, the permission to open the port.</p>
+<p><strong>Board setup</strong> (Developer, <a href="new-board-setup.html#from-the-console-board-setup">docs/new-board-setup.md</a>) works here
+as in Chrome, the register route and the Wi-Fi defaults included (console 2.6.3 takes the app's sign-in for them). It
+asks for a port twice when it seals the golden image: the console port, then the log port. The app
+does not flash a blank board through the debug probe: the console has no bootloader, TF-M or network core image to
+give it, only signed application images, so a blank board still needs <code>scripts/board/new-board.sh</code> once.</p>
+<h2 id="updates">Updates</h2>
+<p><strong>The pages</strong> update themselves, from the console, as above. From console 2.31.31 the newer pages show
+at once, once nothing would be lost, instead of at the next start.</p>
+<p><strong>The app around them</strong> changes seldom, and is not signed. It does not replace itself; it says when a newer one is out:</p>
+<ul>
+<li><strong>Where builds are listed.</strong> The newest builds are kept in <code>apps/dist/</code> in git, as the phone apps' are, listed in
+<code>apps/dist/latest.json</code> under <code>desktop-windows</code> and <code>desktop-linux</code>.</li>
+<li><strong>The check.</strong> At start and once a day the app reads that file from GitHub (<code>src/lib/updates.mjs</code>). When it lists a
+newer version for this system, Settings offers <strong>Download the new app</strong>, which opens the file in the browser.</li>
+<li><strong>Before any build is listed</strong>, there is nothing to say.</li>
+</ul>
+<h2 id="releases">Releases</h2>
+<p>A release of one system is a tag. The installers end in <code>apps/dist/</code> in git, next to the phone apps' builds:</p>
+<ol>
+<li>
+<p><strong>Make the version.</strong> Bump <code>extraMetadata.version</code> in <code>apps/desktop/electron-builder.&lt;system&gt;.yml</code>, and add the
+version's entry at the top of <code>apps/desktop/CHANGELOG.&lt;system&gt;.md</code> (<a href="versions.html">docs/versions.md</a>).</p>
+</li>
+<li>
+<p><strong>Tag and push.</strong> Commit it in a pull request to <code>main</code>. Once a prod deploy has moved <code>prod</code> to it
+(<a href="release-flow.html#the-apps">release-flow.md</a>), tag that <code>prod</code> commit <code>desktop-windows-v&lt;version&gt;</code> or
+<code>desktop-linux-v&lt;version&gt;</code>, and push the tag. Or press Run workflow under Actions &gt; Release the apps, with app <code>desktop-windows</code> or <code>desktop-linux</code> and
+the tag as <code>ref</code>.</p>
+</li>
+<li>
+<p><strong>The release job runs</strong> (while GitHub Actions is off, it does not: a tag builds nothing). The
+Desktop app job of
+<a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/.github/workflows/release-apps.yml"><code>release-apps.yml</code></a> runs on that system:</p>
+<ul>
+<li>it checks the version against the tag, the commit and the changelog;</li>
+<li>it restores the configuration from the <code>CRANIUM_CONFIG_JSON</code> secret, masking every value, then runs
+<code>npm ci</code>, <code>npm test</code> and <code>npm run dist -- &lt;system&gt;</code>;</li>
+<li>it refuses a build with the example configuration;</li>
+<li>it keeps the installers (<code>apps/desktop/scripts/installers.mjs</code> names them) and their <code>SHA256SUMS</code> as the run's artifact
+<code>cranium-desktop-&lt;system&gt;-&lt;version&gt;</code>, for 7 days.</li>
+</ul>
+<p>The console has no place for desktop builds yet, so the artifact is where the job leaves them. Like the phone
+builds in <code>apps/dist/</code>, they hold the console's address and client IDs.</p>
+</li>
+<li>
+<p><strong>Into apps/dist.</strong> Within those 7 days, from a checkout of <code>main</code>, run
+<code>apps/fetch-desktop-builds.sh &lt;system&gt; &lt;version&gt;</code>. It:</p>
+<ul>
+<li>downloads the artifact with the GitHub CLI and checks every file against its <code>SHA256SUMS</code> and its name;</li>
+<li>puts the installers in <code>apps/dist/</code> in place of the older ones of that system;</li>
+<li>writes <code>SHA256SUMS</code> and <code>latest.json</code> again for every build there (<code>apps/write-dist-index.py</code>, which
+<code>apps/fetch-builds.sh</code> uses too);</li>
+<li>prints the <code>git add -f</code> and <code>git commit</code> lines. <code>apps/dist/</code> stays ignored for anything else.</li>
+</ul>
+</li>
+</ol>
+<p>GitHub refuses a file over 100 MB in git. The 0.1.0 installers are 89 to 126 MB: the .rpm 89.0 MB, the .deb 99.3 MB,
+the two Windows .exe files 120.7 and 120.9 MB, and the AppImage 125.7 MB. So the fetch script keeps any file over 100 MiB in parts of 90 MiB, <code>&lt;installer&gt;.part01</code>,
+<code>.part02</code>, ..., with the whole file's SHA-256 in <code>&lt;installer&gt;.sha256</code>, all listed in <code>SHA256SUMS</code> and the parts in
+<code>latest.json</code>. <code>apps/join-build.sh &lt;installer&gt; [folder]</code> joins them, checks the SHA-256 and keeps the file only if it
+matches (an AppImage made executable). <code>--allow-large</code> puts the whole file in instead, for a repository that keeps
+such files in Git LFS.</p>
+<h2 id="what-has-been-tried-and-what-has-not">What has been tried, and what has not</h2>
+<p>Tried, from a checkout on a Mac with <code>npm start</code>. A Mac is not a target of this app, but the core runs there the same:</p>
+<ul>
+<li>The app started from its built-in pages, then took the live console's bundle (console 2.4.2), checking every file,
+and started from it the next time.</li>
+<li>Both pages said <code>app.ready</code> and were marked good.</li>
+<li>The customer site's and the console's sign-in pages drew, with no errors from the page.</li>
+<li>Nobody was signed in.</li>
+</ul>
+<p>The core's tests (<code>npm test</code>) run with no Electron, in local CI's <code>desktop-core</code> job (<code>scripts/ci/local-ci.sh</code>, on
+macOS, Linux or Windows; <a href="ci.html#local-ci-github-actions-is-off">docs/ci.md</a>).</p>
+<p>Not tried when the project ended on 2026-12-01:</p>
+<ul>
+<li><strong>Signing in</strong> in the app.</li>
+<li><strong>Bluetooth</strong> to a board on either system: the scan through the chooser, pairing with the passkey box, MCUmgr over
+Web Bluetooth (the packet sizes, the board's answers split over notifications), and the watch after the restart.</li>
+<li><strong>Web Serial</strong> to a J-Link on either system.</li>
+<li><strong>The installers</strong> on Windows and Linux, which each system's page covers.</li>
+</ul>
+</div>
+      <p class="source-note">Source: <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/desktop-app.md">docs/desktop-app.md</a></p>
+    </article></main>
+  <footer><div class="footer-wrap"><span class="brand">CRANIUM</span>
+    <span>ESE 5180 · IoT Venture · Team 07</span><a href="https://github.com/ese5180/f26-t07-the-cranium">Project repository</a>
+  </div></footer>
+</body>
+</html>

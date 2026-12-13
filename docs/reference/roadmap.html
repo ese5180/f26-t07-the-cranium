@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Roadmap: where the project ended · CRANIUM</title>
+  <meta name="description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta name="theme-color" content="#0b0b0b">
+  <meta property="og:title" content="Roadmap: where the project ended · CRANIUM">
+  <meta property="og:description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta property="og:image" content="https://ese5180.github.io/f26-t07-the-cranium/assets/final-report/cranium-400x400.jpg">
+  <link rel="icon" href="../assets/final-report/cranium-400x400.jpg">
+  <link rel="stylesheet" href="../assets/final-report.css">
+</head>
+<body class="documentation">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar"><div class="nav-wrap">
+    <a class="brand" href="../index.html">CRANIUM</a>
+    <nav aria-label="Main navigation">
+      <a href="../index.html#retrospective">Final report</a>
+      <a href="../index.html#hardware">Hardware</a>
+      <a href="index.html">Documentation</a>
+      <a href="https://github.com/ese5180/f26-t07-the-cranium">Source code</a>
+    </nav>
+  </div></header>
+  <main id="main"><article class="doc-body"><p class="eyebrow">PROJECT DOCUMENTATION</p>
+      <a class="back-link" href="index.html">All documentation</a>
+      <div class="prose"><h1 id="roadmap-where-the-project-ended">Roadmap: where the project ended</h1>
+<p>The project ended on 2026-12-01, after the final demo. This page says what was done last, what was left unfinished or
+archived, what was planned and not done, and what stayed on hold, in plain words. The versions are in
+<a href="versions.html"><code>versions.md</code></a>; what each change did is in the changelogs.</p>
+<h2 id="done-recently">Done recently</h2>
+<p>Newest first. Console 2.31.32 is live (deployed 2026-12-03), so every console version below is live. The ordered work
+list was the pinned issue #128.</p>
+<ul>
+<li>
+<p><strong>The final demo</strong> (2026-12-01): its run sheet and study guide (<a href="final-demo.html"><code>final-demo.md</code></a>), and a demo Pi set
+up from a blank card (<a href="demo-pi-setup.html"><code>demo-pi-setup.md</code></a>, #471).</p>
+</li>
+<li>
+<p><strong>Pages that take a new version by themselves</strong> (console 2.31.31, #462), <strong>lists that fold</strong> (console 2.31.30, #464),
+and labels printed from the console read by the customer site's laptop camera (console 2.31.29, #473).</p>
+</li>
+<li>
+<p><strong>Local CI runs only what a change reaches</strong> (#463): a job that passed on the same inputs is reused, and the cloud
+tests run only the test files the changes reach (<a href="ci.html"><code>ci.md</code></a>).</p>
+</li>
+<li>
+<p><strong>Firmware 1.22.1 to 1.22.3</strong> (#474): the code of 1.20.4 under newer numbers, builds for the over-the-air demo. The
+console also holds 1.22.5 to 1.22.7, the same code again (<a href="versions.html"><code>versions.md</code></a>).</p>
+</li>
+<li>
+<p><strong>Online and offline in about 15 s</strong> (firmware 1.20.4, #466, and console 2.31.26, #460): the light heartbeat, tried
+on a board on 2026-11-30 (<a href="test-results.html"><code>test-results.md</code></a>).</p>
+</li>
+<li>
+<p><strong>The Raspberry Pi through the board</strong> (Demetrius's Pi link, #58, firmware 1.20.0 to 1.20.3; console 2.31.12 to
+2.31.25): plays from the Pi to the console (1.20.1), Pi OS updates with A/B slots and tryboot, streamed with no SD
+card (1.20.2, #438) and run on hardware (#445, #458), Pi OS releases made on the Pi with deltas made on demand (#445),
+plays and updates at once (#458), and a golden card made from the console (#471)
+(<a href="pi-os-update.html"><code>pi-os-update.md</code></a>, <a href="pi-tryboot.html"><code>pi-tryboot.md</code></a>). The SD card path of the delta updates
+never ran on hardware (<a href="pi-delta-update.html"><code>pi-delta-update.md</code></a>).</p>
+</li>
+<li>
+<p><strong>CRANIUM Mix on the Pi</strong> (Adam's #272, #440, #454 and #475, and Demetrius's #471): the DJ application, its audio
+and FLX4 recovery, safe music USBs and shutdown, the FLX4 found at boot with music drives attached, and Raspberry Pi
+OS trixie (<a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/pi/cranium-mix/README.md"><code>../pi/cranium-mix/README.md</code></a>).</p>
+</li>
+<li>
+<p><strong>Customers claim and pair their boards</strong> (console 2.31.15 to 2.31.21, apps 0.9.17 and 0.9.18; #433, #439, #443 and
+#447): a one-time code from a release manager, or Pair on Devices with the printed label and a Bluetooth check of the
+board, which the Pi build allows from firmware 1.20.3 (<a href="customer-site.html"><code>customer-site.md</code></a>).</p>
+</li>
+<li>
+<p><strong>Nothing made up</strong> (console 2.31.23 and 2.31.24, apps 0.9.19 and 0.9.20; #448 and #451): the customer site shows only
+what a board sent or the customer imported.</p>
+</li>
+<li>
+<p><strong>The release flow</strong> (#372, which replaced #339): <code>main</code> holds reviewed work and <code>prod</code> what is live
+(<a href="release-flow.html"><code>release-flow.md</code></a>).</p>
+</li>
+<li>
+<p><strong>Mac app 0.4.2 and desktop app 0.1.21</strong> (#360, which replaced #341): Board setup reaches the board that was chosen
+when two are on the cable.</p>
+</li>
+<li>
+<p><strong>Console 2.31.10</strong> (#406, which replaced #400): the rollout tick's log names a board that
+sealed a promotion it cancels as an error, and one that only took it as a warning.</p>
+</li>
+<li>
+<p><strong>Console 2.31.8</strong> (#395): the Serial page's STATUS offers the bluetooth section, and the rollout
+tick's log names a board that had finished a promotion it cancels.</p>
+</li>
+<li>
+<p><strong>Firmware 1.19.5</strong> (#378, which replaced #371; the case itself was never tried on a board): a golden promotion
+cancelled after the board took it is not sealed, if AWS has applied the cancellation by the board's last look (the
+firmware half of #345).</p>
+</li>
+<li>
+<p><strong>Console 2.31.7</strong> (#377): a golden promotion a board has taken never reads as stopped after a
+revocation, the rollout tick's sweep or Make golden (the console half of #345).</p>
+</li>
+<li>
+<p><strong>Firmware 1.19.4</strong> (#366, which replaced #357 and #330): HELP on the nRF7002 DK
+lists every STATUS section.</p>
+</li>
+<li>
+<p><strong>Console 2.31.5</strong> (#355): the rollout tick cancels open golden promotions of revoked releases, and
+revoking again answers 200 when it still cancelled something.</p>
+</li>
+<li>
+<p><strong>Apps 0.9.10</strong> (#351): with two J-Links on the cable, the Android app asks which board at every serial open; the
+iPhone app keeps the same number.</p>
+</li>
+<li>
+<p><strong>Code scanning</strong> (#350): the real alerts fixed, the false positives recorded
+(<a href="code-scanning.html"><code>code-scanning.md</code></a>).</p>
+</li>
+<li>
+<p><strong>Apps 0.9.7</strong> (#340): no page of the bundle is served without its security policy, also when it is asked for by its
+file's path (#333).</p>
+</li>
+<li>
+<p><strong>Revoking a release cancels its golden promotions</strong> (console 2.31.3, #329): a board that was away no
+longer comes back to seal a revoked release as its golden image, and what a board says its type is comes before what
+its thing says.</p>
+</li>
+<li>
+<p><strong>The nRF5340 DK put on ice</strong> (#314, console 2.31.2, apps 0.9.6, desktop 0.1.20): its board files, Bluetooth-only mode,
+tools and tests left <code>main</code>; the tag <code>archive/nrf5340dk</code> keeps them, and #319, which would have brought them back,
+was closed (<a href="versions.html"><code>versions.md</code></a>).</p>
+</li>
+<li>
+<p><strong>Local CI</strong> (#312): <code>scripts/ci/local-ci.sh</code> runs the workflows' checks on a teammate's computer and sets the
+<code>local-ci</code> commit status, since GitHub Actions is off (<a href="ci.html"><code>ci.md</code></a>).</p>
+</li>
+<li>
+<p><strong>A redesign of the customer site</strong> (#309, console 2.31.1): boards before mixes, health in plain words, the label first,
+a floating tab bar for the iPhone 17 Pro (<a href="customer-site.html"><code>customer-site.md</code></a>).</p>
+</li>
+<li>
+<p><strong>Our own Vitals under Monitoring</strong> (#304, console 2.31.0, apps 0.9.5, desktop 0.1.19): stage 2 of our own
+Memfault. Crash-free boards, connected time and the newest release by day, board and version, from what the boards
+already send (<a href="own-observability.html"><code>own-observability.md</code></a>).</p>
+</li>
+<li>
+<p><strong>AWS lets the console make Pi image deployments and golden promotions</strong> (#301, console 2.30.4): the API role allows
+jobs named <code>cranium-*</code>, <code>gold-*</code> and <code>pi-*</code>.</p>
+</li>
+<li>
+<p><strong>Our own Issues under Crashes</strong> (#298, console 2.30.3, apps 0.9.4, desktop 0.1.18): stage 1 of our
+own Memfault. The boards' crashes, faults and stuck restarts grouped by what went wrong, with the boards and versions
+they hit and whether one came back after a fix (<a href="own-observability.html"><code>own-observability.md</code></a>).</p>
+</li>
+<li>
+<p><strong>Mac app 0.4.1</strong> (#295): Disconnect frees the board's serial port (<a href="mac-app.html"><code>mac-app.md</code></a>).</p>
+</li>
+<li>
+<p><strong>A time limit for a canary</strong> (#293, console 2.30.1, apps 0.9.3, desktop 0.1.17): a canary that has not
+confirmed within 6 minutes (3 to 30, chosen per rollout) halts the rest, unless it is visibly still downloading or
+restarting, and a deployment of several boards from the API goes to a canary first (<a href="fleet.html"><code>fleet.md</code></a>).</p>
+</li>
+<li>
+<p><strong>Raspberry Pi images</strong> (#288, console 2.30.0, apps 0.9.2, desktop 0.1.16): the Firmware page uploads a Pi image package,
+checks it as a board does and deploys it as <code>pi_delta</code> jobs to the nRF7002 DKs wired to a Pi. The board side came
+with #58 (<a href="pi-delta-update.html"><code>pi-delta-update.md</code></a>).</p>
+</li>
+<li>
+<p><strong>Plays</strong> (#283, console 2.29.0): what each board played from its Pi, on its page and in the customer's Mixes. No board
+sends them before firmware 1.20.1, with the Pi link of #58 (<a href="customer-data.html"><code>customer-data.md</code></a>).</p>
+</li>
+<li>
+<p><strong>Golden image promotion over the air</strong> (firmware 1.19.3, console 2.27.7): the golden image in external flash can be
+replaced with a record signed by an offline key, from Make golden on the Firmware page. It needs 1.19.3's bootloader,
+which takes one flash through the debug port. The owner's nRF7002 DK has run 1.19.3 with that bootloader since
+2026-11-12; <strong>the promotion itself was never tried on a board</strong>, and the golden image in external flash is still
+1.5.0 (<a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/firmware/README.md"><code>../firmware/README.md</code></a>, &quot;Golden image&quot;).</p>
+</li>
+<li>
+<p><strong>A new console layout</strong> (console 2.28.0): navigation in groups, a floating tab bar shaped for the iPhone 17 Pro's
+corners, Fleet folded into Devices and Deployments, and Memfault named Crashes (<a href="console-design.html"><code>console-design.md</code></a>).</p>
+</li>
+<li>
+<p><strong>Readable counts on the Events timeline</strong> (console 2.27.7): no two numbers overlap, also on a phone.</p>
+</li>
+<li>
+<p><strong>Console fixes</strong> (console 2.27.4 to 2.27.6): a customer sees a board's activity, sessions and health only from when it
+became theirs; Look for boards stays in reach; a Bluetooth passkey set at the serial console goes on record; Wi-Fi location
+lines are kept; a refused update for another board is shown, warned and alerted.</p>
+</li>
+<li>
+<p><strong>Firmware 1.19.1 and 1.19.2</strong> (offline mode on top of listening sessions; the board's own passkey is read at every start,
+a Bluetooth window closes when its time is up, Memfault's metric names match the SDK's). Both ran on the owner's
+board on 2026-11-11 (#205, #207).</p>
+</li>
+<li>
+<p><strong>Offline Bluetooth mode</strong> (console 2.27.0, apps 0.9.0, Mac app 0.4.0): the console's Offline page, in the iPhone, Android and
+Mac apps, reads a board's status and accepts a waiting update over Bluetooth with the board's own passkey, no cloud
+(<a href="mobile-apps.html#offline-mode"><code>mobile-apps.md</code></a>). Apps 0.9.1 put the serial passkey commands on record.</p>
+</li>
+<li>
+<p><strong>Desktop app 0.1.15</strong> for Windows and Linux: the Bluetooth reader refuses malformed answers. The files are at 0.1.21
+now. The installers kept in <code>apps/dist/</code> are the 0.1.0 ones of 2026-11-09 and are stale; the release job that built
+newer ones is off with the rest of GitHub Actions (<a href="desktop-app.html#releases"><code>desktop-app.md</code></a>).</p>
+</li>
+<li>
+<p><strong>The closed-loop bench</strong> (pull requests #261 and #263): a host-side bench with a Bluetooth telemetry app, a logic analyser
+and a power profiler, MCP tools and 29 host tests that run in CI, and the Hapimatic demo runbook (<a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/closed-loop/README.md"><code>../closed-loop/README.md</code></a>,
+<a href="hapimatic-demo.html"><code>hapimatic-demo.md</code></a>). Not run on hardware when the project ended.</p>
+</li>
+<li>
+<p><strong>Documentation</strong>: the feature catalog (<a href="feature-catalog.html"><code>feature-catalog.md</code></a>); the concept refinement ported into
+the root README's 3.1 and 3.2, beside the power budget, the BOMs and the financial model; and the demonstrations,
+sections 3.5 to 3.7, moved to <a href="demonstrations.html"><code>demonstrations.md</code></a>.</p>
+</li>
+<li>
+<p><strong>A firmware build image on GitHub Packages</strong> (pull request #93): the NCS 3.4.0 toolchain and SDK in one image, built
+by <code>firmware-image.yml</code>; the firmware jobs move to it once it is published (<a href="ci.html"><code>ci.md</code></a>).</p>
+</li>
+</ul>
+<h2 id="left-unfinished">Left unfinished</h2>
+<p>Nothing was in review when the project ended. What was built and not merged is kept as a tag:</p>
+<ul>
+<li><strong>Our own crash record and hourly heartbeat line</strong> (stage 3 of our own Memfault, #469: firmware 1.22.0, console
+2.32.0): <code>archive/own-crash-record</code>, archived on 2026-12-01; Memfault stays the boards' diagnostics
+(<a href="own-observability.html"><code>own-observability.md</code></a>).</li>
+<li><strong>A Bluetooth relay for the cloud connection</strong> (#407, firmware 1.21.0, and #408, the apps):
+<code>archive/ble-relay-firmware</code> and <code>archive/ble-relay-apps</code>.</li>
+<li><strong>The board simulator</strong> (#417, which replaced #335): <code>archive/board-simulator</code>.</li>
+<li><strong>Board setup and the Bluetooth update on a real board, in the Mac and desktop apps</strong> (#220):
+<code>archive/mac-app-hardware-test</code>.</li>
+<li><strong>Demetrius's end-to-end tests of Pi OS updates</strong> (#429): <code>archive/pi-os-e2e-tests</code>.</li>
+</ul>
+<p>Never tried on hardware: the SD card path of the Pi delta updates, the golden image promotion over the air, pairing on
+the Pi build, and the closed-loop bench (<a href="test-results.html"><code>test-results.md</code></a>).</p>
+<h2 id="not-done">Not done</h2>
+<p>Planned, and not done when the project ended:</p>
+<ol>
+<li>Console fixes from the third bug hunt.</li>
+<li>More page redesign on top of 2.28.0's, which closed #116 to #121.</li>
+<li>Push notifications for board events, then home-screen widgets and Live Activities (they need the Apple and Firebase
+keys).</li>
+</ol>
+<h2 id="on-hold">On hold</h2>
+<ul>
+<li><strong>Firmware RAM and flash headroom</strong> (issue #243), parked: the nRF7002 DK's RAM is nearly full (932 bytes free in
+1.19.3).</li>
+<li><strong>The nRF5340 DK</strong>, on ice since #314: the tag <code>archive/nrf5340dk</code> keeps it; #319, which would have brought it back,
+was closed. Board setup's detection of both board types waits with it.</li>
+<li><strong>Customer e-mails (SES)</strong>: the choices are kept, but nothing is sent until an SES identity exists
+(<a href="customer-site.html"><code>customer-site.md</code></a>).</li>
+<li><strong>Remote update approval</strong> from the site or the apps.</li>
+<li><strong>The Mixxx Zephyr port</strong>, a side project, archived.</li>
+<li><strong>Matter over Thread</strong>, dropped by the team on 2026-11-20 and archived on 2026-11-24: #240 is closed and the tag
+<code>archive/matter-thread</code> keeps the work.</li>
+</ul>
+<h2 id="done-earlier">Done earlier</h2>
+<ul>
+<li><strong>Listening stats</strong> (console 2.22.0, apps 0.8.20): a &quot;Your listening&quot; tab on the customer site and in the apps'
+customer mode (<a href="customer-site.html"><code>customer-site.md</code></a>).</li>
+<li><strong>Security hardening</strong> (console 2.21.1): the live connection rechecks the account, customers' own names are clamped,
+and the customer change limit is atomic.</li>
+<li><strong>Bulk board setup</strong> (console 2.21.0): several boards in a row from Board setup, with a shared group, name pattern and
+Wi-Fi, each marked done or failed, and the QR labels printed together (<a href="new-board-setup.html"><code>new-board-setup.md</code></a>).</li>
+<li><strong>&quot;Roll back to last good&quot; as the one way back</strong> (console 2.20.1): the group &quot;Roll back&quot; button is removed
+(<a href="fleet.html"><code>fleet.md</code></a>).</li>
+<li><strong>Scheduled deployments and maintenance windows</strong> (console 2.20.0, apps 0.8.19, desktop app 0.1.14)
+(<a href="mass-updates.html"><code>mass-updates.md</code></a>, <a href="fleet.html"><code>fleet.md</code></a>).</li>
+<li><strong>A weekly fleet report</strong> (console 2.19.0, apps 0.8.18, desktop app 0.1.13) (<a href="reports.html"><code>reports.md</code></a>).</li>
+<li><strong>Customer actions</strong> (console 2.18.0, apps 0.8.17, desktop app 0.1.12): rename a board, choose notifications, see a
+waiting update (<a href="customer-site.html"><code>customer-site.md</code></a>), and Adam's photo on the About page (2.18.1).</li>
+<li><strong>Search and filters</strong> on the long lists (console 2.12.0): kept in the page's address (<a href="search-filters.html"><code>search-filters.md</code></a>).</li>
+<li><strong>A rollout health gate and alert rules</strong> (console 2.13.0): a rollout waits on Memfault's data, and rules send alerts
+(<a href="alerts.html"><code>alerts.md</code></a>, <a href="fleet.html"><code>fleet.md</code></a>).</li>
+<li><strong>A view of what an activity entry changed</strong>, before and after (console 2.13.1) (<a href="audit-diff.html"><code>audit-diff.md</code></a>).</li>
+<li><strong>The rollout schedule fix</strong> (console 2.13.2): the schedule gets all the settings it needs, with a test for that.</li>
+<li><strong>The iPhone app updates itself through SideStore</strong> (console 2.13.3, apps 0.8.12) (<a href="mobile-apps.html"><code>mobile-apps.md</code></a>).</li>
+<li><strong>QR codes and labels for boards</strong>, and Scan board in the phone apps (console 2.13.4, apps 0.8.13, desktop app 0.1.8)
+(<a href="new-board-setup.html"><code>new-board-setup.md</code></a>).</li>
+<li><strong>Release notes from the commits</strong> (<code>scripts/release/notes.sh</code>, and <code>--notes</code> in <code>github-release.sh</code>).</li>
+<li><strong>Console deploys by tag:</strong> pushing <code>console-v&lt;version&gt;</code> deployed it from GitHub Actions, until Actions was turned
+off (<a href="ci.html"><code>ci.md</code></a>). Since 2026-11-28 only a commit on <code>prod</code> is deployed (<a href="release-flow.html"><code>release-flow.md</code></a>).</li>
+<li><strong>Staged rollouts with parallel stages</strong> (console 2.8.0): a canary, then 1 to 10 stages that each update all their
+boards at once, with a soak time and a failure limit, and a suggested plan in the Roll out dialog
+(<a href="fleet.html"><code>fleet.md</code></a>).</li>
+<li><strong>Board setup from the console</strong> (console 2.6.1 to 2.8.1): a board on USB is registered and brought online from the
+Developer section, with the Wi-Fi defaults kept in AWS. It works in Chrome and Edge, in the desktop app and, from
+0.8.8, in the Android app over USB. The iPhone cannot open a USB serial port, so its app has neither Board setup nor
+the Serial console (<a href="new-board-setup.html"><code>new-board-setup.md</code></a>).</li>
+<li><strong>Memfault in the console</strong> (console 2.6.0 and 2.11.0): issues, crash backtraces, reboot reasons, a board's heartbeat
+metrics charted over 24 hours or 7 days, and the fleet's reboots, software versions and latest metrics
+(<a href="memfault.html"><code>memfault.md</code></a>). Firmware 1.15.0 adds the power status and Zephyr's default metrics.</li>
+<li><strong>A Database page</strong> for release managers (console 2.10.0): the console's tables, read only, with export
+(<a href="database.html"><code>database.md</code></a>).</li>
+<li><strong>A new look for the console</strong> (console 2.9.0): an app's frame, grouped lists, phone first
+(<a href="console-design.html"><code>console-design.md</code></a>).</li>
+<li><strong>The apps and the desktop app</strong> show all of these pages (apps 0.8.9, desktop app 0.1.5); the Windows and Linux
+desktop app is released (<a href="desktop-app.html"><code>desktop-app.md</code></a>, <a href="mobile-apps.html"><code>mobile-apps.md</code></a>).</li>
+<li><strong>One sign-in form</strong> for the team and for customers (console 2.4.5, apps 0.8.3).</li>
+<li><strong>Every release image kept in git</strong>, and the console deployed from GitHub Actions until Actions was turned off on
+2026-11-24; since then it is deployed from the owner's laptop (<a href="ci.html"><code>ci.md</code></a>).</li>
+<li><strong>A native Mac app</strong> (Mac app 0.3.0): the console's own pages, with the Serial console, Board setup, Bluetooth updates
+and the Mac's menus (<a href="mac-app.html"><code>mac-app.md</code></a>).</li>
+</ul>
+</div>
+      <p class="source-note">Source: <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/roadmap.md">docs/roadmap.md</a></p>
+    </article></main>
+  <footer><div class="footer-wrap"><span class="brand">CRANIUM</span>
+    <span>ESE 5180 · IoT Venture · Team 07</span><a href="https://github.com/ese5180/f26-t07-the-cranium">Project repository</a>
+  </div></footer>
+</body>
+</html>

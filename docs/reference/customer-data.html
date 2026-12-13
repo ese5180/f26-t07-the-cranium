@@ -1,0 +1,475 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>What the customer sees, and what the board must send · CRANIUM</title>
+  <meta name="description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta name="theme-color" content="#0b0b0b">
+  <meta property="og:title" content="What the customer sees, and what the board must send · CRANIUM">
+  <meta property="og:description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta property="og:image" content="https://ese5180.github.io/f26-t07-the-cranium/assets/final-report/cranium-400x400.jpg">
+  <link rel="icon" href="../assets/final-report/cranium-400x400.jpg">
+  <link rel="stylesheet" href="../assets/final-report.css">
+</head>
+<body class="documentation">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar"><div class="nav-wrap">
+    <a class="brand" href="../index.html">CRANIUM</a>
+    <nav aria-label="Main navigation">
+      <a href="../index.html#retrospective">Final report</a>
+      <a href="../index.html#hardware">Hardware</a>
+      <a href="index.html">Documentation</a>
+      <a href="https://github.com/ese5180/f26-t07-the-cranium">Source code</a>
+    </nav>
+  </div></header>
+  <main id="main"><article class="doc-body"><p class="eyebrow">PROJECT DOCUMENTATION</p>
+      <a class="back-link" href="index.html">All documentation</a>
+      <div class="prose"><h1 id="what-the-customer-sees-and-what-the-board-must-send">What the customer sees, and what the board must send</h1>
+<p>Everything the customer site (craniumiot.com) and the phone apps' customer mode show a customer, page by page:
+where each item comes from today, and what the board has to send so that it all comes from the board. The music
+data takes this path: Mixxx on the Raspberry Pi, then the board (over its SPI link to the Pi), then AWS, then the
+customer's pages.</p>
+<p>&quot;Board, already&quot; means the board sends it today. The customer API is <code>cloud/api/src/customer/</code> (routes in <code>app.mjs</code>,
+fields in <code>boards.mjs</code>); the pages are <code>cloud/web/src/customer/assets/</code>; the mixes are worked out in <code>customer-mixes.js</code>.</p>
+<h2 id="overview">Overview</h2>
+<table>
+<thead>
+<tr>
+<th>Shown</th>
+<th>Comes from today</th>
+<th>The board must send</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Boards online out of the total</td>
+<td>Board, already (online state)</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Each board's status, firmware, last seen</td>
+<td>Board, already</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Firmware versions across their boards</td>
+<td>Board, already</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Recent activity: online/offline, updates, restarts, Bluetooth</td>
+<td>Board, already (events)</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Latest session, and a moment to revisit</td>
+<td><strong>The board's sessions or plays once it has sent one (console 2.23.0, plays 2.29.0), else a file the customer imports; nothing is made up (console 2.31.23)</strong></td>
+<td>Plays, from firmware 1.20.1 (see <a href="#plays-firmware-1201-and-console-2290">Plays</a>)</td>
+</tr>
+<tr>
+<td>Hours on the decks, sessions, plays, unique tracks, overlaps</td>
+<td><strong>Worked out from the board's sessions or plays, else from imported ones</strong></td>
+<td>Worked out from what the board sends</td>
+</tr>
+<tr>
+<td>Now playing</td>
+<td><strong>The board's now playing message (console 2.23.0), or its latest play (2.29.0)</strong></td>
+<td>Plays (see below)</td>
+</tr>
+</tbody>
+</table>
+<h2 id="devices-and-each-devices-page">Devices, and each device's page</h2>
+<table>
+<thead>
+<tr>
+<th>Shown</th>
+<th>Comes from today</th>
+<th>The board must send</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Status: online, offline, updating, restarting</td>
+<td>Board, already</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Wi-Fi signal (RSSI)</td>
+<td>Board, already</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Uptime</td>
+<td>Board, already</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Firmware version, and whether it is confirmed</td>
+<td>Board, already</td>
+<td>—</td>
+</tr>
+<tr>
+<td>An update in progress, its percentage and result</td>
+<td>Board, already</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Last seen</td>
+<td>Board, already (when AWS last heard from it)</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Activity for the last 30 days</td>
+<td>Board, already (events)</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Health: a dot, a sentence and the week's restarts by day (also on the Overview)</td>
+<td>Board, already (restart events with the boot diary's reset cause, firmware and update events)</td>
+<td>—</td>
+</tr>
+<tr>
+<td>The board's own name (<code>boardName</code>)</td>
+<td>Board, already</td>
+<td>—</td>
+</tr>
+<tr>
+<td>The name shown (<code>name</code>)</td>
+<td><strong>The customer's own name for it (<code>label</code>), else the label an admin gave it</strong></td>
+<td>Not board data: the customer names it on the site</td>
+</tr>
+<tr>
+<td>Owned since (<code>since</code>)</td>
+<td><strong>The assignment record</strong></td>
+<td>Not board data: it is when the board became theirs</td>
+</tr>
+<tr>
+<td>Location</td>
+<td><strong>Always empty</strong></td>
+<td><strong>Remove it</strong>, or have the board send a Wi-Fi-based location</td>
+</tr>
+</tbody>
+</table>
+<h2 id="mixes-from-the-board-once-it-sends-sessions-console-2230">Mixes: from the board once it sends sessions (console 2.23.0)</h2>
+<p>The mixes come from the sessions the board sends, as soon as it has sent one (<code>GET /api/c/sessions</code>, see &quot;The messages&quot;
+below). Until then they come from session files the customer imports, kept only in their browser (or the phone app),
+and the page says which; nothing is made up.</p>
+<p>From firmware 1.20.1 and console 2.29.0 a board sends <strong>plays</strong> instead (see <a href="#plays-firmware-1201-and-console-2290">Plays</a>;
+firmware 1.20.1 is on main, with the Pi's link to the board, #58):
+each track as Mixxx reports it on the board's Pi. The customer API makes them into sessions in the same shape: a pause of
+more than half an hour between one track's end and the next track's start begins a new one. Those sessions have each
+track's BPM, and its key once the Pi sends one; they have no deck and no title of their own (&quot;A session&quot;).</p>
+<h3 id="what-the-board-must-send-for-each-session">What the board must send for each session</h3>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Example</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>id</code></td>
+<td>from the board</td>
+<td>Unique per board</td>
+</tr>
+<tr>
+<td><code>startedAt</code></td>
+<td>2026-11-09T21:04:00Z</td>
+<td>The real date and time the set started</td>
+</tr>
+<tr>
+<td><code>endedAt</code></td>
+<td>2026-11-09T23:10:00Z</td>
+<td><strong>New:</strong> not shown today</td>
+</tr>
+<tr>
+<td><code>title</code></td>
+<td>&quot;Friday set&quot;</td>
+<td>Optional; else &quot;A session&quot;</td>
+</tr>
+<tr>
+<td><code>board</code></td>
+<td>the board's id</td>
+<td>Which board played it</td>
+</tr>
+</tbody>
+</table>
+<h3 id="and-for-each-track-played">And for each track played</h3>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Example</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>title</code></td>
+<td>&quot;Strobe&quot;</td>
+<td></td>
+</tr>
+<tr>
+<td><code>artist</code></td>
+<td>&quot;deadmau5&quot;</td>
+<td></td>
+</tr>
+<tr>
+<td><code>deck</code></td>
+<td>A or B</td>
+<td></td>
+</tr>
+<tr>
+<td><code>start</code>, <code>end</code></td>
+<td>312, 618</td>
+<td>Seconds from the start of the set</td>
+</tr>
+<tr>
+<td><code>playedAt</code></td>
+<td>2026-11-09T21:09:12Z</td>
+<td><strong>New:</strong> the real time the song started. The page could work it out from <code>startedAt + start</code>, but the board sends it</td>
+</tr>
+<tr>
+<td><code>bpm</code></td>
+<td>128</td>
+<td>From Mixxx</td>
+</tr>
+<tr>
+<td><code>key</code></td>
+<td>&quot;8A&quot;</td>
+<td>From Mixxx</td>
+</tr>
+</tbody>
+</table>
+<h3 id="what-the-mixes-pages-show-all-worked-out-from-those-fields">What the Mixes pages show, all worked out from those fields</h3>
+<table>
+<thead>
+<tr>
+<th>Page</th>
+<th>Shows</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Sessions</td>
+<td>Each set: date, time, title, number of tracks, time on the decks</td>
+</tr>
+<tr>
+<td>A session</td>
+<td>Every track in order: the time it played, title, artist, deck, start to end, BPM, key</td>
+</tr>
+<tr>
+<td>Transitions</td>
+<td>Each track to the next: the two tracks, BPM to BPM, the overlap in seconds</td>
+</tr>
+<tr>
+<td>Library</td>
+<td>Every track: plays, time in all, its latest BPM and key, when it last played</td>
+</tr>
+<tr>
+<td>Moments</td>
+<td>Transitions the customer saved, with their own note</td>
+</tr>
+<tr>
+<td>Ranges</td>
+<td>All time, the last 7 days, the last 30 days</td>
+</tr>
+</tbody>
+</table>
+<h2 id="the-messages-firmware-1180-and-console-2230">The messages (firmware 1.18.0 and console 2.23.0)</h2>
+<p>A board publishes on <code>cranium/&lt;thing&gt;/session</code>, publish only, the same way as <code>events</code>, <code>location</code> and <code>memfault</code>: the
+device policy lets a board publish on its own thing's topic and nowhere else. The rule <code>BoardSessionRule</code> takes the
+thing name from the topic and the time from AWS IoT, and drops any message that brings <code>thing</code>, <code>received</code> or
+<code>channel</code> of its own. The recorder (<code>cloud/api/src/lib/sessions.mjs</code>) holds the rest to this contract. Every message
+is JSON of at most 6144 bytes with <code>&quot;v&quot;: 1</code>; a field that is not listed, a value out of range or a text with a
+control character drops the whole message (logged by reason, never by content). Times are ISO 8601 UTC with a <code>Z</code>
+(<code>2026-11-09T21:04:00Z</code>) between 2024-01-01 and a day ahead. Texts are 1 to 120 characters (an artist may be empty).</p>
+<p>A session, sent when it starts, as each track starts, and when it ends; the same <code>id</code> and <code>startedAt</code> every time:</p>
+<pre><code class="language-json">{ &quot;v&quot;: 1, &quot;type&quot;: &quot;session&quot;, &quot;id&quot;: &quot;a1&quot;, &quot;startedAt&quot;: &quot;2026-11-09T21:04:00Z&quot;, &quot;endedAt&quot;: &quot;2026-11-09T23:10:00Z&quot;,
+  &quot;title&quot;: &quot;Friday set&quot;,
+  &quot;tracks&quot;: [ { &quot;title&quot;: &quot;Strobe&quot;, &quot;artist&quot;: &quot;deadmau5&quot;, &quot;playedAt&quot;: &quot;2026-11-09T21:09:12Z&quot;, &quot;durationS&quot;: 600 } ] }
+</code></pre>
+<p><code>id</code> is 1 to 40 of <code>A-Z a-z 0-9 _ -</code>, unique per board. <code>endedAt</code> (optional) is at or after <code>startedAt</code> and at most 24
+hours later. <code>title</code> and <code>tracks</code> are optional; at most 20 tracks a message, each played between the start and the end
+(or 24 hours after the start while it has no end), <code>durationS</code> a whole number of 1 to 14400. The board sends only the
+tracks that are new; tracks are kept by <code>playedAt</code> and session, so a track sent twice is stored once.</p>
+<p>What is on the decks now, replaced by each message:</p>
+<pre><code class="language-json">{ &quot;v&quot;: 1, &quot;type&quot;: &quot;now&quot;, &quot;playing&quot;: true, &quot;title&quot;: &quot;Strobe&quot;, &quot;artist&quot;: &quot;deadmau5&quot;,
+  &quot;playedAt&quot;: &quot;2026-11-09T21:09:12Z&quot;, &quot;durationS&quot;: 600 }
+{ &quot;v&quot;: 1, &quot;type&quot;: &quot;now&quot;, &quot;playing&quot;: false }
+</code></pre>
+<p>With <code>durationS</code>, the site shows it until the track has ended; without, for 15 minutes after the message. <code>session</code>
+(optional) names the session id it belongs to.</p>
+<p>Stored in the events table under <code>pk = SES#&lt;thing&gt;</code>: <code>S#&lt;startedAt&gt;#&lt;id&gt;</code> a session, <code>T#&lt;playedAt&gt;#&lt;id&gt;</code> a track,
+<code>NOW</code> the now playing (kept a day; sessions and tracks 400 days), and from console 2.29.0 <code>P#&lt;playedAt&gt;</code> a play (400
+days). The customer API serves them for the caller's own boards only, as sessions in the site's shape (<code>source: &quot;board&quot;</code>, a hashed id, no deck; BPM and key only in sessions made from plays) and the now playing, and the site uses
+them when there are any.</p>
+<h2 id="plays-firmware-1201-and-console-2290">Plays (firmware 1.20.1 and console 2.29.0)</h2>
+<p>Firmware 1.20.1 forwards Pi plays from the SPI link, with the Pi's key and original age, so the customer site can show
+the key and date queued plays correctly.</p>
+<p>A play is one track the Pi's collector reported playing (its <code>np</code> message, <code>pi/cranium_collect.py</code>), which the board
+forwards whole on the same topic, at most one every 5 seconds (newest first when tracks change faster):</p>
+<pre><code class="language-json">{ &quot;v&quot;: 1, &quot;type&quot;: &quot;play&quot;, &quot;ageS&quot;: 3,
+  &quot;np&quot;: { &quot;t&quot;: &quot;np&quot;, &quot;ti&quot;: &quot;Strobe&quot;, &quot;ar&quot;: &quot;deadmau5&quot;, &quot;ge&quot;: &quot;House&quot;, &quot;bpm10&quot;: 1280, &quot;dur&quot;: 600, &quot;ky&quot;: &quot;8A&quot;, &quot;ageS&quot;: 12 } }
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Meaning</th>
+<th>Kept as</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ageS</code></td>
+<td>Seconds since the <code>np</code> reached the board, 0 to 604800 (it waits while the board is offline)</td>
+<td>Added to <code>np.ageS</code> when calculating the play's time; the board has no clock</td>
+</tr>
+<tr>
+<td><code>np.ageS</code></td>
+<td>Optional seconds since Mixxx added this track to its history (the Pi's sender can queue it while the board is away)</td>
+<td>The play's time: when AWS IoT took the message, less both ages</td>
+</tr>
+<tr>
+<td><code>np.ti</code>, <code>np.ar</code>, <code>np.ge</code></td>
+<td>Title, artist, genre</td>
+<td>Texts of at most 120 characters; a control character becomes a space. An empty title is shown as &quot;Untitled&quot;</td>
+</tr>
+<tr>
+<td><code>np.bpm10</code></td>
+<td>BPM × 10, 0 to 9999; 0 is not known</td>
+<td><code>bpm10</code>; served as <code>bpm</code> = <code>bpm10</code> / 10</td>
+</tr>
+<tr>
+<td><code>np.dur</code></td>
+<td>The track's length in seconds; 0, or more than a day, is not known</td>
+<td><code>lengthS</code></td>
+</tr>
+<tr>
+<td><code>np.ky</code></td>
+<td>The key, at most 12 characters; empty if Mixxx does not know it</td>
+<td><code>key</code>; &quot;—&quot; until there is one</td>
+</tr>
+</tbody>
+</table>
+<p>The message itself may hold only <code>v</code>, <code>type</code>, <code>ageS</code> and <code>np</code>, and <code>np</code> must say <code>&quot;t&quot;: &quot;np&quot;</code>; a value of the wrong type
+or out of range drops the whole play (<code>bad_age</code>, <code>bad_np</code>). A field of <code>np</code> the cloud does not know yet is left out,
+not refused, so the Pi can add one before the cloud reads it. A play less than 15 minutes old also replaces <code>NOW</code>.</p>
+<p><strong>How long each track played</strong> is worked out when the plays are read (<code>playsInOrder</code> in <code>cloud/api/src/lib/sessions.mjs</code>):
+until the next play began, at most the track's length (an hour when its length is not known). The newest is playing
+while its length has not run out (15 minutes with no length), and after that it played its length as far as is known.
+A track skipped on the board (two within 5 seconds) counts toward the one before it.</p>
+<p><strong>The console</strong> shows them on each board's page, in the Plays card (<code>plays.js</code>): a table in the order played with the
+title, artist, BPM, key, time played and when, the track playing now marked &quot;Playing&quot;. It reads
+<code>GET /api/devices/{thing}/plays?limit=&lt;1-500&gt;</code> (<code>handlers/plays.mjs</code>): <code>{ thing, plays, more, generatedAt }</code>, the
+newest <code>limit</code> plays (200 unless asked) oldest first, each <code>{ title, artist, genre, bpm, key, lengthS, playedAt, playedS, playing }</code>.</p>
+<p>The Pi supplies the key when Mixxx has one and an optional <code>np.ageS</code> from Mixxx's history timestamp. If Mixxx has no
+usable time, <code>np.ageS</code> is omitted and the cloud uses the board's age as before. A play older than the seven-day window
+is refused rather than shown with a misleading recent time.</p>
+<h2 id="what-a-customer-can-change-console-2180">What a customer can change (console 2.18.0)</h2>
+<p>These were worth adding; they exist now (<a href="customer-site.html#customer-actions">customer-site.md</a>). None of them is board
+data, and none changes the board itself.</p>
+<table>
+<thead>
+<tr>
+<th>Action</th>
+<th>Where</th>
+<th>Kept as</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Rename a board: their own name, at most 40 characters</td>
+<td>A board's page, &quot;Rename&quot;</td>
+<td><code>customerLabel</code> on the ownership item; the thing name and the admin's label stay</td>
+</tr>
+<tr>
+<td>E-mails: a board goes offline, an update is installed, a board restarts unexpectedly; each off by default</td>
+<td>Account page</td>
+<td>The <code>PRF</code> item of the state table, per customer. Chosen and kept; not sent yet</td>
+</tr>
+<tr>
+<td>An update waiting at a board (<code>awaiting_user</code>)</td>
+<td>A board's page: how to accept it</td>
+<td>Nothing: the board takes the answer from Button 1 only, so the site explains it rather than sending it</td>
+</tr>
+</tbody>
+</table>
+<p>Each change is on record in the audit table's <code>CUS</code> partition, shown in the console's activity log as done by a
+customer, never with their address.</p>
+<h2 id="not-from-the-board-and-why">Not from the board, and why</h2>
+<table>
+<thead>
+<tr>
+<th>Shown</th>
+<th>Comes from</th>
+<th>Decision</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Account: name, email, password, authenticator app</td>
+<td>The customer's sign-in account</td>
+<td>Stays: the customer's own account, not board data</td>
+</tr>
+<tr>
+<td>Moments, with the customer's notes</td>
+<td>The customer saves them</td>
+<td>Their own input: keep them on our servers per customer, not in the browser</td>
+</tr>
+<tr>
+<td>Help, sign-in, forgot password</td>
+<td>Static text</td>
+<td>Stays</td>
+</tr>
+</tbody>
+</table>
+<h2 id="to-take-out-once-the-board-sends-sessions">To take out once the board sends sessions</h2>
+<ol>
+<li>The demo journal, its made-up sessions and the banners that said they were a demo: taken out in console 2.31.23,
+with the made-up sample file.</li>
+<li>Import and export of session files, and the journal kept in the browser: Import session, Export backup. A CSV
+export of the customer's own board data may stay, as a download.</li>
+<li>Each session's <code>source</code> (the board's or imported).</li>
+<li>Location, unless the board sends it.</li>
+<li>The words that say boards do not send sessions yet, on the Mixes and Help pages.</li>
+</ol>
+<h2 id="board-health">Board health</h2>
+<p>Each Board has a <code>health</code> object (<code>cloud/api/src/customer/health.mjs</code>):
+<code>{ state: 'ok' | 'attention' | 'offline', summary, unexpectedRestarts7d, lastIssueAt?, updatedTo?, restarts7d }</code>.
+It is worked out from the events table, which the customer API's role already reads, and not from Memfault, whose
+token the customer function is not given. Each restart is only <strong>expected</strong> (an update, a power cycle, the reset
+button, a restart the board was asked for) or <strong>unexpected</strong> (a brownout, a watchdog, a lockup or another fault, or a
+restart the board made itself for being stuck). The sentences are &quot;Running normally&quot;, &quot;Restarted unexpectedly twice
+this week&quot;, &quot;Recovered from a problem on Tue 3 Nov&quot;, &quot;Updated to 1.15.0 on Thu 5 Nov&quot;, &quot;Installing an update&quot;,
+&quot;Offline since Sat 7 Nov&quot; and &quot;Not heard from yet&quot;; the pages say the dates again in the reader's own time. A fault's
+name, a reset cause, a coredump, a stack or a thing name is never in it. From console 2.27.5 the health of a board given to a
+new owner covers only the time since it became theirs, like its activity, sessions and tracks since 2.27.4: a board just
+handed over shows no restarts until it restarts for its new owner. A restart that came from a fault but that the
+board reports only as a software reset counts as expected: the events cannot tell the two apart, and Memfault, which
+can, is for the console.</p>
+<h2 id="worth-sending-as-well-not-shown-today">Worth sending as well (not shown today)</h2>
+<ul>
+<li><strong>Now playing:</strong> the track on each deck as it plays, for a live view (plays give the main track since 2.29.0).</li>
+<li>The crossfader and volume through a transition, for a fuller transition view.</li>
+<li>Each track's length, and the play count from Mixxx's own library.</li>
+</ul>
+<h2 id="for-live-updates-in-the-site-and-the-apps">For live updates in the site and the apps</h2>
+<p>The minimum: the session and track fields above, sent as each track starts, and the device fields the board already
+sends. Today a live message (<code>{ type: &quot;changed&quot;, boards, what, at }</code>, <code>docs/live.md</code>) only tells a page to read again; a
+track that starts would be one more <code>what</code>.</p>
+<h2 id="never-shown-to-a-customer">Never shown to a customer</h2>
+<p>The thing name, the certificate, the MAC address, the Wi-Fi channel, memory figures, the boot diary, reset causes and
+fault names, coredumps and traces, job ids, error text a board wrote, deployments, and the audit log (<code>cloud/api/src/customer/boards.mjs</code>).</p>
+</div>
+      <p class="source-note">Source: <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/customer-data.md">docs/customer-data.md</a></p>
+    </article></main>
+  <footer><div class="footer-wrap"><span class="brand">CRANIUM</span>
+    <span>ESE 5180 · IoT Venture · Team 07</span><a href="https://github.com/ese5180/f26-t07-the-cranium">Project repository</a>
+  </div></footer>
+</body>
+</html>

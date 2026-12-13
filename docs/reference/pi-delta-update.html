@@ -1,0 +1,1466 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Raspberry Pi delta updates through the board · CRANIUM</title>
+  <meta name="description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta name="theme-color" content="#0b0b0b">
+  <meta property="og:title" content="Raspberry Pi delta updates through the board · CRANIUM">
+  <meta property="og:description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta property="og:image" content="https://ese5180.github.io/f26-t07-the-cranium/assets/final-report/cranium-400x400.jpg">
+  <link rel="icon" href="../assets/final-report/cranium-400x400.jpg">
+  <link rel="stylesheet" href="../assets/final-report.css">
+</head>
+<body class="documentation">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar"><div class="nav-wrap">
+    <a class="brand" href="../index.html">CRANIUM</a>
+    <nav aria-label="Main navigation">
+      <a href="../index.html#retrospective">Final report</a>
+      <a href="../index.html#hardware">Hardware</a>
+      <a href="index.html">Documentation</a>
+      <a href="https://github.com/ese5180/f26-t07-the-cranium">Source code</a>
+    </nav>
+  </div></header>
+  <main id="main"><article class="doc-body"><p class="eyebrow">PROJECT DOCUMENTATION</p>
+      <a class="back-link" href="index.html">All documentation</a>
+      <div class="prose"><h1 id="raspberry-pi-delta-updates-through-the-board">Raspberry Pi delta updates through the board</h1>
+<p>From firmware 1.20.0, a board wired to a Raspberry Pi keeps a copy of the Pi's image on an SD card,
+and brings it up to date by downloading only the blocks that changed. The Pi takes the changed blocks
+from the board over SPI. A new image therefore costs minutes of transfer instead of hours for
+gigabytes. This page covers the board's side: the design, the formats, the SPI protocol the Pi's side
+has to implement, the job, and what has not run on hardware yet. <strong>The Pi's side is separate work, by
+the Pi's owner; this page is its contract.</strong></p>
+<p><strong>What a Pi gets today.</strong> The <code>--pi</code> build (<code>firmware/app/pi_delta.conf</code>, #438) streams Pi OS updates from the server and
+has the SD card mirror off. The block deltas described on this page are therefore not what a Pi gets from it. The Pi
+OS's signed A/B deltas are (#419, made on demand since #445; see <a href="pi-os-update.html"><code>docs/pi-os-update.md</code></a>).</p>
+<p><strong>The Pi has no network.</strong> It has no Wi-Fi, no AWS IoT thing and no certificate, and it never talks to
+the console. Everything reaches it through the nRF7002 DK, which downloads onto its own SD card.</p>
+<p><strong>In short:</strong></p>
+<ul>
+<li>The image is cut into blocks of 64 KiB (<code>tools/pi_image.py package</code>). A signed <strong>manifest</strong> holds
+one SHA-256 per block.</li>
+<li>A job (<code>&quot;op&quot;: &quot;pi_delta&quot;</code>) names the package. The board fetches the manifest, checks its
+signature, compares its block hashes with the ones it already holds, and downloads <strong>only the
+blocks that differ</strong>, with HTTP range requests.</li>
+<li>Each block is checked against its hash <strong>before it is written</strong> to the copy of the image (the
+&quot;mirror&quot;). A power cut, a lost connection or a card taken out costs at most one block; the update
+goes on from where it stopped.</li>
+<li>While the mirror is being written, the card says <strong>updating</strong>, and the board refuses the Pi
+anything from it. When it is done, the card says <strong>ready</strong> and keeps the list of changed blocks.</li>
+<li>The Pi, as SPI controller, asks the board <strong>INFO</strong>, <strong>MANIFEST</strong> (block hashes), <strong>CHANGED</strong> (the
+list) and <strong>READ</strong> (bytes of a block), and takes only what differs from its own image.</li>
+<li>The requests share the Pi's message link (PR #58, merged 2026-11-29) as one link: its SPI peripheral (SPIS3 on D10 to
+D13), READY on D9, its 512-byte frames with a CRC-32, and its rule that the board answers each frame
+in the next transfer. A build without this is #58's.</li>
+<li>A build with this is built with <code>scripts/firmware/build.sh --pi</code>. It had no Bluetooth (the RAM) until 1.20.3, which
+brings Bluetooth back for a short pairing window only (#447, <code>CONFIG_APP_BT_PAIR_ONLY</code>).</li>
+<li>The board reports its card to the console with every heartbeat, as <code>pi</code> in the shadow
+(<a href="#the-card-in-the-shadow">The card in the shadow</a>): the console offers Pi images only to boards
+that do.</li>
+<li><strong>The card path never ran on hardware</strong> (<a href="#untested-on-hardware">Untested on hardware</a>); what a Pi gets today, the
+streamed Pi OS updates, has.</li>
+</ul>
+<p>This replaces the firmware side of PR #196 (closed unmerged), where the board sent the whole image to the Pi, with
+the board as SPI controller.</p>
+<p><strong>From 1.20.0, the Pi's own A/B updates with tryboot</strong> (Demetrius's design) run beside this on the same
+card, thread, downloader and link: a <code>&quot;op&quot;: &quot;pi_os&quot;</code> job carries one update file into a file area at the
+end of the card, and the Pi reads it with requests <code>0x20</code> to <code>0x22</code> (what it runs comes as a message). That is
+<a href="pi-os-update.html"><code>docs/pi-os-update.md</code></a>; the card's layout below gains two header sectors (2050, 2051)
+and that file area. A delta image that would reach the file takes its room when no job offers it,
+and fails with <code>too_large</code> when one does.</p>
+<h2 id="contents">Contents</h2>
+<ul>
+<li><a href="#the-parts">The parts</a></li>
+<li><a href="#block-size">Block size</a></li>
+<li><a href="#the-package">The package</a></li>
+<li><a href="#signing">Signing</a></li>
+<li><a href="#the-job">The job</a></li>
+<li><a href="#the-card-in-the-shadow">The card in the shadow</a></li>
+<li><a href="#the-sd-card">The SD card</a></li>
+<li><a href="#the-update">The update</a></li>
+<li><a href="#downloads">Downloads</a></li>
+<li><a href="#wiring">Wiring</a></li>
+<li><a href="#the-spi-protocol">The SPI protocol</a></li>
+<li><a href="#what-the-pi-does">What the Pi does</a></li>
+<li><a href="#sharing-the-message-link">Sharing the message link</a></li>
+<li><a href="#memory">Memory</a></li>
+<li><a href="#tests">Tests</a></li>
+<li><a href="#what-the-console-needs">What the console needs</a></li>
+<li><a href="#hardware-test-plan">Hardware test plan</a></li>
+<li><a href="#untested-on-hardware">Untested on hardware</a></li>
+</ul>
+<h2 id="the-parts">The parts</h2>
+<p>All in <code>firmware/app/src/pi/</code>, built only with <code>CONFIG_APP_PI_DELTA</code>, except the message link's own
+files (<code>pi_link.c</code>, <code>pi_rx.c</code>, <code>pi_frame.c</code>), which every build with <code>CONFIG_APP_PI_LINK</code> has.</p>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>What it does</th>
+<th>Tested on the host</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>pi_delta_fmt.c</code></td>
+<td>The manifest header, the card's state header, the card's layout, the reasons</td>
+<td><code>test_pi_delta.c</code></td>
+</tr>
+<tr>
+<td><code>pi_card.c</code></td>
+<td>The card in raw sectors: the two copies of the state, the slots, the list, the mirror</td>
+<td><code>test_pi_delta.c</code>, a card in memory</td>
+</tr>
+<tr>
+<td><code>pi_delta.c</code></td>
+<td>The update: manifest, comparison, blocks, resume; the card's report for the heartbeat</td>
+<td><code>test_pi_delta.c</code>, and <code>test_pi_delta.py</code> through <code>pi_delta_harness.c</code></td>
+</tr>
+<tr>
+<td><code>pi_dlink.c</code></td>
+<td>The delta requests' answers (and the Pi OS update's, <a href="pi-os-update.html"><code>docs/pi-os-update.md</code></a>), and STATUS for anything else</td>
+<td><code>test_pi_delta.c</code>, <code>test_pi_os.c</code>, and <code>tools/pi_delta_sim.py</code> and <code>tools/pi_os_sim.py</code> through the harness</td>
+</tr>
+<tr>
+<td><code>pi_http.c</code></td>
+<td>Range requests and the head of their answers</td>
+<td><code>test_pi_delta.c</code></td>
+</tr>
+<tr>
+<td><code>pi_sha256.c</code></td>
+<td>SHA-256 in plain C</td>
+<td>Every test above</td>
+</tr>
+<tr>
+<td><code>pi_frame.c</code></td>
+<td>The frames of the Pi's link, #58's file unchanged</td>
+<td>Every link test</td>
+</tr>
+<tr>
+<td><code>pi_rx.c</code></td>
+<td>#58's receiver: sorts each frame by type, DATA and POLL as the message link, delta requests to <code>pi_dlink.c</code></td>
+<td><code>test_pi_rx_frames.c</code> (with and without delta updates), #58's <code>test_pi_rx.c</code> (the text), <code>test_pi_delta.c</code>, the harness</td>
+</tr>
+<tr>
+<td><code>pi_link.c</code></td>
+<td>#58's link: SPIS3, READY, the work queue. With delta updates, a queue of its own and room for a whole frame</td>
+<td>Built only</td>
+</tr>
+<tr>
+<td><code>pi_card_disk.c</code></td>
+<td>The card through Zephyr's disk access, the card-detect pin, the lock (and the heartbeat's wait for it, at most 500 ms)</td>
+<td>Built only</td>
+</tr>
+<tr>
+<td><code>pi_delta_ota.c</code></td>
+<td>The job, the thread, the TLS connection, PSA's signature check, the reports</td>
+<td>Built only</td>
+</tr>
+<tr>
+<td><code>src/ota/ota_job.c</code>, <code>ota.c</code></td>
+<td>The <code>pi_delta</code> document, and handing such jobs over</td>
+<td><code>test_pi_delta.c</code></td>
+</tr>
+<tr>
+<td><code>tools/pi_image.py</code></td>
+<td>Builds, signs and checks a package; writes a card</td>
+<td><code>test_pi_delta.py</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="block-size">Block size</h2>
+<p>64 KiB by default (<code>tools/pi_image.py package --block-size</code>, any power of two from 4 KiB to 1 MiB).
+Smaller blocks waste less on a change of a few bytes; larger blocks make a smaller manifest and fewer
+range requests. Per GiB of image:</p>
+<table>
+<thead>
+<tr>
+<th>Block size</th>
+<th>Blocks per GiB</th>
+<th>Manifest per GiB</th>
+<th>A 4 KiB change downloads</th>
+<th>Range requests for 100 scattered changes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>4 KiB</td>
+<td>262,144</td>
+<td>8 MiB</td>
+<td>4 KiB</td>
+<td>100</td>
+</tr>
+<tr>
+<td>16 KiB</td>
+<td>65,536</td>
+<td>2 MiB</td>
+<td>16 KiB</td>
+<td>100</td>
+</tr>
+<tr>
+<td><strong>64 KiB</strong></td>
+<td><strong>16,384</strong></td>
+<td><strong>512 KiB</strong></td>
+<td><strong>64 KiB</strong></td>
+<td><strong>100</strong></td>
+</tr>
+<tr>
+<td>256 KiB</td>
+<td>4,096</td>
+<td>128 KiB</td>
+<td>256 KiB</td>
+<td>100</td>
+</tr>
+<tr>
+<td>1 MiB</td>
+<td>1,024</td>
+<td>32 KiB</td>
+<td>1 MiB</td>
+<td>100</td>
+</tr>
+</tbody>
+</table>
+<p>At 64 KiB the manifest is 1/2,048 of the image (2 MiB for 4 GiB), which the board downloads every
+update, and a request's own cost (about 2 KB of request and headers on a kept-alive connection) is
+3 % of a block. Neighbouring changed blocks go in one request (up to 16, <code>CONFIG_APP_PI_DELTA_RUN_BLOCKS</code>).</p>
+<p><strong>For the Pi's owner:</strong> a delta is only small if the new image keeps the old one's layout. An image
+rebuilt from nothing places files differently, and most blocks change. Make a new image by changing
+the old one in place (mount it, update packages, unmount), and fill free space with zeros.</p>
+<h2 id="the-package">The package</h2>
+<p>One object in the firmware bucket, <code>firmware/pi-&lt;version&gt;-&lt;sha256&gt;.cpd</code> (a <code>+</code> in the version is
+written <code>~</code>), that <code>tools/pi_image.py package</code> writes:</p>
+<table>
+<thead>
+<tr>
+<th>Offset</th>
+<th>Size</th>
+<th>What</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>512</td>
+<td>The manifest header, signed</td>
+</tr>
+<tr>
+<td>512</td>
+<td>32 × blocks</td>
+<td>The table: the SHA-256 of each block, in order</td>
+</tr>
+<tr>
+<td>a multiple of 4096</td>
+<td>the image's size</td>
+<td>The image</td>
+</tr>
+</tbody>
+</table>
+<p>The header (little-endian):</p>
+<table>
+<thead>
+<tr>
+<th>Offset</th>
+<th>Size</th>
+<th>Field</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>4</td>
+<td>Magic <code>CPDM</code></td>
+</tr>
+<tr>
+<td>4</td>
+<td>2</td>
+<td>Format, 1</td>
+</tr>
+<tr>
+<td>6</td>
+<td>2</td>
+<td>Header size, 512</td>
+</tr>
+<tr>
+<td>8</td>
+<td>4</td>
+<td>Block size: a power of two, 4 KiB to 1 MiB</td>
+</tr>
+<tr>
+<td>12</td>
+<td>4</td>
+<td>Block count: the image size divided by the block size, rounded up</td>
+</tr>
+<tr>
+<td>16</td>
+<td>8</td>
+<td>Image size: a whole number of 512-byte sectors (a disk image always is)</td>
+</tr>
+<tr>
+<td>24</td>
+<td>8</td>
+<td>Table offset, 512</td>
+</tr>
+<tr>
+<td>32</td>
+<td>8</td>
+<td>Image offset: a multiple of 4096, at or after the end of the table</td>
+</tr>
+<tr>
+<td>40</td>
+<td>32</td>
+<td>SHA-256 of the whole image</td>
+</tr>
+<tr>
+<td>72</td>
+<td>32</td>
+<td>SHA-256 of the table</td>
+</tr>
+<tr>
+<td>104</td>
+<td>32</td>
+<td>Version: 1 to 31 of <code>A-Z a-z 0-9 . _ + -</code>, padded with zeros</td>
+</tr>
+<tr>
+<td>136</td>
+<td>4</td>
+<td>Flags, 0</td>
+</tr>
+<tr>
+<td>140</td>
+<td>308</td>
+<td>Zeros</td>
+</tr>
+<tr>
+<td>448</td>
+<td>64</td>
+<td>ECDSA P-256 signature over bytes 0 to 447, with SHA-256: r then s, 32 bytes each, big-endian</td>
+</tr>
+</tbody>
+</table>
+<p>A block's hash is the SHA-256 of its bytes alone. The last block is shorter when the image is not a
+whole number of blocks. One object, not two: one presigned URL fits the job document in the board's
+4 KB MQTT buffer, and the table can never belong to another image.</p>
+<h2 id="signing">Signing</h2>
+<p>The firmware signing key signs the header (<code>~/.cranium/mcuboot_signing_key.pem</code>, the same key and the
+same reasoning as #196). Its public half, <code>firmware/keys/fw_signing_pub.pem</code>, is in the firmware as
+<code>src/pi/pi_key.h</code>, and <code>test_pi_delta.py</code> fails if the two differ. The board checks the signature with
+PSA before it fetches anything else. The header signs the table's hash, and the table signs every
+block, so a board checks every byte it writes against the key. MCUboot signs a hash of an image, never
+a 448-byte header that starts <code>CPDM</code>, so a signature from one use cannot pass in the other.</p>
+<pre><code class="language-sh">tools/pi_image.py package pi.img --version 2026.11.24-1 --previous pi-2026.11.10-1.img.cpd
+tools/pi_image.py verify pi.img.cpd
+</code></pre>
+<p><code>package</code> writes <code>pi.img.cpd</code> and <code>pi.img.cpd.json</code> (the record for the console: version, size,
+digest, block size, the header in hex, the object key), says how much a board holding the previous
+package downloads, and prints the commands to upload and deploy it. It runs none of them.</p>
+<h2 id="the-job">The job</h2>
+<pre><code class="language-json">{ &quot;op&quot;: &quot;pi_delta&quot;, &quot;v&quot;: 1,
+  &quot;pi&quot;: { &quot;version&quot;: &quot;2026.11.24-1&quot;,
+          &quot;sha256&quot;: &quot;&lt;64 hex: SHA-256 of the whole image&gt;&quot;,
+          &quot;url&quot;: &quot;${aws:iot:s3-presigned-url-v2:https://s3.&lt;region&gt;.amazonaws.com/&lt;bucket&gt;/firmware/pi-2026.11.24-1-&lt;sha256&gt;.cpd}&quot; } }
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Rule</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>version</code></td>
+<td>As in the header. The signed header has to say the same, or the job fails with <code>manifest_mismatch</code>.</td>
+</tr>
+<tr>
+<td><code>sha256</code></td>
+<td>The image's digest, lowercase hex. The same rule.</td>
+</tr>
+<tr>
+<td><code>url</code></td>
+<td>Must start with the board's provisioned download prefix, as for firmware. The package lives under <code>firmware/</code>, so the presign role and the prefix need no change.</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Job ID:</strong> <code>pi-&lt;version&gt;-&lt;time&gt;-&lt;4 hex&gt;</code> (<code>tools/pi_image.py</code>). The board does not read it.</li>
+<li><strong>Time limit:</strong> an update can take hours. Create the job with an in-progress timeout long enough
+for the whole image at the slowest link (<code>--timeout-config inProgressTimeoutInMinutes=...</code>).</li>
+<li><strong>Presigned URL:</strong> each range is a new request on the same URL, and the URL expires
+(<code>expiresInSec</code>, at most an hour). On a 403, or any failed range, the board asks for the job again
+and gets a fresh URL (<a href="#downloads">Downloads</a>).</li>
+<li>A board built without Pi updates answers <code>&quot;op&quot;: &quot;pi_delta&quot;</code> as <code>unsupported</code>, as it always has an
+<code>op</code> it does not know. A Pi build answers #196's <code>pi_image</code> the same way.</li>
+</ul>
+<p><strong>On the job:</strong></p>
+<ul>
+<li><code>IN_PROGRESS</code> at the start, then every 30 s, with <code>step</code> (<code>manifest</code>, <code>table</code>, <code>compare</code>,
+<code>blocks</code>) and <code>progress</code>, <code>done</code>, <code>total</code> (blocks).</li>
+<li><code>SUCCEEDED</code> with <code>pi_version</code>, <code>generation</code>, <code>fetched</code> (blocks downloaded), <code>changed</code>, <code>bytes</code>
+and <code>running</code> (the board's firmware). A board that already has the image says so at once.</li>
+<li><code>FAILED</code> with <code>reason</code> and the <code>step</code> it was in:</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Reason</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>bad_manifest</code></td>
+<td>The header is not one this firmware reads</td>
+</tr>
+<tr>
+<td><code>bad_signature</code></td>
+<td>Its signature does not hold</td>
+</tr>
+<tr>
+<td><code>manifest_mismatch</code></td>
+<td>The job and the signed header disagree, or the table is not the one the header signs</td>
+</tr>
+<tr>
+<td><code>too_large</code></td>
+<td>More blocks than the card's layout holds, or larger than the card</td>
+</tr>
+<tr>
+<td><code>sd_absent</code>, <code>sd_io</code></td>
+<td>No card, or a card that fails</td>
+</tr>
+<tr>
+<td><code>download_failed</code></td>
+<td><code>CONFIG_APP_PI_DELTA_DOWNLOAD_ATTEMPTS</code> (10) attempts in a row with nothing new</td>
+</tr>
+<tr>
+<td><code>digest_mismatch</code></td>
+<td>A block came from the server wrong three times running</td>
+</tr>
+<tr>
+<td><code>sd_readback_mismatch</code></td>
+<td>A block written to the card read back wrong three times running</td>
+</tr>
+</tbody>
+</table>
+<p>A job withdrawn while it runs stops at its next piece, with nothing reported. The card keeps its
+progress, and a job for the same image later goes on from there.</p>
+<h2 id="the-card-in-the-shadow">The card in the shadow</h2>
+<p>A Pi build reports its card with every heartbeat, as <code>pi</code> after the uptime in the same report
+(<code>publish_report_as()</code> in <code>firmware/app/src/main.c</code>, the JSON from <code>pi_delta_report()</code> in
+<code>pi_delta.c</code>):</p>
+<pre><code class="language-json">{ &quot;fw&quot;: { &quot;version&quot;: &quot;1.20.0&quot;, &quot;confirmed&quot;: true }, &quot;ota&quot;: { &quot;...&quot;: &quot;...&quot; },
+  &quot;wifi&quot;: { &quot;rssi&quot;: -52 }, &quot;stuck&quot;: { &quot;count&quot;: 0, &quot;reason&quot;: &quot;none&quot; }, &quot;uptime&quot;: 1234,
+  &quot;pi&quot;: { &quot;card&quot;: &quot;updating&quot;, &quot;version&quot;: &quot;2026.11.24-1&quot;, &quot;generation&quot;: 3,
+          &quot;step&quot;: &quot;blocks&quot;, &quot;done&quot;: 4, &quot;total&quot;: 10 } }
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>card</code></td>
+<td><code>empty</code> (no image yet), <code>ready</code>, <code>updating</code> (the mirror is being written, and the Pi gets nothing from it), or <code>no_card</code> (none in the slot, or not read yet)</td>
+</tr>
+<tr>
+<td><code>version</code></td>
+<td>The image on the card, or, while <code>updating</code>, the one it is being brought to. <code>&quot;&quot;</code> with none. Only the manifest's characters (1 to 31 of <code>A-Z a-z 0-9 . _ + -</code>), so it never needs escaping: anything else is reported as <code>&quot;&quot;</code></td>
+</tr>
+<tr>
+<td><code>generation</code></td>
+<td>Goes up by one with each image the card takes. 0 with no card</td>
+</tr>
+<tr>
+<td><code>step</code></td>
+<td>The job's step while it has one (<code>manifest</code>, <code>table</code>, <code>compare</code>, <code>blocks</code>, <code>done</code>), otherwise <code>idle</code></td>
+</tr>
+<tr>
+<td><code>done</code>, <code>total</code></td>
+<td>Blocks of the update: how far it is, of those it looks at (the changed ones, or all of them). Between jobs, the last update's figures. <code>done</code> is never more than <code>total</code></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>When:</strong> every heartbeat (30 s), every report that a change sends at once, and the last report
+before a restart. Not the diagnostics report. A build without <code>--pi</code> reports exactly as before.</li>
+<li><strong>Why with the heartbeat:</strong> the console (console 2.30.0, PR #288, which replaced #285) offers Pi images only to a
+board
+whose <code>reported.pi</code> came with its uptime: AWS IoT's timestamps for the two within 90 s. A board that
+goes back to a build without Pi updates stops sending <code>pi</code>, and so stops counting as one with a
+card.</li>
+<li><strong>Not with the light heartbeat:</strong> from firmware 1.20.4 the board also sends its uptime alone every
+5 s (<a href="aws-iot.html#the-light-heartbeat"><code>aws-iot.md</code></a>). That message never carries <code>pi</code> and does not
+ask for the card's lock. It moves the uptime's timestamp while <code>pi</code>'s stays that of the last report,
+so the two are up to 30 s apart, inside the 90 s.</li>
+<li><strong>Threads:</strong> the card's state, version and generation change under the card's lock, on the
+update's thread and on the link's queue. The report takes that lock, waiting 500 ms at most
+(<code>pi_card_disk_lock_within()</code>). A card that holds it longer (one that fails, inside the SD stack's
+timeouts) leaves <code>pi</code> out of that heartbeat rather than hold up the main loop; the console keeps
+the last one for 90 s. The step and the counts are the update's, read a word at a time.</li>
+<li><strong>Size:</strong> with the card and OS update reports, the <code>pi</code> object is at most 305 bytes
+(<code>PI_DELTA_REPORT_MAX</code> is 306, with the terminating zero). In a Pi build the heartbeat's buffer is
+711 bytes in all (on the main loop's stack), and the shadow document is 736 bytes
+(<code>CLOUD_REPORTED_MAX</code> is 713 in <code>cloud.h</code>; a <code>BUILD_ASSERT</code> in <code>main.c</code> checks the heartbeat fits).
+The MQTT library sends the payload from the document and only its header from its own 512-byte
+buffer.</li>
+</ul>
+<h2 id="the-sd-card">The SD card</h2>
+<p>Raw sectors, no file system: a Pi image can be larger than FAT32's 4 GiB file limit, a raw layout
+takes no RAM for a file system, and what is written is where it says. Any SD card in SPI mode (SDHC
+or SDXC) large enough for the layout and the image. In 512-byte sectors:</p>
+<table>
+<thead>
+<tr>
+<th>Where</th>
+<th>What</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0 to 2047</td>
+<td>Not touched by the board. <code>tools/pi_image.py card</code> puts a partition table there that marks the rest as taken (type <code>0xDA</code>), so a computer does not offer to format the card.</td>
+</tr>
+<tr>
+<td>2048, 2049</td>
+<td>Two copies of the state header</td>
+</tr>
+<tr>
+<td>4096</td>
+<td>Slot 0: a manifest header, then its table</td>
+</tr>
+<tr>
+<td>after slot 0</td>
+<td>Slot 1, the same</td>
+</tr>
+<tr>
+<td>after slot 1</td>
+<td>The list: the blocks the last update changed, u32 each, in order</td>
+</tr>
+<tr>
+<td>after the list</td>
+<td>Staging: one block, where a downloaded block waits until its hash is checked</td>
+</tr>
+<tr>
+<td>on a 4 MiB boundary</td>
+<td>The mirror: block <em>i</em> at the mirror's first sector + <em>i</em> × block size / 512</td>
+</tr>
+</tbody>
+</table>
+<p>Each area starts on a 1 MiB boundary. The slots and the list hold <code>max_blocks</code> entries
+(<code>CONFIG_APP_PI_DELTA_MAX_BLOCKS</code>, 262,144: 16 GiB of 64 KiB blocks), which the state header keeps,
+so a card keeps its layout across firmware. With the default the mirror starts at 20 MiB.</p>
+<p><strong>The state header</strong> (one sector, little-endian; of the two copies, the one with a good CRC and the
+higher sequence number counts; each save goes to the other copy, so a save cut by a power cut leaves
+the one before):</p>
+<table>
+<thead>
+<tr>
+<th>Offset</th>
+<th>Size</th>
+<th>Field</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>4</td>
+<td>Magic <code>CPDS</code></td>
+</tr>
+<tr>
+<td>4</td>
+<td>2</td>
+<td>Format, 1</td>
+</tr>
+<tr>
+<td>8</td>
+<td>4</td>
+<td>Sequence number</td>
+</tr>
+<tr>
+<td>12</td>
+<td>4</td>
+<td><code>max_blocks</code></td>
+</tr>
+<tr>
+<td>16</td>
+<td>1</td>
+<td>State: 0 empty, 1 ready, 2 updating</td>
+</tr>
+<tr>
+<td>17</td>
+<td>1</td>
+<td>Current slot: the manifest the mirror holds (when ready)</td>
+</tr>
+<tr>
+<td>18</td>
+<td>1</td>
+<td>New slot: the manifest of the update under way</td>
+</tr>
+<tr>
+<td>19</td>
+<td>1</td>
+<td>Phase: 0 none, 1 table (the new manifest downloading; the mirror untouched), 2 blocks</td>
+</tr>
+<tr>
+<td>20</td>
+<td>1</td>
+<td>Flags: 1 the current slot is valid, 2 the list is valid, 4 the mirror holds parts of two images</td>
+</tr>
+<tr>
+<td>24</td>
+<td>4</td>
+<td>Generation: goes up by one with each finished update</td>
+</tr>
+<tr>
+<td>28</td>
+<td>4</td>
+<td>Changed count: entries in the list</td>
+</tr>
+<tr>
+<td>32</td>
+<td>4</td>
+<td>Next: bytes of the table on the card (phase 1), or the next block to look at (phase 2)</td>
+</tr>
+<tr>
+<td>36</td>
+<td>32</td>
+<td>Base version: the image the list starts from</td>
+</tr>
+<tr>
+<td>68</td>
+<td>32</td>
+<td>Base image SHA-256</td>
+</tr>
+<tr>
+<td>508</td>
+<td>4</td>
+<td>CRC-32 (zlib's) of bytes 0 to 507</td>
+</tr>
+</tbody>
+</table>
+<p><strong>A card for a board that starts with an image.</strong> <code>tools/pi_image.py card pi.img.cpd --out card.img</code>
+writes what the card of a board holding that image looks like (ready, generation 1). Write it to the
+card's whole device from a computer, so that the first update over the air is a delta and not the
+whole image. A blank card works too: the first job then downloads every block that is not already
+zeros on it.</p>
+<h2 id="the-update">The update</h2>
+<p><code>pi_delta.c</code>, on its own thread (<code>pi_delta_ota.c</code>). Every call starts from what the card says.</p>
+<ol>
+<li><strong>The header.</strong> The first 512 bytes of the package: read, its signature checked, held against the
+job, and against the card's size. If the card is ready with this image already, nothing more.</li>
+<li><strong>The table.</strong> Into the slot the current image does not use, hashed on the way, and saved every
+64 sectors. At the end its hash has to be the one the header signs. Meanwhile the card stays
+ready: the Pi may still read the current image (INFO says &quot;preparing&quot;).</li>
+<li><strong>The comparison.</strong> The two tables, a sector of each at a time, never all in RAM: every block
+whose hash differs, or that is past the old image's end, goes into the list. The base (the image
+the list starts from) is recorded, and <strong>the card says updating</strong>. From here the Pi gets nothing
+from the mirror.</li>
+<li><strong>The blocks.</strong> For each listed block, in order:
+<ul>
+<li>if the mirror already holds the new block (its hash matches), it is skipped;</li>
+<li>otherwise it is downloaded, with neighbours that are not in place either, in one range;</li>
+<li>the bytes go to the staging block and into a SHA-256; only if that matches the table is the
+block copied into the mirror; the mirror is then read back and hashed once more;</li>
+<li>the state moves past it.</li>
+</ul>
+</li>
+<li><strong>Done.</strong> The new slot becomes the current one, the generation goes up, the list is valid, and
+<strong>the card says ready</strong>.</li>
+</ol>
+<p><strong>What breaks, and what happens:</strong></p>
+<table>
+<thead>
+<tr>
+<th>What</th>
+<th>What happens</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Power cut, anywhere</td>
+<td>The state's other copy is good. The next call goes on: the block in flight is checked in the mirror and downloaded again if it is not right. At most one block is downloaded twice (the test cuts the power at each of 215 writes in turn).</td>
+</tr>
+<tr>
+<td>Connection lost, or URL expired</td>
+<td><code>download_failed</code> for this call; the board asks for the job again for a fresh URL, waits 10 s × attempts, and goes on.</td>
+</tr>
+<tr>
+<td>A block arrives wrong</td>
+<td>Not written to the mirror. Downloaded again; three times running fails the job, and the card stays &quot;updating&quot;.</td>
+</tr>
+<tr>
+<td>A block reads back wrong</td>
+<td>Written again from a new download; three times running fails the job.</td>
+</tr>
+<tr>
+<td>The card is taken out</td>
+<td><code>sd_absent</code> (the card-detect switch) or <code>sd_io</code>. The card keeps its state; a job for the same image goes on from it.</td>
+</tr>
+<tr>
+<td>A job for another image half way through an update</td>
+<td>The mirror holds parts of both. The card marks it, and every block is checked against the new image, not only the listed ones (the cost is a read of the whole mirror). The list for the Pi still goes from the last image the card was ready with.</td>
+</tr>
+<tr>
+<td>The same job again after it finished</td>
+<td><code>SUCCEEDED</code> at once, with nothing downloaded.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="downloads">Downloads</h2>
+<p>The firmware's own downloader (<code>fota_download</code>, NCS's <code>downloader</code>) keeps offsets and file sizes in
+<code>size_t</code>, 32 bits on this chip, so it cannot ask for a range past 4 GiB. The update has its own small
+client instead (<code>pi_delta_ota.c</code>, with <code>pi_http.c</code>): one TLS connection to the bucket, with the
+download security tag and the host name checked as the firmware's downloads do, kept alive from range
+to range, <code>Range: bytes=first-last</code> with 64-bit numbers, and the answer checked to be exactly that
+range (<code>206</code>, <code>Content-Range</code>, <code>Content-Length</code>). A <code>403</code> (expired URL) or any other answer ends the
+call, and the main loop asks for the job again. A range that the update stops early closes the
+connection, so the next one starts clean.</p>
+<p><strong>Estimates (not measured).</strong> The one measured number: firmware downloads at roughly 10 KB/s
+(<a href="test-results.html">test-results.md</a>).</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>At 10 KB/s</th>
+<th>At 50 KB/s</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The manifest of a 4 GiB image (2 MiB)</td>
+<td>about 3.5 min</td>
+<td>about 42 s</td>
+</tr>
+<tr>
+<td>50 MB of changed blocks</td>
+<td>about 1.4 h</td>
+<td>about 17 min</td>
+</tr>
+<tr>
+<td>The whole 4 GiB image (the old way)</td>
+<td>about 5 days</td>
+<td>about 1 day</td>
+</tr>
+</tbody>
+</table>
+<h2 id="wiring">Wiring</h2>
+<p><strong>The Pi's link:</strong> the pins of the message link (PR #58), tested on hardware with a Pi 5. 3.3 V on
+both sides, wires straight across.</p>
+<table>
+<thead>
+<tr>
+<th>Signal</th>
+<th>nRF7002 DK</th>
+<th>Raspberry Pi</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SCLK</td>
+<td>D13 (P1.15)</td>
+<td>GPIO11, header pin 23</td>
+</tr>
+<tr>
+<td>MOSI (Pi to board)</td>
+<td>D11 (P1.13)</td>
+<td>GPIO10, header pin 19</td>
+</tr>
+<tr>
+<td>MISO (board to Pi)</td>
+<td>D12 (P1.14)</td>
+<td>GPIO9, header pin 21</td>
+</tr>
+<tr>
+<td>CS</td>
+<td>D10 (P1.12)</td>
+<td>GPIO8 (CE0), header pin 24</td>
+</tr>
+<tr>
+<td>READY (board to Pi)</td>
+<td>D9 (P1.11)</td>
+<td>GPIO25, header pin 22</td>
+</tr>
+<tr>
+<td>Ground</td>
+<td>GND</td>
+<td>Any ground</td>
+</tr>
+</tbody>
+</table>
+<p><strong>The SD card:</strong> its own bus, SPIM2, on the analog header, as #196 had it (SparkFun's microSD
+breakout, 3.3 V only).</p>
+<table>
+<thead>
+<tr>
+<th>Signal</th>
+<th>nRF pin</th>
+<th>DK header</th>
+<th>Breakout</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SCK</td>
+<td>P0.04</td>
+<td>A0</td>
+<td>SCK</td>
+</tr>
+<tr>
+<td>MOSI</td>
+<td>P0.05</td>
+<td>A1</td>
+<td>DI</td>
+</tr>
+<tr>
+<td>MISO</td>
+<td>P0.06</td>
+<td>A2</td>
+<td>DO</td>
+</tr>
+<tr>
+<td>CS</td>
+<td>P0.07</td>
+<td>A3</td>
+<td>CS</td>
+</tr>
+<tr>
+<td>Card detect</td>
+<td>P1.05</td>
+<td>D3</td>
+<td>CD</td>
+</tr>
+<tr>
+<td>3.3 V, ground</td>
+<td>VDD, GND</td>
+<td>3.3V, GND</td>
+<td>VCC, GND</td>
+</tr>
+</tbody>
+</table>
+<p>The Pi's link is in the board's overlay (<code>boards/nrf7002dk_nrf5340_cpuapp_ns.overlay</code>, #58's), which
+every build has. The SD card is in <code>boards/pi_delta.overlay</code>, which only a Pi build has. It starts at 400 kHz and then
+runs at 8 MHz (<code>spi-max-frequency</code>). Card detect is read as closed to ground with a card in; if the
+breakout reads the other way, change <code>cd-gpios</code>.</p>
+<h2 id="the-spi-protocol">The SPI protocol</h2>
+<p><strong>This is the contract for the Pi's side.</strong> <code>tools/pi_delta_sim.py</code> is its executable version, and the
+tests run it against the board's real C code, taken through the same two calls the board's link makes.</p>
+<p><strong>One link.</strong> The delta requests share the Pi's message link (<a href="pi-link.html"><code>docs/pi-link.md</code></a>, PR #58):
+its SPI peripheral (SPIS3), its pins, its READY pin and its 512-byte frames. <code>pi_link.c</code> takes every
+transfer and <code>pi_rx.c</code> sorts each frame by type: DATA (<code>0x01</code>) and POLL (<code>0x02</code>) as the message link
+always has them, the delta requests (<code>0x10</code> to <code>0x13</code>) to <code>pi_dlink.c</code>, and any other type as one the
+board does not take. A build without <code>--pi</code> counts the delta requests as such too.</p>
+<p><strong>Transfers.</strong> The Pi is the controller: SPI mode 0, MSB first, 8-bit words, CE0 low for the whole
+transfer. Every transfer is <strong>512 bytes each way</strong>. Numbers are little-endian.</p>
+<p><strong>One rule for every answer: the board answers each frame in the next transfer.</strong> In transfer <em>n</em> the
+Pi sends frame <em>n</em> and receives the answer to frame <em>n − 1</em>.</p>
+<table>
+<thead>
+<tr>
+<th>Frame from the Pi</th>
+<th>What the board sends in the next transfer</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A delta request (<code>0x10</code> to <code>0x13</code>)</td>
+<td>Its answer (<code>0x90</code> to <code>0x93</code>), or ERROR (<code>0xff</code>)</td>
+</tr>
+<tr>
+<td>DATA, POLL</td>
+<td>STATUS (<code>0x81</code>), as on the message link</td>
+</tr>
+<tr>
+<td>A damaged frame (CRC, magic, version, length), a type the board does not take, nothing (all <code>0x00</code> or <code>0xff</code>)</td>
+<td>STATUS</td>
+</tr>
+</tbody>
+</table>
+<p>So <strong>POLL's answer is always STATUS</strong>: a POLL does not bring the last answer again. To take the answer
+to a request, the Pi sends its next request, or a POLL when it has none, in the next transfer. If that
+answer is not the one to its request (damaged, STATUS, another seq), the Pi sends the request again:
+every delta request only reads, so sending one again is always safe.</p>
+<p><strong>READY</strong> (board to Pi, GPIO25) works as on the message link: high while the board is armed with its
+next answer; after each transfer the board takes it low at once, takes the frame, prepares the answer
+and raises it again. The Pi waits for READY before every transfer, at most 0.5 s (<code>cranium-link</code>'s
+<code>READY_TIMEOUT</code>). A READ waits for the SD card, which the update may be writing, but <strong>at most 150 ms</strong>
+(<code>PI_DLINK_CARD_WAIT_MS</code>): past that the board answers ERROR 5 (<code>updating</code>) with state 0 and generation 0,
+and the Pi sends the request again, so READY is back well within those 0.5 s. While the board is not armed
+it clocks out <code>0xff</code>, and after its answer the rest of the 512 bytes is <code>0xff</code> too, as after STATUS.</p>
+<p><strong>Frames</strong> are #58's, unchanged (<code>pi_frame.h</code>):</p>
+<table>
+<thead>
+<tr>
+<th>Offset</th>
+<th>Size</th>
+<th>Field</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>2</td>
+<td><code>CL</code></td>
+</tr>
+<tr>
+<td>2</td>
+<td>1</td>
+<td>Version, 1</td>
+</tr>
+<tr>
+<td>3</td>
+<td>1</td>
+<td>Type</td>
+</tr>
+<tr>
+<td>4</td>
+<td>2</td>
+<td>Session: from the Pi, a number it picks, not 0. From the board, in STATUS and in delta answers alike, the session of the last DATA frame it accepted (0 for none)</td>
+</tr>
+<tr>
+<td>6</td>
+<td>2</td>
+<td>Seq: from the Pi, the frame's number. From the board, in a delta answer, the request's seq; 0 in STATUS</td>
+</tr>
+<tr>
+<td>8</td>
+<td>2</td>
+<td>Ack: from the board, in STATUS and in delta answers alike, the seq of the last DATA frame it accepted</td>
+</tr>
+<tr>
+<td>10</td>
+<td>2</td>
+<td>Payload length, at most 496</td>
+</tr>
+<tr>
+<td>12</td>
+<td>n</td>
+<td>Payload</td>
+</tr>
+<tr>
+<td>12 + n</td>
+<td>4</td>
+<td>CRC-32 (zlib's) of everything before it</td>
+</tr>
+</tbody>
+</table>
+<p>A delta answer carries the message link's session and ack, as STATUS would, so a sender of messages
+that read one would learn nothing new from it. <strong>The Pi matches an answer to its request by type and
+seq:</strong> the answer's type is the request's with <code>0x80</code> set (or ERROR, whose payload names the request's
+type), and its seq is the request's. A delta client never uses seq 0, which STATUS carries.</p>
+<p><strong>Requests (Pi to board) and answers (board to Pi).</strong> An answer's type is the request's with <code>0x80</code>
+set; a refusal is <code>ERROR</code> (<code>0xff</code>).</p>
+<table>
+<thead>
+<tr>
+<th>Request</th>
+<th>Type</th>
+<th>Payload</th>
+<th>Answer payload</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>POLL (#58's)</td>
+<td><code>0x02</code></td>
+<td>none</td>
+<td>STATUS (<code>0x81</code>), the message link's: no payload</td>
+</tr>
+<tr>
+<td>INFO</td>
+<td><code>0x10</code></td>
+<td>none</td>
+<td><code>0x90</code>: 196 bytes, below</td>
+</tr>
+<tr>
+<td>MANIFEST</td>
+<td><code>0x11</code></td>
+<td>first block u32, count u16 (1 to 15), 0 u16</td>
+<td><code>0x91</code>: generation u32, first u32, count u16, 0 u16, 0 u32, then <em>count</em> hashes of 32 bytes</td>
+</tr>
+<tr>
+<td>CHANGED</td>
+<td><code>0x12</code></td>
+<td>first index u32, count u16 (1 to 120), 0 u16</td>
+<td><code>0x92</code>: generation u32, total u32, first u32, count u16, 0 u16, then <em>count</em> block numbers u32</td>
+</tr>
+<tr>
+<td>READ</td>
+<td><code>0x13</code></td>
+<td>block u32, offset u32 (in the block), length u16 (1 to 480), 0 u16</td>
+<td><code>0x93</code>: generation u32, block u32, offset u32, length u16, 0 u16, then <em>length</em> bytes</td>
+</tr>
+</tbody>
+</table>
+<p>MANIFEST and CHANGED give fewer than asked at the end (count in the answer). READ gives exactly what
+was asked, or a refusal. The board serves a READ from the sector it read last when it can: reading a
+block in order costs about one card sector per transfer.</p>
+<p><strong>INFO</strong> (196 bytes):</p>
+<table>
+<thead>
+<tr>
+<th>Offset</th>
+<th>Size</th>
+<th>Field</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>2</td>
+<td>Protocol version, 1</td>
+</tr>
+<tr>
+<td>2</td>
+<td>1</td>
+<td>State: 0 empty, 1 ready, 2 updating</td>
+</tr>
+<tr>
+<td>3</td>
+<td>1</td>
+<td>Flags: 1 the list is valid, 2 the next update's manifest is downloading (the mirror is still this image), 4 no card</td>
+</tr>
+<tr>
+<td>4</td>
+<td>4</td>
+<td>Generation</td>
+</tr>
+<tr>
+<td>8</td>
+<td>4</td>
+<td>Block size</td>
+</tr>
+<tr>
+<td>12</td>
+<td>4</td>
+<td>Block count</td>
+</tr>
+<tr>
+<td>16</td>
+<td>8</td>
+<td>Image size</td>
+</tr>
+<tr>
+<td>24</td>
+<td>32</td>
+<td>Image SHA-256</td>
+</tr>
+<tr>
+<td>56</td>
+<td>32</td>
+<td>Table SHA-256: the SHA-256 of all of MANIFEST's hashes in order</td>
+</tr>
+<tr>
+<td>88</td>
+<td>32</td>
+<td>Version, padded with zeros</td>
+</tr>
+<tr>
+<td>120</td>
+<td>4</td>
+<td>Changed count (with flag 1)</td>
+</tr>
+<tr>
+<td>124</td>
+<td>32</td>
+<td>Base version: what the list goes from; empty if the card started empty</td>
+</tr>
+<tr>
+<td>156</td>
+<td>32</td>
+<td>Base image SHA-256</td>
+</tr>
+<tr>
+<td>188</td>
+<td>4</td>
+<td>Blocks done (state 2)</td>
+</tr>
+<tr>
+<td>192</td>
+<td>4</td>
+<td>Blocks to do (state 2)</td>
+</tr>
+</tbody>
+</table>
+<p>When ready, the image fields describe the mirror. While updating, they describe the image being
+written, with the progress. Until the board has read its card after starting, INFO says no card.</p>
+<p><strong>ERROR</strong> payload: code u8, state u8, 0 u16, generation u32, the request's type u8, 0 × 3.</p>
+<table>
+<thead>
+<tr>
+<th>Code</th>
+<th>Name</th>
+<th>What the Pi does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><code>bad_frame</code></td>
+<td>Not sent any more: on the shared link a damaged frame gets STATUS. Send the request again.</td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>bad_request</code></td>
+<td>Wrong payload length, a count out of range, a reserved field not 0</td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>unknown_type</code></td>
+<td>Not sent: a type that is not a delta request goes to the message link, which answers STATUS</td>
+</tr>
+<tr>
+<td>4</td>
+<td><code>no_image</code></td>
+<td>The card is empty</td>
+</tr>
+<tr>
+<td>5</td>
+<td><code>updating</code></td>
+<td>The mirror is being written. Ask INFO every few seconds until it says ready. With state 0 and generation 0, the card was busy for 150 ms (the update writing it): send the same request again.</td>
+</tr>
+<tr>
+<td>6</td>
+<td><code>out_of_range</code></td>
+<td>A block, an offset or an index past the end</td>
+</tr>
+<tr>
+<td>7</td>
+<td><code>card</code></td>
+<td>The card cannot be read or is not there</td>
+</tr>
+<tr>
+<td>8</td>
+<td><code>no_list</code></td>
+<td>The list does not describe this image (a new manifest is downloading). Use MANIFEST.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>The generation.</strong> Every answer carries it. If it changes while the Pi is taking an image, the image
+changed under it: start again from INFO.</p>
+<p><strong>Retries.</strong> An answer whose CRC fails, STATUS where an answer was due, or an answer with another seq
+or type: send the request again (the stand-in tries 5 times). An answer lost because the next
+transfer's request was damaged costs that request and the next one.</p>
+<h3 id="what-the-pis-side-needs-for-the-shared-link">What the Pi's side needs for the shared link</h3>
+<p><code>pi/</code> is the Pi's owner's; nothing in it changes here. What a delta receiver on the Pi, and the
+programs beside it, need:</p>
+<ol>
+<li><strong>One process at a time on the spidev, or a lock.</strong> An answer comes in the transfer after its
+request, so a transfer by another process in between takes it: that process gets the answer, and
+the requester gets something else. <code>cranium-link</code> (<code>pi/cranium_link.py</code>) sends each message as
+DATA and then a POLL, and takes no lock today. Either the delta receiver and <code>cranium-link</code> take
+one lock (for example <code>flock</code> on one file under <code>/run/lock</code>) around each request and the transfer
+that brings its answer (for <code>cranium-link</code>, each DATA and its POLL), or one process does both, or
+<code>cranium-link</code> stops while an image is taken.</li>
+<li><strong>Ignoring answers that are not its own.</strong> The delta receiver takes only the answer whose type and
+seq are its request's, and sends the request again on anything else. <code>cranium-link</code> already does
+its part: <code>Link.transfer()</code> returns no frame for anything that is not STATUS and counts it as a bad
+reply, and <code>send()</code> sends the DATA again (up to 5 times a round), which the board acknowledges
+without delivering twice. So a delta answer that reaches it costs it a transfer and nothing more
+(<code>test_the_pis_sender_beside_delta_requests</code> in <code>firmware/tests/hil/test_pi_delta.py</code> runs
+<code>cranium_link.py</code> itself against the board's code).</li>
+<li><strong><code>cranium-link --status</code> is a single POLL</strong>, so it reads the answer to the frame before it. After
+a delta request whose answer nobody took (a receiver stopped half way), that is a delta answer,
+and <code>--status</code> reports no status frame. The POLL after it always gets STATUS: a health check that
+uses <code>--status</code> (as <code>docs/pi-tryboot.md</code> on <code>feature/tryboot</code> does) should try it twice before it
+calls the board away. A receiver that ends each request with the transfer that takes its answer,
+as the stand-in does, leaves STATUS next.</li>
+<li><strong>ERROR 5 with state 0</strong> is a busy card (READY above), not an update in progress: send the same
+request again. With state 2 the mirror is being written: ask INFO until it says ready.</li>
+</ol>
+<h2 id="what-the-pi-does">What the Pi does</h2>
+<ol>
+<li><strong>INFO.</strong> State 1 (ready) is needed. With state 2, wait and ask again.</li>
+<li><strong>MANIFEST</strong> for all blocks (15 per request), and check that the SHA-256 of all of them in order
+is INFO's table SHA-256. These are the hashes every block it takes is checked against.</li>
+<li><strong>Which blocks:</strong>
+<ul>
+<li>If the list is valid and the base version and base SHA-256 are the Pi's own image: <strong>CHANGED</strong>,
+120 per request. That is the fast path, after each update the Pi takes.</li>
+<li>Otherwise (the Pi missed an update, or has some other image): compare MANIFEST's hashes with
+the SHA-256 of each block of its own image, and take the ones that differ.</li>
+</ul>
+</li>
+<li><strong>READ</strong> each of those blocks, 480 bytes per request. Pipelined, a 64 KiB block is 137 transfers.
+Check each block's SHA-256 against MANIFEST's before using it.</li>
+<li>Assemble the new image (its own, with the new blocks, cut or extended to INFO's image size) on
+its inactive partition, and check the whole image's SHA-256 against INFO's.</li>
+<li>Then switch to it, as the Pi's own A/B scheme does. That part is the Pi's.</li>
+</ol>
+<p><strong>Speed, estimated.</strong> At 8 MHz a transfer takes 0.5 ms; with READY latency and a card read, about
+1 to 2 ms. 480 bytes per transfer: about 240 to 480 KB/s, so 50 MB of changed blocks in 2 to 4 min.
+None of it measured.</p>
+<p><strong>A warning for the Pi's side.</strong> Linux's <code>spidev</code> is a controller, which is what this needs (#58's
+<code>pi/cranium_link.py</code> already drives it). The board is the target; nothing on the Pi needs SPI target
+mode.</p>
+<h2 id="sharing-the-message-link">Sharing the message link</h2>
+<p>PR #58 (merged 2026-11-29) brought the message link: the Pi sends its <code>np</code> and <code>hb</code> messages to the board over SPI. This
+work
+runs on top of it, as one link:</p>
+<ul>
+<li><strong>One SPI driver, #58's <code>pi_link.c</code>.</strong> It takes every transfer; <code>pi_rx.c</code> sorts each frame by type
+and hands the delta requests to <code>pi_dlink.c</code>. This page's first version (PR #276, closed) had a driver of
+its own (<code>pi_dlink_spis.c</code>), its own <code>&amp;spi3</code> and READY pin in <code>boards/pi_delta.overlay</code>, and
+Kconfig selects of its own: all gone. <code>APP_PI_DELTA</code> depends on <code>APP_PI_LINK</code>, and
+<code>boards/pi_delta.overlay</code> holds only the SD card.</li>
+<li><strong>A build without <code>--pi</code> is #58's</strong>, byte for byte in behaviour: the same 16-byte STATUS buffer,
+the system work queue, and the delta types counted as unknown (<code>pi_rx_frames_tests</code>). Its memory is #58's
+to the byte (<a href="#memory">Memory</a>).</li>
+<li><strong>A <code>--pi</code> build</strong> grows the transmit buffer to a whole frame (a delta answer is up to 512 bytes),
+arms each answer with its own length so that <code>0xff</code> follows it as it follows STATUS, and runs the
+link's work on a queue of its own (<code>APP_PI_DELTA_LINK_STACK_SIZE</code>, 2048 bytes, of which the build's
+code takes at most about 1.4 KB, and <code>APP_PI_DELTA_LINK_PRIORITY</code>, 5), since a READ waits for the SD card. That queue also prints the
+Pi's messages, as the system work queue did. <code>STATUS|pi</code> gains a line, <code>pi delta  &lt;n&gt; answered, &lt;n&gt; refused</code>. The link answers delta requests as with no card until the update's side has set the
+card up at start.</li>
+<li><strong>What changed from #276's own link:</strong> POLL's answer is STATUS, not the last answer again; a
+damaged frame gets STATUS, not ERROR <code>bad_frame</code>; a delta answer's session and ack are the
+message link's, and its seq is the request's (it echoed the request's session and seq before).
+The frames, the pins, the requests and their payloads are as they were.</li>
+<li><strong>Nothing on the Pi's side is written here.</strong> <code>pi/</code> is the Pi's owner's; what it needs is in
+<a href="#what-the-pis-side-needs-for-the-shared-link">What the Pi's side needs for the shared link</a>.</li>
+</ul>
+<h2 id="memory">Memory</h2>
+<p>From local builds of this branch (<code>scripts/firmware/build.sh --keep --no-upload --without-key</code>, with
+and without <code>--pi</code>), read with <code>tools/memory_budget.py</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Build</th>
+<th>App flash free (of 794,474)</th>
+<th>App RAM free (of 405,504)</th>
+<th>MCUboot flash free</th>
+<th>TF-M flash / RAM free</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Default (Bluetooth, the message link, no delta updates), this branch</td>
+<td>33,194</td>
+<td>1,860</td>
+<td>12,484</td>
+<td>552 / 12,532</td>
+</tr>
+<tr>
+<td>Default, #58's head alone (0e5f6da8, built 2026-11-29), for comparison</td>
+<td>33,178</td>
+<td>1,860</td>
+<td>12,484</td>
+<td>552 / 12,532</td>
+</tr>
+<tr>
+<td><code>--pi</code> (the message link with delta updates, no Bluetooth), delta updates alone (before the OS updates and plays)</td>
+<td>98,338</td>
+<td>18,880</td>
+<td>12,484</td>
+<td>552 / 12,532</td>
+</tr>
+<tr>
+<td><code>--pi</code> with the OS updates and plays too, as on #58 now (<a href="pi-os-update.html#memory"><code>pi-os-update.md</code></a>)</td>
+<td>90,170</td>
+<td>18,128</td>
+<td>12,484</td>
+<td>552 / 12,532</td>
+</tr>
+<tr>
+<td><code>--pi</code> before the card went into the heartbeat, for comparison</td>
+<td>98,442</td>
+<td>18,944</td>
+<td>12,484</td>
+<td>552 / 12,532</td>
+</tr>
+<tr>
+<td><code>--pi</code> with a link of its own (#276), for comparison</td>
+<td>100,210</td>
+<td>19,808</td>
+<td>12,484</td>
+<td>552 / 12,532</td>
+</tr>
+<tr>
+<td>No Bluetooth, 1.18.0, for comparison (<code>tools/memory_budgets.json</code>)</td>
+<td>128,410</td>
+<td>36,104</td>
+<td>15,212</td>
+<td>552 / 12,532</td>
+</tr>
+</tbody>
+</table>
+<p><strong>The default build pays nothing:</strong> 33,194 bytes of flash and 1,860 of RAM free, 16 bytes of flash more than
+#58's own head and the same RAM (LTO places code between functions). Everything of this is behind <code>CONFIG_APP_PI_DELTA</code>, and the job record's Pi fields are only in a Pi
+build.</p>
+<p><strong>A Pi build</strong> takes about 17 KiB of the RAM that turning Bluetooth off frees, roughly:</p>
+<table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Size</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The update's thread stack (it runs TLS)</td>
+<td>5 KiB</td>
+</tr>
+<tr>
+<td>The job's URL (host and path)</td>
+<td>2.3 KiB</td>
+</tr>
+<tr>
+<td>The update's buffers (three sectors, the target manifest, a SHA-256)</td>
+<td>about 2 KiB</td>
+</tr>
+<tr>
+<td>The link's work queue stack (it also prints the Pi's messages)</td>
+<td>2 KiB</td>
+</tr>
+<tr>
+<td>The link: a frame each way and a cached sector</td>
+<td>1.5 KiB</td>
+</tr>
+<tr>
+<td>The card: two manifest headers and a sector</td>
+<td>about 1 KiB</td>
+</tr>
+<tr>
+<td>The HTTP buffer</td>
+<td>1 KiB</td>
+</tr>
+<tr>
+<td>The message link's own: the start of the last <code>np</code> and <code>hb</code>, its counts</td>
+<td>about 0.3 KiB</td>
+</tr>
+<tr>
+<td>The SD host, disk access and SPI peripheral drivers</td>
+<td>the rest</td>
+</tr>
+</tbody>
+</table>
+<p>That leaves 18,880 bytes free, 928 fewer than with a link of its own: the larger queue stack (512), the
+message link's own state, and the shadow document's 64 more bytes for the card in the heartbeat.</p>
+<p><strong>The card in the heartbeat</strong> costs 392 bytes of flash and 64 of RAM (the shadow document; the heartbeat's
+buffer is on the main loop's stack). To keep the flash floor, a Pi build trims 320 bytes elsewhere: the SD
+stack and the SD host log at warning level (<code>pi_delta.conf</code>; their notes on power, the clock and legacy
+cards go, 176 bytes; their warnings and errors stay), and two of the update's log lines go (the &quot;too
+long&quot; line of a job report that cannot be too long, and whether a finished image was there already,
+which the job's <code>fetched</code> says), 144 bytes. <code>tools/memory_budgets.json</code> holds the <code>Pi delta updates</code>
+configuration's floors; it is built locally (<code>scripts/firmware/build.sh --pi</code>, then <code>tools/memory_budget.py --configuration &quot;Pi delta updates&quot;</code>), not by a job in <code>.github/workflows/ci.yml</code>, which this work leaves as #58
+has it (<code>test_memory_budget.py</code> names the configuration as coming). With the Pi OS updates and plays in the
+same build, its figures are in <a href="pi-os-update.html#memory"><code>pi-os-update.md</code></a>. None of the stacks has been measured on a board
+(<a href="#hardware-test-plan">Hardware test plan</a>, step 9); from the build's code, the link's queue takes at most about 1.4 KB
+of its 2 KiB (a sector read off the card; the Pi's status, which cJSON parses, is kept to two levels).</p>
+<h2 id="tests">Tests</h2>
+<table>
+<thead>
+<tr>
+<th>Where</th>
+<th>What</th>
+<th>Count</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>make -C firmware/tests/host</code>: <code>pi_delta_tests</code></td>
+<td>The formats and every refusal; the card's two state copies, a save cut in half, a card too small; the first image onto an empty card; deltas, larger and smaller images; a bad signature, a changed header, a job that names another image, a table that is not the signed one, too many blocks (the card untouched); a block from the server wrong once and always (never written); a card that writes wrong; <strong>the power cut at each of 215 writes of an update in turn</strong>, each resuming to the new image with at most one block downloaded twice; lost connections in the blocks and in the table; the card pulled out and put back; a withdrawn job; another image half way, with the power cut between its state and its slot header; every link request, the malformed ones, a READ while updating, a cached sector after an update and after the card is opened again; <strong>the shared link, a mixed sequence as <code>pi_link.c</code> takes it</strong> (DATA, delta requests, POLL, a repeated DATA, unknown types, a bad CRC, nothing, a refusal, no card yet), each frame answered in the next transfer with its answer or STATUS; the job document; the HTTP head; <strong>the card's report for the heartbeat</strong>: no card, an absent one, an empty one, ready, five of twenty blocks into an update (with and without its job), <code>done</code> held to <code>total</code>, a version with a quote, a backslash and a control character or with no terminating zero (left out, the JSON intact), every field at its longest (exactly <code>PI_DELTA_REPORT_MAX</code>, a byte less refused); each report parsed back as JSON; every answer the same bytes as #58's <code>pi_frame_encode()</code> writes; a READ on a card held longer than the link waits (ERROR 5, state 0)</td>
+<td>1046 checks</td>
+</tr>
+<tr>
+<td><code>make -C firmware/tests/host</code>: <code>pi_rx_frames_tests</code>, <code>pi_rx_frames_delta_tests</code></td>
+<td>The message link's receiver (<code>pi_rx.c</code>) built as every other build has it, where <code>0x10</code> to <code>0x13</code> (and <code>0x20</code> to <code>0x22</code>) are unknown types, and as a Pi build has it, where they are requests; DATA, repeats, POLL, a bad CRC and nothing the same in both. Beside #58's own <code>test_pi_rx.c</code></td>
+<td>45 and 46 checks</td>
+</tr>
+<tr>
+<td><code>make -C firmware/tests/host</code>: <code>ota_pi_tests</code></td>
+<td><code>ota.c</code> in a Pi build, against a fake of the Pi side: a Pi job goes to it, again for a fresh URL; a firmware job named while it runs, or no job at all, withdraws it; a Pi job waits while a firmware update runs; a bad Pi document is refused</td>
+<td>511 checks (21 of them new)</td>
+</tr>
+<tr>
+<td><code>make -C firmware/tests/host</code>: <code>app_pi_tests</code></td>
+<td><code>main.c</code> in a Pi build (<code>test_app.c</code> with <code>CONFIG_APP_PI_DELTA</code>), against a fake of the card's report: <code>pi</code> straight after the uptime, as the report's last key, in every heartbeat and in the last report before a restart, not in the diagnostics report; a card at its longest; a card that cannot be read now (busy, or too long), its buffer written over, leaving the heartbeat as it was; each heartbeat parsed back as JSON; the longest heartbeat with the longest card within <code>CLOUD_REPORTED_MAX</code>. The default <code>app_tests</code> run unchanged</td>
+<td>13,964 checks</td>
+</tr>
+<tr>
+<td><code>firmware/tests/hil/test_pi_delta.py</code></td>
+<td><code>tools/pi_image.py</code> (the package, its checks, the comparison, the records, the built-in key, the card's layout); the board's C code on the host with real ECDSA (tinycrypt, MCUboot's own) against packages the tool signed; <code>tools/pi_delta_sim.py</code> as the Pi taking only the changed blocks and ending with the new image's SHA-256: from the list, by comparison two versions behind, from an empty card, with power cuts, a lost connection, a wrong block, a noisy wire, 64 KiB blocks, and malformed requests; messages between the requests on the same link, each delivered once, on a clean and a noisy wire; and <code>pi/cranium_link.py</code> itself beside delta requests (a delta answer costs it a transfer; <code>--status</code> right after an untaken delta answer finds none, the next one finds STATUS); a card busy for every fifth request, asked again. The stand-in's frames and message sender are #58's own (<code>pi/cranium_link.py</code>)</td>
+<td>20 tests</td>
+</tr>
+</tbody>
+</table>
+<p><strong>CI is off</strong> (GitHub Actions is paused for billing). All of the above was run locally.</p>
+<h2 id="what-the-console-needs">What the console needs</h2>
+<p>For a paired PR later; nothing of it is in this one.</p>
+<ol>
+<li><strong>Upload a Pi package:</strong> take the <code>.cpd</code> and its <code>.cpd.json</code>, check the header's signature
+against the project key (as the board does), and put the package at
+<code>firmware/pi-&lt;version&gt;-&lt;sha256&gt;.cpd</code>. Keep the record (version, size, digest, block size, blocks).</li>
+<li><strong>Deploy:</strong> a job with the document in <a href="#the-job">The job</a>, ID <code>pi-...</code>, a presigned URL
+(<code>expiresInSec</code> up to 3600; the board refreshes it), and an in-progress timeout of hours.</li>
+<li><strong>Which boards:</strong> only boards running a Pi build. A Pi build has no Bluetooth update (from 1.20.3
+only a pairing window), so the console should also never send a Pi build to a board without a Pi.
+A Pi build reports its card with its heartbeat (<a href="#the-card-in-the-shadow">The card in the shadow</a>),
+which is what the console reads (#288, which replaced #285); a Pi build's image is not marked (it
+could carry a TLV, as #196 proposed with <code>0xa3</code>).</li>
+<li><strong>Show progress:</strong> the job's <code>step</code>, <code>progress</code>, <code>done</code>, <code>total</code>, and the final <code>fetched</code>,
+<code>changed</code>, <code>bytes</code>, <code>reason</code> (<a href="#the-job">The job</a>).</li>
+<li><strong>Estimate before deploying:</strong> what <code>tools/pi_image.py diff</code> computes (changed blocks and bytes
+against the package the boards hold).</li>
+<li>The apps (iPhone, Android, desktop) show the same pages, as for every console change.</li>
+</ol>
+<h2 id="hardware-test-plan">Hardware test plan</h2>
+<p>This plan was not run: the project ended on 2026-12-01 with the card path untried, because the streaming Pi
+build (<code>pi_delta.conf</code>) has the card mirror off. If the card path is ever built and tried, run it in this order, each
+only after the one before passes:</p>
+<ol>
+<li><strong>Build and flash</strong> <code>scripts/firmware/build.sh --pi</code> onto an nRF7002 DK (the owner flashes). Check
+the boot log: <code>Pi image card: ...</code> and no link error.</li>
+<li><strong>The card:</strong> a blank SDHC card in the breakout; the log says &quot;no image&quot; and generation 0, and the
+shadow's <code>reported.pi</code> says <code>&quot;card&quot;:&quot;empty&quot;</code> with the next heartbeat. Take it out and put it back
+(<code>no_card</code>, then <code>empty</code> again); check card detect's polarity.</li>
+<li><strong>Seed a card:</strong> <code>tools/pi_image.py card</code> with a small test image (a few MB), written with <code>dd</code>.
+The log says ready, generation 1; <code>reported.pi</code> says <code>ready</code>, the image's version and generation 1.</li>
+<li><strong>The Pi's link, INFO:</strong> wire the Pi as in <a href="#wiring">Wiring</a>. First <code>cranium-link --status</code> and a
+message, as in <code>docs/pi-link.md</code>: the message link must work as before. Then, with <code>cranium-link</code>
+stopped, send INFO from the Pi with a few lines of <code>spidev</code> (or the Pi's owner's first code), and
+a POLL to take its answer. Expect state 1 and the version, and <code>STATUS|pi</code> on the board's console
+to count it under <code>pi delta</code>.</li>
+<li><strong>READ a whole small image</strong> from the Pi and compare its SHA-256. Then time 10 MB of READs.</li>
+<li><strong>A delta job:</strong> a second image with a few blocks changed, uploaded to the bucket by hand and
+deployed to the one board, with a long timeout. Watch <code>IN_PROGRESS</code> reports, and <code>reported.pi</code>
+going to <code>updating</code> with <code>done</code> and <code>total</code> moving each heartbeat; expect <code>fetched</code> equal to the
+changed blocks, then <code>ready</code> with the new version and the generation one up. Then the Pi takes CHANGED and READs, and checks the digest.</li>
+<li><strong>Faults:</strong> cut the board's power in the middle of the blocks, then let the job go on; switch
+Wi-Fi off for a few minutes; let the URL expire (a job with <code>expiresInSec</code> of 300 and a slow
+link). Each must end <code>SUCCEEDED</code> with the right image. Take the card out in the middle: that job
+ends <code>FAILED</code> with <code>sd_absent</code>, and the same image deployed again goes on from the card.</li>
+<li><strong>Size:</strong> an image over 4 GiB on a 16 GB card, a delta of a few blocks past the 4 GiB mark.</li>
+<li><strong>Measure</strong> the stack of <code>pi_delta</code> and <code>pi_link</code> with the thread analyser, and the heap during a
+TLS range download, on Wi-Fi with AWS IoT connected.</li>
+</ol>
+<h2 id="untested-on-hardware">Untested on hardware</h2>
+<p>None of the card path ever ran on a board, a card or a Pi, and none of it was tried before the project ended on
+2026-12-01:</p>
+<ul>
+<li>The SD card through Zephyr's SD host on SPIM2: its start at 400 kHz, 8 MHz, sizes over 32 GB, and
+taking it out and in again (<code>DISK_IOCTL_CTRL_DEINIT</code> then <code>INIT</code>).</li>
+<li>The shared link with 512-byte answers: READY's timing while a READ waits for the card, the link's
+own work queue under load, and messages and delta requests on one link from the Pi.</li>
+<li>The TLS client: S3's answers to range requests, keep-alive between them, a range past 4 GiB, an
+expired URL's 403, and the heap and stack it takes beside AWS IoT.</li>
+<li>PSA's ECDSA check with the built-in key (the host tests check the same bytes with MCUboot's
+tinycrypt).</li>
+<li>The job's reports, a restart in the middle of a job, and a withdrawn job, on AWS IoT.</li>
+<li>The heartbeat with <code>pi</code> on AWS IoT and the console's 90 s rule against its real timestamps; the
+heartbeat's wait for the card's lock while a block is written, and the main loop's stack with the
+larger heartbeat buffer.</li>
+<li>Every speed figure on this page.</li>
+</ul>
+<p>Report what cannot be run as not run, never as passed.</p>
+</div>
+      <p class="source-note">Source: <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/pi-delta-update.md">docs/pi-delta-update.md</a></p>
+    </article></main>
+  <footer><div class="footer-wrap"><span class="brand">CRANIUM</span>
+    <span>ESE 5180 · IoT Venture · Team 07</span><a href="https://github.com/ese5180/f26-t07-the-cranium">Project repository</a>
+  </div></footer>
+</body>
+</html>

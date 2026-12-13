@@ -1,0 +1,842 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Requirements evidence · CRANIUM</title>
+  <meta name="description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta name="theme-color" content="#0b0b0b">
+  <meta property="og:title" content="Requirements evidence · CRANIUM">
+  <meta property="og:description" content="A touchscreen attachment that brings standalone DJ performance to the controller you already own.">
+  <meta property="og:image" content="https://ese5180.github.io/f26-t07-the-cranium/assets/final-report/cranium-400x400.jpg">
+  <link rel="icon" href="../assets/final-report/cranium-400x400.jpg">
+  <link rel="stylesheet" href="../assets/final-report.css">
+</head>
+<body class="documentation">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar"><div class="nav-wrap">
+    <a class="brand" href="../index.html">CRANIUM</a>
+    <nav aria-label="Main navigation">
+      <a href="../index.html#retrospective">Final report</a>
+      <a href="../index.html#hardware">Hardware</a>
+      <a href="index.html">Documentation</a>
+      <a href="https://github.com/ese5180/f26-t07-the-cranium">Source code</a>
+    </nav>
+  </div></header>
+  <main id="main"><article class="doc-body"><p class="eyebrow">PROJECT DOCUMENTATION</p>
+      <a class="back-link" href="index.html">All documentation</a>
+      <div class="prose"><h1 id="requirements-evidence">Requirements evidence</h1>
+<p>The data behind eight requirements of the root <a href="course-notebook.html">README</a>: HW 01 to HW 04 from section 3.2.7 (Hardware
+Requirements Specification), and SRS 01, SRS 03, SRS 04 and SRS 05 from section 3.2.8 (Software Requirements
+Specification). For each one this page quotes the requirement, says how it was checked, gives the numbers with where,
+when and how they were measured, and says whether it is met. Four documents in <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence">evidence/</a> hold the detail,
+and <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence/data">evidence/data/</a> holds the raw data: the console's answers, test output, the build's memory report
+and quoted excerpts.</p>
+<h2 id="what-was-measured-on-what-and-when">What was measured, on what, and when</h2>
+<p>Everything was gathered on 2026-12-01 between 20:09 and 20:40 UTC, without touching a board:</p>
+<ul>
+<li><strong>The boards</strong>, by read-only requests to the live console's API: four nRF7002 DKs, CRVIHAAN01, CRAdam0001 and
+CR0CHRIS01 on firmware 1.22.5+0, and CRDEMI0001 on 1.20.3+0, which is wired to a Raspberry Pi 5.</li>
+<li><strong>The build</strong>: the Pi build of firmware 1.22.7 (commit 23bae055, built that day), its configuration and its memory
+report. It has not run on a board. That commit is on a local demo branch, not on GitHub; its firmware source is
+main's, with only the version number changed (<a href="versions.html">versions.md</a> line 10).</li>
+<li><strong>Tests</strong>, light ones run one at a time on a Mac at commit 83ba90ce: the firmware's host tests of the Pi link, the Pi
+helpers' Python tests and two of the cloud's test files. The storage tests were run again at 257d4a06, where
+<code>pi/cranium-mix</code> is the same.</li>
+</ul>
+<p>The hardware results come from pull requests #440, #453 (closed, its commits merged through #466), #454, #466, #471
+and #475, from <a href="test-results.html">test-results.md</a> and from the CRANIUM Mix documents in
+<a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/pi/cranium-mix">pi/cranium-mix</a>, dated 2026-11-01 to 2026-12-01. CRANIUM Mix is the team's DJ application, built
+from Mixxx. &quot;The appliance&quot; below is the Raspberry Pi 4 with the 7-inch 800 x 480 DSI touchscreen and the DDJ-FLX4 that
+those documents describe; &quot;the demo Pi&quot; is CRDEMI0001's Pi 5.</p>
+<p>Times are UTC unless a zone is named. Line numbers are as on main at commit 257d4a06, where the README is the same as at
+83ba90ce; the data files give theirs at 83ba90ce.</p>
+<h2 id="results">Results</h2>
+<p><em>Met</em>: every clause of the requirement is shown by recorded data. <em>Partly met</em>: some clauses are shown, and the section
+says what is missing. <em>Not shown</em>: nothing recorded shows it.</p>
+<p>None of the eight is met in full by recorded data. The firmest numbers are for the nRF5340 half of HW 01, the board's
+start under SRS 01, the Pi link's bench and live traffic under SRS 03, and the playlists and saved cues under SRS 04.</p>
+<table>
+<thead>
+<tr>
+<th>Requirement</th>
+<th>Name</th>
+<th>Result</th>
+<th>Key number</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>HW 01</td>
+<td>Processors</td>
+<td>Partly met: the nRF5340 clause is met for the DK's I/O, the Pi clause partly</td>
+<td>5 firmware updates over Wi-Fi on 2026-12-01, 177.5 to 178.9 s each; the 1.22.7 build keeps every memory floor (app: 42,354 B of flash and 2,448 B of RAM free)</td>
+<td><a href="#hw-01-processors">HW 01</a></td>
+</tr>
+<tr>
+<td>HW 02</td>
+<td>Operable without laptop</td>
+<td>Partly met</td>
+<td>The demo Pi restarted straight into CRANIUM Mix, &quot;up 11 s after boot&quot; (one run); the board's Wi-Fi is still set from a keyboard</td>
+<td><a href="#hw-02-operable-without-laptop">HW 02</a></td>
+</tr>
+<tr>
+<td>HW 03</td>
+<td>Deck Interface</td>
+<td>Partly met</td>
+<td>A 7-inch 800 x 480 capacitive display in the BOM; two-finger touch passed at 800×480 with injected touches; the unit's ports not counted</td>
+<td><a href="#hw-03-deck-interface">HW 03</a></td>
+</tr>
+<tr>
+<td>HW 04</td>
+<td>Wired Audio Outputs</td>
+<td>Partly met</td>
+<td>0 audio parts in the BOM; the master goes to FLX4 channels 1-2, the headphones to 3-4; no FLX4 output recorded on hardware</td>
+<td><a href="#hw-04-wired-audio-outputs">HW 04</a></td>
+</tr>
+<tr>
+<td>SRS 01</td>
+<td>Boot and Device Detection</td>
+<td>Partly met: (a) partly, (b) not shown, (c) partly</td>
+<td>5 power-on boots of CRVIHAAN01: 11.099 to 11.109 s from its first log line to AWS IoT, against 30 s</td>
+<td><a href="#srs-01-boot-and-device-detection">SRS 01</a></td>
+</tr>
+<tr>
+<td>SRS 03</td>
+<td>MCU/PI Handshake</td>
+<td>Partly met</td>
+<td>Bench: 100 messages in 5.5 s, nothing resent; live: 7 plays and 9 Pi OS updates through the board. Over SPI, not UART, and no power value read</td>
+<td><a href="#srs-03-mcupi-handshake">SRS 03</a></td>
+</tr>
+<tr>
+<td>SRS 04</td>
+<td>Library Support</td>
+<td>Partly met: met on a copy of a real export, not shown on the Pi</td>
+<td>180 of 180 Hot Cues and Hot Loops kept across 71 tracks; a 47-track playlist opened with one tap</td>
+<td><a href="#srs-04-library-support">SRS 04</a></td>
+</tr>
+<tr>
+<td>SRS 05</td>
+<td>Data Integrity</td>
+<td>Partly met: a shutdown by the Pi, none by the MCU</td>
+<td>42 of 42 storage tests pass; FAT16, FAT32 and exFAT images refuse writes with their hashes unchanged; the MCU triggers no shutdown</td>
+<td><a href="#srs-05-data-integrity">SRS 05</a></td>
+</tr>
+</tbody>
+</table>
+<p>Not assessed here: HW 05 (Mechanical) and SRS 02 (Audio Performance). For SRS 02, the CRANIUM Mix validation notes still
+list &quot;sustained two-deck audio&quot; among what needs &quot;hardware validation&quot;
+(<a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/pi/cranium-mix/docs/VALIDATION.md">VALIDATION.md</a> lines 157-158).</p>
+<h2 id="hw-01-processors">HW 01 Processors</h2>
+<blockquote>
+<p>The device shall be controlled by the nRF5340 microcontroller on a Nordic nRF7002 DK, which manages the I/O
+peripherals, the nRF7002 Wi-Fi 6 companion chip and Bluetooth LE. A Raspberry Pi 4 (2 GB) shall run Mixxx and drive
+the touchscreen.</p>
+</blockquote>
+<p>README line 119. MVP Changes (line 89) adds &quot;Revision - Only using the 7002 on the same DK&quot;, with the status &quot;Complete -
+Block Diagram&quot;.</p>
+<p><strong>How it was checked.</strong> The configuration and memory report of the 1.22.7 Pi build; the four boards on the live console,
+with their updates, Wi-Fi signal and Bluetooth record; the hardware records in test-results.md and PR #471; and, for the
+Pi, the README's BOM, the CRANIUM Mix documents and PRs #471 and #475.</p>
+<table>
+<thead>
+<tr>
+<th>What</th>
+<th>Value</th>
+<th>Where, when and how</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The firmware's target</td>
+<td><code>nrf7002dk/nrf5340/cpuapp/ns</code>: the nRF5340's application core, non-secure beside TF-M, started by MCUboot</td>
+<td>the 1.22.7 Pi build (commit 23bae055): its <code>.config</code> and devicetree, read 2026-12-01 at about 20:10</td>
+<td><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence/data/nrf-cloud/config-1.22.7-pi.txt">config-1.22.7-pi.txt</a></td>
+</tr>
+<tr>
+<td>What the nRF5340 runs</td>
+<td>the nRF7002 Wi-Fi chip on QSPI; Bluetooth LE, with its controller on the network core; the SPI target for the Pi (SPIS3); the MCUboot update slot (933,888 bytes) in the DK's MX25R6435F external flash; Button 1 and Button 2</td>
+<td>the same build</td>
+<td>the same file</td>
+</tr>
+<tr>
+<td>Memory left in each image</td>
+<td>app: 42,354 B of flash free (floor 41,984) and 2,448 B of RAM (floor 2,048); TF-M: 552 B of flash (floor 500) and 12,532 B of RAM (floor 12,288); MCUboot: 12,484 B of flash (floor 12,288). No problems</td>
+<td><code>tools/memory_budget.py --configuration &quot;Pi delta updates&quot;</code> on that build, 2026-12-01 20:09:44, exit 0</td>
+<td><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence/data/nrf-cloud/memory-1.22.7-pi.txt">memory-1.22.7-pi.txt</a></td>
+</tr>
+<tr>
+<td>The boards</td>
+<td>4 nRF7002 DKs, each listed by Memfault with the hardware <code>nrf7002dk</code>: CRVIHAAN01, CRAdam0001 and CR0CHRIS01 on 1.22.5+0, CRDEMI0001 on 1.20.3+0</td>
+<td>live console: <code>GET /devices</code> at 20:11:29, <code>GET /memfault/fleet</code> at 20:13:33</td>
+<td><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence/data/nrf-cloud/devices.json">devices.json</a>, <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence/data/nrf-cloud/memfault-fleet.json">memfault-fleet.json</a></td>
+</tr>
+<tr>
+<td>Updates over Wi-Fi</td>
+<td>5 on 2026-12-01, on three boards, each succeeded and kept, 177.5 to 178.9 s from start to end; a sixth, CR0CHRIS01's first try, was canceled after 19 s, before it installed. Of the 13 firmware deployments among the console's 25 newest updates (2026-11-30 02:46 to 2026-12-01 18:52, all four boards), the other 12 succeeded, in 173.1 to 179.2 s</td>
+<td>live console: <code>GET /updates</code> at 20:11:56; durations are end minus start</td>
+<td><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence/data/nrf-cloud/updates.json">updates.json</a></td>
+</tr>
+<tr>
+<td>Wi-Fi signal</td>
+<td>CRVIHAAN01 over 24 hours, as the console thins its samples: 132 points, each the mean of a 144 s slot, from -71 to -49 dBm, median -60 dBm. Single samples may lie outside that range</td>
+<td>live console, 2026-11-30 20:14 to 2026-12-01 20:14</td>
+<td><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence/data/nrf-cloud/samples-CRVIHAAN01-24h.csv">samples-CRVIHAAN01-24h.csv</a></td>
+</tr>
+<tr>
+<td>Bluetooth LE</td>
+<td>the first update over Bluetooth, to 1.11.4: 844,762 bytes in 57 s, at 2M PHY, paired with LE Secure Connections. In the 1.22.7 Pi build Bluetooth is for pairing only (<code>CONFIG_APP_BT_PAIR_ONLY=y</code>)</td>
+<td>one nRF7002 DK and an iPhone, 2026-11-03; the board's log</td>
+<td><a href="test-results.html">test-results.md</a> lines 141-164</td>
+</tr>
+<tr>
+<td>The link to the Pi</td>
+<td>7 plays from the Pi's Mixxx reached the console through the board; Pi OS 1.11.1 went through the board to the Pi, 10,240 of 10,240 bytes, confirmed</td>
+<td>CRDEMI0001 and its Pi 5, 2026-11-30 17:37 to 2026-12-01 06:38</td>
+<td><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence/data/nrf-cloud/CRDEMI0001-pi.json">CRDEMI0001-pi.json</a>; PR #471</td>
+</tr>
+<tr>
+<td>The Pi in the BOM</td>
+<td>&quot;Raspberry Pi 4 Model B, 2 GB RAM&quot;</td>
+<td>README, Hardware BOM</td>
+<td><a href="course-notebook.html">README</a> line 162</td>
+</tr>
+<tr>
+<td>The Pi CRANIUM Mix is made for</td>
+<td>&quot;Raspberry Pi 4, ARM64 Debian Bookworm, an 800 x 480 DSI touchscreen, and Pioneer DDJ-FLX4&quot;</td>
+<td>the CRANIUM Mix documents</td>
+<td><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/pi/cranium-mix/README.md">pi/cranium-mix/README.md</a> lines 3-4</td>
+</tr>
+<tr>
+<td>The Pi 4 in use</td>
+<td>the appliance's SD card, returned on 2026-12-01, holds two boot reports; a user reported that day that the startup fix worked on the physical setup</td>
+<td>the appliance</td>
+<td><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/pi/cranium-mix/docs/FLX4-BOOT-READINESS.md">FLX4-BOOT-READINESS.md</a> lines 3-12; PR #475</td>
+</tr>
+<tr>
+<td>The Pi on the link and in the final demo</td>
+<td>a Raspberry Pi 5</td>
+<td>PR #471, 2026-11-30 and 12-01</td>
+<td>PR #471; <a href="final-demo.html">final-demo.md</a> line 5</td>
+</tr>
+<tr>
+<td>RAM of the Pis used</td>
+<td>not recorded</td>
+<td></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Result: partly met.</strong></p>
+<ul>
+<li><strong>The nRF5340 clause is met, for the I/O on the DK.</strong> The firmware is built for the nRF5340's application core on the
+nRF7002 DK, which runs the nRF7002 Wi-Fi chip, Bluetooth LE, the Pi link, the external flash and the buttons. The
+build keeps every memory floor, and four of these boards run the product and update over Wi-Fi in about three
+minutes. The unit's other I/O, the FLX4, the touchscreen and the music drive, connect to the Pi, as the README's
+block table has it (lines 70-72).</li>
+<li><strong>The Pi clause is partly met.</strong> The Pi 4 (2 GB) is the part in the BOM and the Pi that CRANIUM Mix is made for, and a
+user reported on 2026-12-01 that the appliance's startup fix worked on the physical setup.</li>
+</ul>
+<p>Missing:</p>
+<ul>
+<li>A record that reads out the Pi 4's model and RAM, or times Mixxx running on it.</li>
+<li>A Pi 4 on the link to the board: the Pi recorded there, and in the final demo, is a Pi 5 (&quot;A Pi 4B is untested&quot;,
+PR #471 gap 3).</li>
+<li>The Pi driving the 7-inch touchscreen, on record: the setup documents describe it, and the demo Pi's guide uses an
+HDMI screen. The screen itself is under HW 03.</li>
+<li>Wi-Fi 6 (802.11ax) operation: the nRF7002 is a Wi-Fi 6 chip, but the standard the boards used is not recorded.</li>
+</ul>
+<p>Detail: <a href="evidence/nrf-cloud.html#hw-01-processors">evidence/nrf-cloud.md</a>. Raw data: the files linked above, and
+<a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence/data/nrf-cloud/pr-excerpts.txt">pr-excerpts.txt</a> for PRs #453, #466, #471 and #475.</p>
+<h2 id="hw-02-operable-without-laptop">HW 02 Operable without laptop</h2>
+<blockquote>
+<p>All playback functions, mixing, library browsing, and setup shall be fully operable using only the controller and
+built in screen. No external computer is required at any point.</p>
+</blockquote>
+<p>README line 120. MVP Changes (line 90) has the same text, with the status &quot;Complete - Adam’s Demo&quot;. No written record of
+that demonstration, its date or its steps, was found in the repository.</p>
+<p><strong>How it was checked.</strong> What the appliance offers on its touchscreen and the FLX4, from the CRANIUM Mix documents; the
+host tests of its startup helpers; the hardware records of PR #471 and the user's reports in the CRANIUM Mix documents;
+and each routine step of the setup guides that still needs a computer or a keyboard.</p>
+<table>
+<thead>
+<tr>
+<th>What</th>
+<th>Value</th>
+<th>Where, when and how</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Start into the DJ app</td>
+<td>&quot;CRANIUM Mix up 11 s after boot; link and collector active; metrics live in 10 s&quot;</td>
+<td>the demo Pi, restarted with autostart, 2026-11-30 or 12-01; one run, how it was timed not stated</td>
+<td>PR #471, <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence/data/pi-startup/pr471-hardware-excerpt.txt">excerpt</a></td>
+</tr>
+<tr>
+<td>Played on the appliance</td>
+<td>&quot;The physical report was one or two decks, Pi 3.5 mm output, centered trim and bass boosted above center&quot;; &quot;The user reported early red indications on the FLX4 channel LEDs&quot;</td>
+<td>the user's reports from real use, recorded by 2026-11-30; the dates of use not stated</td>
+<td><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/pi/cranium-mix/docs/AUDIO-HEADROOM.md">AUDIO-HEADROOM.md</a> lines 17-18; <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/pi/cranium-mix/docs/DECK-METER.md">DECK-METER.md</a> lines 3-4</td>
+</tr>
+<tr>
+<td>The touchscreen</td>
+<td>SOURCE, BROWSE, TAG LIST, PLAYLIST, SEARCH, MENU and INFO along the top; MENU → CONTROLLER SETUP and AUDIO OUTPUT SETUP; SOURCE → EJECT USB; SHUT DOWN</td>
+<td>the appliance's design</td>
+<td><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/pi/cranium-mix/cranium-nauticmixxx/cranium/PI-TRIAL.md">PI-TRIAL.md</a> lines 7-10, 125-137 and 151-160</td>
+</tr>
+<tr>
+<td>The FLX4 in the library</td>
+<td>&quot;BROWSE press opens/enters, encoder turn selects, SHIFT+BROWSE goes BACK, SHIFT+LOAD1 opens SOURCE, and LOAD1/LOAD2 load the selected track into each deck&quot;</td>
+<td>the appliance's design</td>
+<td>PI-TRIAL.md lines 41-43</td>
+</tr>
+<tr>
+<td>Host tests</td>
+<td><code>test_appliance.py</code> 19 of 19 and <code>test_kiosk.py</code> 6 of 6 pass</td>
+<td>a Mac, 2026-12-01 20:11:46 and 20:11:49, software only</td>
+<td><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence/data/pi-startup/pi-helper-tests.txt">pi-helper-tests.txt</a></td>
+</tr>
+<tr>
+<td>Setting the board's Wi-Fi</td>
+<td>at the DK's serial console, 115200 baud, typed on a keyboard: &quot;The board remembers one network only, so redo this after it has been used elsewhere.&quot;</td>
+<td>at each new place</td>
+<td><a href="demo-pi-setup.html">demo-pi-setup.md</a> lines 74-77; PR #471 gap 5</td>
+</tr>
+<tr>
+<td>A new card, or a CRANIUM Mix update</td>
+<td>a computer: a helper Pi or Raspberry Pi Imager writes the card; an update is staged on the SD card from a Mac, or installed from a terminal on the Pi</td>
+<td>once per Pi; at each update</td>
+<td>demo-pi-setup.md lines 20-53; <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/pi/cranium-mix/docs/PI-DEPLOYMENT.md">PI-DEPLOYMENT.md</a> lines 27-38</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Result: partly met.</strong> PR #471's run shows the demo Pi starting by itself into CRANIUM Mix, and the user's reports
+describe playing the appliance with one or two decks, the FLX4 attached. Missing:</p>
+<ul>
+<li>A recorded run in which a set is played, mixed, browsed and set up with only the touchscreen and the FLX4 attached.</li>
+<li>A way to set the board's Wi-Fi without a keyboard at its serial console (PR #471 gap 5).</li>
+<li>A way to write a card, or to install an app update, without a computer.</li>
+<li>A run with the FLX4 on the demo Pi: its guide uses an HDMI screen, a keyboard and a mouse, and PR #471's run had no
+FLX4 (gap 1).</li>
+<li>Touch, USB browsing and shutdown on the appliance's hardware: they are checked in software only.</li>
+</ul>
+<p>Detail: <a href="evidence/pi-startup.html#hw-02-operable-without-laptop">evidence/pi-startup.md</a>.</p>
+<h2 id="hw-03-deck-interface">HW 03 Deck Interface</h2>
+<blockquote>
+<p>USB-C female port, 2 buttons, 2 USB-A female ports, and a 7-inch 800 x 480 capacitive touchscreen</p>
+</blockquote>
+<p>README line 121. MVP Changes (line 91) drops the buttons: &quot;REVISION - 2 pressbutton functionality originally desired for
+emergency debug processes. Since made redundant by case allowing access to the 7002DK’s reset as well as fleet
+management operations.&quot; Its status is &quot;Complete&quot;.</p>
+<p><strong>How it was checked.</strong> The README's BOM and block diagram, the CRANIUM Mix documents and test reports, and two of its
+helper test files, run on a Mac. Nothing records a count or a photograph of the finished unit's ports.</p>
+<table>
+<thead>
+<tr>
+<th>What</th>
+<th>Value</th>
+<th>Where, when and how</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>USB-C input</td>
+<td>an official 5.1 V / 3 A USB-C supply into the Pi</td>
+<td>README, Hardware BOM and block diagram</td>
+<td><a href="course-notebook.html">README</a> lines 70 and 165</td>
+</tr>
+<tr>
+<td>USB-A ports</td>
+<td>the Raspberry Pi 4 Model B's; they power the FLX4, the music drive and (planned) the nRF7002 DK. How many the case exposes is not recorded</td>
+<td>README, Hardware BOM and block diagram</td>
+<td>README lines 70 and 162</td>
+</tr>
+<tr>
+<td>Touchscreen</td>
+<td>Hosyond 7-inch IPS capacitive DSI display, 800 x 480</td>
+<td>README, Hardware BOM</td>
+<td>README line 163</td>
+</tr>
+<tr>
+<td>The app at that size</td>
+<td>&quot;The final app reported an 800×480 window&quot;</td>
+<td>with no screen attached (headless), 2026-11-09</td>
+<td><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/pi/cranium-mix/cranium-nauticmixxx/cranium/SCALING-TRIAL-VALIDATION.md">SCALING-TRIAL-VALIDATION.md</a> line 31</td>
+</tr>
+<tr>
+<td>Two-finger touch</td>
+<td>packaged native OpenGL-window touch checks passed at 800×480 and 1280×800; native suite: 188 passed, 10 optional skipped</td>
+<td>the build machine, injected touches, 2026-11-09</td>
+<td><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/pi/cranium-mix/cranium-nauticmixxx/cranium/PINCH-ZOOM-VALIDATION.md">PINCH-ZOOM-VALIDATION.md</a> lines 45-48</td>
+</tr>
+<tr>
+<td>Touch on the real screen</td>
+<td>&quot;The physical screen's two-finger reporting and final feel still require an on-Pi trial.&quot;</td>
+<td></td>
+<td>PINCH-ZOOM-VALIDATION.md lines 36-37</td>
+</tr>
+<tr>
+<td>The FLX4 and a music drive together</td>
+<td>both saved boot reports say &quot;USB storage is attached; shared power recovery skipped&quot;: the drive present, the FLX4 absent from USB enumeration. The fix <code>03f081b</code> was then reported working, with the number of starts not reported</td>
+<td>the appliance's SD card, returned 2026-12-01</td>
+<td><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/pi/cranium-mix/docs/FLX4-BOOT-READINESS.md">FLX4-BOOT-READINESS.md</a> lines 3-12</td>
+</tr>
+<tr>
+<td>Helper tests</td>
+<td><code>test_audio_probe.py</code> 2 of 2 and <code>test_pi_profile.py</code> 6 of 6 pass</td>
+<td>a Mac, 2026-12-01 at about 20:09, software only</td>
+<td><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence/data/deck-audio/test_audio_probe.txt">test_audio_probe.txt</a>, <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence/data/deck-audio/test_pi_profile.txt">test_pi_profile.txt</a></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Result: partly met.</strong> The BOM has the parts: a USB-C supply, a Pi 4 with USB-A ports and a 7-inch 800 x 480 capacitive
+screen, and the app is built and tested for that screen size. Missing:</p>
+<ul>
+<li>The finished unit's ports, one USB-C and two USB-A: only looking at the unit can show them.</li>
+<li>Touch on the physical screen.</li>
+<li>The case's access to the DK's reset button: stated in the README only.</li>
+<li>The FLX4 working with a music drive on the other port, on record: the saved boot reports found the FLX4 missing at
+boot, and the fix that followed was reported working without a count of starts.</li>
+</ul>
+<p>Detail: <a href="evidence/deck-audio.html#hw-03-deck-interface">evidence/deck-audio.md</a>.</p>
+<h2 id="hw-04-wired-audio-outputs">HW 04 Wired Audio Outputs</h2>
+<blockquote>
+<p>Audio shall play through the controller’s built-in sound card (on the FLX4, the RCA master output and the 3.5 mm
+headphone jack), so the MVP adds no audio hardware. Dual XLR outputs should be added in a later revision.</p>
+</blockquote>
+<p>README line 122. MVP Changes (line 92) has the same text, with the status &quot;Complete - see block diagram. Dual XLR not
+possible with final board choice&quot;.</p>
+<p><strong>How it was checked.</strong> The BOM, read for audio parts; the CRANIUM Mix documents that set up the FLX4's outputs; the
+hardware report of PR #471; and the two helper test files of HW 03.</p>
+<table>
+<thead>
+<tr>
+<th>What</th>
+<th>Value</th>
+<th>Where, when and how</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Audio parts added</td>
+<td>none: the BOM has the Pi 4, the display, a USB-A to USB-C cable, the USB-C supply, screws, the case and its box</td>
+<td>README, Hardware BOM</td>
+<td><a href="course-notebook.html">README</a> lines 159-173</td>
+</tr>
+<tr>
+<td>Routing to the FLX4</td>
+<td>&quot;For FLX4 use master 1–2 and headphones 3–4&quot; (MENU → AUDIO OUTPUT SETUP)</td>
+<td>the appliance's design</td>
+<td><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/pi/cranium-mix/cranium-nauticmixxx/cranium/PI-TRIAL.md">PI-TRIAL.md</a> lines 158-160</td>
+</tr>
+<tr>
+<td>Level on the RCA output</td>
+<td>&quot;FLX4 RCA channels 1–2 retain their hardware volume without doubling the attenuation&quot;</td>
+<td>the appliance's design</td>
+<td>PI-TRIAL.md lines 99-102</td>
+</tr>
+<tr>
+<td>First-time setup</td>
+<td>pick the DDJ-FLX4 as the output in MENU → audio settings</td>
+<td>the demo guide</td>
+<td><a href="demo-pi-setup.html">demo-pi-setup.md</a> line 78</td>
+</tr>
+<tr>
+<td>What was listened to</td>
+<td>&quot;The physical report was one or two decks, Pi 3.5 mm output, ...&quot;</td>
+<td>the appliance; the date not stated</td>
+<td><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/pi/cranium-mix/docs/AUDIO-HEADROOM.md">AUDIO-HEADROOM.md</a> lines 17-18</td>
+</tr>
+<tr>
+<td>The FLX4 in the recorded hardware run</td>
+<td>&quot;The FLX4 has not been connected to any of this.&quot;</td>
+<td>PR #471 gap 1, 2026-11-30 and 12-01</td>
+<td>PR #471</td>
+</tr>
+<tr>
+<td>The RCA check</td>
+<td>&quot;Repeat with RCA when available to verify the hardware path is not attenuated twice&quot;: still to do</td>
+<td></td>
+<td><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/pi/cranium-mix/docs/MASTER-LEVEL.md">MASTER-LEVEL.md</a> lines 60-61</td>
+</tr>
+<tr>
+<td>Sound level, noise or delay at the FLX4's outputs</td>
+<td>not recorded</td>
+<td></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Result: partly met.</strong> Shown: the MVP adds no audio hardware, and CRANIUM Mix's audio setup sends the master to the
+FLX4's channels 1-2 and the headphones to 3-4, leaving the RCA volume to the FLX4, by design. Missing:</p>
+<ul>
+<li>A recorded run on hardware with sound from the FLX4's RCA master output and its headphone jack. The listening on
+record used the Pi's own 3.5 mm jack, and PR #471's run had no FLX4.</li>
+<li>Any level, noise or delay number at those outputs.</li>
+<li>Dual XLR outputs: not built; the README now says they are not possible with the final board.</li>
+</ul>
+<p>Detail: <a href="evidence/deck-audio.html#hw-04-wired-audio-outputs">evidence/deck-audio.md</a>.</p>
+<h2 id="srs-01-boot-and-device-detection">SRS 01 Boot and Device Detection</h2>
+<blockquote>
+<p>The system shall boot within 30 seconds of power-on and shall recognize the controller within 5 seconds of connection.
+If the controller is disconnected, the system shall resume operation upon reconnection without requiring a restart.</p>
+</blockquote>
+<p>README line 129. MVP Changes (line 97) has the same text, with the status &quot;Complete - statistically significant testing
+pending&quot;. It has three checks: (a) boot within 30 s of power-on; (b) the controller recognised within 5 s of connection;
+(c) operation resumes after a reconnect, with no restart.</p>
+<p><strong>How it was checked.</strong> (a) For each boot of CRVIHAAN01 around its two updates over Wi-Fi on 2026-12-01, the time from
+its first log line to its &quot;Connected to AWS IoT&quot; line, from the live console's records, with each boot's cause from the
+board's own boot diary; and the Pi's start time from PR #471. (b) The controller timings in the CRANIUM Mix source and
+documents, the host tests of its cold-boot recovery, and the user's hardware reports. (c) The user's reconnect report
+and the design.</p>
+<p><strong>(a) The board, CRVIHAAN01</strong>, 2026-12-01 between 18:02 and 18:21, firmware 1.22.4+0 (the test build of PR #469, closed
+unmerged) and 1.22.5+0 (1.20.4's code under a newer number; <a href="versions.html">versions.md</a> line 10). A log line is dated
+from when AWS IoT received it, less the time it waited on the board, so the differences below are the board's own, give
+or take the two messages' trips to AWS IoT.</p>
+<table>
+<thead>
+<tr>
+<th>Boots</th>
+<th>Started by</th>
+<th>First log line to &quot;Network is up&quot;</th>
+<th>First log line to &quot;Connected to AWS IoT&quot;</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>5 (96, 97, 101, 102 and 104)</td>
+<td>power-on reset</td>
+<td>7.938 to 8.053 s</td>
+<td>11.099 to 11.109 s, median 11.107 s</td>
+</tr>
+<tr>
+<td>2 (95 and 105)</td>
+<td>software restart into an update</td>
+<td>7.968 and 8.006 s</td>
+<td>11.111 and 11.150 s</td>
+</tr>
+</tbody>
+</table>
+<p>AWS IoT's own connection events came 0.442 to 0.651 s before the board's &quot;Connected&quot; line, so AWS IoT confirms each
+connection. Not included: the time from reset to the first log line (MCUboot, TF-M and the start of the application),
+which the console does not record. Sources: <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence/data/pi-startup/board-boot-to-cloud.csv">board-boot-to-cloud.csv</a>
+and <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence/data/pi-startup/board-boot-to-cloud-summary.json">board-boot-to-cloud-summary.json</a>, from the board's
+<a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence/data/pi-startup/board-log-excerpt.json">log</a> and <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence/data/pi-startup/board-events-excerpt.json">events</a>.</p>
+<p><strong>(a) The Pi.</strong> The demo Pi: &quot;CRANIUM Mix up 11 s after boot&quot; (PR #471): one restart, not a power-on, and the PR does
+not say how it was timed. The appliance: power-on to a usable screen is not recorded (&quot;There is no measured boot-time,
+RAM or audio improvement yet&quot;, <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/pi/cranium-mix/docs/APPLIANCE-STARTUP.md">APPLIANCE-STARTUP.md</a> lines 29-30).</p>
+<p><strong>(b) The controller.</strong> No hardware record times it. By design, CRANIUM Mix looks for a controller every 1,000 ms; a new
+USB layout waits one more tick; a failed open is retried after 1 s, doubling to at most 30 s; and CHECK CONNECTION
+answers after 3 s. At a cold boot with the FLX4 missing, the appliance waits 2 s for it (8 checks 0.25 s apart), then
+cuts USB power for 3 s and, after up to 3 s for the devices to settle, waits up to 8 s more (32 checks 0.25 s apart).
+<code>test_usb.py</code> passed 26 of 26 on 2026-12-01 at 20:11:42, in software only. The user reported the cold-boot fixes working
+on 2026-11-29 and on 2026-12-01, without the number of starts. Sources:
+<a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence/data/pi-startup/controller-timing-source.txt">controller-timing-source.txt</a>,
+<a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence/data/pi-startup/pi-helper-tests.txt">pi-helper-tests.txt</a>.</p>
+<p><strong>(c) A reconnect.</strong> One user observation on the appliance: &quot;Reconnecting the controller still restored inputs.&quot;
+(<a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/pi/cranium-mix/docs/FLX4-STARTUP.md">FLX4-STARTUP.md</a> lines 51-52, recorded in PR #440, merged 2026-11-30; the date
+of the test is not stated). It came during a cold-boot input failure, not a disconnect during play. The planned check,
+&quot;Disconnect/reconnect once&quot; (lines 36-42), has no recorded result.</p>
+<p><strong>Result: partly met.</strong> (a) is partly met: every measured part of the start is well under 30 s (the board's on five
+power-on boots), but power-on to a usable DJ screen on the README's unit is not recorded, and the Pi's 11 s is one
+restart of a Pi 5. (b) is not shown. (c) is partly met: one observation, with how often it was tried and whether play
+carried on not recorded. The README's own status, &quot;statistically significant testing pending&quot;, still holds.</p>
+<p>Detail: <a href="evidence/pi-startup.html#srs-01-boot-and-device-detection">evidence/pi-startup.md</a>.</p>
+<h2 id="srs-03-mcupi-handshake">SRS 03 MCU/PI Handshake</h2>
+<blockquote>
+<p>The nRF5340 shall exchange a heartbeat with the Pi over UART and report the unit’s power status: USB supply present
+and supply voltage today, and battery level once a battery is fitted.</p>
+</blockquote>
+<p>README line 131. MVP Changes (line 99) names the nRF7002 instead and adds &quot;REVISION - core MCU changed.&quot;, with the
+status &quot;Complete&quot;.</p>
+<p><strong>How it was checked.</strong> The link's design on both sides; the firmware host tests of the board's receiver, the Pi's link
+and collector tests and the cloud's shadow and plays tests, run on 2026-12-01; the SPI bench of 2026-11-09, the hardware
+run of PR #471 and the unplug test of PR #453; and, on the live console, CRDEMI0001's Pi records, CRVIHAAN01's events
+and what Memfault received of the boards' heartbeats.</p>
+<table>
+<thead>
+<tr>
+<th>What</th>
+<th>Value</th>
+<th>Where, when and how</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The link</td>
+<td>SPI, not UART: the Pi is the controller and the board the target (SPIS3), 512 bytes each way per transfer. The board's STATUS frame names the last DATA frame it accepted, and the Pi sends again, up to 5 times, until it does</td>
+<td>both sides' design; the 1.22.7 build</td>
+<td><a href="pi-link.html">pi-link.md</a> lines 210-239; <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence/data/nrf-cloud/config-1.22.7-pi.txt">config-1.22.7-pi.txt</a></td>
+</tr>
+<tr>
+<td>The Pi's heartbeat</td>
+<td><code>{&quot;t&quot;:&quot;hb&quot;,...}</code>: uptime, Mixxx running, decks playing, tempo, load, latency, overloads, tracks and minutes played. Every 10 s by default; every 2 s when run by hand, as pi-link.md shows</td>
+<td>the Pi's collector</td>
+<td><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/pi/cranium_collect.py">pi/cranium_collect.py</a> lines 17-25; <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/pi/cranium.conf.default">pi/cranium.conf.default</a> line 35; <a href="pi-link.html">pi-link.md</a> line 177</td>
+</tr>
+<tr>
+<td>The bench, on hardware</td>
+<td>all 9 steps passed: 100 messages in 5.5 s, nothing resent. The rate is set by the SSH connection driving the bench, not by the link</td>
+<td>an nRF7002 DK on 1.15.0+1 wired to a Pi 5, 2026-11-09</td>
+<td>pi-link.md lines 302-307</td>
+</tr>
+<tr>
+<td>The link, live</td>
+<td>7 plays crossed from the Pi's Mixxx through the board to the console. 9 Pi OS updates went through the board to the Pi, each succeeded and kept, 698.4 to 1,347.3 s from start to end; the last, Pi OS 1.11.1: 10,240 of 10,240 bytes, confirmed. Two larger ones were canceled: the stream through the board runs at about 1 KB/s, so 1.9.0 (98 MB) was canceled and 1.11.0 went to the Pi over Wi-Fi (PR #471 gaps 6 and 13)</td>
+<td>CRDEMI0001 and its Pi 5, 2026-11-30 05:27 to 2026-12-01 06:38; read 20:11 to 20:15</td>
+<td><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence/data/nrf-cloud/CRDEMI0001-pi.json">CRDEMI0001-pi.json</a>, <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence/data/nrf-cloud/updates.json">updates.json</a></td>
+</tr>
+<tr>
+<td>Tests</td>
+<td>firmware host tests: <code>pi_rx</code> 50,778 checks, <code>pi_rx_frames</code> 45 and <code>app_pi</code> 15,522, none failed. Pi: link 11 of 11, collector 7 of 7. Cloud: shadow 19 of 19, plays 11 of 11</td>
+<td>a Mac, commit 83ba90ce, 2026-12-01 20:15:22 to 20:16:08</td>
+<td><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence/data/nrf-cloud/tests-2026-12-01.txt">tests-2026-12-01.txt</a></td>
+</tr>
+<tr>
+<td>Power in the heartbeat</td>
+<td>none: the <code>hb</code> message has no power field, in either direction</td>
+<td>a search of both sides of the link</td>
+<td><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence/data/nrf-cloud/power-status.txt">power-status.txt</a></td>
+</tr>
+<tr>
+<td>USB present and supply voltage</td>
+<td>from firmware 1.15.0 the board puts <code>power_usb_present</code> and <code>supply_mv</code> in its hourly Memfault heartbeat, and the 1.22.7 Pi build has the code. But Memfault named no metric in the last 168 hours (47 heartbeats from the four boards; <code>SymbolFileMissing</code> 59 times, for seven versions), so no value can be read</td>
+<td>live console, from Memfault, 2026-11-24 20:13 to 2026-12-01 20:13</td>
+<td><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/firmware/app/src/mflt/mflt.c">mflt.c</a> lines 136-215; <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence/data/nrf-cloud/memfault-fleet.json">memfault-fleet.json</a></td>
+</tr>
+<tr>
+<td>A loss of supply, as the console sees it</td>
+<td>CRVIHAAN01 (1.20.4+0), unplugged by hand: shown offline 8 to 14 s after it lost power; plugged in again, online at 19:06:05; its next boot reported &quot;Last boot ended by a loss of power&quot;</td>
+<td>2026-11-30 19:05 US Eastern (2026-12-01 00:05 UTC)</td>
+<td>PR #453; <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence/data/nrf-cloud/events-unplug-CRVIHAAN01.json">events-unplug-CRVIHAAN01.json</a></td>
+</tr>
+<tr>
+<td>Battery</td>
+<td>&quot;There is no battery in the MVP&quot;</td>
+<td></td>
+<td><a href="course-notebook.html">README</a> line 151</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Result: partly met.</strong> Shown on hardware: the SPI link from the Pi to the nRF5340, on which the board acknowledges each
+message (the bench: 100 messages in 5.5 s, nothing resent), carrying the Pi's messages live (7 plays) and Pi OS
+updates to the Pi. The Pi's heartbeat goes over the same link every 10 s by design, but no dated record of heartbeats
+arriving on the board was kept: the board prints them on its serial console only (<a href="pi-link.html">pi-link.md</a> line 251).
+Missing:</p>
+<ul>
+<li>UART: the link is SPI. The README's block diagram (line 73) still calls a UART link planned.</li>
+<li>The power status as values. USB supply present is only inferred, from the board's 5 s heartbeat to the console
+stopping (offline 8 to 14 s after an unplug) and from the next boot's report. No supply voltage is recorded anywhere.</li>
+<li>The board wired to the Pi, CRDEMI0001, runs 1.20.3+0, which still waits 90 s before showing a board offline; the
+unplug test was on CRVIHAAN01.</li>
+<li>Battery level: no battery is fitted.</li>
+</ul>
+<p>Detail: <a href="evidence/nrf-cloud.html#srs-03-mcupi-handshake">evidence/nrf-cloud.md</a>.</p>
+<h2 id="srs-04-library-support">SRS 04 Library Support</h2>
+<blockquote>
+<p>The system shall support libraries prepared directly from a USB drive, keeping the user’s playlists and saved track
+markers.</p>
+</blockquote>
+<p>README line 132. MVP Changes (line 100) has the same text, with the status &quot;Complete - Adam Mixxx implementation&quot;.</p>
+<p><strong>How it was checked.</strong> The CRANIUM Mix validation reports of runs on disposable copies of the user's Rekordbox USB
+exports, on the build machine; its native test totals; and PR #471's hardware run.</p>
+<table>
+<thead>
+<tr>
+<th>What</th>
+<th>Value</th>
+<th>Where, when and how</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Saved markers kept</td>
+<td>71 tracks carried 180 Hot Cues and Hot Loops: all 180 kept</td>
+<td>a disposable copy of the user's updated export, in CRANIUM Mix's packaged app on the build machine, 2026-11-09</td>
+<td><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/pi/cranium-mix/cranium-nauticmixxx/cranium/USB-DRAG-VALIDATION.md">USB-DRAG-VALIDATION.md</a> lines 23-33</td>
+</tr>
+<tr>
+<td>Key and grid kept</td>
+<td>95 tracks, each with its exported key and grid after decoding</td>
+<td>the same run</td>
+<td>the same</td>
+</tr>
+<tr>
+<td>Playlists</td>
+<td>one tap opened a real exported playlist of 47 tracks</td>
+<td>the same run</td>
+<td>the same</td>
+</tr>
+<tr>
+<td>The export left as it was</td>
+<td>&quot;Original export database hashes were checked unchanged afterward.&quot;</td>
+<td>the same run</td>
+<td>the same</td>
+</tr>
+<tr>
+<td>Another export</td>
+<td>9 songs and 1 playlist found, in an 800×480 window</td>
+<td>a copy of a nine-track export, 2026-11-09</td>
+<td><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/pi/cranium-mix/cranium-nauticmixxx/cranium/SCALING-TRIAL-VALIDATION.md">SCALING-TRIAL-VALIDATION.md</a> lines 31-34</td>
+</tr>
+<tr>
+<td>Native tests</td>
+<td>250 checks with the Rekordbox USB suite: 233 passed, 17 optional skipped, none failed</td>
+<td>ARM64 Bookworm build, 2026-11-22</td>
+<td><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/pi/cranium-mix/docs/VALIDATION.md">VALIDATION.md</a> lines 224-228</td>
+</tr>
+<tr>
+<td>The build for the demo Pi</td>
+<td>25 Rekordbox USB tests failed: they &quot;check real mounts (they can't pass in a chroot)&quot;</td>
+<td>PR #471's build in a chroot of the demo Pi's OS, 2026-11-30 or 12-01</td>
+<td>PR #471 gap 9</td>
+</tr>
+<tr>
+<td>On the Pi</td>
+<td>PR #471 gap 10: &quot;Tracks loaded by file path miss tags ... Loading through the library or USB SOURCE reads them.&quot; No run with a music drive on the Pi is recorded</td>
+<td></td>
+<td>PR #471</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Result: partly met.</strong> On a copy of a real export, a library prepared on a USB drive kept every saved cue (180 of 180),
+and one tap opened a real exported playlist of 47 tracks, but on the build machine. Missing: a recorded run on the Pi
+with a physical drive; in the build for the demo Pi, the 25 Rekordbox USB tests that need real mounts failed, as they
+must in a chroot. One incident is on record: an export &quot;became unreadable after power was removed&quot;; the app had been
+writing its history into it, which the notes call &quot;consistent with interrupted filesystem writes&quot;, without ruling out a
+fault in the drive. Since then music drives are mounted read-only and the history is kept off them (SRS 05).</p>
+<p>Detail: <a href="evidence/pi-storage.html#srs-04-library-support">evidence/pi-storage.md</a>, with
+<a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence/data/pi-storage/library-counts.txt">library-counts.txt</a> and
+<a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence/data/pi-storage/historical-counts.json">historical-counts.json</a>.</p>
+<h2 id="srs-05-data-integrity">SRS 05 Data Integrity</h2>
+<blockquote>
+<p>The MCU shall trigger a graceful shutdown, with no filesystem corruption, when the user powers off or the supply runs
+low (battery below 5% once a battery is fitted).</p>
+</blockquote>
+<p>README line 133. MVP Changes (line 101) has the same text, with the status &quot;Complete&quot;.</p>
+<p><strong>How it was checked.</strong> The storage helpers' host tests, run on 2026-12-01; a search of both sides of the Pi link for
+any shutdown or supply sensing; and the results recorded in PR #454 and the CRANIUM Mix validation notes.</p>
+<table>
+<thead>
+<tr>
+<th>What</th>
+<th>Value</th>
+<th>Where, when and how</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Storage helper tests</td>
+<td>42 of 42 pass, in 5.512 s</td>
+<td>a Mac, 2026-12-01 20:40:07, synthetic sysfs and mocked commands</td>
+<td><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence/data/pi-storage/test_storage-run.txt">test_storage-run.txt</a></td>
+</tr>
+<tr>
+<td>Write protection</td>
+<td>disposable FAT16, FAT32 and exFAT images refuse filesystem and raw-block writes once protected; their whole-image hashes stay unchanged</td>
+<td>Linux test images, in software</td>
+<td><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/pi/cranium-mix/docs/VALIDATION.md">VALIDATION.md</a> lines 57-59; PR #454</td>
+</tr>
+<tr>
+<td>Read-only mounts</td>
+<td>music volumes are mounted <code>ro,nosuid,nodev,noexec</code></td>
+<td>the appliance's design</td>
+<td><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/pi/cranium-mix/docs/USB-SAFETY-AND-AUDIO-LOAD.md">USB-SAFETY-AND-AUDIO-LOAD.md</a> line 40</td>
+</tr>
+<tr>
+<td>Shutdown by the user</td>
+<td>SHUT DOWN on the performance screen: the first tap shows CONFIRM, a second within five seconds starts the safe shutdown, which unmounts every USB partition and checks it before power-off. One exception: a drive still busy after five seconds, but verified read-only, can be confirmed past, and the OS then unmounts it</td>
+<td>the design and its software checks</td>
+<td><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/pi/cranium-mix/docs/PERFORMANCE-SHUTDOWN.md">PERFORMANCE-SHUTDOWN.md</a> lines 7-21; <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence/data/pi-storage/storage-test-names.txt">storage-test-names.txt</a></td>
+</tr>
+<tr>
+<td>Shutdown from the MCU</td>
+<td>none: no shutdown or supply sensing in the board's Pi link code or in the Pi's link and collector</td>
+<td>a search at commit 83ba90ce</td>
+<td><a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/evidence/data/pi-storage/mcu-shutdown-grep.txt">mcu-shutdown-grep.txt</a></td>
+</tr>
+<tr>
+<td>A power cut while running</td>
+<td>not recorded</td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td>Battery</td>
+<td>none fitted</td>
+<td></td>
+<td><a href="course-notebook.html">README</a> line 151</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Result: partly met.</strong> The Pi guards its music drives against corruption: they are mounted read-only, and the user's
+shutdown unmounts and checks each drive first (a busy drive that is verified read-only can be confirmed past). Both are
+checked in software only. Missing:</p>
+<ul>
+<li>A shutdown triggered by the MCU: none is built, and the board sends the Pi no such message.</li>
+<li>Sensing of a low supply on the Pi; no battery is fitted.</li>
+<li>A recorded test of cutting the power while the unit runs.</li>
+<li>Protection of the Pi's own system card: the shutdown does not &quot;protect the writable system card from pulling power&quot;
+(<a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/pi/cranium-mix/cranium-nauticmixxx/cranium/PI-TRIAL.md">PI-TRIAL.md</a> lines 141-142).</li>
+</ul>
+<p>Detail: <a href="evidence/pi-storage.html#srs-05-data-integrity">evidence/pi-storage.md</a>.</p>
+<h2 id="what-would-complete-the-evidence">What would complete the evidence</h2>
+<table>
+<thead>
+<tr>
+<th>Requirement</th>
+<th>A check that would show what is missing</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>HW 01</td>
+<td>On the appliance, read the Pi's model and RAM, and record CRANIUM Mix running on it with the time</td>
+</tr>
+<tr>
+<td>HW 02</td>
+<td>Play, mix, browse, set up audio and shut down with only the touchscreen and the FLX4 attached, on video</td>
+</tr>
+<tr>
+<td>HW 03</td>
+<td>Photograph and count the unit's ports; try two-finger touch on the physical screen</td>
+</tr>
+<tr>
+<td>HW 04</td>
+<td>Play a deck through the FLX4 and record sound from its RCA output and its headphone jack, with the date and setup</td>
+</tr>
+<tr>
+<td>SRS 01</td>
+<td>Time power-on to the first usable screen on repeated cold starts; plug the FLX4 in repeatedly and time until it is recognised; unplug and replug it while a deck plays</td>
+</tr>
+<tr>
+<td>SRS 03</td>
+<td>Log the Pi's <code>hb</code> lines arriving on the board, with the time; read the hourly heartbeat's <code>power_usb_present</code> and <code>supply_mv</code> once Memfault names the metrics</td>
+</tr>
+<tr>
+<td>SRS 04</td>
+<td>On the Pi, open a library from a physical music drive and check its playlists and cues</td>
+</tr>
+<tr>
+<td>SRS 05</td>
+<td>First the board needs a way to tell the Pi to shut down (none is built); then cut the power while a deck plays and check the drive</td>
+</tr>
+</tbody>
+</table>
+</div>
+      <p class="source-note">Source: <a href="https://github.com/ese5180/f26-t07-the-cranium/blob/main/docs/requirements-evidence.md">docs/requirements-evidence.md</a></p>
+    </article></main>
+  <footer><div class="footer-wrap"><span class="brand">CRANIUM</span>
+    <span>ESE 5180 · IoT Venture · Team 07</span><a href="https://github.com/ese5180/f26-t07-the-cranium">Project repository</a>
+  </div></footer>
+</body>
+</html>
